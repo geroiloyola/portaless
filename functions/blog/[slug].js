@@ -6,6 +6,7 @@
 //   `.md` projections when no DB row exists or DB is unconfigured.
 
 import { createPublicationsStore } from "../_shared/publications-store.js";
+import { createPosseSyndicationStore } from "../_shared/posse-store.js";
 import {
   escapeHtml,
   PUBLICATION_SLUG_RE,
@@ -17,13 +18,30 @@ import { SITE_LANG } from "../../src/lib/site-lang.ts";
 import { t } from "../../src/lib/i18n.ts";
 import { renderPublicHeaderHtml } from "../../src/lib/public-shell.ts";
 
-function renderPublicationHtml(pub, request, env) {
+function renderSyndicationHtml(syndications, lang) {
+  const synced = (syndications ?? []).filter(
+    (s) => s?.status === "synced" && typeof s.remoteUrl === "string" && /^https:\/\//i.test(s.remoteUrl)
+  );
+  if (synced.length === 0) return "";
+  const heading = lang === "en" ? "Also syndicated on" : "También publicado en";
+  const links = synced
+    .map((s) => {
+      const label = s.provider === "atproto" ? "Bluesky" : "Mastodon";
+      const atAttr = s.provider === "atproto" && s.remoteUri ? ` data-at-uri="${escapeHtml(s.remoteUri)}"` : "";
+      return `<a rel="syndication noopener noreferrer" target="_blank" href="${escapeHtml(s.remoteUrl)}"${atAttr}>${label}</a>`;
+    })
+    .join(" · ");
+  return `<aside class="pub-syndication" aria-label="${escapeHtml(heading)}"><p><strong>${escapeHtml(heading)}:</strong> ${links}</p></aside>`;
+}
+
+function renderPublicationHtml(pub, request, env, syndications = []) {
   const lang = pub.lang === "en" ? "en" : "es";
   const title = escapeHtml(pub.title);
   const description = escapeHtml(pub.description || "");
   const origin = publicOriginFromEnv(env, request) || new URL(request.url).origin;
   const canonicalUrl = `${origin}/blog/${encodeURIComponent(pub.slug)}/`;
   const renderedBody = renderSafeMarkdown(pub.body);
+  const syndicationHtml = renderSyndicationHtml(syndications, lang);
   const dateLabel = (() => {
     try {
       return new Date(pub.pubDate).toLocaleDateString(lang === "en" ? "en-US" : "es-CL");
@@ -75,6 +93,7 @@ ${headerHtml}
       ${flairsHtml}
     </header>
     <div class="pub-body">${renderedBody}</div>
+    ${syndicationHtml}
   </article>
 </main>
 <footer class="site-footer">
@@ -101,15 +120,26 @@ export async function onRequestGet(context) {
   }
 
   let pub = null;
+  let syndications = [];
   let store = null;
+  let posseStore = null;
   try {
     store = await createPublicationsStore(env);
     if (!store) return next();
     pub = await store.getBySlug(rawSlug);
+    if (pub && pub.status === "published") {
+      try {
+        posseStore = await createPosseSyndicationStore(env);
+        if (posseStore) syndications = await posseStore.listBySlug(rawSlug);
+      } catch {
+        syndications = [];
+      }
+    }
   } catch {
     return next();
   } finally {
     store?.db?.close?.();
+    posseStore?.db?.close?.();
   }
 
   if (!pub) return next();
@@ -123,7 +153,7 @@ export async function onRequestGet(context) {
     );
   }
 
-  const html = renderPublicationHtml(pub, request, env);
+  const html = renderPublicationHtml(pub, request, env, syndications);
   return withSecurityHeaders(
     new Response(html, {
       status: 200,

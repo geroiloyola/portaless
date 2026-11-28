@@ -60,6 +60,7 @@ const SOURCES = [
   { path: "schema-additions/publication-runs.sql", selfBanner: true },
   { path: "schema-additions/resolution-budget-config.sql", selfBanner: true },
   { path: "schema-additions/publications.sql", selfBanner: true },
+  { path: "schema-additions/posse-syndications.sql", selfBanner: true },
 ];
 
 const BANNER_LINE = "-- -----------------------------------------------------------------------------";
