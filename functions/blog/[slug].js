@@ -1,0 +1,136 @@
+// Public dynamic serving for node-authored Publications: GET /blog/:slug
+// - Serves `status = 'published'` rows from `publications` table (D1 / SQLite)
+//   inside the Portaless public shell with sanitized Markdown -> HTML.
+// - Returns 404 if the row exists with `status = 'draft'` (fail-closed privacy).
+// - Delegates via `next()` to static Astro posts (src/content/posts/*.md) and
+//   `.md` projections when no DB row exists or DB is unconfigured.
+
+import { createPublicationsStore } from "../_shared/publications-store.js";
+import {
+  escapeHtml,
+  PUBLICATION_SLUG_RE,
+  renderSafeMarkdown,
+} from "../_shared/publications.js";
+import { withSecurityHeaders } from "../_shared/security-headers.js";
+import { publicOriginFromEnv } from "../_shared/public-origin.js";
+import { SITE_LANG } from "../../src/lib/site-lang.ts";
+import { t } from "../../src/lib/i18n.ts";
+import { renderPublicHeaderHtml } from "../../src/lib/public-shell.ts";
+
+function renderPublicationHtml(pub, request, env) {
+  const lang = pub.lang === "en" ? "en" : "es";
+  const title = escapeHtml(pub.title);
+  const description = escapeHtml(pub.description || "");
+  const origin = publicOriginFromEnv(env, request) || new URL(request.url).origin;
+  const canonicalUrl = `${origin}/blog/${encodeURIComponent(pub.slug)}/`;
+  const renderedBody = renderSafeMarkdown(pub.body);
+  const dateLabel = (() => {
+    try {
+      return new Date(pub.pubDate).toLocaleDateString(lang === "en" ? "en-US" : "es-CL");
+    } catch {
+      return pub.pubDate;
+    }
+  })();
+
+  const flairsHtml =
+    Array.isArray(pub.flairs) && pub.flairs.length > 0
+      ? `<div class="pub-flairs">${pub.flairs
+          .map((f) => `<span class="badge">${escapeHtml(f)}</span>`)
+          .join(" ")}</div>`
+      : "";
+
+  const headerHtml = renderPublicHeaderHtml({
+    base: "/",
+    locale: lang,
+    hasPosts: true,
+    commerceEnabled: String(env?.ENABLE_COMMERCE || "").toLowerCase() === "true",
+    context: null,
+  });
+
+  const breadcrumbLabel = lang === "en" ? "Publications" : "Publicaciones";
+
+  return `<!doctype html>
+<html lang="${lang}">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>${title}</title>
+${description ? `<meta name="description" content="${description}" />` : ""}
+<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+<link rel="stylesheet" href="/api/site-skin" />
+<script src="/portaless-theme-init.js"></script>
+<script src="/portaless-shell.js" defer></script>
+</head>
+<body>
+${headerHtml}
+<main class="container">
+  <nav class="pub-breadcrumb" aria-label="Breadcrumb">
+    <a href="/blog/">← ${escapeHtml(breadcrumbLabel)}</a>
+  </nav>
+  <article class="pub-article">
+    <header class="pub-header">
+      <h1>${title}</h1>
+      <p class="badge"><time datetime="${escapeHtml(pub.pubDate)}">${escapeHtml(dateLabel)}</time></p>
+      ${description ? `<p class="pub-description">${description}</p>` : ""}
+      ${flairsHtml}
+    </header>
+    <div class="pub-body">${renderedBody}</div>
+  </article>
+</main>
+<footer class="site-footer">
+  <div class="container">
+    <nav class="footer-eco" aria-label="${escapeHtml(t(SITE_LANG, "footer.ecoAria"))}">
+      <a href="/trust/">${escapeHtml(t(SITE_LANG, "footer.trust"))}</a>
+      <span class="sep" aria-hidden="true">·</span>
+      <a href="/explore/">${escapeHtml(t(SITE_LANG, "footer.explore"))}</a>
+      <span class="sep" aria-hidden="true">·</span>
+      <a href="https://github.com/geroiloyola/portaless" target="_blank" rel="noopener noreferrer">${escapeHtml(t(SITE_LANG, "footer.poweredBy"))}</a>
+    </nav>
+    <p class="footer-note">${escapeHtml(t(SITE_LANG, "footer.promise"))}</p>
+  </div>
+</footer>
+</body>
+</html>`;
+}
+
+export async function onRequestGet(context) {
+  const { params, env = {}, request, next } = context;
+  const rawSlug = typeof params?.slug === "string" ? params.slug.trim().toLowerCase() : "";
+  if (!rawSlug || rawSlug.endsWith(".md") || !PUBLICATION_SLUG_RE.test(rawSlug)) {
+    return next();
+  }
+
+  let pub = null;
+  let store = null;
+  try {
+    store = await createPublicationsStore(env);
+    if (!store) return next();
+    pub = await store.getBySlug(rawSlug);
+  } catch {
+    return next();
+  } finally {
+    store?.db?.close?.();
+  }
+
+  if (!pub) return next();
+
+  if (pub.status !== "published") {
+    return withSecurityHeaders(
+      new Response("Not Found", {
+        status: 404,
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      })
+    );
+  }
+
+  const html = renderPublicationHtml(pub, request, env);
+  return withSecurityHeaders(
+    new Response(html, {
+      status: 200,
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "public, max-age=60",
+      },
+    })
+  );
+}
