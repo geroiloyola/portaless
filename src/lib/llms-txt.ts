@@ -86,14 +86,27 @@ export function joinSiteUrl(siteUrl: string, base: string, path: string): string
   return `${site}${prefix}${suffix}`;
 }
 
-/** Deja solo los posts publicables (no draft/private), del mas nuevo al mas viejo. */
-export function publishedPosts<T extends { id: string; data: { draft?: boolean; private?: boolean; pubDate: Date } }>(posts: T[]): T[] {
+/** Deja solo los posts publicables (no draft/private ni programados a futuro), del mas nuevo al mas viejo. */
+export function publishedPosts<
+  T extends { id: string; data: { draft?: boolean; private?: boolean; pubDate: Date; publishAt?: Date | string | null } }
+>(posts: T[], now: Date = new Date()): T[] {
+  const nowMs = now.getTime();
   return posts
-    .filter((post) => isPubliclyPublishable({
-      slug: post.id,
-      draft: post.data.draft,
-      visibility: post.data.private ? "private" : "public",
-    }))
+    .filter((post) => {
+      if (!isPubliclyPublishable({
+        slug: post.id,
+        draft: post.data.draft,
+        visibility: post.data.private ? "private" : "public",
+      })) {
+        return false;
+      }
+      const rawPublishAt = post.data.publishAt;
+      if (rawPublishAt === undefined || rawPublishAt === null || rawPublishAt === "") {
+        return true;
+      }
+      const ts = rawPublishAt instanceof Date ? rawPublishAt.getTime() : Date.parse(String(rawPublishAt));
+      return Number.isFinite(ts) && ts <= nowMs;
+    })
     .sort((a, b) => b.data.pubDate.getTime() - a.data.pubDate.getTime());
 }
 

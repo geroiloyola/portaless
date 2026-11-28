@@ -165,6 +165,19 @@ export function validatePublicationInput(
     pubDate = new Date().toISOString();
   }
 
+  let publishAt: string | null | undefined;
+  if (input.publishAt !== undefined) {
+    if (input.publishAt === null || (typeof input.publishAt === "string" && !input.publishAt.trim())) {
+      publishAt = null;
+    } else if (typeof input.publishAt === "string" && Number.isFinite(Date.parse(input.publishAt))) {
+      publishAt = new Date(input.publishAt).toISOString();
+    } else {
+      return { valid: false, error: "publishAt debe ser una fecha ISO-8601 válida o null." };
+    }
+  } else if (!partial) {
+    publishAt = null;
+  }
+
   return {
     valid: true,
     value: {
@@ -176,8 +189,40 @@ export function validatePublicationInput(
       ...(status !== undefined ? { status } : {}),
       ...(lang !== undefined ? { lang } : {}),
       ...(pubDate !== undefined ? { pubDate } : {}),
+      ...(publishAt !== undefined ? { publishAt } : {}),
     },
   };
+}
+
+export interface SchedulablePublication {
+  status?: string;
+  draft?: boolean;
+  publishAt?: string | Date | null;
+}
+
+export function isPublicationLive(
+  pub: SchedulablePublication | null | undefined,
+  now: Date = new Date()
+): boolean {
+  if (!pub || typeof pub !== "object") return false;
+  if (pub.draft === true) return false;
+  if (pub.status !== undefined && pub.status !== "published") return false;
+  if (pub.publishAt === undefined || pub.publishAt === null || pub.publishAt === "") {
+    return true;
+  }
+  const ts = pub.publishAt instanceof Date ? pub.publishAt.getTime() : Date.parse(String(pub.publishAt));
+  if (!Number.isFinite(ts)) return false;
+  return ts <= now.getTime();
+}
+
+export function getPublicationDisplayStatus(
+  pub: SchedulablePublication | null | undefined,
+  now: Date = new Date()
+): "draft" | "scheduled" | "published" {
+  if (!pub || typeof pub !== "object") return "draft";
+  if (pub.draft === true) return "draft";
+  if (pub.status !== undefined && pub.status !== "published") return "draft";
+  return isPublicationLive(pub, now) ? "published" : "scheduled";
 }
 
 export function escapeHtml(str: unknown): string {

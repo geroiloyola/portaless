@@ -144,6 +144,18 @@ const base = import.meta.env.BASE_URL;
           </label>
         </div>
 
+        <div class="pub-schedule-box">
+          <div class="pub-schedule-row">
+            <label class="pub-field pub-schedule-field">
+              <span>Programar publicación (opcional)</span>
+              <input type="datetime-local" id="pub-publish-at" />
+            </label>
+            <button type="button" id="pub-clear-schedule" class="pub-btn pub-btn-secondary">Quitar programación</button>
+            <span id="pub-editor-status-badge" class="pub-badge pub-badge-draft">Borrador</span>
+          </div>
+          <p id="pub-schedule-note" class="pub-muted" role="status" aria-live="polite"></p>
+        </div>
+
         <div class="pub-image-box">
           <span class="pub-image-box-label">Insertar imagen (PNG, JPEG, WebP · máx. 4 MiB)</span>
           <div class="pub-image-controls">
@@ -185,7 +197,7 @@ const base = import.meta.env.BASE_URL;
 </BaseLayout>
 
 <script>
-  import { renderSafeMarkdown, slugifyTitle } from "../../lib/publications";
+  import { getPublicationDisplayStatus, renderSafeMarkdown, slugifyTitle } from "../../lib/publications";
   import {
     clearGitHubSession,
     commitBinaryFile,
@@ -212,6 +224,7 @@ const base = import.meta.env.BASE_URL;
     status: "draft" | "published";
     lang: "es" | "en";
     pubDate: string;
+    publishAt?: string | null;
     updatedAt: string;
   }
 
@@ -231,6 +244,10 @@ const base = import.meta.env.BASE_URL;
   const flairsInput = document.getElementById("pub-flairs") as HTMLInputElement;
   const statusSelect = document.getElementById("pub-status") as HTMLSelectElement;
   const langSelect = document.getElementById("pub-lang") as HTMLSelectElement;
+  const publishAtInput = document.getElementById("pub-publish-at") as HTMLInputElement;
+  const clearScheduleBtn = document.getElementById("pub-clear-schedule") as HTMLButtonElement;
+  const editorStatusBadge = document.getElementById("pub-editor-status-badge") as HTMLElement;
+  const scheduleNoteEl = document.getElementById("pub-schedule-note") as HTMLElement;
   const bodyTextarea = document.getElementById("pub-body") as HTMLTextAreaElement;
   const bodyWrap = document.getElementById("pub-body-wrap") as HTMLElement;
   const previewEl = document.getElementById("pub-preview") as HTMLElement;
@@ -251,6 +268,54 @@ const base = import.meta.env.BASE_URL;
   let editingSlug: string | null = null;
   let slugManuallyEdited = false;
   let deleteArmed = false;
+
+  function isoToLocalDatetimeInput(iso: string | null | undefined): string {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function localDatetimeInputToIso(val: string): string | null {
+    const trimmed = String(val || "").trim();
+    if (!trimmed) return null;
+    const d = new Date(trimmed);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+
+  function formatScheduledDate(iso: string): string {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString("es-CL", { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function updateScheduleUi(): void {
+    const publishAtIso = localDatetimeInputToIso(publishAtInput.value);
+    const displayStatus = getPublicationDisplayStatus({
+      status: statusSelect.value,
+      publishAt: publishAtIso,
+    });
+    editorStatusBadge.className = `pub-badge pub-badge-${displayStatus}`;
+    if (displayStatus === "scheduled" && publishAtIso) {
+      editorStatusBadge.textContent = "Programada";
+      viewLink.hidden = true;
+      syndicateBtn.hidden = true;
+      scheduleNoteEl.textContent = ghSession
+        ? `Programada para ${formatScheduledDate(publishAtIso)}. En GitHub Pages puro aparecerá en el siguiente build/deploy tras cumplirse esa fecha.`
+        : `Programada para ${formatScheduledDate(publishAtIso)}. Permanecerá oculta (404) y bloqueada para sindicación POSSE hasta esa fecha.`;
+    } else if (displayStatus === "published") {
+      editorStatusBadge.textContent = "Publicada";
+      scheduleNoteEl.textContent = ghSession
+        ? "En modo GitHub Directo / estático, si programas una fecha futura se ocultará en compilación hasta el siguiente deploy tras esa fecha."
+        : "";
+    } else {
+      editorStatusBadge.textContent = "Borrador";
+      scheduleNoteEl.textContent = publishAtIso
+        ? `Fecha programada (${formatScheduledDate(publishAtIso)}) inactiva mientras esté en Borrador.`
+        : "";
+    }
+  }
 
   function setFeedback(kind: "ok" | "error", msg: string): void {
     feedbackEl.textContent = msg;
@@ -281,6 +346,7 @@ const base = import.meta.env.BASE_URL;
     flairsInput.value = "";
     statusSelect.value = "draft";
     langSelect.value = "es";
+    publishAtInput.value = "";
     bodyTextarea.value = "";
     deleteBtn.hidden = true;
     deleteBtn.textContent = "Eliminar";
@@ -289,6 +355,7 @@ const base = import.meta.env.BASE_URL;
     syndicateResultsEl.hidden = true;
     syndicateResultsEl.innerHTML = "";
     togglePublishBtn.textContent = "Publicar";
+    updateScheduleUi();
     setFeedback("ok", "");
     switchTab("edit");
   }
@@ -304,16 +371,24 @@ const base = import.meta.env.BASE_URL;
     flairsInput.value = (pub.flairs || []).join(", ");
     statusSelect.value = pub.status;
     langSelect.value = pub.lang || "es";
+    publishAtInput.value = isoToLocalDatetimeInput(pub.publishAt);
     bodyTextarea.value = pub.body || "";
     deleteBtn.hidden = false;
     deleteBtn.textContent = "Eliminar";
 
-    if (pub.status === "published") {
+    const displayStatus = getPublicationDisplayStatus(pub);
+    if (displayStatus === "published") {
       viewLink.hidden = false;
       viewLink.href = `${basePath}blog/${encodeURIComponent(pub.slug)}/`;
       syndicateBtn.hidden = Boolean(ghSession);
       togglePublishBtn.textContent = "Pasar a borrador";
       if (!ghSession) void loadSyndications(pub.slug);
+    } else if (displayStatus === "scheduled") {
+      viewLink.hidden = true;
+      syndicateBtn.hidden = true;
+      syndicateResultsEl.hidden = true;
+      syndicateResultsEl.innerHTML = "";
+      togglePublishBtn.textContent = "Pasar a borrador";
     } else {
       viewLink.hidden = true;
       syndicateBtn.hidden = true;
@@ -321,6 +396,7 @@ const base = import.meta.env.BASE_URL;
       syndicateResultsEl.innerHTML = "";
       togglePublishBtn.textContent = "Publicar";
     }
+    updateScheduleUi();
     setFeedback("ok", "");
     switchTab("edit");
   }
@@ -355,9 +431,15 @@ const base = import.meta.env.BASE_URL;
 
       const metaSpan = document.createElement("span");
       metaSpan.className = "pub-list-meta";
+      const displayStatus = getPublicationDisplayStatus(pub);
       const badge = document.createElement("span");
-      badge.className = `pub-badge pub-badge-${pub.status}`;
-      badge.textContent = pub.status === "published" ? "Publicada" : "Borrador";
+      badge.className = `pub-badge pub-badge-${displayStatus}`;
+      badge.textContent =
+        displayStatus === "published"
+          ? "Publicada"
+          : displayStatus === "scheduled" && pub.publishAt
+            ? `Programada · ${formatScheduledDate(pub.publishAt)}`
+            : "Borrador";
       metaSpan.appendChild(badge);
       if (pub.flairs?.length) {
         const fl = document.createElement("span");
@@ -495,6 +577,11 @@ const base = import.meta.env.BASE_URL;
       setFeedback("error", "Título y slug son obligatorios.");
       return;
     }
+    if (publishAtInput.value.trim() && !localDatetimeInputToIso(publishAtInput.value)) {
+      setFeedback("error", "La fecha de programación no es válida.");
+      return;
+    }
+    const publishAt = localDatetimeInputToIso(publishAtInput.value);
     const payload = {
       title,
       slug,
@@ -502,6 +589,7 @@ const base = import.meta.env.BASE_URL;
       flairs: parseFlairsInput(flairsInput.value),
       status: targetStatus,
       lang: (langSelect.value === "en" ? "en" : "es") as "es" | "en",
+      publishAt,
       body: bodyTextarea.value,
     };
 
@@ -548,7 +636,15 @@ const base = import.meta.env.BASE_URL;
       }
       loadIntoForm(data.publication);
       await refreshList();
-      setFeedback("ok", targetStatus === "published" ? "Publicación guardada y publicada en vivo." : "Borrador guardado.");
+      const savedStatus = getPublicationDisplayStatus(data.publication);
+      setFeedback(
+        "ok",
+        savedStatus === "scheduled" && data.publication.publishAt
+          ? `Publicación programada para ${formatScheduledDate(data.publication.publishAt)}.`
+          : savedStatus === "published"
+            ? "Publicación guardada y publicada en vivo."
+            : "Borrador guardado."
+      );
     } catch {
       setFeedback("error", "Error de red al guardar la publicación.");
     }
@@ -562,6 +658,13 @@ const base = import.meta.env.BASE_URL;
   slugInput.addEventListener("input", () => {
     slugManuallyEdited = true;
   });
+  clearScheduleBtn.addEventListener("click", () => {
+    publishAtInput.value = "";
+    updateScheduleUi();
+  });
+  publishAtInput.addEventListener("input", () => updateScheduleUi());
+  publishAtInput.addEventListener("change", () => updateScheduleUi());
+  statusSelect.addEventListener("change", () => updateScheduleUi());
 
   newBtn.addEventListener("click", () => resetForm());
   tabEditBtn.addEventListener("click", () => switchTab("edit"));
@@ -897,6 +1000,12 @@ const base = import.meta.env.BASE_URL;
   .pub-list-title { font-weight: 600; font-size: 0.92rem; }
   .pub-list-meta { font-size: 0.78rem; color: var(--muted, #6e6653); }
   .pub-badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-weight: 600; border: 1px solid var(--panel-border, #e4e6c3); }
+  .pub-badge-published { background: #e8f5e9; color: #1b4332; border-color: #a3c9a8; }
+  .pub-badge-scheduled { background: #fef3c7; color: #78350f; border-color: #f59e0b; }
+  .pub-badge-draft { background: transparent; color: var(--muted, #6e6653); }
+  .pub-schedule-box { border: 1px solid var(--panel-border, #e4e6c3); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; }
+  .pub-schedule-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .pub-schedule-field { flex: 1 1 220px; }
   .pub-editor-pane { border: 1px solid var(--panel-border, #e4e6c3); border-radius: 12px; padding: 18px; background: var(--panel-bg, #fff); }
   .pub-form { display: grid; gap: 14px; }
   .pub-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }

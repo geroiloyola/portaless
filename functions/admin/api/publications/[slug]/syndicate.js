@@ -4,7 +4,7 @@
 
 import { withSecurityHeaders } from "../../../../_shared/security-headers.js";
 import { publicOriginFromEnv } from "../../../../_shared/public-origin.js";
-import { PUBLICATION_SLUG_RE } from "../../../../_shared/publications.js";
+import { isPublicationLive, PUBLICATION_SLUG_RE } from "../../../../_shared/publications.js";
 import { createPublicationsStore } from "../../../../_shared/publications-store.js";
 import { publishToAtProto, publishToMastodon } from "../../../../_shared/posse-client.js";
 import {
@@ -84,6 +84,16 @@ export async function handleSyndicatePost(context, opts = {}) {
     if (pub.status !== "published") {
       return json(
         { error: "draft_not_syndicatable", message: "Solo se pueden sindicar publicaciones con estado 'published'." },
+        409
+      );
+    }
+    if (!isPublicationLive(pub)) {
+      return json(
+        {
+          error: "publication_scheduled",
+          message: `La publicación está programada para ${pub.publishAt} y no puede sindicarse antes de esa fecha.`,
+          publishAt: pub.publishAt,
+        },
         409
       );
     }

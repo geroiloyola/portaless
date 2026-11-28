@@ -4,6 +4,7 @@
 // Returns 200 OK with { source: "node", publications: [] } when empty or unconfigured.
 
 import { withSecurityHeaders } from "./_shared/security-headers.js";
+import { isPublicationLive } from "./_shared/publications.js";
 import { createPublicationsStore } from "./_shared/publications-store.js";
 import { createPosseSyndicationStore } from "./_shared/posse-store.js";
 
@@ -15,7 +16,7 @@ export async function onRequestGet(context) {
   let posseStore = null;
   if (store) {
     try {
-      const rows = await store.listPublished();
+      const rows = (await store.listPublished()).filter((p) => isPublicationLive(p));
       try {
         posseStore = await createPosseSyndicationStore(env);
       } catch {
