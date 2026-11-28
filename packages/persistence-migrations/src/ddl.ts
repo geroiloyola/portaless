@@ -86,3 +86,22 @@ export const POSSE_SYNDICATIONS_TABLE_DDL =
 
 export const POSSE_SYNDICATIONS_SLUG_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_posse_syndications_slug ON posse_syndications(slug)";
+
+export const CONTENT_VOTES_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS content_votes (" +
+  "target_key TEXT NOT NULL, " +
+  "voter_did TEXT NOT NULL, " +
+  "vote INTEGER NOT NULL CHECK (vote IN (-1, 1)), " +
+  "jti TEXT NOT NULL UNIQUE, " +
+  "issued_at TEXT NOT NULL, " +
+  "signature TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL, " +
+  "PRIMARY KEY (target_key, voter_did))";
+
+export const CONTENT_VOTES_TARGET_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_content_votes_target_issued ON content_votes(target_key, issued_at DESC)";
+
+export const CONTENT_VOTE_JTIS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS content_vote_jtis (" +
+  "jti TEXT PRIMARY KEY, " +
+  "used_at TEXT NOT NULL)";
