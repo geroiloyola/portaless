@@ -20,6 +20,38 @@ const base = import.meta.env.BASE_URL;
 
   <div id="pub-node-banner" class="pub-banner pub-banner-error" role="alert" hidden></div>
 
+  <details id="gh-direct-details" class="gh-direct-panel">
+    <summary>Modo GitHub Directo (sin servidor)</summary>
+    <p class="gh-direct-note">
+      Para sitios 100 % estáticos en GitHub Pages. Usa un <strong>Fine-Grained PAT</strong> limitado
+      únicamente a este repositorio con permiso <code>Contents: Read and write</code>. El token vive
+      solo en <code>sessionStorage</code> de esta pestaña.
+    </p>
+    <div class="gh-direct-grid">
+      <label class="pub-field">
+        <span>Repositorio (owner/repo)</span>
+        <input type="text" id="gh-repo" placeholder="usuario/usuario.github.io" autocomplete="off" />
+      </label>
+      <label class="pub-field">
+        <span>Rama</span>
+        <input type="text" id="gh-branch" value="main" autocomplete="off" />
+      </label>
+      <label class="pub-field">
+        <span>Perfil</span>
+        <input type="text" id="gh-profile" value="starter" autocomplete="off" />
+      </label>
+      <label class="pub-field">
+        <span>Fine-Grained PAT</span>
+        <input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off" />
+      </label>
+    </div>
+    <div class="gh-direct-actions">
+      <button type="button" id="gh-connect-btn" class="pub-btn pub-btn-primary">Conectar</button>
+      <button type="button" id="gh-disconnect-btn" class="pub-btn" hidden>Desconectar / Borrar token</button>
+    </div>
+    <p id="gh-direct-status" class="pub-muted" role="status" aria-live="polite"></p>
+  </details>
+
   <div class="pub-workspace">
     <aside class="pub-sidebar" aria-label="Listado de Publications">
       <div class="pub-sidebar-head">
@@ -109,6 +141,22 @@ const base = import.meta.env.BASE_URL;
 
 <script>
   import { renderSafeMarkdown, slugifyTitle } from "../../lib/publications";
+  import {
+    clearGitHubSession,
+    commitBinaryFile,
+    commitTextFile,
+    deleteFile,
+    detectClientImageFormat,
+    listDirectory,
+    parsePublicationMarkdown,
+    readGitHubSession,
+    readTextFile,
+    sanitizeImageFilename,
+    saveGitHubSession,
+    serializePublicationMarkdown,
+    verifyRepoAccess,
+    type GitHubSessionConfig,
+  } from "../../lib/github-direct-commit";
 
   interface PublicationItem {
     slug: string;
@@ -275,8 +323,91 @@ const base = import.meta.env.BASE_URL;
     }
   }
 
+  const ghDetails = document.getElementById("gh-direct-details") as HTMLDetailsElement;
+  const ghRepoInput = document.getElementById("gh-repo") as HTMLInputElement;
+  const ghBranchInput = document.getElementById("gh-branch") as HTMLInputElement;
+  const ghProfileInput = document.getElementById("gh-profile") as HTMLInputElement;
+  const ghTokenInput = document.getElementById("gh-token") as HTMLInputElement;
+  const ghConnectBtn = document.getElementById("gh-connect-btn") as HTMLButtonElement;
+  const ghDisconnectBtn = document.getElementById("gh-disconnect-btn") as HTMLButtonElement;
+  const ghStatusEl = document.getElementById("gh-direct-status") as HTMLElement;
+
+  let ghSession: GitHubSessionConfig | null = readGitHubSession();
+  const ghShas = new Map<string, string>();
+
+  function applyGitHubUi(cfg: GitHubSessionConfig | null, message = ""): void {
+    if (cfg) {
+      ghDetails.open = true;
+      ghRepoInput.value = cfg.repo;
+      ghBranchInput.value = cfg.branch;
+      ghProfileInput.value = cfg.profile;
+      ghTokenInput.value = "";
+      ghDisconnectBtn.hidden = false;
+      ghStatusEl.textContent = message || `Conectado a ${cfg.repo} (${cfg.branch}, perfil ${cfg.profile}).`;
+    } else {
+      ghDisconnectBtn.hidden = true;
+      ghStatusEl.textContent = message;
+    }
+  }
+
+  if (ghSession) applyGitHubUi(ghSession);
+
+  ghConnectBtn.addEventListener("click", async () => {
+    ghStatusEl.textContent = "Verificando acceso en GitHub…";
+    try {
+      const saved = saveGitHubSession({
+        repo: ghRepoInput.value,
+        branch: ghBranchInput.value || "main",
+        profile: ghProfileInput.value || "starter",
+        token: ghTokenInput.value,
+      });
+      await verifyRepoAccess(saved);
+      ghSession = saved;
+      bannerEl.hidden = true;
+      applyGitHubUi(saved);
+      resetForm();
+      await refreshList();
+    } catch (err) {
+      clearGitHubSession();
+      ghSession = null;
+      applyGitHubUi(null, `No se pudo conectar: ${(err as Error).message}`);
+    }
+  });
+
+  ghDisconnectBtn.addEventListener("click", () => {
+    clearGitHubSession();
+    ghSession = null;
+    ghShas.clear();
+    applyGitHubUi(null, "Token borrado de sessionStorage.");
+    resetForm();
+    void refreshList();
+  });
+
   async function refreshList(): Promise<void> {
     listLoadingEl.hidden = false;
+    if (ghSession) {
+      try {
+        const entries = await listDirectory(ghSession, `site-profiles/${ghSession.profile}/posts`);
+        const items: PublicationItem[] = [];
+        for (const entry of entries) {
+          if (!entry.name.endsWith(".md")) continue;
+          const postSlug = entry.name.slice(0, -".md".length);
+          const file = await readTextFile(ghSession, entry.path);
+          if (!file) continue;
+          ghShas.set(postSlug, file.sha);
+          const parsed = parsePublicationMarkdown(file.content, postSlug);
+          items.push({ ...parsed, updatedAt: parsed.pubDate });
+        }
+        items.sort((a, b) => b.pubDate.localeCompare(a.pubDate));
+        listLoadingEl.hidden = true;
+        renderList(items);
+      } catch (err) {
+        listLoadingEl.hidden = true;
+        setFeedback("error", `No se pudo leer GitHub: ${(err as Error).message}`);
+      }
+      return;
+    }
+
     try {
       const res = await fetch(`${basePath}admin/api/publications`, { credentials: "same-origin" });
       if (res.status === 401) {
@@ -285,7 +416,8 @@ const base = import.meta.env.BASE_URL;
       }
       if (res.status === 404 || res.status === 501 || res.status === 503) {
         listLoadingEl.hidden = true;
-        showNodeUnavailable("El editor de Publications requiere un nodo con D1 o SQLite configurado (no disponible en hosting 100% estático).");
+        ghDetails.open = true;
+        showNodeUnavailable("El editor de Publications no detectó un nodo activo. Conecta tu Fine-Grained PAT en «Modo GitHub Directo» arriba para editar en GitHub Pages.");
         return;
       }
       if (!res.ok) {
@@ -298,7 +430,8 @@ const base = import.meta.env.BASE_URL;
       renderList(data.publications ?? []);
     } catch {
       listLoadingEl.hidden = true;
-      showNodeUnavailable("Sin conexión con la API de Publications del nodo.");
+      ghDetails.open = true;
+      showNodeUnavailable("Sin conexión con la API del nodo. Puedes usar «Modo GitHub Directo» arriba.");
     }
   }
 
@@ -315,9 +448,34 @@ const base = import.meta.env.BASE_URL;
       description: descInput.value.trim(),
       flairs: parseFlairsInput(flairsInput.value),
       status: targetStatus,
-      lang: langSelect.value,
+      lang: (langSelect.value === "en" ? "en" : "es") as "es" | "en",
       body: bodyTextarea.value,
     };
+
+    if (ghSession) {
+      try {
+        const md = serializePublicationMarkdown(payload);
+        const filePath = `site-profiles/${ghSession.profile}/posts/${slug}.md`;
+        const res = await commitTextFile(
+          ghSession,
+          filePath,
+          md,
+          `chore(publications): ${editingSlug ? "update" : "create"} ${slug}`,
+          ghShas.get(slug)
+        );
+        if (res.sha) ghShas.set(slug, res.sha);
+        loadIntoForm({
+          ...payload,
+          pubDate: new Date().toISOString().slice(0, 10),
+          updatedAt: new Date().toISOString(),
+        });
+        await refreshList();
+        setFeedback("ok", `Guardado en GitHub (${res.commitSha.slice(0, 7)}). GitHub Actions recompilará el sitio en unos segundos.`);
+      } catch (err) {
+        setFeedback("error", `Error al guardar en GitHub: ${(err as Error).message}`);
+      }
+      return;
+    }
 
     try {
       const isUpdate = editingSlug !== null;
@@ -367,6 +525,24 @@ const base = import.meta.env.BASE_URL;
     if (!deleteArmed) {
       deleteArmed = true;
       deleteBtn.textContent = "Confirmar eliminación";
+      return;
+    }
+    if (ghSession) {
+      try {
+        const filePath = `site-profiles/${ghSession.profile}/posts/${editingSlug}.md`;
+        const sha = ghShas.get(editingSlug) || (await readTextFile(ghSession, filePath))?.sha;
+        if (!sha) {
+          setFeedback("error", "No se encontró el archivo en GitHub.");
+          return;
+        }
+        await deleteFile(ghSession, filePath, `chore(publications): delete ${editingSlug}`, sha);
+        ghShas.delete(editingSlug);
+        resetForm();
+        await refreshList();
+        setFeedback("ok", "Publicación eliminada en GitHub.");
+      } catch (err) {
+        setFeedback("error", `Error al eliminar en GitHub: ${(err as Error).message}`);
+      }
       return;
     }
     try {
@@ -419,10 +595,26 @@ const base = import.meta.env.BASE_URL;
       return;
     }
     imgBtn.disabled = true;
-    imgStatusEl.textContent = "Subiendo y firmando imagen…";
+    imgStatusEl.textContent = ghSession ? "Subiendo imagen a GitHub…" : "Subiendo y firmando imagen…";
     try {
       const buf = await file.arrayBuffer();
-      const imageBase64 = bytesToBase64(new Uint8Array(buf));
+      const rawBytes = new Uint8Array(buf);
+      const alt = file.name.replace(/\.[^.]+$/, "").replace(/[\[\]]/g, "") || "Imagen";
+
+      if (ghSession) {
+        const fmt = detectClientImageFormat(rawBytes);
+        if (!fmt) {
+          imgStatusEl.textContent = "Cabecera binaria no válida: usa PNG, JPEG o WebP.";
+          return;
+        }
+        const filename = sanitizeImageFilename(alt, fmt.ext);
+        await commitBinaryFile(ghSession, `public/images/${filename}`, rawBytes, `chore(media): upload ${filename}`);
+        insertAtCursor(bodyTextarea, `![${alt}](${basePath}images/${filename})`);
+        imgStatusEl.textContent = "Imagen subida a public/images/ e insertada en el Markdown.";
+        return;
+      }
+
+      const imageBase64 = bytesToBase64(rawBytes);
       const res = await fetch(`${basePath}admin/api/cloud-images`, {
         method: "POST",
         credentials: "same-origin",
@@ -438,12 +630,13 @@ const base = import.meta.env.BASE_URL;
         imgStatusEl.textContent = body.message || `No se pudo subir la imagen (HTTP ${res.status}).`;
         return;
       }
-      const alt = file.name.replace(/\.[^.]+$/, "").replace(/[\[\]]/g, "") || "Imagen";
       const imgUrl = `${basePath}images/${encodeURIComponent(body.image.imageId)}`;
       insertAtCursor(bodyTextarea, `![${alt}](${imgUrl})`);
       imgStatusEl.textContent = "Imagen subida, firmada e insertada en el Markdown.";
-    } catch {
-      imgStatusEl.textContent = "No se pudo conectar con /admin/api/cloud-images.";
+    } catch (err) {
+      imgStatusEl.textContent = ghSession
+        ? `No se pudo subir la imagen a GitHub: ${(err as Error).message}`
+        : "No se pudo conectar con /admin/api/cloud-images.";
     } finally {
       imgBtn.disabled = false;
       imgFile.value = "";
@@ -454,6 +647,11 @@ const base = import.meta.env.BASE_URL;
 </script>
 
 <style>
+  .gh-direct-panel { margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--panel-border, #e4e6c3); border-radius: 10px; background: var(--panel-bg, #fff); }
+  .gh-direct-panel summary { cursor: pointer; font-weight: 600; }
+  .gh-direct-note { margin: 8px 0 10px; font-size: 0.85rem; color: var(--muted, #6e6653); line-height: 1.45; }
+  .gh-direct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; }
+  .gh-direct-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 6px; }
   .pub-admin-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
   .pub-breadcrumb { margin: 0 0 6px; font-size: 0.85rem; color: var(--muted, #6e6653); }
   .pub-admin-title { margin: 0; }
