@@ -39,8 +39,10 @@ import { validatePageLayout } from "@portaless/visual-elements/page-schema";
 import { createPageStore } from "@portaless/visual-elements/store-factory";
 import { emitActivity } from "@portaless/dashboard/activity";
 
+import { canManagePagesAndProposals } from "../../../src/lib/rbac.ts";
+
 function canWrite(role) {
-  return role === "admin";
+  return canManagePagesAndProposals(role);
 }
 
 export async function onRequestPut(context) {

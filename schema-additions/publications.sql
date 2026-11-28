@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS publications (
   lang TEXT NOT NULL DEFAULT 'es',
   pub_date TEXT NOT NULL,
   publish_at TEXT,
+  author_id TEXT,
   updated_at TEXT NOT NULL,
   updated_by TEXT
 );

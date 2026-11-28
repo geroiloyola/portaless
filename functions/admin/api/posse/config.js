@@ -2,6 +2,7 @@
 //   GET /admin/api/posse/config -> public metadata only (never secrets!)
 //   PUT /admin/api/posse/config -> admin-only encrypted credential update/clear with SSRF guard
 
+import { canManageNodeAdmin, canReadAdmin } from "../../../../src/lib/rbac.ts";
 import { withSecurityHeaders } from "../../../_shared/security-headers.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../../_shared/read-body-limited.js";
 import { validatePublicHttpsOrigin } from "../../../_shared/posse-client.js";
@@ -18,7 +19,11 @@ function json(body, status = 200) {
 
 export async function onRequestGet(context) {
   const { data, env } = context;
-  if (!data?.user) return json({ error: "unauthenticated" }, 401);
+  const user = data?.user;
+  if (!user) return json({ error: "unauthenticated" }, 401);
+  if (!canReadAdmin(user.role)) {
+    return json({ error: "forbidden" }, 403);
+  }
 
   const config = await getPublicPosseConfig(env);
   return json(config, 200);
@@ -28,7 +33,7 @@ export async function onRequestPut(context) {
   const { request, data, env } = context;
   const user = data?.user;
   if (!user) return json({ error: "unauthenticated" }, 401);
-  if (user.role !== "admin") {
+  if (!canManageNodeAdmin(user.role)) {
     return json({ error: "forbidden", message: "Se requiere rol 'admin' para configurar POSSE." }, 403);
   }
 

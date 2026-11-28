@@ -36,6 +36,7 @@ function rowToPublication(row) {
     lang: row.lang === "en" ? "en" : "es",
     pubDate: row.pub_date,
     publishAt: row.publish_at ?? null,
+    authorId: row.author_id ?? null,
     updatedAt: row.updated_at,
     updatedBy: row.updated_by ?? null,
   };
@@ -57,6 +58,11 @@ class D1PublicationsStore {
         } catch {
           // Column already exists.
         }
+        try {
+          await this.db.prepare("ALTER TABLE publications ADD COLUMN author_id TEXT").bind().run();
+        } catch {
+          // Column already exists.
+        }
       })().catch((err) => {
         this.ready = null;
         throw err;
@@ -68,7 +74,7 @@ class D1PublicationsStore {
   async listAll() {
     await this.ensureSchema();
     const { results } = await this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
       .bind(MAX_ROWS)
       .all();
     return (results ?? []).map(rowToPublication);
@@ -77,7 +83,7 @@ class D1PublicationsStore {
   async listPublished(now = new Date()) {
     await this.ensureSchema();
     const { results } = await this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
       .bind(MAX_ROWS)
       .all();
     return (results ?? []).map(rowToPublication).filter((p) => isPublicationLive(p, now));
@@ -86,7 +92,7 @@ class D1PublicationsStore {
   async getBySlug(slug) {
     await this.ensureSchema();
     const { results } = await this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
       .bind(slug)
       .all();
     return rowToPublication(results?.[0] ?? null);
@@ -97,7 +103,7 @@ class D1PublicationsStore {
     try {
       await this.db
         .prepare(
-          "INSERT INTO publications (slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          "INSERT INTO publications (slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         )
         .bind(
           pub.slug,
@@ -109,6 +115,7 @@ class D1PublicationsStore {
           pub.lang ?? "es",
           pub.pubDate,
           pub.publishAt ?? null,
+          pub.authorId ?? null,
           pub.updatedAt,
           pub.updatedBy ?? null
         )
@@ -174,25 +181,30 @@ class SqlitePublicationsStore {
     } catch {
       // Column already exists.
     }
+    try {
+      this.db.exec("ALTER TABLE publications ADD COLUMN author_id TEXT");
+    } catch {
+      // Column already exists.
+    }
   }
 
   async listAll() {
     const rows = this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
       .all(MAX_ROWS);
     return rows.map(rowToPublication);
   }
 
   async listPublished(now = new Date()) {
     const rows = this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
       .all(MAX_ROWS);
     return rows.map(rowToPublication).filter((p) => isPublicationLive(p, now));
   }
 
   async getBySlug(slug) {
     const row = this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
       .get(slug);
     return rowToPublication(row ?? null);
   }
@@ -201,7 +213,7 @@ class SqlitePublicationsStore {
     try {
       this.db
         .prepare(
-          "INSERT INTO publications (slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          "INSERT INTO publications (slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         )
         .run(
           pub.slug,
@@ -213,6 +225,7 @@ class SqlitePublicationsStore {
           pub.lang ?? "es",
           pub.pubDate,
           pub.publishAt ?? null,
+          pub.authorId ?? null,
           pub.updatedAt,
           pub.updatedBy ?? null
         );

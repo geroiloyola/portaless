@@ -2,6 +2,8 @@ import { createPageStore } from "@portaless/visual-elements/store-factory";
 import { diffPageLayouts } from "@portaless/visual-elements/revision-diff";
 import { emitActivity } from "@portaless/dashboard/activity";
 
+import { canManagePagesAndProposals } from "../../../src/lib/rbac.ts";
+
 function respond(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -11,7 +13,7 @@ function respond(body, status = 200) {
 
 function authorized(user) {
   if (!user) return respond({ error: "unauthenticated" }, 401);
-  if (user.role !== "admin") return respond({ error: "forbidden" }, 403);
+  if (!canManagePagesAndProposals(user.role)) return respond({ error: "forbidden" }, 403);
   return null;
 }
 

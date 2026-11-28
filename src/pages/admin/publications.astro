@@ -19,6 +19,7 @@ const base = import.meta.env.BASE_URL;
   </div>
 
   <div id="pub-node-banner" class="pub-banner pub-banner-error" role="alert" hidden></div>
+  <div id="pub-role-notice" class="pub-banner" role="status" hidden></div>
 
   <details id="gh-direct-details" class="gh-direct-panel">
     <summary>Modo GitHub Directo (sin servidor)</summary>
@@ -197,6 +198,15 @@ const base = import.meta.env.BASE_URL;
 </BaseLayout>
 
 <script>
+  import {
+    canCreatePublicationDraft,
+    canDeletePublication,
+    canEditPublication,
+    canManageNodeAdmin,
+    canPublishOrSchedule,
+    canTriggerPosseSyndication,
+    canUploadImages,
+  } from "../../lib/rbac";
   import { getPublicationDisplayStatus, renderSafeMarkdown, slugifyTitle } from "../../lib/publications";
   import {
     clearGitHubSession,
@@ -225,6 +235,7 @@ const base = import.meta.env.BASE_URL;
     lang: "es" | "en";
     pubDate: string;
     publishAt?: string | null;
+    authorId?: string | null;
     updatedAt: string;
   }
 
@@ -265,9 +276,79 @@ const base = import.meta.env.BASE_URL;
   const imgFile = document.getElementById("pub-img-file") as HTMLInputElement;
   const imgStatusEl = document.getElementById("pub-img-status") as HTMLElement;
 
+  const roleNoticeEl = document.getElementById("pub-role-notice") as HTMLElement;
+  const posseDetailsEl = document.getElementById("posse-config-details") as HTMLDetailsElement;
+  const scheduleBoxEl = document.querySelector<HTMLElement>(".pub-schedule-box");
+
   let editingSlug: string | null = null;
+  let editingPub: PublicationItem | null = null;
   let slugManuallyEdited = false;
   let deleteArmed = false;
+  let currentUser: { id: string | null; role: string } | null = null;
+
+  function applyRoleUi(targetPub: PublicationItem | null = editingPub): void {
+    if (ghSession || !currentUser) {
+      roleNoticeEl.hidden = true;
+      return;
+    }
+    const role = currentUser.role;
+    const canDraft = canCreatePublicationDraft(role);
+    const canPublish = canPublishOrSchedule(role);
+    const canSyndicate = canTriggerPosseSyndication(role);
+    const canNodeAdmin = canManageNodeAdmin(role);
+    const canImg = canUploadImages(role);
+    const canEditTarget = targetPub
+      ? canEditPublication(role, currentUser.id, targetPub)
+      : canDraft;
+    const canDeleteTarget = targetPub
+      ? canDeletePublication(role, currentUser.id, targetPub)
+      : false;
+
+    roleNoticeEl.hidden = false;
+    if (role === "author") {
+      roleNoticeEl.textContent =
+        "Rol: Autor — puedes crear y editar tus borradores; un Editor o Admin debe publicarlos.";
+    } else if (role === "editor") {
+      roleNoticeEl.textContent =
+        "Rol: Editor — puedes editar, programar, publicar y sindicar Publications. La configuración POSSE es solo Admin.";
+    } else if (role === "viewer") {
+      roleNoticeEl.textContent = "Rol: Lector (solo lectura).";
+    } else {
+      roleNoticeEl.hidden = true;
+    }
+
+    newBtn.hidden = !canDraft;
+    imgBtn.disabled = !canImg || !canEditTarget;
+    posseDetailsEl.hidden = !canNodeAdmin;
+    if (!canSyndicate) syndicateBtn.hidden = true;
+
+    const pubOpt = statusSelect.querySelector<HTMLOptionElement>('option[value="published"]');
+    if (pubOpt) pubOpt.disabled = !canPublish;
+    if (!canPublish) {
+      statusSelect.value = "draft";
+      togglePublishBtn.hidden = true;
+      if (scheduleBoxEl) scheduleBoxEl.hidden = true;
+    } else {
+      togglePublishBtn.hidden = false;
+      if (scheduleBoxEl) scheduleBoxEl.hidden = false;
+    }
+
+    titleInput.readOnly = !canEditTarget;
+    descInput.readOnly = !canEditTarget;
+    flairsInput.readOnly = !canEditTarget;
+    bodyTextarea.readOnly = !canEditTarget;
+    statusSelect.disabled = !canEditTarget || !canPublish;
+    langSelect.disabled = !canEditTarget;
+    saveDraftBtn.disabled = !canEditTarget;
+    saveDraftBtn.hidden = !canDraft;
+
+    if (targetPub) {
+      deleteBtn.hidden = !canDeleteTarget;
+      if (!canEditTarget && role === "author") {
+        setFeedback("error", "Solo lectura: solo puedes editar tus propios borradores.");
+      }
+    }
+  }
 
   function isoToLocalDatetimeInput(iso: string | null | undefined): string {
     if (!iso) return "";
@@ -337,6 +418,7 @@ const base = import.meta.env.BASE_URL;
 
   function resetForm(): void {
     editingSlug = null;
+    editingPub = null;
     slugManuallyEdited = false;
     deleteArmed = false;
     titleInput.value = "";
@@ -357,11 +439,13 @@ const base = import.meta.env.BASE_URL;
     togglePublishBtn.textContent = "Publicar";
     updateScheduleUi();
     setFeedback("ok", "");
+    applyRoleUi(null);
     switchTab("edit");
   }
 
   function loadIntoForm(pub: PublicationItem): void {
     editingSlug = pub.slug;
+    editingPub = pub;
     slugManuallyEdited = true;
     deleteArmed = false;
     titleInput.value = pub.title;
@@ -380,7 +464,7 @@ const base = import.meta.env.BASE_URL;
     if (displayStatus === "published") {
       viewLink.hidden = false;
       viewLink.href = `${basePath}blog/${encodeURIComponent(pub.slug)}/`;
-      syndicateBtn.hidden = Boolean(ghSession);
+      syndicateBtn.hidden = Boolean(ghSession) || (currentUser ? !canTriggerPosseSyndication(currentUser.role) : false);
       togglePublishBtn.textContent = "Pasar a borrador";
       if (!ghSession) void loadSyndications(pub.slug);
     } else if (displayStatus === "scheduled") {
@@ -398,6 +482,7 @@ const base = import.meta.env.BASE_URL;
     }
     updateScheduleUi();
     setFeedback("ok", "");
+    applyRoleUi(pub);
     switchTab("edit");
   }
 
@@ -974,6 +1059,22 @@ const base = import.meta.env.BASE_URL;
     }
   });
 
+  async function loadCurrentUser(): Promise<void> {
+    if (ghSession) return;
+    try {
+      const res = await fetch(`${basePath}admin/api/me`, { credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = (await res.json()) as { id?: string | null; role?: string };
+      if (data && typeof data.role === "string") {
+        currentUser = { id: data.id ?? null, role: data.role };
+        applyRoleUi();
+      }
+    } catch {
+      // Static host or offline fallback
+    }
+  }
+
+  void loadCurrentUser();
   refreshList();
   void refreshPosseConfig();
 </script>

@@ -16,6 +16,8 @@ import { isTrustedRequestOrigin } from "../_shared/request-origin.js";
 import { assertBodySizeLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { getCookie } from "../_shared/request-security.js";
 
+import { isValidRole, resolveUserId } from "../../src/lib/rbac.ts";
+
 const MAX_ADMIN_MUTATION_BODY_BYTES = 8 * 1024 * 1024;
 
 function jsonError(error, status) {
@@ -64,12 +66,21 @@ export async function onRequest(context) {
     });
   }
 
+  if (!isValidRole(session.role)) {
+    return jsonError("forbidden", 403);
+  }
+
+  const enrichedUser = {
+    ...session,
+    userId: resolveUserId(session),
+  };
+
   // Expuesto como `user` (no solo `session`) porque los endpoints de
   // escritura bajo /admin/* (ver functions/admin/pages/[slug].js) leen
   // context.data.user.role para el guard de permisos server-side. Se
   // mantiene tambien `session` como alias por compatibilidad con codigo
   // existente que ya lo consuma.
-  context.data = { ...(context.data || {}), user: session, session };
+  context.data = { ...(context.data || {}), user: enrichedUser, session: enrichedUser };
 
   return next();
 }

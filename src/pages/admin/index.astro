@@ -68,6 +68,7 @@ const riskIdMapJson = JSON.stringify(riskById);
       <h1 class="ai-page-title">Panel de administración</h1>
       <p class="ai-page-subtitle">Accesos directos a las herramientas de administración del sitio.</p>
     </div>
+    <span id="admin-role-badge" class="ai-role-badge" hidden></span>
     <AdminLogoutButton />
   </div>
 
@@ -305,6 +306,25 @@ const riskIdMapJson = JSON.stringify(riskById);
     if (!siteId) return;
     window.location.href = `/admin/site-trust/${encodeURIComponent(siteId)}/self`;
   });
+
+  const roleBadge = document.getElementById("admin-role-badge");
+  if (roleBadge) {
+    fetch("/admin/api/me", { credentials: "same-origin" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.role) {
+          const labels: Record<string, string> = {
+            admin: "Rol: Admin",
+            editor: "Rol: Editor",
+            author: "Rol: Autor",
+            viewer: "Rol: Lector",
+          };
+          roleBadge.textContent = labels[data.role] || `Rol: ${data.role}`;
+          roleBadge.hidden = false;
+        }
+      })
+      .catch(() => {});
+  }
 </script>
 
 <script>

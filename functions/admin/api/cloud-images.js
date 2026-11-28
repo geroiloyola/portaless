@@ -43,6 +43,7 @@ import { allowActionRequest } from "@portaless/auth/rate-limit";
 import { clientIpFromHeaders } from "@portaless/auth/password-reset-rate-limit";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../_shared/read-body-limited.js";
 import { detectImageContentType } from "../../_shared/image-sniff.js";
+import { canManagePagesAndProposals, canUploadImages } from "../../../src/lib/rbac.ts";
 import { withSecurityHeaders } from "../../_shared/security-headers.js";
 
 const SITE_ID = IMAGE_SITE_ID;
@@ -62,7 +63,7 @@ async function allowImageWrite(request, env, user) {
 }
 
 function canWrite(role) {
-  return role === "admin";
+  return canUploadImages(role);
 }
 
 function json(body, status = 200) {
@@ -186,8 +187,8 @@ export async function onRequestDelete(context) {
 
   const user = data?.user;
   if (!user) return json({ error: "unauthenticated" }, 401);
-  if (!canWrite(user.role)) {
-    return json({ error: "forbidden", message: `El rol '${user.role}' no tiene permiso de escritura. Se requiere rol 'admin'.` }, 403);
+  if (!canManagePagesAndProposals(user.role)) {
+    return json({ error: "forbidden", message: `El rol '${user.role}' no tiene permiso para eliminar imágenes. Se requiere rol 'editor' o 'admin'.` }, 403);
   }
 
   let body;
