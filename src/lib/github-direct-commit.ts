@@ -40,6 +40,7 @@ export interface ParsedPublicationMarkdown {
   title: string;
   description: string;
   pubDate: string;
+  publishAt?: string | null;
   status: "draft" | "published";
   flairs: string[];
   lang: "es" | "en";
@@ -542,6 +543,7 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
   let title = slug;
   let description = "";
   let pubDate = new Date().toISOString().slice(0, 10);
+  let publishAt: string | null = null;
   let draft = false;
   let flairs: string[] = [];
   let lang: "es" | "en" = "es";
@@ -573,6 +575,11 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
       else if (key === "pubDate") {
         const cleanDate = unquoteYaml(val);
         if (Number.isFinite(Date.parse(cleanDate))) pubDate = cleanDate;
+      } else if (key === "publishAt") {
+        const cleanPublishAt = unquoteYaml(val);
+        if (cleanPublishAt && Number.isFinite(Date.parse(cleanPublishAt))) {
+          publishAt = new Date(cleanPublishAt).toISOString();
+        }
       } else if (key === "draft") {
         draft = val.toLowerCase() === "true";
       } else if (key === "lang") {
@@ -598,6 +605,7 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
     title,
     description,
     pubDate,
+    ...(publishAt ? { publishAt } : {}),
     status: draft ? "draft" : "published",
     flairs: flairs.slice(0, 10),
     lang,
@@ -614,6 +622,7 @@ export function serializePublicationMarkdown(pub: {
   title: string;
   description?: string;
   pubDate?: string;
+  publishAt?: string | null;
   status: "draft" | "published";
   flairs?: string[];
   lang?: "es" | "en";
@@ -629,6 +638,7 @@ export function serializePublicationMarkdown(pub: {
       lang: pub.lang ?? "es",
       body: pub.body,
       ...(pub.pubDate ? { pubDate: pub.pubDate } : {}),
+      ...(pub.publishAt !== undefined ? { publishAt: pub.publishAt } : {}),
     },
     { partial: false }
   );
@@ -639,6 +649,7 @@ export function serializePublicationMarkdown(pub: {
     title: string;
     description: string;
     pubDate: string;
+    publishAt: string | null;
     status: "draft" | "published";
     flairs: string[];
     lang: "es" | "en";
@@ -653,6 +664,9 @@ export function serializePublicationMarkdown(pub: {
     lines.push(`description: ${yamlString(v.description)}`);
   }
   lines.push(`pubDate: ${v.pubDate.slice(0, 10)}`);
+  if (v.publishAt) {
+    lines.push(`publishAt: ${yamlString(v.publishAt)}`);
+  }
   lines.push(`draft: ${v.status === "draft" ? "true" : "false"}`);
   if (v.flairs.length > 0) {
     lines.push(`flairs: [${v.flairs.map(yamlString).join(", ")}]`);

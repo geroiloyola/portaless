@@ -217,6 +217,12 @@ export const MIGRATIONS: readonly Migration[] = [
       posse_syndications: ["id", "slug", "provider", "remote_uri", "remote_url", "status", "error_message", "created_at", "updated_at"],
     },
   },
+  {
+    version: 14,
+    name: "publications_publish_at",
+    statements: [],
+    addColumns: [{ table: "publications", column: "publish_at", type: "TEXT" }],
+  },
 ];
 
 /**
@@ -232,7 +238,7 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   auth_rate_limits: ["bucket", "window_start", "count"],
   permission_grants: ["subject_type", "subject_id", "capability_id", "granted", "granted_at", "granted_by"],
   pages: ["slug", "layout_json", "updated_at", "updated_by", "publication_id", "revision_id", "revision_no", "content_hash"],
-  publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "updated_at", "updated_by"],
+  publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "publish_at", "updated_at", "updated_by"],
   posse_syndications: ["id", "slug", "provider", "remote_uri", "remote_url", "status", "error_message", "created_at", "updated_at"],
   page_revisions: ["revision_id", "publication_id", "slug", "revision_no", "parent_revision_id", "content_hash", "layout_json", "created_at", "created_by", "approved_at", "approved_by"],
   page_revision_evidence: ["evidence_id", "revision_id", "observed_at", "source", "rules_version", "sample_size", "weight", "calculation_json", "proof_json", "recorded_at"],

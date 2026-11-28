@@ -14,6 +14,7 @@ export interface SearchIndexPostInput {
     title: string;
     description?: string;
     pubDate: Date | string;
+    publishAt?: Date | string | null;
     draft?: boolean;
     tags?: string[];
     lang?: string;
@@ -24,6 +25,7 @@ export interface BuildSearchIndexInput {
   pages: readonly ContentPage[];
   posts: readonly SearchIndexPostInput[];
   basePath?: string;
+  now?: Date;
 }
 
 function normalizeBasePath(basePath = "/"): string {
@@ -78,6 +80,7 @@ export function buildSearchIndexItems(input: BuildSearchIndexInput): SearchEntry
         pubDate: p.data.pubDate instanceof Date ? p.data.pubDate : new Date(p.data.pubDate),
       },
     })),
+    input.now,
   );
 
   for (const post of visiblePosts) {

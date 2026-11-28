@@ -9,6 +9,7 @@ import { createPublicationsStore } from "../_shared/publications-store.js";
 import { createPosseSyndicationStore } from "../_shared/posse-store.js";
 import {
   escapeHtml,
+  isPublicationLive,
   PUBLICATION_SLUG_RE,
   renderSafeMarkdown,
 } from "../_shared/publications.js";
@@ -127,7 +128,7 @@ export async function onRequestGet(context) {
     store = await createPublicationsStore(env);
     if (!store) return next();
     pub = await store.getBySlug(rawSlug);
-    if (pub && pub.status === "published") {
+    if (pub && isPublicationLive(pub)) {
       try {
         posseStore = await createPosseSyndicationStore(env);
         if (posseStore) syndications = await posseStore.listBySlug(rawSlug);
@@ -144,7 +145,7 @@ export async function onRequestGet(context) {
 
   if (!pub) return next();
 
-  if (pub.status !== "published") {
+  if (!isPublicationLive(pub)) {
     return withSecurityHeaders(
       new Response("Not Found", {
         status: 404,

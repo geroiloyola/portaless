@@ -11,6 +11,7 @@ const posts = defineCollection({
     title: z.string(),
     description: z.string().optional(),
     pubDate: z.date(),
+    publishAt: z.coerce.date().optional(),
     draft: z.boolean().default(false),
     private: z.boolean().default(false),
     flairs: z.array(z.string()).optional(),
