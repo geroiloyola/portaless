@@ -4,7 +4,7 @@
 // Todos los campos nuevos son OPCIONALES para no romper UserRecord/
 // SessionRecord ya persistidos por D1UsersStore/SqliteUsersStore de v0.0.6.
 
-export type Role = "admin" | "viewer";
+export type Role = "admin" | "editor" | "author" | "viewer";
 
 export type AuthProvider = "password" | "oauth";
 

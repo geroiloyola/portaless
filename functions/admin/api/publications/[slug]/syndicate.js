@@ -2,6 +2,7 @@
 //   GET  /admin/api/publications/:slug/syndicate -> list mirrors for slug
 //   POST /admin/api/publications/:slug/syndicate -> syndicate published post (idempotent & non-blocking)
 
+import { canReadAdmin, canTriggerPosseSyndication } from "../../../../../src/lib/rbac.ts";
 import { withSecurityHeaders } from "../../../../_shared/security-headers.js";
 import { publicOriginFromEnv } from "../../../../_shared/public-origin.js";
 import { isPublicationLive, PUBLICATION_SLUG_RE } from "../../../../_shared/publications.js";
@@ -29,6 +30,7 @@ function parseSlug(params) {
 export async function onRequestGet(context) {
   const { data, env, params } = context;
   if (!data?.user) return json({ error: "unauthenticated" }, 401);
+  if (!canReadAdmin(data.user.role)) return json({ error: "forbidden" }, 403);
 
   const slug = parseSlug(params);
   if (!slug) return json({ error: "invalid_slug" }, 400);
@@ -50,8 +52,8 @@ export async function handleSyndicatePost(context, opts = {}) {
 
   const user = data?.user;
   if (!user) return json({ error: "unauthenticated" }, 401);
-  if (user.role !== "admin") {
-    return json({ error: "forbidden", message: "Se requiere rol 'admin' para sindicar publicaciones." }, 403);
+  if (!canTriggerPosseSyndication(user.role)) {
+    return json({ error: "forbidden", message: "Se requiere rol 'editor' o 'admin' para sindicar publicaciones." }, 403);
   }
 
   const slug = parseSlug(params);
