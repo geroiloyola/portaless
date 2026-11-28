@@ -245,6 +245,22 @@ const scopeItems: Array<{ value: string; label: string }> = [
   <h1>{c.heading}</h1>
   <p class="explore-intro">{exploreIntro}</p>
 
+  <form role="search" class="explore-search" id="explore-search-form" data-search-index={`${base}search-index.json`}>
+    <label class="explore-order-label" for="explore-search-input">{locale === "es" ? "Buscar" : "Search"}</label>
+    <input
+      type="search"
+      id="explore-search-input"
+      name="q"
+      class="explore-search-input"
+      placeholder={locale === "es" ? "Filtrar Páginas y Publications..." : "Filter Pages and Publications..."}
+      autocomplete="off"
+      maxlength="120"
+    />
+    <a class="explore-search-link" href={`${base}search/`}>
+      {locale === "es" ? "Búsqueda completa" : "Full search"}
+    </a>
+  </form>
+
   <div class="explore-scope">
     <span class="explore-order-label">{scopeLabelText}</span>
     <div class="explore-order-pills" role="radiogroup" aria-label={scopeLabelText}>
@@ -421,6 +437,13 @@ const scopeItems: Array<{ value: string; label: string }> = [
 </BaseLayout>
 
 <script>
+  import {
+    normalizeSearchText,
+    searchIndex,
+    tokenizeSearchQuery,
+    type SearchEntry,
+  } from "../lib/static-search";
+
   interface NodeScoreEntry {
     top: number;
     confidence: number;
@@ -439,11 +462,16 @@ const scopeItems: Array<{ value: string; label: string }> = [
   const NODE_NOTES: Record<string, string> = parsedNotes.node ?? {};
   const status = document.getElementById("explore-order-status");
   const aboutEl = document.querySelector<HTMLElement>(".explore-about");
+  const searchForm = document.getElementById("explore-search-form") as HTMLFormElement | null;
+  const searchInput = document.getElementById("explore-search-input") as HTMLInputElement | null;
 
   let activeScope = "all";
   let activeScopeLabel = "";
   let activeCriterion = "new";
+  let activeQuery = "";
   let hasNodeSignals = false;
+  let searchIndexEntries: SearchEntry[] | null = null;
+  let searchIndexRequested = false;
 
   function normalizeExploreKey(raw: string | null): string | null {
     if (!raw) return null;
@@ -471,6 +499,7 @@ const scopeItems: Array<{ value: string; label: string }> = [
     params.delete("flair");
     params.delete("scope");
     params.delete("order");
+    params.delete("q");
     if (activeScope.startsWith("flair:")) {
       params.set("flair", activeScope.slice("flair:".length));
     } else if (activeScope !== "all") {
@@ -479,9 +508,31 @@ const scopeItems: Array<{ value: string; label: string }> = [
     if (activeCriterion !== "new") {
       params.set("order", activeCriterion);
     }
+    if (activeQuery.trim()) {
+      params.set("q", activeQuery.trim());
+    }
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
+  }
+
+  function buildMatchedUrlKeys(query: string): Set<string> | null {
+    if (!searchIndexEntries || !query.trim()) return null;
+    const results = searchIndex(searchIndexEntries, query, { limit: 200 });
+    const keys = new Set<string>();
+    for (const result of results) {
+      const key = normalizeExploreKey(result.entry.url);
+      if (key) keys.add(key);
+    }
+    return keys;
+  }
+
+  function cardMatchesLocalTokens(card: HTMLElement, tokens: string[]): boolean {
+    if (tokens.length === 0) return true;
+    const haystack = normalizeSearchText(
+      `${card.textContent || ""} ${card.getAttribute("data-flairs") || ""}`,
+    );
+    return tokens.every((token) => haystack.includes(token));
   }
 
   function applyScope(scope: string, label: string, pushHistory = true): void {
@@ -489,27 +540,37 @@ const scopeItems: Array<{ value: string; label: string }> = [
     activeScopeLabel = label;
     const isFlair = scope.startsWith("flair:");
     const targetFlair = isFlair ? scope.slice("flair:".length) : "";
+    const trimmedQuery = activeQuery.trim();
+    const queryTokens = tokenizeSearchQuery(trimmedQuery);
+    const indexedMatches = trimmedQuery ? buildMatchedUrlKeys(trimmedQuery) : null;
 
     document.querySelectorAll<HTMLElement>("section[data-explore-section]").forEach((sec) => {
       const secName = sec.getAttribute("data-explore-section") || "";
       const cards = Array.from(sec.querySelectorAll<HTMLElement>(".explore-card"));
+      const matchesPages = scope === "pages" && (secName === "pages" || secName === "home");
+      const sectionMatchesScope =
+        isFlair || scope === "all" || secName === scope || matchesPages;
 
-      if (isFlair) {
-        let visibleCount = 0;
-        cards.forEach((card) => {
-          const flairs = (card.getAttribute("data-flairs") || "").split(",").filter(Boolean);
-          const match = flairs.includes(targetFlair);
-          card.hidden = !match;
-          if (match) visibleCount += 1;
-        });
-        sec.hidden = visibleCount === 0;
-      } else {
-        cards.forEach((card) => {
-          card.hidden = false;
-        });
-        const matchesPages = scope === "pages" && (secName === "pages" || secName === "home");
-        sec.hidden = scope !== "all" && secName !== scope && !matchesPages;
-      }
+      let visibleCount = 0;
+      cards.forEach((card) => {
+        const flairs = (card.getAttribute("data-flairs") || "").split(",").filter(Boolean);
+        const scopeMatch = isFlair ? flairs.includes(targetFlair) : sectionMatchesScope;
+        let queryMatch = true;
+        if (queryTokens.length > 0) {
+          const cardKey = normalizeExploreKey(
+            card.getAttribute("data-explore-key") || card.getAttribute("href"),
+          );
+          if (indexedMatches && cardKey && indexedMatches.has(cardKey)) {
+            queryMatch = true;
+          } else {
+            queryMatch = cardMatchesLocalTokens(card, queryTokens);
+          }
+        }
+        const match = scopeMatch && queryMatch;
+        card.hidden = !match;
+        if (match) visibleCount += 1;
+      });
+      sec.hidden = !sectionMatchesScope || visibleCount === 0;
     });
 
     reorder(activeCriterion, pushHistory);
@@ -597,10 +658,42 @@ const scopeItems: Array<{ value: string; label: string }> = [
   const scopeInputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="explore-scope"]'));
   const orderInputs = Array.from(document.querySelectorAll<HTMLInputElement>('input[name="explore-order"]'));
 
+  function ensureSearchIndexLoaded(): void {
+    if (searchIndexRequested || typeof fetch !== "function") return;
+    const indexUrl = searchForm?.getAttribute("data-search-index");
+    if (!indexUrl) return;
+    searchIndexRequested = true;
+    fetch(indexUrl, { headers: { Accept: "application/json" } })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        const list = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.entries)
+            ? payload.entries
+            : null;
+        if (list) {
+          searchIndexEntries = list as SearchEntry[];
+          if (activeQuery.trim()) {
+            applyScope(activeScope, activeScopeLabel, false);
+          }
+        }
+      })
+      .catch(() => {
+        // Silent fallback to local card text filtering.
+      });
+  }
+
   const urlParams = new URLSearchParams(window.location.search);
   const flairParam = urlParams.get("flair");
   const scopeParam = urlParams.get("scope");
   const orderParam = urlParams.get("order");
+  const queryParam = urlParams.get("q");
+
+  if (queryParam) {
+    activeQuery = queryParam.slice(0, 120);
+    if (searchInput) searchInput.value = activeQuery;
+    ensureSearchIndexLoaded();
+  }
 
   const desiredScopeValue = flairParam ? `flair:${flairParam}` : (scopeParam || "all");
   const matchedScope = scopeInputs.find((el) => el.value === desiredScopeValue);
@@ -618,6 +711,23 @@ const scopeItems: Array<{ value: string; label: string }> = [
   orderInputs.forEach((el) => {
     el.addEventListener("change", () => reorder(el.value, true));
   });
+
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      activeQuery = searchInput.value;
+      ensureSearchIndexLoaded();
+      applyScope(activeScope, activeScopeLabel, true);
+    });
+  }
+
+  if (searchForm) {
+    searchForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (searchInput) activeQuery = searchInput.value;
+      ensureSearchIndexLoaded();
+      applyScope(activeScope, activeScopeLabel, true);
+    });
+  }
 
   const initialScope = scopeInputs.find((el) => el.checked) ?? scopeInputs[0];
   const initialOrder = orderInputs.find((el) => el.checked) ?? orderInputs[0];
@@ -658,8 +768,11 @@ const scopeItems: Array<{ value: string; label: string }> = [
   .explore-about summary { cursor: pointer; font-weight: 600; }
   .explore-about p { max-width: 80ch; line-height: 1.6; }
 
+  .explore-search,
   .explore-scope,
   .explore-order { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 14px 0 4px; }
+  .explore-search-input { flex: 1 1 220px; max-width: 380px; min-height: 38px; padding: 6px 14px; border: 1px solid var(--panel-border, #e4e6c3); border-radius: 999px; background: var(--panel-bg, #fff); color: var(--text, #261c15); font-size: 0.9rem; }
+  .explore-search-link { font-size: 0.84rem; font-weight: 600; color: var(--accent-text, #5a6b24); text-decoration: underline; text-underline-offset: 2px; }
   .explore-order-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted, #6e6653); font-weight: 700; min-width: 64px; }
   .explore-order-pills { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px; border: 1px solid var(--panel-border, #e4e6c3); border-radius: 999px; background: var(--panel-bg, #fff); }
   .explore-scope-divider { display: inline-block; width: 1px; height: 18px; background: var(--panel-border, #e4e6c3); margin: 0 4px; }
