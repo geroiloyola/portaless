@@ -52,6 +52,49 @@ const base = import.meta.env.BASE_URL;
     <p id="gh-direct-status" class="pub-muted" role="status" aria-live="polite"></p>
   </details>
 
+  <details id="posse-config-details" class="gh-direct-panel">
+    <summary>Sindicación POSSE (Bluesky / Mastodon)</summary>
+    <p class="gh-direct-note">
+      Configura tus credenciales de AT Protocol (Bluesky) o Mastodon en este nodo para sindicar
+      artículos publicados con enlaces espejo <code>rel="syndication"</code>. Los secretos se cifran
+      en el servidor y nunca se reimprimen.
+    </p>
+    <div id="posse-static-notice" class="pub-muted" hidden>
+      La sindicación automática POSSE requiere un nodo activo (Cloudflare D1 o Node/Docker). En modo
+      GitHub Directo / estático no está disponible.
+    </div>
+    <div id="posse-config-fields">
+      <div class="gh-direct-grid">
+        <label class="pub-field">
+          <span>Bluesky PDS URL <span id="posse-bsky-badge" class="pub-badge" hidden>Configurado</span></span>
+          <input type="url" id="posse-bsky-pds" value="https://bsky.social" placeholder="https://bsky.social" autocomplete="off" />
+        </label>
+        <label class="pub-field">
+          <span>Bluesky Handle / DID</span>
+          <input type="text" id="posse-bsky-id" placeholder="tu.bsky.social" autocomplete="off" />
+        </label>
+        <label class="pub-field">
+          <span>Bluesky App Password</span>
+          <input type="password" id="posse-bsky-pass" placeholder="xxxx-xxxx-xxxx-xxxx" autocomplete="off" />
+        </label>
+      </div>
+      <div class="gh-direct-grid">
+        <label class="pub-field">
+          <span>Mastodon Instancia URL <span id="posse-masto-badge" class="pub-badge" hidden>Configurado</span></span>
+          <input type="url" id="posse-masto-url" placeholder="https://mastodon.social" autocomplete="off" />
+        </label>
+        <label class="pub-field">
+          <span>Mastodon Access Token</span>
+          <input type="password" id="posse-masto-token" placeholder="Token de aplicación" autocomplete="off" />
+        </label>
+      </div>
+      <div class="gh-direct-actions">
+        <button type="button" id="posse-save-config-btn" class="pub-btn pub-btn-secondary">Guardar credenciales POSSE</button>
+      </div>
+      <p id="posse-config-status" class="pub-muted" role="status" aria-live="polite"></p>
+    </div>
+  </details>
+
   <div class="pub-workspace">
     <aside class="pub-sidebar" aria-label="Listado de Publications">
       <div class="pub-sidebar-head">
@@ -130,9 +173,11 @@ const base = import.meta.env.BASE_URL;
         <div class="pub-actions">
           <button type="button" id="pub-save-draft" class="pub-btn pub-btn-secondary">Guardar borrador</button>
           <button type="button" id="pub-toggle-publish" class="pub-btn pub-btn-primary">Publicar</button>
+          <button type="button" id="pub-syndicate-btn" class="pub-btn pub-btn-secondary" hidden>Sindicar (Bluesky / Mastodon)</button>
           <a id="pub-view-link" class="pub-btn pub-btn-secondary" href="#" target="_blank" rel="noopener noreferrer" hidden>Ver publicada</a>
           <button type="button" id="pub-delete-btn" class="pub-btn pub-btn-danger" hidden>Eliminar</button>
         </div>
+        <div id="pub-syndicate-results" class="pub-syndicate-results" hidden></div>
         <p id="pub-feedback" class="pub-feedback" role="status" aria-live="polite"></p>
       </form>
     </section>
@@ -240,6 +285,9 @@ const base = import.meta.env.BASE_URL;
     deleteBtn.hidden = true;
     deleteBtn.textContent = "Eliminar";
     viewLink.hidden = true;
+    syndicateBtn.hidden = true;
+    syndicateResultsEl.hidden = true;
+    syndicateResultsEl.innerHTML = "";
     togglePublishBtn.textContent = "Publicar";
     setFeedback("ok", "");
     switchTab("edit");
@@ -263,9 +311,14 @@ const base = import.meta.env.BASE_URL;
     if (pub.status === "published") {
       viewLink.hidden = false;
       viewLink.href = `${basePath}blog/${encodeURIComponent(pub.slug)}/`;
+      syndicateBtn.hidden = Boolean(ghSession);
       togglePublishBtn.textContent = "Pasar a borrador";
+      if (!ghSession) void loadSyndications(pub.slug);
     } else {
       viewLink.hidden = true;
+      syndicateBtn.hidden = true;
+      syndicateResultsEl.hidden = true;
+      syndicateResultsEl.innerHTML = "";
       togglePublishBtn.textContent = "Publicar";
     }
     setFeedback("ok", "");
@@ -643,7 +696,183 @@ const base = import.meta.env.BASE_URL;
     }
   });
 
+  const syndicateBtn = document.getElementById("pub-syndicate-btn") as HTMLButtonElement;
+  const syndicateResultsEl = document.getElementById("pub-syndicate-results") as HTMLElement;
+  const posseStaticNotice = document.getElementById("posse-static-notice") as HTMLElement;
+  const posseConfigFields = document.getElementById("posse-config-fields") as HTMLElement;
+  const posseBskyBadge = document.getElementById("posse-bsky-badge") as HTMLElement;
+  const posseBskyPds = document.getElementById("posse-bsky-pds") as HTMLInputElement;
+  const posseBskyId = document.getElementById("posse-bsky-id") as HTMLInputElement;
+  const posseBskyPass = document.getElementById("posse-bsky-pass") as HTMLInputElement;
+  const posseMastoBadge = document.getElementById("posse-masto-badge") as HTMLElement;
+  const posseMastoUrl = document.getElementById("posse-masto-url") as HTMLInputElement;
+  const posseMastoToken = document.getElementById("posse-masto-token") as HTMLInputElement;
+  const posseSaveConfigBtn = document.getElementById("posse-save-config-btn") as HTMLButtonElement;
+  const posseConfigStatus = document.getElementById("posse-config-status") as HTMLElement;
+
+  function renderSyndicationMirrors(
+    mirrors: Array<{ provider: string; status: string; remoteUri?: string; remoteUrl?: string; errorMessage?: string | null }>
+  ): void {
+    syndicateResultsEl.innerHTML = "";
+    if (!mirrors.length) {
+      syndicateResultsEl.hidden = true;
+      return;
+    }
+    syndicateResultsEl.hidden = false;
+    for (const m of mirrors) {
+      const row = document.createElement("p");
+      row.className = "pub-muted";
+      const label = m.provider === "atproto" ? "Bluesky" : "Mastodon";
+      if (m.status === "synced" && m.remoteUrl) {
+        row.textContent = `${label}: `;
+        const a = document.createElement("a");
+        a.href = m.remoteUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = m.remoteUrl;
+        row.appendChild(a);
+        if (m.remoteUri) {
+          const uriSpan = document.createElement("span");
+          uriSpan.textContent = ` (${m.remoteUri})`;
+          row.appendChild(uriSpan);
+        }
+      } else if (m.status === "not_configured") {
+        row.textContent = `${label}: no configurado.`;
+      } else {
+        row.textContent = `${label}: error (${m.errorMessage || "fallo remoto"}).`;
+      }
+      syndicateResultsEl.appendChild(row);
+    }
+  }
+
+  async function loadSyndications(postSlug: string): Promise<void> {
+    if (ghSession) return;
+    try {
+      const res = await fetch(`${basePath}admin/api/publications/${encodeURIComponent(postSlug)}/syndicate`, {
+        credentials: "same-origin",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { syndications?: any[] };
+      renderSyndicationMirrors(data.syndications ?? []);
+    } catch {
+      // ignore on static host
+    }
+  }
+
+  async function refreshPosseConfig(): Promise<void> {
+    if (ghSession) {
+      posseStaticNotice.hidden = false;
+      posseConfigFields.hidden = true;
+      return;
+    }
+    try {
+      const res = await fetch(`${basePath}admin/api/posse/config`, { credentials: "same-origin" });
+      if (res.status === 404 || res.status === 501 || res.status === 503) {
+        posseStaticNotice.hidden = false;
+        posseConfigFields.hidden = true;
+        return;
+      }
+      if (!res.ok) return;
+      posseStaticNotice.hidden = true;
+      posseConfigFields.hidden = false;
+      const cfg = (await res.json()) as {
+        atproto?: { configured?: boolean; pdsUrl?: string; identifier?: string };
+        mastodon?: { configured?: boolean; instanceUrl?: string };
+      };
+      if (cfg.atproto) {
+        posseBskyBadge.hidden = !cfg.atproto.configured;
+        posseBskyPds.value = cfg.atproto.pdsUrl || "https://bsky.social";
+        posseBskyId.value = cfg.atproto.identifier || "";
+      }
+      if (cfg.mastodon) {
+        posseMastoBadge.hidden = !cfg.mastodon.configured;
+        posseMastoUrl.value = cfg.mastodon.instanceUrl || "";
+      }
+    } catch {
+      posseStaticNotice.hidden = false;
+      posseConfigFields.hidden = true;
+    }
+  }
+
+  posseSaveConfigBtn.addEventListener("click", async () => {
+    posseConfigStatus.textContent = "Guardando credenciales…";
+    const body: Record<string, unknown> = {};
+    if (posseBskyId.value.trim() && posseBskyPass.value.trim()) {
+      body.atproto = {
+        pdsUrl: posseBskyPds.value.trim() || "https://bsky.social",
+        identifier: posseBskyId.value.trim(),
+        appPassword: posseBskyPass.value.trim(),
+      };
+    }
+    if (posseMastoUrl.value.trim() && posseMastoToken.value.trim()) {
+      body.mastodon = {
+        instanceUrl: posseMastoUrl.value.trim(),
+        accessToken: posseMastoToken.value.trim(),
+      };
+    }
+    if (!body.atproto && !body.mastodon) {
+      posseConfigStatus.textContent = "Completa las credenciales de Bluesky y/o Mastodon para guardar.";
+      return;
+    }
+    try {
+      const res = await fetch(`${basePath}admin/api/posse/config`, {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json().catch(() => ({}))) as { message?: string };
+      if (!res.ok) {
+        posseConfigStatus.textContent = data.message || `No se pudo guardar (HTTP ${res.status}).`;
+        return;
+      }
+      posseBskyPass.value = "";
+      posseMastoToken.value = "";
+      await refreshPosseConfig();
+      posseConfigStatus.textContent = "Credenciales POSSE guardadas y cifradas en el servidor.";
+    } catch {
+      posseConfigStatus.textContent = "Error de red al guardar credenciales POSSE.";
+    }
+  });
+
+  syndicateBtn.addEventListener("click", async () => {
+    if (!editingSlug || ghSession) return;
+    syndicateBtn.disabled = true;
+    setFeedback("ok", "Sindicando hacia Bluesky / Mastodon…");
+    try {
+      const res = await fetch(`${basePath}admin/api/publications/${encodeURIComponent(editingSlug)}/syndicate`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ providers: ["atproto", "mastodon"] }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        message?: string;
+        results?: Record<string, { status: string; mirror?: any; message?: string }>;
+        syndications?: any[];
+      };
+      if (!res.ok) {
+        setFeedback("error", data.message || `No se pudo sindicar (HTTP ${res.status}).`);
+        return;
+      }
+      const combined = Object.entries(data.results || {}).map(([provider, r]) => ({
+        provider,
+        status: r.status,
+        remoteUri: r.mirror?.remoteUri,
+        remoteUrl: r.mirror?.remoteUrl,
+        errorMessage: r.message,
+      }));
+      renderSyndicationMirrors(combined.length ? combined : (data.syndications ?? []));
+      setFeedback("ok", "Sindicación completada.");
+    } catch {
+      setFeedback("error", "Error de red al sindicar.");
+    } finally {
+      syndicateBtn.disabled = false;
+    }
+  });
+
   refreshList();
+  void refreshPosseConfig();
 </script>
 
 <style>

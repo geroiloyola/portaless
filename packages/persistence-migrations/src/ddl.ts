@@ -69,3 +69,19 @@ export const PUBLICATIONS_TABLE_DDL =
 
 export const PUBLICATIONS_STATUS_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_publications_status_pubdate ON publications(status, pub_date DESC)";
+
+export const POSSE_SYNDICATIONS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS posse_syndications (" +
+  "id TEXT PRIMARY KEY, " +
+  "slug TEXT NOT NULL, " +
+  "provider TEXT NOT NULL CHECK (provider IN ('atproto', 'mastodon')), " +
+  "remote_uri TEXT NOT NULL DEFAULT '', " +
+  "remote_url TEXT NOT NULL DEFAULT '', " +
+  "status TEXT NOT NULL CHECK (status IN ('synced', 'failed')), " +
+  "error_message TEXT, " +
+  "created_at TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL, " +
+  "UNIQUE (slug, provider))";
+
+export const POSSE_SYNDICATIONS_SLUG_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_posse_syndications_slug ON posse_syndications(slug)";

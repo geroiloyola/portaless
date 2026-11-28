@@ -11,6 +11,10 @@
       "types": "./src/draft-filter.ts",
       "import": "./src/draft-filter.ts"
     },
+    "./token-crypto": {
+      "types": "./src/token-crypto.ts",
+      "import": "./src/token-crypto.ts"
+    },
     "./connection-validator": {
       "types": "./src/connection-validator.ts",
       "import": "./src/connection-validator.ts"
