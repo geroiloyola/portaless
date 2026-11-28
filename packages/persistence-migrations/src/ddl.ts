@@ -53,3 +53,19 @@ export const RESOLUTION_BUDGET_CONFIG_DDL =
   "CREATE TABLE IF NOT EXISTS resolution_budget_config (" +
   "id INTEGER PRIMARY KEY CHECK (id = 1), config_json TEXT NOT NULL, " +
   "revision INTEGER NOT NULL CHECK (revision > 0), updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)";
+
+export const PUBLICATIONS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS publications (" +
+  "slug TEXT PRIMARY KEY, " +
+  "title TEXT NOT NULL, " +
+  "description TEXT NOT NULL DEFAULT '', " +
+  "body TEXT NOT NULL DEFAULT '', " +
+  "flairs_json TEXT NOT NULL DEFAULT '[]', " +
+  "status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')), " +
+  "lang TEXT NOT NULL DEFAULT 'es', " +
+  "pub_date TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL, " +
+  "updated_by TEXT)";
+
+export const PUBLICATIONS_STATUS_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_publications_status_pubdate ON publications(status, pub_date DESC)";

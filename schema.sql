@@ -228,10 +228,10 @@ CREATE TABLE IF NOT EXISTS usage_ledger (
 );
 
 -- -----------------------------------------------------------------------------
--- @portaless/atomic-elements -- paginas persistidas
+-- @portaless/visual-elements -- paginas persistidas
 -- -----------------------------------------------------------------------------
 
--- Esquema de persistencia real de paginas (Atomic Elements), server-side.
+-- Esquema de persistencia real de paginas (Visual Elements), server-side.
 -- Espejo del patron usado en packages/permissions/src/stores/schema.sql y
 -- packages/trust-layer/src/ledger/schema.sql.
 
@@ -929,11 +929,11 @@ CREATE TABLE IF NOT EXISTS site_settings (
 -- -----------------------------------------------------------------------------
 -- v0.0.9.11 -- catalogo extensible de elementos (element packs)
 -- -----------------------------------------------------------------------------
--- La capa ABIERTA del catalogo de Atomic Elements: un plugin puede contribuir
+-- La capa ABIERTA del catalogo de Visual Elements: un plugin puede contribuir
 -- sus propios elementos (schema + template, nunca una funcion de render) para
 -- que el editor y un agente MCP los vean y usen, sin que el nucleo cambie.
 -- El pack se guarda como JSON; la validacion pura vive en
--- packages/atomic-elements/src/elements/element-pack.ts y se aplica al
+-- packages/visual-elements/src/elements/element-pack.ts y se aplica al
 -- guardar y al cargar. Un pack invalido se ignora al cargar (no tira abajo el
 -- catalogo entero). Ver docs/architecture/element-catalog-plugins.md.
 --
@@ -955,7 +955,7 @@ CREATE TABLE IF NOT EXISTS element_packs (
 -- La capa ABIERTA del theming por pagina: un pack instalado (marketplace,
 -- futuro slice) aporta SOLO variables CSS de la allowlist -- nunca CSS
 -- libre ni una funcion. El pack se guarda como JSON; la validacion pura
--- vive en packages/atomic-elements/src/themes/theme-pack.ts y se aplica al
+-- vive en packages/visual-elements/src/themes/theme-pack.ts y se aplica al
 -- guardar y al cargar. Un pack invalido se ignora al cargar (no tira abajo
 -- el catalogo entero). Los packs BUILTIN no se siembran aqui: viven en el
 -- codigo (BUILTIN_THEMES) y availableThemes() los fusiona con esta tabla.
@@ -1184,3 +1184,22 @@ CREATE TABLE IF NOT EXISTS resolution_budget_config (
   updated_at TEXT NOT NULL,
   updated_by TEXT NOT NULL
 );
+
+-- -----------------------------------------------------------------------------
+-- Publications del nodo editables desde /admin/publications (D1 y SQLite).
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS publications (
+  slug TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL DEFAULT '',
+  flairs_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+  lang TEXT NOT NULL DEFAULT 'es',
+  pub_date TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_publications_status_pubdate
+  ON publications(status, pub_date DESC);
