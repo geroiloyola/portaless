@@ -1,0 +1,466 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+
+<BaseLayout
+  title="Search — Portaless"
+  description="Search Páginas and Publications published on this Portaless site."
+>
+  <main class="search-page" id="search-root" data-base={base}>
+    <header class="search-header">
+      <h1>Buscar</h1>
+      <p class="search-subtitle">
+        Encuentra Páginas y Publications al instante, sin servidor ni rastreadores.
+      </p>
+    </header>
+
+    <form role="search" class="search-form" id="search-form" action={`${base}search/`} method="get">
+      <label class="search-label" for="search-input">Término de búsqueda</label>
+      <div class="search-input-row">
+        <input
+          type="search"
+          id="search-input"
+          name="q"
+          class="search-input"
+          placeholder="Buscar por título, flair o contenido..."
+          autocomplete="off"
+          maxlength="120"
+        />
+        <button type="submit" class="search-submit">Buscar</button>
+      </div>
+
+      <fieldset class="search-type-group">
+        <legend class="sr-only">Tipo de contenido</legend>
+        <label class="search-type-pill">
+          <input type="radio" name="type" value="all" checked />
+          <span>Todo</span>
+        </label>
+        <label class="search-type-pill">
+          <input type="radio" name="type" value="page" />
+          <span>Páginas</span>
+        </label>
+        <label class="search-type-pill">
+          <input type="radio" name="type" value="publication" />
+          <span>Publications</span>
+        </label>
+      </fieldset>
+    </form>
+
+    <p id="search-status" class="search-status" role="status" aria-live="polite">
+      Cargando índice de búsqueda...
+    </p>
+
+    <ul id="search-results" class="search-results" aria-live="polite"></ul>
+  </main>
+</BaseLayout>
+
+<script>
+  import {
+    mergeSearchEntries,
+    searchIndex,
+    type HighlightRange,
+    type SearchEntry,
+    type SearchResult,
+  } from "../lib/static-search";
+
+  type KindFilter = "all" | "page" | "publication";
+
+  function safeHref(rawUrl: string): string {
+    const trimmed = String(rawUrl || "").trim();
+    if (!trimmed) return "/";
+    if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return trimmed;
+    try {
+      const parsed = new URL(trimmed, window.location.origin);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        return parsed.href;
+      }
+    } catch {
+      // Fallback to root on malformed URL
+    }
+    return "/";
+  }
+
+  function appendHighlightedText(
+    parent: HTMLElement,
+    text: string,
+    ranges: readonly HighlightRange[],
+  ): void {
+    if (!text) return;
+    if (!ranges.length) {
+      parent.appendChild(document.createTextNode(text));
+      return;
+    }
+    let cursor = 0;
+    for (const range of ranges) {
+      const start = Math.max(cursor, Math.min(text.length, range.start));
+      const end = Math.max(start, Math.min(text.length, range.end));
+      if (start > cursor) {
+        parent.appendChild(document.createTextNode(text.slice(cursor, start)));
+      }
+      if (end > start) {
+        const mark = document.createElement("mark");
+        mark.className = "search-highlight";
+        mark.textContent = text.slice(start, end);
+        parent.appendChild(mark);
+      }
+      cursor = end;
+    }
+    if (cursor < text.length) {
+      parent.appendChild(document.createTextNode(text.slice(cursor)));
+    }
+  }
+
+  function renderResultCard(result: SearchResult): HTMLLIElement {
+    const li = document.createElement("li");
+    li.className = "search-result-item";
+
+    const meta = document.createElement("div");
+    meta.className = "search-result-meta";
+
+    const badge = document.createElement("span");
+    badge.className = "search-result-kind";
+    badge.textContent = result.entry.kind === "page" ? "Página" : "Publication";
+    meta.appendChild(badge);
+
+    if (result.entry.date) {
+      const time = document.createElement("time");
+      time.className = "search-result-date";
+      time.dateTime = result.entry.date;
+      time.textContent = result.entry.date;
+      meta.appendChild(time);
+    }
+
+    const titleEl = document.createElement("h2");
+    titleEl.className = "search-result-title";
+    const link = document.createElement("a");
+    link.href = safeHref(result.entry.url);
+    link.textContent = result.entry.title;
+    titleEl.appendChild(link);
+
+    li.appendChild(meta);
+    li.appendChild(titleEl);
+
+    const snippetEl = document.createElement("p");
+    snippetEl.className = "search-result-snippet";
+    const snippetSource = result.snippet || result.entry.description || result.entry.text;
+    appendHighlightedText(snippetEl, snippetSource, result.ranges);
+    if (snippetSource) {
+      li.appendChild(snippetEl);
+    }
+
+    if (result.entry.flairs.length > 0) {
+      const flairsList = document.createElement("div");
+      flairsList.className = "search-result-flairs";
+      for (const flair of result.entry.flairs) {
+        const chip = document.createElement("span");
+        chip.className = "search-result-flair";
+        chip.textContent = `#${flair}`;
+        flairsList.appendChild(chip);
+      }
+      li.appendChild(flairsList);
+    }
+
+    return li;
+  }
+
+  function initStaticSearch(): void {
+    const root = document.getElementById("search-root");
+    const form = document.getElementById("search-form") as HTMLFormElement | null;
+    const input = document.getElementById("search-input") as HTMLInputElement | null;
+    const statusEl = document.getElementById("search-status");
+    const resultsEl = document.getElementById("search-results");
+    if (!root || !form || !input || !statusEl || !resultsEl) return;
+
+    const base = root.dataset.base || "/";
+    let entries: SearchEntry[] = [];
+    let indexReady = false;
+
+    const params = new URLSearchParams(window.location.search);
+    const initialQuery = (params.get("q") || "").slice(0, 120);
+    const rawType = params.get("type");
+    let activeType: KindFilter =
+      rawType === "page" || rawType === "publication" ? rawType : "all";
+
+    input.value = initialQuery;
+    const radios = form.querySelectorAll<HTMLInputElement>('input[name="type"]');
+    radios.forEach((radio) => {
+      radio.checked = radio.value === activeType;
+    });
+
+    function syncUrl(query: string, type: KindFilter): void {
+      if (typeof window.history?.replaceState !== "function") return;
+      const next = new URLSearchParams(window.location.search);
+      const trimmed = query.trim();
+      if (trimmed) next.set("q", trimmed);
+      else next.delete("q");
+      if (type !== "all") next.set("type", type);
+      else next.delete("type");
+      const qs = next.toString();
+      const target = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+      window.history.replaceState(null, "", target);
+    }
+
+    function render(): void {
+      if (!indexReady) return;
+      const query = input!.value;
+      const results = searchIndex(entries, query, { kind: activeType, limit: 50 });
+
+      while (resultsEl!.firstChild) {
+        resultsEl!.removeChild(resultsEl!.firstChild);
+      }
+
+      if (!query.trim()) {
+        statusEl!.textContent =
+          results.length === 1
+            ? "Mostrando 1 elemento indexado."
+            : `Mostrando ${results.length} elementos indexados. Escribe para filtrar.`;
+      } else if (results.length === 0) {
+        statusEl!.textContent = `Sin resultados para "${query.trim()}".`;
+      } else {
+        statusEl!.textContent =
+          results.length === 1
+            ? `1 resultado para "${query.trim()}".`
+            : `${results.length} resultados para "${query.trim()}".`;
+      }
+
+      for (const result of results) {
+        resultsEl!.appendChild(renderResultCard(result));
+      }
+    }
+
+    input.addEventListener("input", () => {
+      syncUrl(input.value, activeType);
+      render();
+    });
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      syncUrl(input.value, activeType);
+      render();
+    });
+
+    radios.forEach((radio) => {
+      radio.addEventListener("change", () => {
+        if (!radio.checked) return;
+        activeType =
+          radio.value === "page" || radio.value === "publication" ? radio.value : "all";
+        syncUrl(input.value, activeType);
+        render();
+      });
+    });
+
+    async function loadIndexes(): Promise<void> {
+      try {
+        const res = await fetch(`${base}search-index.json`, {
+          headers: { Accept: "application/json" },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const payload = await res.json();
+        const rawEntries = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload?.entries)
+            ? payload.entries
+            : [];
+        entries = rawEntries as SearchEntry[];
+        indexReady = true;
+        render();
+      } catch {
+        statusEl!.textContent = "No se pudo cargar el índice de búsqueda.";
+        return;
+      }
+
+      // Progressive enhancement: merge live node publications if /publications.json exists.
+      try {
+        const pubRes = await fetch(`${base}publications.json`, {
+          headers: { Accept: "application/json" },
+        });
+        if (!pubRes.ok) return;
+        const pubPayload = await pubRes.json();
+        const dynamicPubs = Array.isArray(pubPayload)
+          ? pubPayload
+          : Array.isArray(pubPayload?.publications)
+            ? pubPayload.publications
+            : Array.isArray(pubPayload?.items)
+              ? pubPayload.items
+              : [];
+        if (dynamicPubs.length > 0) {
+          entries = mergeSearchEntries(entries, dynamicPubs, base);
+          render();
+        }
+      } catch {
+        // Silent fallback on static deployments (e.g. GitHub Pages without /publications.json).
+      }
+    }
+
+    void loadIndexes();
+  }
+
+  initStaticSearch();
+</script>
+
+<style>
+  .search-page {
+    max-width: 52rem;
+    margin: 0 auto;
+    padding: 2.5rem 1.25rem 4rem;
+  }
+
+  .search-header h1 {
+    margin: 0 0 0.5rem;
+    font-size: clamp(1.75rem, 3vw, 2.35rem);
+    line-height: 1.15;
+  }
+
+  .search-subtitle {
+    margin: 0 0 1.5rem;
+    color: var(--ink-muted, #4a5568);
+    font-size: 1rem;
+  }
+
+  .search-form {
+    display: grid;
+    gap: 0.9rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .search-label {
+    font-weight: 600;
+    font-size: 0.92rem;
+  }
+
+  .search-input-row {
+    display: flex;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  .search-input {
+    flex: 1 1 16rem;
+    min-height: 44px;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--border, #cbd5e1);
+    border-radius: 0.6rem;
+    background: var(--surface, #ffffff);
+    color: var(--ink, #111827);
+    font-size: 1rem;
+  }
+
+  .search-submit {
+    min-height: 44px;
+    padding: 0.6rem 1.2rem;
+    border: 1px solid var(--accent, #1d4ed8);
+    border-radius: 0.6rem;
+    background: var(--accent, #1d4ed8);
+    color: #ffffff;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .search-type-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  .search-type-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 36px;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--border, #cbd5e1);
+    border-radius: 999px;
+    cursor: pointer;
+    font-size: 0.9rem;
+  }
+
+  .search-status {
+    margin: 0 0 1rem;
+    color: var(--ink-muted, #4a5568);
+    font-size: 0.92rem;
+  }
+
+  .search-results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 1rem;
+  }
+
+  .search-result-item {
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--border, #cbd5e1);
+    border-radius: 0.75rem;
+    background: var(--surface, #ffffff);
+  }
+
+  .search-result-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    margin-bottom: 0.35rem;
+    font-size: 0.82rem;
+    color: var(--ink-muted, #4a5568);
+  }
+
+  .search-result-kind {
+    padding: 0.12rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid var(--border, #cbd5e1);
+    font-weight: 600;
+  }
+
+  .search-result-title {
+    margin: 0 0 0.4rem;
+    font-size: 1.15rem;
+  }
+
+  .search-result-title a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .search-result-snippet {
+    margin: 0 0 0.5rem;
+    line-height: 1.5;
+    color: var(--ink, #111827);
+  }
+
+  .search-highlight {
+    background: #fef08a;
+    color: #111827;
+    padding: 0 0.15rem;
+    border-radius: 0.2rem;
+  }
+
+  .search-result-flairs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .search-result-flair {
+    font-size: 0.8rem;
+    color: var(--ink-muted, #4a5568);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+</style>
