@@ -108,7 +108,7 @@ const base = import.meta.env.BASE_URL;
 </BaseLayout>
 
 <script>
-  import { renderSafeMarkdown, slugifyTitle } from "../../../functions/_shared/publications.js";
+  import { renderSafeMarkdown, slugifyTitle } from "../../lib/publications";
 
   interface PublicationItem {
     slug: string;
