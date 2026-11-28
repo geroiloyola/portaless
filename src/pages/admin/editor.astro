@@ -38,6 +38,42 @@ import "@portaless/visual-elements/elements.css";
     </p>
   </div>
 
+  <details id="gh-direct-details" class="gh-direct-panel">
+    <summary>Modo GitHub Directo (sin servidor)</summary>
+    <p class="gh-direct-note">
+      Para sitios 100 % estáticos en GitHub Pages. Crea un <strong>Fine-Grained PAT</strong> limitado
+      únicamente a este repositorio con permiso <code>Contents: Read and write</code>. El token vive
+      solo en <code>sessionStorage</code> de esta pestaña.
+    </p>
+    <div class="gh-direct-grid">
+      <label class="gh-field">
+        <span>Repositorio (owner/repo)</span>
+        <input type="text" id="gh-repo" placeholder="usuario/usuario.github.io" autocomplete="off" />
+      </label>
+      <label class="gh-field">
+        <span>Rama</span>
+        <input type="text" id="gh-branch" value="main" autocomplete="off" />
+      </label>
+      <label class="gh-field">
+        <span>Perfil</span>
+        <input type="text" id="gh-profile" value="starter" autocomplete="off" />
+      </label>
+      <label class="gh-field">
+        <span>Fine-Grained PAT</span>
+        <input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off" />
+      </label>
+    </div>
+    <div class="gh-direct-actions">
+      <button type="button" id="gh-connect-btn" class="btn primary">Conectar</button>
+      <button type="button" id="gh-disconnect-btn" class="btn" hidden>Desconectar / Borrar token</button>
+      <div id="gh-page-picker" class="gh-page-picker" hidden>
+        <select id="gh-page-select" aria-label="Seleccionar página del repositorio"></select>
+        <button type="button" id="gh-load-page-btn" class="btn">Cargar página</button>
+      </div>
+    </div>
+    <p id="gh-direct-status" class="gh-direct-status" role="status" aria-live="polite"></p>
+  </details>
+
   <div id="editor-toolbar" class="editor-toolbar">
     <span id="editor-slug-label" class="editor-slug-label"></span>
     <div class="editor-toolbar-actions">
@@ -61,6 +97,58 @@ import "@portaless/visual-elements/elements.css";
 </BaseLayout>
 
 <style>
+  .gh-direct-panel {
+    margin-bottom: 14px;
+    padding: 10px 14px;
+    border: 1px solid var(--panel-border, #E4E6C3);
+    border-radius: var(--radius-card, 10px);
+    background: var(--panel-bg, #fff);
+    font-size: 13px;
+  }
+  .gh-direct-panel summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .gh-direct-note {
+    margin: 8px 0 10px;
+    color: var(--portaless-muted, #6E6653);
+    line-height: 1.45;
+  }
+  .gh-direct-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .gh-field {
+    display: grid;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .gh-field input, .gh-page-picker select {
+    padding: 6px 8px;
+    border: 1px solid var(--panel-border, #E4E6C3);
+    border-radius: 6px;
+    background: var(--bg, #fff);
+    color: inherit;
+    font-size: 12.5px;
+  }
+  .gh-direct-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .gh-page-picker {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .gh-direct-status {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--portaless-muted, #6E6653);
+  }
   .editor-toolbar {
     display: flex;
     align-items: center;
@@ -118,7 +206,24 @@ import "@portaless/visual-elements/elements.css";
   import type { ResolvedCatalog } from "@portaless/visual-elements/element-pack";
   import { resolveCatalog } from "@portaless/visual-elements/element-pack";
   import { elementRegistry, elementPalette } from "@portaless/visual-elements/registry";
+  import { validatePageLayout } from "@portaless/visual-elements/page-schema";
   import { ROUTES } from "../../lib/routes";
+  import {
+    base64ToBytes,
+    clearGitHubSession,
+    commitBinaryFile,
+    commitTextFile,
+    deleteFile,
+    detectClientImageFormat,
+    listDirectory,
+    MAX_DIRECT_IMAGE_BYTES,
+    readGitHubSession,
+    readTextFile,
+    sanitizeImageFilename,
+    saveGitHubSession,
+    verifyRepoAccess,
+    type GitHubSessionConfig,
+  } from "../../lib/github-direct-commit";
 
   const loadingEl = document.getElementById("editor-loading")!;
   const errorEl = document.getElementById("editor-load-error")!;
@@ -302,21 +407,175 @@ import "@portaless/visual-elements/elements.css";
     }, 4000);
   }
 
+  const ghDetails = document.getElementById("gh-direct-details") as HTMLDetailsElement;
+  const ghRepoInput = document.getElementById("gh-repo") as HTMLInputElement;
+  const ghBranchInput = document.getElementById("gh-branch") as HTMLInputElement;
+  const ghProfileInput = document.getElementById("gh-profile") as HTMLInputElement;
+  const ghTokenInput = document.getElementById("gh-token") as HTMLInputElement;
+  const ghConnectBtn = document.getElementById("gh-connect-btn") as HTMLButtonElement;
+  const ghDisconnectBtn = document.getElementById("gh-disconnect-btn") as HTMLButtonElement;
+  const ghPagePicker = document.getElementById("gh-page-picker") as HTMLElement;
+  const ghPageSelect = document.getElementById("gh-page-select") as HTMLSelectElement;
+  const ghLoadPageBtn = document.getElementById("gh-load-page-btn") as HTMLButtonElement;
+  const ghStatusEl = document.getElementById("gh-direct-status") as HTMLElement;
+
+  class GitHubPageStore implements PageStore {
+    private shas = new Map<string, string>();
+    public lastCommitUrl: string | null = null;
+
+    constructor(private cfg: GitHubSessionConfig) {}
+
+    private pathFor(pageSlug: string): string {
+      return pageSlug === "home"
+        ? `site-profiles/${this.cfg.profile}/home.json`
+        : `site-profiles/${this.cfg.profile}/pages/${pageSlug}.json`;
+    }
+
+    async load(pageSlug: string): Promise<PageLayout | null> {
+      const file = await readTextFile(this.cfg, this.pathFor(pageSlug));
+      if (!file) return null;
+      this.shas.set(pageSlug, file.sha);
+      return JSON.parse(file.content) as PageLayout;
+    }
+
+    async save(layout: PageLayout) {
+      const check = validatePageLayout(layout);
+      if (!check.valid) {
+        throw new Error(`PageLayout inválido: ${check.errors.join("; ")}`);
+      }
+      const filePath = this.pathFor(layout.slug);
+      const currentSha = this.shas.get(layout.slug);
+      const result = await commitTextFile(
+        this.cfg,
+        filePath,
+        JSON.stringify(layout, null, 2) + "\n",
+        `chore(editor): update ${filePath}`,
+        currentSha
+      );
+      if (result.sha) this.shas.set(layout.slug, result.sha);
+      this.lastCommitUrl = result.commitUrl;
+      return undefined as never;
+    }
+
+    async list(): Promise<string[]> {
+      const entries = await listDirectory(this.cfg, `site-profiles/${this.cfg.profile}/pages`);
+      return entries
+        .filter((e) => e.name.endsWith(".json"))
+        .map((e) => e.name.slice(0, -".json".length));
+    }
+
+    async remove(pageSlug: string): Promise<boolean> {
+      const filePath = this.pathFor(pageSlug);
+      const sha = this.shas.get(pageSlug) || (await readTextFile(this.cfg, filePath))?.sha;
+      if (!sha) return false;
+      await deleteFile(this.cfg, filePath, `chore(editor): delete ${filePath}`, sha);
+      this.shas.delete(pageSlug);
+      return true;
+    }
+  }
+
+  async function refreshGitHubPagePicker(cfg: GitHubSessionConfig): Promise<void> {
+    try {
+      const entries = await listDirectory(cfg, `site-profiles/${cfg.profile}/pages`);
+      ghPageSelect.innerHTML = "";
+      const homeOpt = document.createElement("option");
+      homeOpt.value = "home";
+      homeOpt.textContent = "home (Portada /)";
+      ghPageSelect.appendChild(homeOpt);
+      for (const entry of entries) {
+        if (!entry.name.endsWith(".json")) continue;
+        const pageSlug = entry.name.slice(0, -".json".length);
+        const opt = document.createElement("option");
+        opt.value = pageSlug;
+        opt.textContent = pageSlug;
+        if (pageSlug === slug) opt.selected = true;
+        ghPageSelect.appendChild(opt);
+      }
+      if (slug === "home") homeOpt.selected = true;
+      ghPagePicker.hidden = false;
+    } catch {
+      ghPagePicker.hidden = true;
+    }
+  }
+
+  function applyGitHubUiState(cfg: GitHubSessionConfig | null, message = ""): void {
+    if (cfg) {
+      ghRepoInput.value = cfg.repo;
+      ghBranchInput.value = cfg.branch;
+      ghProfileInput.value = cfg.profile;
+      ghTokenInput.value = "";
+      ghDisconnectBtn.hidden = false;
+      ghStatusEl.textContent = message || `Conectado a ${cfg.repo} (${cfg.branch}, perfil ${cfg.profile}).`;
+    } else {
+      ghDisconnectBtn.hidden = true;
+      ghPagePicker.hidden = true;
+      ghStatusEl.textContent = message;
+    }
+  }
+
+  ghConnectBtn.addEventListener("click", async () => {
+    ghStatusEl.textContent = "Verificando acceso en GitHub…";
+    try {
+      const saved = saveGitHubSession({
+        repo: ghRepoInput.value,
+        branch: ghBranchInput.value || "main",
+        profile: ghProfileInput.value || "starter",
+        token: ghTokenInput.value,
+      });
+      await verifyRepoAccess(saved);
+      applyGitHubUiState(saved, `Conectado a ${saved.repo} (${saved.branch}). Recargando editor…`);
+      window.location.reload();
+    } catch (err) {
+      clearGitHubSession();
+      applyGitHubUiState(null, `No se pudo conectar: ${(err as Error).message}`);
+    }
+  });
+
+  ghDisconnectBtn.addEventListener("click", () => {
+    clearGitHubSession();
+    applyGitHubUiState(null, "Token borrado de sessionStorage.");
+    window.location.reload();
+  });
+
+  ghLoadPageBtn.addEventListener("click", () => {
+    const selected = ghPageSelect.value;
+    if (selected) {
+      window.location.href = `${window.location.pathname}?slug=${encodeURIComponent(selected)}`;
+    }
+  });
+
   async function init(): Promise<void> {
-    const store = new HttpPageStore();
+    const ghSession = readGitHubSession();
+    const ghStore = ghSession ? new GitHubPageStore(ghSession) : null;
+    const store: PageStore = ghStore ?? new HttpPageStore();
     const isHome = slug === "home";
     slugLabelEl.textContent = isHome
       ? "Editando portada principal (/) — publicar actualizará la raíz / en vivo"
       : `Editando: ${slug}`;
+
+    if (ghSession) {
+      ghDetails.open = true;
+      applyGitHubUiState(ghSession);
+      void refreshGitHubPagePicker(ghSession);
+    }
 
     let initialPage: PageLayout;
     try {
       const loaded = await store.load(slug);
       initialPage = loaded ?? emptyPageLayout(slug);
     } catch (err) {
+      const msg = (err as Error).message || "";
       loadingEl.style.display = "none";
-      errorEl.style.display = "";
-      errorEl.textContent = `Error al cargar el editor: ${(err as Error).message}`;
+      if (!ghSession && (/HTTP (404|501|503)/.test(msg) || /Failed to fetch/i.test(msg))) {
+        ghDetails.open = true;
+        applyGitHubUiState(
+          null,
+          "Backend del nodo no disponible (sitio estático). Conecta tu Fine-Grained PAT arriba para editar vía GitHub Directo."
+        );
+      } else {
+        errorEl.style.display = "";
+        errorEl.textContent = `Error al cargar el editor: ${msg}`;
+      }
       return;
     }
 
@@ -331,7 +590,38 @@ import "@portaless/visual-elements/elements.css";
 
     // v0.0.9.11: el catalogo (core ∪ packs) se resuelve ANTES de montar, para
     // que la paleta ya muestre los elementos de pack instalados.
-    const elementCatalog = await fetchElementCatalog();
+    const elementCatalog = ghStore
+      ? resolveCatalog(elementRegistry, elementPalette, [])
+      : await fetchElementCatalog();
+
+    const basePath = import.meta.env.BASE_URL || "/";
+    const normalizedBase = basePath.endsWith("/") ? basePath : `${basePath}/`;
+
+    const directImageUploader = ghSession
+      ? async (input: { imageBase64: string; declaredOrigin: "human" | "ai" | "mixed"; contentType?: string }) => {
+          try {
+            const bytes = base64ToBytes(input.imageBase64);
+            if (bytes.length === 0 || bytes.length > MAX_DIRECT_IMAGE_BYTES) {
+              return { ok: false as const, status: 413, error: "image_too_large", message: "La imagen supera el límite de 4 MiB." };
+            }
+            const fmt = detectClientImageFormat(bytes);
+            if (!fmt) {
+              return { ok: false as const, status: 415, error: "unsupported_content_type", message: "Solo se aceptan PNG, JPEG o WebP válidos." };
+            }
+            const filename = sanitizeImageFilename("upload", fmt.ext);
+            const filePath = `public/images/${filename}`;
+            await commitBinaryFile(ghSession, filePath, bytes, `chore(media): upload ${filename}`);
+            return { ok: true as const, url: `${normalizedBase}images/${filename}` };
+          } catch (err) {
+            return {
+              ok: false as const,
+              status: 500,
+              error: "github_upload_error",
+              message: (err as Error).message || "No se pudo subir la imagen a GitHub.",
+            };
+          }
+        }
+      : undefined;
 
     const editor = mountAtomicElementsEditor({
       container: rootEl,
@@ -339,7 +629,8 @@ import "@portaless/visual-elements/elements.css";
       initialPage,
       fetchProductPreview,
       elementCatalog,
-      basePath: import.meta.env.BASE_URL,
+      basePath,
+      uploadImage: directImageUploader,
     });
 
     // Selector de ancho de la vista previa: fija data-canvas-width en el canvas
@@ -360,20 +651,32 @@ import "@portaless/visual-elements/elements.css";
         const isPublic = savedLayout.status === undefined || savedLayout.status === "published";
         saveStatusEl.style.display = "";
         saveStatusEl.className = "editor-save-status ok";
-        saveStatusEl.textContent = isPublic
-          ? (isHome ? "Portada principal (/) guardada y publicada. " : "Página guardada y publicada. ")
-          : savedLayout.status === "private" ? "Contenido privado guardado. " : "Borrador guardado. ";
-        const viewLink = document.createElement("a");
-        viewLink.id = isPublic ? "editor-view-public" : "editor-preview-private";
-        viewLink.href = isPublic
-          ? (isHome ? "/" : `${ROUTES.PAGES}/${encodeURIComponent(slug)}`)
-          : `/admin/preview/pages/${encodeURIComponent(slug)}`;
-        viewLink.target = "_blank";
-        viewLink.rel = "noopener noreferrer";
-        viewLink.textContent = isPublic
-          ? (isHome ? "Ver portada pública (/) ↗" : "Ver página pública ↗")
-          : "Vista previa privada ↗";
-        saveStatusEl.appendChild(viewLink);
+        if (ghStore) {
+          saveStatusEl.textContent = "Commit guardado en GitHub. GitHub Actions recompilará tu sitio en unos segundos. ";
+          if (ghStore.lastCommitUrl) {
+            const commitLink = document.createElement("a");
+            commitLink.href = ghStore.lastCommitUrl;
+            commitLink.target = "_blank";
+            commitLink.rel = "noopener noreferrer";
+            commitLink.textContent = "Ver commit en GitHub ↗";
+            saveStatusEl.appendChild(commitLink);
+          }
+        } else {
+          saveStatusEl.textContent = isPublic
+            ? (isHome ? "Portada principal (/) guardada y publicada. " : "Página guardada y publicada. ")
+            : savedLayout.status === "private" ? "Contenido privado guardado. " : "Borrador guardado. ";
+          const viewLink = document.createElement("a");
+          viewLink.id = isPublic ? "editor-view-public" : "editor-preview-private";
+          viewLink.href = isPublic
+            ? (isHome ? "/" : `${ROUTES.PAGES}/${encodeURIComponent(slug)}`)
+            : `/admin/preview/pages/${encodeURIComponent(slug)}`;
+          viewLink.target = "_blank";
+          viewLink.rel = "noopener noreferrer";
+          viewLink.textContent = isPublic
+            ? (isHome ? "Ver portada pública (/) ↗" : "Ver página pública ↗")
+            : "Vista previa privada ↗";
+          saveStatusEl.appendChild(viewLink);
+        }
         window.setTimeout(() => {
           saveStatusEl.style.display = "none";
         }, 12000);
