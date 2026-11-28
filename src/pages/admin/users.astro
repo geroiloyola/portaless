@@ -1,0 +1,413 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+
+<BaseLayout
+  title="Usuarios y roles — Portaless"
+  description="Gestión de cuentas y roles editoriales (solo administradores)."
+>
+  <main class="users-admin-page" id="users-root" data-base={base}>
+    <header class="users-admin-header">
+      <div>
+        <p class="users-breadcrumb"><a href={`${base}admin`}>Admin</a> / Usuarios y roles</p>
+        <h1>Usuarios y roles</h1>
+        <p class="users-subtitle">
+          Administra quién puede acceder al panel y qué acciones editoriales o técnicas puede realizar.
+        </p>
+      </div>
+    </header>
+
+    <div id="users-status-banner" class="users-banner" role="status" aria-live="polite" hidden></div>
+
+    <section id="users-restricted" class="users-card" hidden>
+      <h2>Acceso restringido</h2>
+      <p>Solo administradores pueden gestionar usuarios y roles.</p>
+    </section>
+
+    <div id="users-workspace" class="users-workspace" hidden>
+      <section class="users-card" aria-labelledby="new-user-heading">
+        <h2 id="new-user-heading">Nuevo usuario</h2>
+        <form id="new-user-form" class="users-form">
+          <div class="users-grid-2">
+            <label class="users-field">
+              <span>Usuario o email</span>
+              <input
+                type="text"
+                id="new-user-id"
+                required
+                minlength="2"
+                maxlength="96"
+                autocomplete="off"
+                placeholder="ana@ejemplo.com"
+              />
+            </label>
+            <label class="users-field">
+              <span>Contraseña inicial (mín. 12 caracteres)</span>
+              <input
+                type="password"
+                id="new-user-password"
+                required
+                minlength="12"
+                maxlength="256"
+                autocomplete="new-password"
+              />
+            </label>
+          </div>
+
+          <label class="users-field">
+            <span>Rol</span>
+            <select id="new-user-role">
+              <option value="viewer">viewer — Solo lectura en el panel</option>
+              <option value="author">author — Crea y edita sus propios borradores</option>
+              <option value="editor">editor — Edita, publica, programa y sindica</option>
+              <option value="admin">admin — Gobierno completo del nodo y usuarios</option>
+            </select>
+          </label>
+
+          <p class="users-role-legend">
+            <strong>viewer:</strong> lectura · <strong>author:</strong> borradores propios + imágenes ·
+            <strong>editor:</strong> publicar, páginas y POSSE · <strong>admin:</strong> control total.
+          </p>
+
+          <div class="users-actions">
+            <button type="submit" id="new-user-submit" class="users-btn users-btn-primary">
+              Crear usuario
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="users-card" aria-labelledby="users-list-heading">
+        <h2 id="users-list-heading">Cuentas registradas</h2>
+        <p id="users-feedback" class="users-feedback" role="status" aria-live="polite"></p>
+        <ul id="users-list" class="users-list"></ul>
+      </section>
+    </div>
+  </main>
+</BaseLayout>
+
+<script>
+  interface AdminUserItem {
+    id: string;
+    username: string;
+    email: string | null;
+    role: "viewer" | "author" | "editor" | "admin";
+    createdAt: string;
+    isSelf?: boolean;
+  }
+
+  const ROLES: Array<AdminUserItem["role"]> = ["viewer", "author", "editor", "admin"];
+
+  function initUsersAdmin(): void {
+    const root = document.getElementById("users-root");
+    const bannerEl = document.getElementById("users-status-banner");
+    const restrictedEl = document.getElementById("users-restricted");
+    const workspaceEl = document.getElementById("users-workspace");
+    const form = document.getElementById("new-user-form") as HTMLFormElement | null;
+    const idInput = document.getElementById("new-user-id") as HTMLInputElement | null;
+    const pwInput = document.getElementById("new-user-password") as HTMLInputElement | null;
+    const roleSelect = document.getElementById("new-user-role") as HTMLSelectElement | null;
+    const submitBtn = document.getElementById("new-user-submit") as HTMLButtonElement | null;
+    const feedbackEl = document.getElementById("users-feedback");
+    const listEl = document.getElementById("users-list");
+
+    if (
+      !root ||
+      !bannerEl ||
+      !restrictedEl ||
+      !workspaceEl ||
+      !form ||
+      !idInput ||
+      !pwInput ||
+      !roleSelect ||
+      !submitBtn ||
+      !feedbackEl ||
+      !listEl
+    ) {
+      return;
+    }
+
+    const base = root.dataset.base || "/";
+
+    function setBanner(msg: string, isError = false): void {
+      bannerEl!.hidden = !msg;
+      bannerEl!.textContent = msg;
+      bannerEl!.classList.toggle("users-banner-error", isError);
+    }
+
+    function setFeedback(kind: "ok" | "error", msg: string): void {
+      feedbackEl!.textContent = msg;
+      feedbackEl!.setAttribute("data-kind", kind);
+    }
+
+    function renderUsers(users: AdminUserItem[]): void {
+      while (listEl!.firstChild) {
+        listEl!.removeChild(listEl!.firstChild);
+      }
+      if (users.length === 0) {
+        const empty = document.createElement("li");
+        empty.className = "users-empty";
+        empty.textContent = "No hay usuarios registrados en la base de datos.";
+        listEl!.appendChild(empty);
+        return;
+      }
+
+      for (const u of users) {
+        const li = document.createElement("li");
+        li.className = "users-item";
+
+        const info = document.createElement("div");
+        info.className = "users-item-info";
+
+        const nameRow = document.createElement("div");
+        nameRow.className = "users-item-name";
+        const nameStrong = document.createElement("strong");
+        nameStrong.textContent = u.username;
+        nameRow.appendChild(nameStrong);
+
+        if (u.isSelf) {
+          const selfTag = document.createElement("span");
+          selfTag.className = "users-badge users-badge-self";
+          selfTag.textContent = "Tú";
+          nameRow.appendChild(selfTag);
+        }
+
+        const roleBadge = document.createElement("span");
+        roleBadge.className = `users-badge users-badge-${u.role}`;
+        roleBadge.textContent = u.role;
+        nameRow.appendChild(roleBadge);
+
+        const meta = document.createElement("p");
+        meta.className = "users-item-meta";
+        meta.textContent = u.email && u.email !== u.username ? `${u.email} · Creado: ${u.createdAt.slice(0, 10)}` : `Creado: ${u.createdAt.slice(0, 10)}`;
+
+        info.appendChild(nameRow);
+        info.appendChild(meta);
+
+        const controls = document.createElement("div");
+        controls.className = "users-item-controls";
+
+        const select = document.createElement("select");
+        select.className = "users-role-select";
+        select.setAttribute("aria-label", `Rol de ${u.username}`);
+        for (const r of ROLES) {
+          const opt = document.createElement("option");
+          opt.value = r;
+          opt.textContent = r;
+          opt.selected = r === u.role;
+          select.appendChild(opt);
+        }
+
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "users-btn";
+        saveBtn.textContent = "Guardar rol";
+        saveBtn.addEventListener("click", async () => {
+          saveBtn.disabled = true;
+          try {
+            const res = await fetch(`${base}admin/api/users/${encodeURIComponent(u.id)}`, {
+              method: "PATCH",
+              credentials: "same-origin",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ role: select.value }),
+            });
+            const data = (await res.json().catch(() => ({}))) as { message?: string };
+            if (!res.ok) {
+              setFeedback("error", data.message || `No se pudo actualizar (HTTP ${res.status}).`);
+              return;
+            }
+            setFeedback("ok", `Rol de ${u.username} actualizado a ${select.value}. Sus sesiones activas fueron revocadas.`);
+            await loadUsers();
+          } catch {
+            setFeedback("error", "Error de red al actualizar el rol.");
+          } finally {
+            saveBtn.disabled = false;
+          }
+        });
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "users-btn users-btn-danger";
+        deleteBtn.textContent = "Eliminar";
+        deleteBtn.disabled = Boolean(u.isSelf);
+        let armed = false;
+        deleteBtn.addEventListener("click", async () => {
+          if (u.isSelf) return;
+          if (!armed) {
+            armed = true;
+            deleteBtn.textContent = "Confirmar";
+            return;
+          }
+          deleteBtn.disabled = true;
+          try {
+            const res = await fetch(`${base}admin/api/users/${encodeURIComponent(u.id)}`, {
+              method: "DELETE",
+              credentials: "same-origin",
+            });
+            const data = (await res.json().catch(() => ({}))) as { message?: string };
+            if (!res.ok) {
+              setFeedback("error", data.message || `No se pudo eliminar (HTTP ${res.status}).`);
+              armed = false;
+              deleteBtn.textContent = "Eliminar";
+              deleteBtn.disabled = false;
+              return;
+            }
+            setFeedback("ok", `Usuario ${u.username} eliminado.`);
+            await loadUsers();
+          } catch {
+            setFeedback("error", "Error de red al eliminar el usuario.");
+            armed = false;
+            deleteBtn.textContent = "Eliminar";
+            deleteBtn.disabled = false;
+          }
+        });
+
+        controls.appendChild(select);
+        controls.appendChild(saveBtn);
+        controls.appendChild(deleteBtn);
+
+        li.appendChild(info);
+        li.appendChild(controls);
+        listEl!.appendChild(li);
+      }
+    }
+
+    async function loadUsers(): Promise<void> {
+      const res = await fetch(`${base}admin/api/users`, { credentials: "same-origin" });
+      if (res.status === 401) {
+        window.location.href = `${base}admin/login`;
+        return;
+      }
+      if (res.status === 403) {
+        workspaceEl!.hidden = true;
+        restrictedEl!.hidden = false;
+        return;
+      }
+      if (res.status === 404 || res.status === 501 || res.status === 503) {
+        workspaceEl!.hidden = true;
+        setBanner("La gestión de usuarios requiere un nodo activo (Cloudflare D1 o Node/Docker). En un sitio 100 % estático no está disponible.", true);
+        return;
+      }
+      if (!res.ok) {
+        setFeedback("error", `No se pudo cargar la lista de usuarios (HTTP ${res.status}).`);
+        return;
+      }
+      const data = (await res.json()) as { users?: AdminUserItem[] };
+      renderUsers(data.users ?? []);
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      submitBtn.disabled = true;
+      setFeedback("ok", "");
+      try {
+        const res = await fetch(`${base}admin/api/users`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            username: idInput.value.trim(),
+            password: pwInput.value,
+            role: roleSelect.value,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { message?: string; user?: AdminUserItem };
+        if (!res.ok) {
+          setFeedback("error", data.message || `No se pudo crear el usuario (HTTP ${res.status}).`);
+          return;
+        }
+        idInput.value = "";
+        pwInput.value = "";
+        roleSelect.value = "viewer";
+        setFeedback("ok", `Usuario ${data.user?.username ?? ""} creado correctamente.`);
+        await loadUsers();
+      } catch {
+        setFeedback("error", "Error de red al crear el usuario.");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    async function bootstrap(): Promise<void> {
+      try {
+        const meRes = await fetch(`${base}admin/api/me`, { credentials: "same-origin" });
+        if (meRes.status === 401) {
+          window.location.href = `${base}admin/login`;
+          return;
+        }
+        if (meRes.status === 404 || meRes.status === 501 || meRes.status === 503) {
+          setBanner("La gestión de usuarios requiere un nodo activo (Cloudflare D1 o Node/Docker). En un sitio 100 % estático no está disponible.", true);
+          return;
+        }
+        if (!meRes.ok) {
+          setBanner(`No se pudo verificar la sesión (HTTP ${meRes.status}).`, true);
+          return;
+        }
+        const me = (await meRes.json()) as { role?: string };
+        if (me.role !== "admin") {
+          restrictedEl!.hidden = false;
+          workspaceEl!.hidden = true;
+          return;
+        }
+        restrictedEl!.hidden = true;
+        workspaceEl!.hidden = false;
+        await loadUsers();
+      } catch {
+        setBanner("La gestión de usuarios requiere un nodo activo (Cloudflare D1 o Node/Docker).", true);
+      }
+    }
+
+    void bootstrap();
+  }
+
+  initUsersAdmin();
+</script>
+
+<style>
+  .users-admin-page { max-width: 56rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  .users-admin-header { margin-bottom: 1.5rem; }
+  .users-breadcrumb { margin: 0 0 0.4rem; font-size: 0.85rem; color: var(--muted, #6e6653); }
+  .users-admin-header h1 { margin: 0 0 0.35rem; }
+  .users-subtitle { margin: 0; color: var(--muted, #6e6653); }
+  .users-banner { padding: 12px 16px; border-radius: 10px; border: 1px solid var(--panel-border, #e4e6c3); margin-bottom: 16px; background: var(--panel-bg, #fff); }
+  .users-banner-error { border-color: #c1121f; color: #9e2a2b; }
+  .users-workspace { display: grid; gap: 1.5rem; }
+  .users-card { border: 1px solid var(--panel-border, #e4e6c3); border-radius: 12px; padding: 1.25rem; background: var(--panel-bg, #fff); }
+  .users-card h2 { margin: 0 0 1rem; font-size: 1.1rem; }
+  .users-form { display: grid; gap: 1rem; }
+  .users-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
+  @media (max-width: 720px) { .users-grid-2 { grid-template-columns: 1fr; } }
+  .users-field { display: grid; gap: 0.35rem; font-size: 0.88rem; }
+  .users-field input, .users-field select, .users-role-select {
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--panel-border, #e4e6c3);
+    background: var(--bg, #fff);
+    color: var(--text, #261c15);
+    font-family: inherit;
+    font-size: 0.95rem;
+  }
+  .users-role-legend { margin: 0; font-size: 0.84rem; color: var(--muted, #6e6653); }
+  .users-actions { display: flex; gap: 0.75rem; }
+  .users-btn { min-height: 44px; padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid var(--panel-border, #e4e6c3); background: var(--panel-bg, #fff); color: inherit; font-weight: 600; cursor: pointer; }
+  .users-btn-primary { background: var(--accent, #c5d86d); color: var(--ve-btn-fg, #261c15); }
+  .users-btn-danger { border-color: #c1121f; color: #9e2a2b; }
+  .users-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  .users-feedback { margin: 0 0 0.75rem; font-size: 0.88rem; min-height: 1.2em; }
+  .users-feedback[data-kind="error"] { color: #9e2a2b; }
+  .users-feedback[data-kind="ok"] { color: #1b4332; }
+  .users-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.75rem; }
+  .users-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.85rem; border: 1px solid var(--panel-border, #e4e6c3); border-radius: 10px; }
+  .users-item-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .users-item-meta { margin: 0.25rem 0 0; font-size: 0.82rem; color: var(--muted, #6e6653); }
+  .users-item-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+  .users-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; border: 1px solid var(--panel-border, #e4e6c3); }
+  .users-badge-self { background: #e0f2fe; color: #0c4a6e; border-color: #7dd3fc; }
+  .users-badge-admin { background: #fef3c7; color: #78350f; border-color: #f59e0b; }
+  .users-badge-editor { background: #e8f5e9; color: #1b4332; border-color: #a3c9a8; }
+  .users-empty { color: var(--muted, #6e6653); font-size: 0.9rem; }
+</style>
