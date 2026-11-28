@@ -78,6 +78,8 @@ function ensureBucket(map, key) {
       positives: 0,
       totalWeight: 0,
       signals: 0,
+      upvotes: 0,
+      downvotes: 0,
       witnessObservations: 0,
       witnesses: new Set(),
       issuers: new Set(),
@@ -111,6 +113,7 @@ function recordTimestamp(bucket, tsMs) {
 export function computeExploreRanking(input = {}) {
   const attestations = Array.isArray(input.attestations) ? input.attestations : [];
   const observations = Array.isArray(input.observations) ? input.observations : [];
+  const contentVotes = Array.isArray(input.contentVotes) ? input.contentVotes : [];
   const nowMs = Number.isFinite(input.nowMs) ? input.nowMs : Date.now();
   const windowDays =
     Number.isFinite(input.windowDays) && input.windowDays > 0 ? input.windowDays : DEFAULT_WINDOW_DAYS;
@@ -173,6 +176,34 @@ export function computeExploreRanking(input = {}) {
     recordTimestamp(bucket, tsMs);
   }
 
+  for (const row of contentVotes) {
+    if (!row || typeof row !== "object") continue;
+    const key = normalizeExploreKey(row.target_key || row.targetKey);
+    if (!key || excluded.has(key)) continue;
+
+    const voteVal = Number(row.vote);
+    if (voteVal !== 1 && voteVal !== -1) continue;
+
+    const tsMs = parseTimestampMs(row.issued_at ?? row.updated_at);
+    const inWindow = tsMs === null || tsMs >= windowStartMs;
+
+    const bucket = ensureBucket(buckets, key);
+    bucket.signals += 1;
+    bucket.totalWeight += 1;
+    if (voteVal === 1) {
+      bucket.upvotes += 1;
+      bucket.positives += 1;
+      bucket.topNet += inWindow ? 1 : 0.5;
+    } else {
+      bucket.downvotes += 1;
+      bucket.topNet -= inWindow ? 1 : 0.5;
+    }
+    if (typeof row.voter_did === "string" && row.voter_did.trim()) {
+      bucket.issuers.add(row.voter_did.trim());
+    }
+    recordTimestamp(bucket, tsMs);
+  }
+
   const sortedKeys = Array.from(buckets.keys()).sort((a, b) => a.localeCompare(b));
   const items = {};
 
@@ -190,7 +221,7 @@ export function computeExploreRanking(input = {}) {
         Math.min(spanDays, windowDays) / 7 +
         b.witnesses.size * 0.5 +
         b.issuers.size * 0.25 +
-        Math.log1p(b.witnessObservations)
+        Math.log1p(b.witnessObservations + b.upvotes + b.downvotes)
     );
 
     items[key] = {
@@ -198,6 +229,8 @@ export function computeExploreRanking(input = {}) {
       confidence: wilsonLowerBound(b.positives, b.totalWeight),
       history,
       signals: b.signals,
+      upvotes: b.upvotes,
+      downvotes: b.downvotes,
     };
   }
 

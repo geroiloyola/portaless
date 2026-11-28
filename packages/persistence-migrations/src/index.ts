@@ -19,7 +19,7 @@
 // Modulo PURO (sin I/O, sin SQLite): lo importan el runner, el doctor y los
 // tests, y tambien `functions/` y `server/`.
 
-import { MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL } from "./ddl";
+import { CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL } from "./ddl";
 
 export interface Migration {
   version: number;
@@ -223,6 +223,15 @@ export const MIGRATIONS: readonly Migration[] = [
     statements: [],
     addColumns: [{ table: "publications", column: "publish_at", type: "TEXT" }],
   },
+  {
+    version: 15,
+    name: "content_votes",
+    statements: [CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL],
+    createsTables: {
+      content_votes: ["target_key", "voter_did", "vote", "jti", "issued_at", "signature", "updated_at"],
+      content_vote_jtis: ["jti", "used_at"],
+    },
+  },
 ];
 
 /**
@@ -240,6 +249,8 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   pages: ["slug", "layout_json", "updated_at", "updated_by", "publication_id", "revision_id", "revision_no", "content_hash"],
   publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "publish_at", "updated_at", "updated_by"],
   posse_syndications: ["id", "slug", "provider", "remote_uri", "remote_url", "status", "error_message", "created_at", "updated_at"],
+  content_votes: ["target_key", "voter_did", "vote", "jti", "issued_at", "signature", "updated_at"],
+  content_vote_jtis: ["jti", "used_at"],
   page_revisions: ["revision_id", "publication_id", "slug", "revision_no", "parent_revision_id", "content_hash", "layout_json", "created_at", "created_by", "approved_at", "approved_by"],
   page_revision_evidence: ["evidence_id", "revision_id", "observed_at", "source", "rules_version", "sample_size", "weight", "calculation_json", "proof_json", "recorded_at"],
   page_revision_approvals: ["revision_id", "approved_at", "approved_by"],

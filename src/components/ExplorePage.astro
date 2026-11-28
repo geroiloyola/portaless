@@ -438,6 +438,11 @@ const scopeItems: Array<{ value: string; label: string }> = [
 
 <script>
   import {
+    generateVoterIdentity,
+    signContentVote,
+    type StoredVoterIdentity,
+  } from "../lib/did-vote";
+  import {
     normalizeSearchText,
     searchIndex,
     tokenizeSearchQuery,
@@ -449,6 +454,8 @@ const scopeItems: Array<{ value: string; label: string }> = [
     confidence: number;
     history: number;
     signals: number;
+    upvotes?: number;
+    downvotes?: number;
   }
 
   interface ExploreNotesPayload {
@@ -567,13 +574,20 @@ const scopeItems: Array<{ value: string; label: string }> = [
           }
         }
         const match = scopeMatch && queryMatch;
-        card.hidden = !match;
+        const shell = card.closest<HTMLElement>(".explore-card-shell") ?? card;
+        shell.hidden = !match;
         if (match) visibleCount += 1;
       });
       sec.hidden = !sectionMatchesScope || visibleCount === 0;
     });
 
     reorder(activeCriterion, pushHistory);
+  }
+
+  function getCardEl(el: HTMLElement): HTMLElement {
+    return el.classList.contains("explore-card")
+      ? el
+      : (el.querySelector<HTMLElement>(".explore-card") ?? el);
   }
 
   function reorder(criterion: string, pushHistory = true): void {
@@ -587,29 +601,32 @@ const scopeItems: Array<{ value: string; label: string }> = [
     document.querySelectorAll(".explore-grid").forEach((grid) => {
       const parentSection = grid.closest("section");
       if (parentSection && parentSection.hidden) return;
-      const cards = Array.from(grid.children) as HTMLElement[];
-      cards.forEach((card, i) => {
+      const children = Array.from(grid.children) as HTMLElement[];
+      children.forEach((child, i) => {
+        const card = getCardEl(child);
         if (!card.hasAttribute("data-idx")) card.setAttribute("data-idx", String(i));
       });
-      cards.sort((a, b) => {
+      children.sort((a, b) => {
+        const ca = getCardEl(a);
+        const cb = getCardEl(b);
         if (applyNode) {
-          const sa = Number(a.getAttribute(`data-score-${criterion}`) || 0);
-          const sb = Number(b.getAttribute(`data-score-${criterion}`) || 0);
+          const sa = Number(ca.getAttribute(`data-score-${criterion}`) || 0);
+          const sb = Number(cb.getAttribute(`data-score-${criterion}`) || 0);
           if (sb !== sa) return sb - sa;
-          const sigA = Number(a.getAttribute("data-score-signals") || 0);
-          const sigB = Number(b.getAttribute("data-score-signals") || 0);
+          const sigA = Number(ca.getAttribute("data-score-signals") || 0);
+          const sigB = Number(cb.getAttribute("data-score-signals") || 0);
           if (sigB !== sigA) return sigB - sigA;
-          const da = a.getAttribute("data-order");
-          const db = b.getAttribute("data-order");
+          const da = ca.getAttribute("data-order");
+          const db = cb.getAttribute("data-order");
           if (da && db && db !== da) return db.localeCompare(da);
-          return Number(a.getAttribute("data-idx")) - Number(b.getAttribute("data-idx"));
+          return Number(ca.getAttribute("data-idx")) - Number(cb.getAttribute("data-idx"));
         }
-        const da = a.getAttribute("data-order");
-        const db = b.getAttribute("data-order");
+        const da = ca.getAttribute("data-order");
+        const db = cb.getAttribute("data-order");
         if (applyDate && da && db) return desc ? db.localeCompare(da) : da.localeCompare(db);
-        return Number(a.getAttribute("data-idx")) - Number(b.getAttribute("data-idx"));
+        return Number(ca.getAttribute("data-idx")) - Number(cb.getAttribute("data-idx"));
       });
-      cards.forEach((card) => grid.appendChild(card));
+      children.forEach((child) => grid.appendChild(child));
     });
 
     if (status) {
@@ -620,10 +637,145 @@ const scopeItems: Array<{ value: string; label: string }> = [
     syncUrl(pushHistory);
   }
 
+  const VOTER_STORAGE_KEY = "portaless.did_voter_v1";
+  const VOTED_TARGETS_KEY = "portaless.did_votes_v1";
+
+  function readVotedMap(): Record<string, number> {
+    try {
+      const raw = localStorage.getItem(VOTED_TARGETS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeVotedMap(map: Record<string, number>): void {
+    try {
+      localStorage.setItem(VOTED_TARGETS_KEY, JSON.stringify(map));
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  async function getOrCreateVoterIdentity(): Promise<StoredVoterIdentity | null> {
+    try {
+      const raw = localStorage.getItem(VOTER_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as StoredVoterIdentity;
+        if (parsed?.did?.startsWith("did:key:z") && parsed?.pkcs8B64u) {
+          return parsed;
+        }
+      }
+      const fresh = await generateVoterIdentity();
+      localStorage.setItem(VOTER_STORAGE_KEY, JSON.stringify(fresh));
+      return fresh;
+    } catch {
+      return null;
+    }
+  }
+
+  function hideAllVoteControls(): void {
+    document.querySelectorAll<HTMLElement>("[data-vote-controls]").forEach((el) => {
+      el.hidden = true;
+    });
+  }
+
+  function enableVoteControls(scoreMap: Map<string, NodeScoreEntry>, votesEndpoint: string): void {
+    if (!globalThis.crypto?.subtle) return;
+    const votedMap = readVotedMap();
+
+    document.querySelectorAll<HTMLElement>(".explore-card").forEach((card) => {
+      if (card.closest(".explore-card-shell")) return;
+      const key = normalizeExploreKey(card.getAttribute("data-explore-key") || card.getAttribute("href"));
+      if (!key) return;
+
+      const shell = document.createElement("div");
+      shell.className = "explore-card-shell";
+      shell.hidden = card.hidden;
+      card.hidden = false;
+      card.parentNode?.insertBefore(shell, card);
+      shell.appendChild(card);
+
+      const bar = document.createElement("div");
+      bar.className = "explore-vote-controls";
+      bar.setAttribute("data-vote-controls", "");
+      bar.setAttribute("data-vote-target", key);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "explore-vote-btn";
+      const isPressed = votedMap[key] === 1;
+      btn.setAttribute("aria-pressed", String(isPressed));
+      btn.setAttribute("aria-label", `Votar ${card.querySelector("h3")?.textContent || key}`);
+
+      const arrow = document.createElement("span");
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "▲ ";
+      const countSpan = document.createElement("span");
+      countSpan.className = "explore-vote-count";
+      const entry = scoreMap.get(key);
+      countSpan.textContent = String(entry?.upvotes ?? 0);
+
+      btn.appendChild(arrow);
+      btn.appendChild(countSpan);
+      bar.appendChild(btn);
+      shell.appendChild(bar);
+
+      btn.addEventListener("click", async () => {
+        const identity = await getOrCreateVoterIdentity();
+        if (!identity) {
+          hideAllVoteControls();
+          return;
+        }
+        const currentPressed = btn.getAttribute("aria-pressed") === "true";
+        const nextVote: 1 | 0 = currentPressed ? 0 : 1;
+        btn.disabled = true;
+        try {
+          const signed = await signContentVote({
+            targetKey: key,
+            vote: nextVote,
+            voterDid: identity.did,
+            privateKey: identity.pkcs8B64u,
+          });
+          const res = await fetch(votesEndpoint, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(signed),
+          });
+          if (res.status === 404 || res.status === 501 || res.status === 503) {
+            hideAllVoteControls();
+            return;
+          }
+          if (!res.ok) return;
+          const summary = (await res.json()) as { upvotes?: number; downvotes?: number; score?: number };
+          countSpan.textContent = String(summary.upvotes ?? 0);
+          btn.setAttribute("aria-pressed", String(nextVote === 1));
+          const map = readVotedMap();
+          if (nextVote === 1) map[key] = 1;
+          else delete map[key];
+          writeVotedMap(map);
+
+          const prevSignals = Number(card.getAttribute("data-score-signals") || 0);
+          card.setAttribute("data-score-top", String(summary.score ?? 0));
+          card.setAttribute("data-score-signals", String(Math.max(0, prevSignals + (nextVote === 1 ? 1 : -1))));
+          hasNodeSignals = true;
+          if (activeCriterion === "top" || activeCriterion === "confidence") {
+            reorder(activeCriterion, false);
+          }
+        } catch {
+          // Silent progressive fallback
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+  }
+
   function hydrateNodeScores(payload: unknown): void {
     if (!payload || typeof payload !== "object") return;
     const data = payload as { source?: string; hasSignals?: boolean; items?: Record<string, NodeScoreEntry> };
-    if (data.source !== "node" || data.hasSignals !== true || !data.items || typeof data.items !== "object") {
+    if (data.source !== "node" || !data.items || typeof data.items !== "object") {
       return;
     }
 
@@ -634,7 +786,12 @@ const scopeItems: Array<{ value: string; label: string }> = [
         scoreMap.set(key, entry);
       }
     }
-    if (scoreMap.size === 0) return;
+
+    const ep = document.querySelector<HTMLElement>("[data-explore-endpoint]")?.getAttribute("data-explore-endpoint") || "/explore.json";
+    const votesEndpoint = ep.replace(/explore\.json$/, "api/votes");
+    enableVoteControls(scoreMap, votesEndpoint);
+
+    if (data.hasSignals !== true || scoreMap.size === 0) return;
 
     hasNodeSignals = true;
     document.querySelectorAll<HTMLElement>(".explore-card").forEach((card) => {
@@ -783,4 +940,11 @@ const scopeItems: Array<{ value: string; label: string }> = [
   .explore-order-pill input:checked + span { background: var(--accent, #c5d86d); color: var(--ve-btn-fg, #261c15); }
   .explore-order-pill input:focus-visible + span { outline: 2px solid var(--accent-text, #5a6b24); outline-offset: 2px; }
   .explore-order-status { font-size: 0.82rem; color: var(--muted, #6e6653); margin: 6px 0 0; max-width: 80ch; }
+  .explore-card-shell { display: flex; flex-direction: column; gap: 6px; }
+  .explore-card-shell[hidden] { display: none; }
+  .explore-card-shell > .explore-card { flex: 1 1 auto; }
+  .explore-vote-controls { display: flex; justify-content: flex-end; }
+  .explore-vote-controls[hidden] { display: none; }
+  .explore-vote-btn { min-width: 44px; min-height: 44px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--panel-border, #e4e6c3); background: var(--panel-bg, #fff); color: var(--text, #261c15); font-size: 0.84rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+  .explore-vote-btn[aria-pressed="true"] { background: var(--accent, #c5d86d); color: var(--ve-btn-fg, #261c15); border-color: var(--accent-text, #5a6b24); }
 </style>
