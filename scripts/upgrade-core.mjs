@@ -14,6 +14,7 @@ import {
   isUserOwnedPath,
   isValidReleaseTag,
   planCoreUpgrade,
+  resolveAppliedVersion,
 } from "../src/lib/core-upgrade-core.mjs";
 
 const UPSTREAM_REPO = "geroiloyola/portaless";
@@ -195,9 +196,11 @@ async function main() {
     const manifest = mergeManifests(targetManifest, sourceManifest);
 
     const sourcePkg = readJsonIfExists(path.join(sourceDir, "package.json"));
-    const appliedVersion =
-      (typeof sourcePkg?.version === "string" && sourcePkg.version) ||
-      (resolvedTag ? resolvedTag.replace(/^v/, "") : manifest.appliedVersion);
+    const appliedVersion = resolveAppliedVersion({
+      resolvedTag,
+      sourcePkgVersion: sourcePkg?.version,
+      manifestVersion: manifest.appliedVersion,
+    });
 
     const sourceFiles = collectFilesSafe(sourceDir);
     const targetFiles = collectFilesSafe(targetRootReal);

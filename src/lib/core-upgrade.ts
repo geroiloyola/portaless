@@ -20,4 +20,5 @@ export {
   isUserOwnedPath,
   isValidReleaseTag,
   planCoreUpgrade,
+  resolveAppliedVersion,
 } from "./core-upgrade-core.mjs";

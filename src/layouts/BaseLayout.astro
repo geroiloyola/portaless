@@ -103,7 +103,7 @@ import Footer from "../components/Footer.astro";
     <link rel="alternate" type="application/rss+xml" title="Feed RSS" href={rssUrl} />
     <link rel="alternate" type="application/atom+xml" title="Feed Atom" href={atomUrl} />
     <link rel="webmention" href={`${base}/api/webmention`} />
-    <link rel="alternate" type="application/activity+json" href={`${base}/ap/actor`} />
+    <link rel="alternate" type="application/activity+json" href={`${base}/ap/actor.json`} />
     {alternates.map((alt) => (
       <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
     ))}

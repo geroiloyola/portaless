@@ -352,7 +352,7 @@ describe("ActivityPub Read-Only (Phase 1)", () => {
       path.resolve(process.cwd(), "src/layouts/BaseLayout.astro"),
       "utf8"
     );
-    expect(baseLayout).toContain('<link rel="alternate" type="application/activity+json" href={`${base}/ap/actor`} />');
+    expect(baseLayout).toContain('<link rel="alternate" type="application/activity+json" href={`${base}/ap/actor.json`} />');
     expect(fs.existsSync(path.resolve(process.cwd(), "src/pages/ap/actor.json.ts"))).toBe(true);
     expect(fs.existsSync(path.resolve(process.cwd(), "src/pages/ap/outbox.json.ts"))).toBe(true);
     expect(fs.existsSync(path.resolve(process.cwd(), "src/pages/.well-known/webfinger.ts"))).toBe(true);

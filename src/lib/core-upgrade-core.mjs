@@ -150,3 +150,13 @@ export function planCoreUpgrade(input) {
 
   return { toCreate, toUpdate, skippedUserOwned, unchanged };
 }
+
+/** Prioritizes the resolved release tag (without leading 'v') over tarball package.json.version. */
+export function resolveAppliedVersion(input) {
+  const tag = typeof input?.resolvedTag === "string" ? input.resolvedTag.trim() : "";
+  if (tag) return tag.replace(/^v/, "");
+  const pkg = typeof input?.sourcePkgVersion === "string" ? input.sourcePkgVersion.trim() : "";
+  if (pkg) return pkg;
+  const man = typeof input?.manifestVersion === "string" ? input.manifestVersion.trim() : "";
+  return man || "0.0.0";
+}
