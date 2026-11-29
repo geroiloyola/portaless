@@ -6,6 +6,7 @@ import { resolveSiteProfile } from "../src/lib/site-profile.mjs";
 // plus filtered content copied by dedicated functions below. It is not a clone
 // of the private node and must never inherit unknown root files.
 const ROOT_BUILD_FILES = ["package.json", "package-lock.json", "astro.config.mjs"];
+const OPTIONAL_ROOT_BUILD_FILES = ["core-manifest.json"];
 const ROOT_BUILD_DIRS = ["src", "public"];
 const PACKAGE_BUILD_DIRS = ["src", "astro-integration"];
 const BUILD_ENV_KEYS = [
@@ -91,6 +92,12 @@ export function copyPublicBuildInputs(projectRoot, stageRoot, { profile } = {}) 
   for (const filename of ROOT_BUILD_FILES) {
     const source = path.join(projectRoot, filename);
     if (!fs.existsSync(source)) throw new Error(`Falta un input requerido para el build público: ${filename}`);
+    if (fs.lstatSync(source).isSymbolicLink()) throw new Error(`No se aceptan symlinks en inputs de build: ${filename}`);
+    fs.copyFileSync(source, path.join(stageRoot, filename), fs.constants.COPYFILE_EXCL);
+  }
+  for (const filename of OPTIONAL_ROOT_BUILD_FILES) {
+    const source = path.join(projectRoot, filename);
+    if (!fs.existsSync(source)) continue;
     if (fs.lstatSync(source).isSymbolicLink()) throw new Error(`No se aceptan symlinks en inputs de build: ${filename}`);
     fs.copyFileSync(source, path.join(stageRoot, filename), fs.constants.COPYFILE_EXCL);
   }

@@ -1,0 +1,76 @@
+name: Upgrade Portaless Core
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_version:
+        description: "Tag de versión de Portaless (ej. v0.1.0 o latest)"
+        required: false
+        default: "latest"
+        type: string
+      dry_run:
+        description: "Solo simular (no abrir PR)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  upgrade-core:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Portaless Core Upgrade
+        id: upgrade
+        env:
+          TARGET_VERSION: ${{ inputs.target_version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          ARGS=(--version "${TARGET_VERSION:-latest}" --json)
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          node scripts/upgrade-core.mjs "${ARGS[@]}" | tee /tmp/upgrade-summary.json
+          APPLIED_VERSION=$(node -e 'console.log(JSON.parse(require("fs").readFileSync("/tmp/upgrade-summary.json","utf8")).appliedVersion || "latest")')
+          echo "applied_version=$APPLIED_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Verify production build
+        if: inputs.dry_run != true
+        run: npm run build
+
+      - name: Create Pull Request
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLIED_VERSION: ${{ steps.upgrade.outputs.applied_version }}
+        run: |
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No changes to commit; site is already up to date."
+            exit 0
+          fi
+          BRANCH="chore/portaless-upgrade-${APPLIED_VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add -A
+          git commit -s -m "chore(core): upgrade Portaless core to v${APPLIED_VERSION}"
+          git push -u origin "$BRANCH" --force
+          gh pr create \
+            --base main \
+            --head "$BRANCH" \
+            --title "chore(core): upgrade Portaless core to v${APPLIED_VERSION}" \
+            --body "Automated Portaless Core upgrade to v${APPLIED_VERSION}. User-owned paths (content, config, images, plugins) were preserved."
