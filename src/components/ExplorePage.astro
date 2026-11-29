@@ -461,7 +461,9 @@ const scopeItems: Array<{ value: string; label: string }> = [
     </section>
   )}
 
-  {headerConfig.exploreShowNetwork && (
+  {(typeof (headerConfigJson as Record<string, unknown>)?.exploreShowNetwork === "boolean"
+    ? headerConfig.exploreShowNetwork
+    : profile.isDemo) && (
     <section id="network">
       <h2>{c.networkHeading}</h2>
       <div class="explore-grid">

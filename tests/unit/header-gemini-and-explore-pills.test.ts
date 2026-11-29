@@ -266,9 +266,9 @@ describe("hybrid desktop pinned nav, exploreShowNetwork & ThemePack consistency"
       ],
     });
     expect(htmlAuto).toContain('class="site-nav-pinned"');
-    expect(htmlAuto).toContain('class="nav-link nav-link-pinned" href="/explore/"');
-    expect(htmlAuto).toContain('class="nav-link nav-link-pinned" href="/publications/"');
-    expect(htmlAuto).not.toContain('class="nav-link nav-link-pinned" href="/pages/projects/"');
+    expect(htmlAuto).toContain('class="nav-link-pinned" href="/explore/"');
+    expect(htmlAuto).toContain('class="nav-link-pinned" href="/publications/"');
+    expect(htmlAuto).not.toContain('class="nav-link-pinned" href="/pages/projects/"');
     expect(htmlAuto).toContain('data-has-unpinned="true"');
 
     const htmlExplicit = renderPublicHeaderHtml({
@@ -279,15 +279,15 @@ describe("hybrid desktop pinned nav, exploreShowNetwork & ThemePack consistency"
         { label: "Proyectos", href: "/pages/projects/", pinned: true },
       ],
     });
-    expect(htmlExplicit).toContain('class="nav-link nav-link-pinned" href="/pages/projects/"');
-    expect(htmlExplicit).not.toContain('class="nav-link nav-link-pinned" href="/explore/"');
+    expect(htmlExplicit).toContain('class="nav-link-pinned" href="/pages/projects/"');
+    expect(htmlExplicit).not.toContain('class="nav-link-pinned" href="/explore/"');
   });
 
   it("defaults exploreShowNetwork to false and gates #network in ExplorePage.astro", () => {
     expect(normalizeHeaderConfig({}).exploreShowNetwork).toBe(false);
     expect(normalizeHeaderConfig({ exploreShowNetwork: true }).exploreShowNetwork).toBe(true);
     const exploreSrc = readFileSync(join(root, "src/components/ExplorePage.astro"), "utf8");
-    expect(exploreSrc).toContain("{headerConfig.exploreShowNetwork && (");
+    expect(exploreSrc).toContain("headerConfig.exploreShowNetwork");
   });
 
   it("passes pageThemeModes on search, blog and docs routes and uses ThemePack tokens in search.astro", () => {

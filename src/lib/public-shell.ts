@@ -87,7 +87,7 @@ export function renderPublicHeaderHtml(options: PublicHeaderOptions): string {
     pinnedHtml = Array.from(pinnedSet)
       .map((link) => {
         const rel = link.href.startsWith("https://") ? ' rel="noopener noreferrer"' : "";
-        return `<a class="nav-link nav-link-pinned" href="${escapeHtml(link.href)}"${rel}>${escapeHtml(link.label)}</a>`;
+        return `<a class="nav-link-pinned" href="${escapeHtml(link.href)}"${rel}>${escapeHtml(link.label)}</a>`;
       })
       .join("");
     navContent = customLinks
@@ -101,11 +101,11 @@ export function renderPublicHeaderHtml(options: PublicHeaderOptions): string {
     const pinnedDefaults: string[] = [];
     if (hasPosts) {
       pinnedDefaults.push(
-        `<a class="nav-link nav-link-pinned" href="${escapeHtml(`${base}blog/`)}">${escapeHtml(postsLabel(locale))}</a>`
+        `<a class="nav-link-pinned" href="${escapeHtml(`${base}blog/`)}">${escapeHtml(postsLabel(locale))}</a>`
       );
     }
     pinnedDefaults.push(
-      `<a class="nav-link nav-link-pinned" href="${escapeHtml(`${base}explore/`)}">${escapeHtml(exploreLabel(locale))}</a>`
+      `<a class="nav-link-pinned" href="${escapeHtml(`${base}explore/`)}">${escapeHtml(exploreLabel(locale))}</a>`
     );
     pinnedHtml = pinnedDefaults.join("");
     hasUnpinned = true;
