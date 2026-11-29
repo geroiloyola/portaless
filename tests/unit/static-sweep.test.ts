@@ -15,7 +15,7 @@ const distDemo = join(root, OUT_DEMO);
 const distStarter = join(root, OUT_STARTER);
 
 const LEGACY = /(^|\/)\/(paginas|tienda|proyecciones)(?=[/"'`)\s.:;,]|$)/;
-const SKIP_PREFIXES = ["/.well-known/", "/api/", "/admin", "/images/", "/healthz"];
+const SKIP_PREFIXES = ["/.well-known/", "/ap/", "/api/", "/admin", "/images/", "/healthz"];
 const EXTERNAL = /^(https?:|mailto:|tel:|#|data:|javascript:|\/\/)/;
 
 interface Page {
