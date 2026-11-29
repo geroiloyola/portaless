@@ -70,6 +70,24 @@ export function validateManifest(manifest: PluginManifest): ManifestValidationRe
     }
   }
 
+  if (manifest.trustTier !== undefined) {
+    const validTiers = new Set(["official", "certified", "verified", "community"]);
+    if (typeof manifest.trustTier !== "string" || !validTiers.has(manifest.trustTier)) {
+      errors.push('"trustTier" debe ser "official", "certified", "verified" o "community".');
+    }
+  }
+
+  if (manifest.publisher !== undefined) {
+    if (typeof manifest.publisher !== "object" || manifest.publisher === null || Array.isArray(manifest.publisher)) {
+      errors.push('"publisher" debe ser un objeto.');
+    } else if (
+      manifest.publisher.did !== undefined &&
+      (typeof manifest.publisher.did !== "string" || !manifest.publisher.did.trim())
+    ) {
+      errors.push('"publisher.did" debe ser un DID no vacio.');
+    }
+  }
+
   // Sin este guard, un manifest sin requestedCapabilities reventaba con
   // TypeError (no iterable) y tumbaria loadAll() de LocalManifestSource
   // entero -- un manifiesto malo debe fallar como validacion, no como
