@@ -58,14 +58,14 @@ test.describe("movil 375x812", () => {
     }
   });
 
-  test("el header sigue siendo icon-only en movil (texto oculto)", async ({ page }) => {
+  test("el header sigue siendo compacto en movil y abre el menu (=) con iconos", async ({ page }) => {
     await page.goto("/");
+    const menuBtn = page.locator("header.site-header [data-header-menu-toggle]");
+    await expect(menuBtn).toBeVisible();
+    await menuBtn.click();
+    await expect(menuBtn).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator("header.site-header a.nav-link[href='/explore/'] .nav-ico svg")).toBeVisible();
-    const hidden = await page.evaluate(() => {
-      const txt = document.querySelector("header.site-header a.nav-link[href='/explore/'] .nav-txt") as HTMLElement | null;
-      return txt ? getComputedStyle(txt).clip : "auto";
-    });
-    expect(hidden).not.toBe("auto");
+    await expect(page.locator("header.site-header a.nav-link[href='/explore/'] .nav-txt")).toBeVisible();
   });
 
   test("el sidebar de docs arranca colapsado en movil (no empuja el articulo)", async ({ page }) => {

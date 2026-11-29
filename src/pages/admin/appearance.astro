@@ -81,6 +81,89 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
       </label>
     </form>
 
+    <section class="ap-form" aria-labelledby="ap-header-config-title" id="hc-section">
+      <h2 id="ap-header-config-title" class="ap-form-title">Header y barra de Explore</h2>
+      <p class="ap-hint">
+        Configura el título del header, el botón principal visible a la derecha, los enlaces del menú
+        <code>(=)</code> y la barra de búsqueda de <code>/explore/</code>.
+      </p>
+
+      <div id="hc-mode-banner" class="ap-hint" role="status"></div>
+
+      <details id="hc-gh-details" class="hc-gh-panel" hidden>
+        <summary>Modo GitHub Directo (sin servidor)</summary>
+        <p class="ap-hint">
+          Para sitios estáticos en GitHub Pages. Usa un <strong>Fine-Grained PAT</strong> con permiso
+          <code>Contents: Read and write</code> sobre este repositorio. El token vive solo en
+          <code>sessionStorage</code>.
+        </p>
+        <div class="hc-gh-grid">
+          <label class="ap-field">
+            <span>Repositorio (owner/repo)</span>
+            <input type="text" id="hc-gh-repo" placeholder="usuario/usuario.github.io" autocomplete="off" />
+          </label>
+          <label class="ap-field">
+            <span>Rama</span>
+            <input type="text" id="hc-gh-branch" placeholder="main" autocomplete="off" />
+          </label>
+          <label class="ap-field">
+            <span>Perfil</span>
+            <input type="text" id="hc-gh-profile" placeholder="starter" autocomplete="off" />
+          </label>
+          <label class="ap-field">
+            <span>Fine-Grained PAT</span>
+            <input type="password" id="hc-gh-token" placeholder="github_pat_..." autocomplete="off" />
+          </label>
+        </div>
+        <div class="ap-actions">
+          <button type="button" id="hc-gh-connect" class="ap-save-btn hc-btn">Conectar y cargar header.json</button>
+          <button type="button" id="hc-gh-disconnect" class="ap-reset-btn hc-btn" hidden>Desconectar</button>
+        </div>
+      </details>
+
+      <form id="hc-form">
+        <label class="ap-field">
+          <span>Título del sitio</span>
+          <input type="text" id="hc-site-title" maxlength="60" placeholder="Portaless" />
+        </label>
+
+        <label class="ap-field">
+          <span>Botón principal visible</span>
+          <select id="hc-primary-action">
+            <option value="theme">Modo oscuro / claro</option>
+            <option value="share">Compartir</option>
+            <option value="language">Idioma</option>
+            <option value="none">Solo menú •••</option>
+          </select>
+        </label>
+
+        <label class="ap-field hc-checkbox-field">
+          <input type="checkbox" id="hc-explore-search" checked />
+          <span>Mostrar barra de búsqueda en Explore</span>
+        </label>
+
+        <label class="ap-field">
+          <span>Nombre en el placeholder de búsqueda</span>
+          <input type="text" id="hc-explore-placeholder" maxlength="60" placeholder="geroiloyola (→ Search geroiloyola)" />
+        </label>
+
+        <div class="ap-field">
+          <span>Enlaces del menú (=)</span>
+          <p class="ap-hint">
+            Máximo 10 enlaces (rutas relativas <code>/...</code> o URLs <code>https://...</code>). Si dejas la
+            lista vacía, se mostrarán los enlaces predeterminados (Perfil, Publicaciones, Explorar).
+          </p>
+          <div id="hc-nav-list" class="hc-nav-list"></div>
+          <button type="button" id="hc-add-link" class="ap-reset-btn hc-btn">+ Añadir enlace</button>
+        </div>
+
+        <div class="ap-actions">
+          <button type="submit" id="hc-save-btn" class="ap-save-btn hc-btn">Guardar configuración de header</button>
+        </div>
+        <p id="hc-msg" class="ap-msg" hidden></p>
+      </form>
+    </section>
+
     <section class="ap-form" aria-labelledby="ap-themepacks-title">
       <h2 id="ap-themepacks-title" class="ap-form-title">Temas por página (Visual Elements)</h2>
       <p class="ap-hint">
@@ -123,7 +206,7 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
     .ap-form-title:not(:first-child) { margin-top: 24px; }
     .ap-field { display: block; margin-bottom: 14px; }
     .ap-field span { display: block; font-size: 0.8rem; color: var(--portaless-muted); margin-bottom: 5px; }
-    .ap-field select, .ap-field input[type="text"] {
+    .ap-field select, .ap-field input[type="text"], .ap-field input[type="password"] {
       width: 100%; max-width: 320px; padding: 8px 10px;
       border: 1px solid var(--portaless-border); border-radius: 8px;
       background: var(--portaless-bg); color: var(--portaless-fg);
@@ -144,6 +227,20 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
       border: 1px solid var(--portaless-border); background: transparent;
       color: var(--portaless-fg); padding: 9px 18px; border-radius: 8px; cursor: pointer; font-size: 0.9rem;
     }
+    .hc-btn { min-height: 44px; }
+    .hc-checkbox-field { display: flex; align-items: center; gap: 8px; }
+    .hc-checkbox-field span { margin-bottom: 0; font-size: 0.9rem; color: var(--portaless-fg); }
+    .hc-nav-list { display: grid; gap: 8px; margin-bottom: 10px; }
+    .hc-nav-row { display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 8px; align-items: center; }
+    .hc-nav-row input {
+      width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px;
+      border: 1px solid var(--portaless-border); border-radius: 8px;
+      background: var(--portaless-bg); color: var(--portaless-fg); font: inherit; font-size: 0.9rem;
+    }
+    .hc-gh-panel { margin-bottom: 16px; padding: 12px; border: 1px solid var(--portaless-border); border-radius: 10px; }
+    .hc-gh-panel summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+    .hc-gh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-top: 10px; }
+    @media (max-width: 640px) { .hc-nav-row { grid-template-columns: 1fr; } }
     .ap-msg { margin: 12px 0 0; font-size: 0.85rem; }
     .ap-msg.ap-ok { color: var(--success-fg, #4A6B1F); }
     .ap-msg.ap-err { color: var(--danger-fg, #B3372C); }
@@ -151,6 +248,23 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
 </BaseLayout>
 
 <script>
+  import {
+    cleanNavHref,
+    DEFAULT_HEADER_CONFIG,
+    MAX_HEADER_NAV_LINKS,
+    normalizeHeaderConfig,
+    type HeaderConfig,
+    type HeaderNavLink,
+  } from "../../lib/header-config";
+  import {
+    clearGitHubSession,
+    commitTextFile,
+    readGitHubSession,
+    readTextFile,
+    saveGitHubSession,
+    verifyRepoAccess,
+  } from "../../lib/github-direct-commit";
+
   const loading = document.getElementById("ap-loading")!;
   const loadError = document.getElementById("ap-load-error")!;
   const root = document.getElementById("ap-root")!;
@@ -203,7 +317,7 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
 
   function fillForm(data: { skin: string; tokens: Record<string, string>; resolved: Record<string, string>; available: string[] }) {
     resolved = data.resolved ?? {};
-    skinSelect.innerHTML = "";
+    skinSelect.replaceChildren();
     for (const name of data.available) {
       const opt = document.createElement("option");
       opt.value = name;
@@ -214,14 +328,242 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
     skinHint.textContent = SKIN_HINTS[data.skin] ?? "";
     for (const [key, id] of Object.entries(COLOR_FIELDS)) {
       const input = document.getElementById(id) as HTMLInputElement;
-      // input[type=color] nunca puede estar vacio (default #000000):
-      // se pinta con el valor EFECTIVO (override si existe, si no el del
-      // skin resuelto) y al guardar solo se envia lo que cambio.
       const value = data.tokens[key] ?? resolved[key] ?? "";
       input.value = /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000";
     }
     (document.getElementById("ap-radius") as HTMLInputElement).value = data.tokens.radius ?? "";
   }
+
+  // --- Configuracion del Header y barra de Explore (Modo Nodo + GitHub Direct) ---
+  const hcTitle = document.getElementById("hc-site-title") as HTMLInputElement;
+  const hcPrimary = document.getElementById("hc-primary-action") as HTMLSelectElement;
+  const hcSearch = document.getElementById("hc-explore-search") as HTMLInputElement;
+  const hcPlaceholder = document.getElementById("hc-explore-placeholder") as HTMLInputElement;
+  const hcNavList = document.getElementById("hc-nav-list")!;
+  const hcAddLinkBtn = document.getElementById("hc-add-link") as HTMLButtonElement;
+  const hcMsg = document.getElementById("hc-msg")!;
+  const hcModeBanner = document.getElementById("hc-mode-banner")!;
+  const hcGhDetails = document.getElementById("hc-gh-details") as HTMLDetailsElement;
+  const hcGhRepo = document.getElementById("hc-gh-repo") as HTMLInputElement;
+  const hcGhBranch = document.getElementById("hc-gh-branch") as HTMLInputElement;
+  const hcGhProfile = document.getElementById("hc-gh-profile") as HTMLInputElement;
+  const hcGhToken = document.getElementById("hc-gh-token") as HTMLInputElement;
+  const hcGhConnectBtn = document.getElementById("hc-gh-connect") as HTMLButtonElement;
+  const hcGhDisconnectBtn = document.getElementById("hc-gh-disconnect") as HTMLButtonElement;
+
+  let headerSaveMode: "node" | "github" = "node";
+  let githubFileSha: string | undefined;
+
+  function showHcMsg(text: string, ok: boolean) {
+    hcMsg.textContent = text;
+    hcMsg.className = `ap-msg ${ok ? "ap-ok" : "ap-err"}`;
+    hcMsg.hidden = false;
+  }
+
+  function addNavRow(link: HeaderNavLink = { label: "", href: "" }) {
+    if (hcNavList.children.length >= MAX_HEADER_NAV_LINKS) return;
+    const row = document.createElement("div");
+    row.className = "hc-nav-row";
+
+    const labelInput = document.createElement("input");
+    labelInput.type = "text";
+    labelInput.maxLength = 40;
+    labelInput.placeholder = "Etiqueta (ej. Sobre mí)";
+    labelInput.setAttribute("aria-label", "Etiqueta del enlace");
+    labelInput.value = link.label;
+
+    const hrefInput = document.createElement("input");
+    hrefInput.type = "text";
+    hrefInput.maxLength = 200;
+    hrefInput.placeholder = "/pages/about/ o https://...";
+    hrefInput.setAttribute("aria-label", "Ruta o URL del enlace");
+    hrefInput.value = link.href;
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "ap-reset-btn hc-btn";
+    removeBtn.textContent = "Quitar";
+    removeBtn.addEventListener("click", () => {
+      row.remove();
+      hcAddLinkBtn.disabled = hcNavList.children.length >= MAX_HEADER_NAV_LINKS;
+    });
+
+    row.appendChild(labelInput);
+    row.appendChild(hrefInput);
+    row.appendChild(removeBtn);
+    hcNavList.appendChild(row);
+    hcAddLinkBtn.disabled = hcNavList.children.length >= MAX_HEADER_NAV_LINKS;
+  }
+
+  function fillHeaderForm(cfg: HeaderConfig) {
+    hcTitle.value = cfg.siteTitle;
+    hcPrimary.value = cfg.headerPrimaryAction;
+    hcSearch.checked = cfg.exploreSearchEnabled;
+    hcPlaceholder.value = cfg.exploreSearchPlaceholderName;
+    hcNavList.replaceChildren();
+    for (const item of cfg.navLinks ?? []) addNavRow(item);
+  }
+
+  function collectHeaderForm(): { config?: HeaderConfig; error?: string } {
+    const rawLinks: HeaderNavLink[] = [];
+    for (const row of Array.from(hcNavList.children)) {
+      const inputs = row.querySelectorAll("input");
+      const label = (inputs[0]?.value ?? "").trim();
+      const hrefRaw = (inputs[1]?.value ?? "").trim();
+      if (!label && !hrefRaw) continue;
+      const safeHref = cleanNavHref(hrefRaw);
+      if (!label || !safeHref) {
+        return {
+          error: `Enlace inválido ('${label || hrefRaw}'). Usa ruta relativa (/...) o URL https:// pública.`,
+        };
+      }
+      rawLinks.push({ label, href: safeHref });
+    }
+    return {
+      config: normalizeHeaderConfig({
+        siteTitle: hcTitle.value,
+        headerPrimaryAction: hcPrimary.value,
+        exploreSearchEnabled: hcSearch.checked,
+        exploreSearchPlaceholderName: hcPlaceholder.value,
+        navLinks: rawLinks,
+      }),
+    };
+  }
+
+  async function loadGitHubHeaderConfig() {
+    const session = readGitHubSession();
+    if (!session) {
+      hcModeBanner.textContent = "Modo GitHub Directo disponible: conecta tu repositorio y PAT para editar src/config/header.json.";
+      hcGhDetails.hidden = false;
+      hcGhDetails.open = true;
+      hcGhDisconnectBtn.hidden = true;
+      fillHeaderForm(DEFAULT_HEADER_CONFIG);
+      return;
+    }
+    hcGhRepo.value = session.repo;
+    hcGhBranch.value = session.branch;
+    hcGhProfile.value = session.profile;
+    hcGhToken.value = session.token;
+    hcGhDetails.hidden = false;
+    hcGhDisconnectBtn.hidden = false;
+    try {
+      const file = await readTextFile(session, "src/config/header.json");
+      if (file) {
+        githubFileSha = file.sha;
+        fillHeaderForm(normalizeHeaderConfig(JSON.parse(file.content)));
+        hcModeBanner.textContent = `Modo GitHub Directo activo (${session.repo}@${session.branch}).`;
+      } else {
+        githubFileSha = undefined;
+        fillHeaderForm(DEFAULT_HEADER_CONFIG);
+        hcModeBanner.textContent = `Modo GitHub Directo activo (${session.repo}@${session.branch}). Se creará src/config/header.json al guardar.`;
+      }
+    } catch (err) {
+      fillHeaderForm(DEFAULT_HEADER_CONFIG);
+      showHcMsg(`No se pudo leer src/config/header.json desde GitHub: ${(err as Error).message}`, false);
+    }
+  }
+
+  async function loadHeaderConfig() {
+    try {
+      const res = await fetch("/admin/api/header-config");
+      if (res.ok) {
+        headerSaveMode = "node";
+        const body = await res.json();
+        fillHeaderForm(normalizeHeaderConfig(body.config));
+        hcModeBanner.textContent = "Modo Nodo activo (guarda en base de datos del nodo).";
+        return;
+      }
+      if (res.status === 403) {
+        hcModeBanner.textContent = "Tu rol no tiene permisos para editar la configuración del header (se requiere editor o admin).";
+        return;
+      }
+      if (res.status === 404 || res.status === 501) {
+        headerSaveMode = "github";
+        await loadGitHubHeaderConfig();
+        return;
+      }
+    } catch {
+      headerSaveMode = "github";
+      await loadGitHubHeaderConfig();
+    }
+  }
+
+  hcAddLinkBtn.addEventListener("click", () => addNavRow());
+
+  hcGhConnectBtn.addEventListener("click", async () => {
+    try {
+      const cfg = saveGitHubSession({
+        repo: hcGhRepo.value,
+        branch: hcGhBranch.value || "main",
+        profile: hcGhProfile.value || "starter",
+        token: hcGhToken.value,
+      });
+      await verifyRepoAccess(cfg);
+      headerSaveMode = "github";
+      await loadGitHubHeaderConfig();
+      showHcMsg("Conectado a GitHub correctamente.", true);
+    } catch (err) {
+      showHcMsg((err as Error).message, false);
+    }
+  });
+
+  hcGhDisconnectBtn.addEventListener("click", () => {
+    clearGitHubSession();
+    githubFileSha = undefined;
+    hcGhToken.value = "";
+    hcGhDisconnectBtn.hidden = true;
+    showHcMsg("Sesión de GitHub desconectada.", true);
+  });
+
+  document.getElementById("hc-form")!.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const collected = collectHeaderForm();
+    if (collected.error || !collected.config) {
+      showHcMsg(collected.error || "Configuración inválida.", false);
+      return;
+    }
+
+    if (headerSaveMode === "github") {
+      const session = readGitHubSession();
+      if (!session) {
+        hcGhDetails.open = true;
+        showHcMsg("Conecta primero tu repositorio y PAT en Modo GitHub Directo.", false);
+        return;
+      }
+      try {
+        const payload = JSON.stringify(collected.config, null, 2) + "\n";
+        const result = await commitTextFile(
+          session,
+          "src/config/header.json",
+          payload,
+          "chore(header): update header and explore config",
+          githubFileSha
+        );
+        githubFileSha = result.sha || githubFileSha;
+        showHcMsg("Guardado en GitHub (src/config/header.json).", true);
+      } catch (err) {
+        showHcMsg(`Error al guardar en GitHub: ${(err as Error).message}`, false);
+      }
+      return;
+    }
+
+    try {
+      const res = await fetch("/admin/api/header-config", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(collected.config),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showHcMsg(body.message || body.error || `Error HTTP ${res.status}`, false);
+        return;
+      }
+      fillHeaderForm(normalizeHeaderConfig(body.config));
+      showHcMsg("Configuración de header guardada.", true);
+    } catch (err) {
+      showHcMsg(`No se pudo guardar: ${(err as Error).message}`, false);
+    }
+  });
 
   async function load() {
     try {
@@ -231,8 +573,16 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
       fillForm(await res.json());
       loading.style.display = "none";
       root.style.display = "block";
+      await loadHeaderConfig();
     } catch (err) {
       loading.style.display = "none";
+      // En despliegues estaticos (sin /admin/api/skin), permitir editar el header via GitHub Direct Commit.
+      if (readGitHubSession() || !location.hostname.includes("localhost")) {
+        root.style.display = "block";
+        headerSaveMode = "github";
+        await loadGitHubHeaderConfig();
+        return;
+      }
       loadError.textContent = `No se pudo cargar la apariencia: ${(err as Error).message}`;
       loadError.style.display = "block";
     }
@@ -243,8 +593,6 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
     const tokens: Record<string, string> = {};
     for (const [key, id] of Object.entries(COLOR_FIELDS)) {
       const value = (document.getElementById(id) as HTMLInputElement).value.trim().toLowerCase();
-      // Solo lo que cambio respecto al valor efectivo del skin: vacio =
-      // que el skin mande, no un override fijo.
       if (value && value !== (resolved[key] ?? "").toLowerCase()) tokens[key] = value;
     }
     const radius = (document.getElementById("ap-radius") as HTMLInputElement).value.trim();

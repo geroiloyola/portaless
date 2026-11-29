@@ -112,6 +112,10 @@ export function validateAllowedRepoPath(filePath: string, profile: string): stri
     return null;
   }
 
+  if (trimmed === "src/config/header.json") {
+    return trimmed;
+  }
+
   if (trimmed === `site-profiles/${safeProfile}/home.json`) {
     return trimmed;
   }

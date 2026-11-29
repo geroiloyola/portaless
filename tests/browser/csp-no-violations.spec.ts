@@ -39,6 +39,7 @@ test.describe("CSP strict script-src (no unsafe-inline)", () => {
     // Visit /explore/ and verify interactive order filter still works under strict CSP
     await page.goto("/explore/");
     await expect(page.locator("#explore-order-status")).toBeVisible();
+    await page.locator(".explore-order summary.explore-dd-pill").click();
     await page.locator('input[name="explore-order"][value="old"]').check({ force: true });
     await expect(page.locator("#explore-order-status")).not.toBeEmpty();
 

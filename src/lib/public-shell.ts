@@ -1,14 +1,17 @@
 import { homeLabel, postsLabel, exploreLabel } from "./site-lang";
 import { isMultilingual, localePath, otherLocales, t, type Locale } from "./i18n";
+import { normalizeNavLinks, type HeaderNavLink } from "./header-config";
 import {
-  headerActionsHtml,
   headerContextActionHtml,
-  headerThemeToggleHtml,
+  headerMenuButtonHtml,
+  headerMoreButtonHtml,
+  headerPopoverItemHtml,
+  headerPrimaryActionHtml,
   langNoticeHtml,
-  langSwitcherHtml,
   NAV_ICONS,
   navIconHtml,
   type HeaderContext,
+  type HeaderPrimaryAction,
 } from "./atomic-responsive-icons";
 
 export interface PublicHeaderOptions {
@@ -19,6 +22,12 @@ export interface PublicHeaderOptions {
   context?: HeaderContext;
   alternatePath?: string;
   languageAlternate?: { hreflang: string; href: string; label?: string; compact?: boolean };
+  /** Titulo editable del sitio (default "Portaless"). */
+  siteTitle?: string;
+  /** Unica accion visible a la derecha; el resto va al popover "...". */
+  primaryAction?: HeaderPrimaryAction;
+  /** Enlaces configurables del menu (=); vacio/omitido usa los predeterminados. */
+  navLinks?: HeaderNavLink[];
 }
 
 function escapeHtml(value: unknown): string {
@@ -49,8 +58,14 @@ export function renderPublicHeaderHtml(options: PublicHeaderOptions): string {
   const switcherAria = languageAlternate?.label
     ? `${locale === "es" ? "Cambiar idioma a" : "Switch language to"} ${languageAlternate.label}`
     : t(locale, "home.otherLocaleAria");
-  const nav = [
-    `<a class="brand nav-home" href="${escapeHtml(base)}" aria-label="${escapeHtml(`${homeLabel(locale)} — Portaless`)}">Portaless</a>`,
+  const es = locale === "es";
+  const siteTitle = (options.siteTitle ?? "").trim() || "Portaless";
+  const primary: HeaderPrimaryAction = options.primaryAction ?? "theme";
+  const menuId = "site-menu";
+  const moreId = "site-more";
+  const customLinks = normalizeNavLinks(options.navLinks);
+  const defaultNav = [
+    `<a class="nav-link nav-link-profile" href="${escapeHtml(base)}">${es ? "Perfil" : "Profile"}</a>`,
     hasPosts
       ? `<a class="nav-link" href="${escapeHtml(`${base}blog/`)}">${navIconHtml(NAV_ICONS.posts)}<span class="nav-txt">${escapeHtml(postsLabel(locale))}</span></a>`
       : "",
@@ -59,21 +74,43 @@ export function renderPublicHeaderHtml(options: PublicHeaderOptions): string {
       ? `<a class="nav-link nav-link-commerce" href="${escapeHtml(`${base}tienda/`)}">${navIconHtml(NAV_ICONS.shop)}<span class="nav-txt">Tienda</span></a>`
       : "",
   ].join("");
-  const headerCtx = options.context === "shop" || options.context === "map" ? options.context : null;
-  const actions = [
-    headerContextActionHtml(headerCtx, base),
-    renderSwitcher
-      ? langSwitcherHtml({
-          href: switcher.href,
-          hreflang: switcher.hreflang,
-          ariaLabel: switcherAria,
-          text: switcherText,
-          compact: languageAlternate?.compact,
-        })
-      : "",
-    headerThemeToggleHtml(locale),
-    headerActionsHtml(null, base),
-  ].join("");
+  const navContent =
+    customLinks.length > 0
+      ? customLinks
+          .map((link) => {
+            const rel = link.href.startsWith("https://") ? ' rel="noopener noreferrer"' : "";
+            return `<a class="nav-link" href="${escapeHtml(link.href)}"${rel}><span class="nav-txt">${escapeHtml(link.label)}</span></a>`;
+          })
+          .join("")
+      : defaultNav;
+  const brand = `<a class="brand nav-home" href="${escapeHtml(base)}" aria-label="${escapeHtml(`${homeLabel(locale)} — ${siteTitle}`)}"><span class="brand-text">${escapeHtml(siteTitle)}</span></a>`;
+  const menuLabel = es ? "Abrir menú de navegación" : "Open navigation menu";
+  const moreLabel = es ? "Más acciones" : "More actions";
+  const themeLabel = es ? "Modo oscuro" : "Dark mode";
+  const shareLabel = es ? "Compartir" : "Share";
+  const langHref = switcher.href;
+  const langItem = { label: switcherText, href: langHref, hreflang: switcher.hreflang, ariaLabel: switcherAria };
 
-  return `<header class="site-header"><div class="site-header-row"><nav class="site-nav" aria-label="${escapeHtml(locale === "es" ? "Navegación principal" : "Primary navigation")}">${nav}</nav><div class="header-right" role="group" aria-label="${escapeHtml(locale === "es" ? "Acciones del sitio" : "Site actions")}">${actions}</div></div>${showNotice ? langNoticeHtml({ text: t(locale, "lang.notice") }) : ""}</header>`;
+  const headerCtx = options.context === "shop" || options.context === "map" ? options.context : null;
+  const primaryHtml =
+    primary === "none"
+      ? ""
+      : primary === "theme"
+        ? headerPrimaryActionHtml("theme", { label: es ? "Cambiar modo claro/oscuro" : "Toggle light/dark mode" })
+        : primary === "share"
+          ? headerPrimaryActionHtml("share", { label: es ? "Compartir este enlace" : "Share this link" })
+          : renderSwitcher
+            ? headerPrimaryActionHtml("language", { label: switcherAria, href: langHref, hreflang: switcher.hreflang })
+            : "";
+  const popoverItems = [
+    primary !== "language" && renderSwitcher ? headerPopoverItemHtml("language", langItem) : "",
+    primary !== "share" ? headerPopoverItemHtml("share", { label: shareLabel, ariaLabel: es ? "Compartir este enlace" : "Share this link" }) : "",
+    primary !== "theme" ? headerPopoverItemHtml("theme", { label: themeLabel, ariaLabel: es ? "Cambiar modo claro/oscuro" : "Toggle light/dark mode" }) : "",
+  ].join("");
+  const more = popoverItems
+    ? `<div class="header-more">${headerMoreButtonHtml(moreId, moreLabel)}<div class="header-popover" id="${moreId}" role="menu" aria-label="${escapeHtml(moreLabel)}" data-header-popover>${popoverItems}</div></div>`
+    : "";
+  const actions = [headerContextActionHtml(headerCtx, base), primaryHtml, more].join("");
+
+  return `<header class="site-header"><div class="site-header-row"><div class="header-left">${headerMenuButtonHtml(menuId, menuLabel)}${brand}<nav class="site-nav" id="${menuId}" aria-label="${escapeHtml(es ? "Navegación principal" : "Primary navigation")}" data-header-menu>${navContent}</nav></div><div class="header-right" role="group" aria-label="${escapeHtml(es ? "Acciones del sitio" : "Site actions")}">${actions}</div></div>${showNotice ? langNoticeHtml({ text: t(locale, "lang.notice") }) : ""}</header>`;
 }

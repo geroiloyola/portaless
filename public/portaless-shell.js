@@ -85,6 +85,8 @@ document.addEventListener("click", function (e) {
       btns[i].setAttribute("aria-pressed", dark ? "true" : "false");
       btns[i].setAttribute("aria-label", label);
       btns[i].setAttribute("title", label);
+      var txt = btns[i].querySelector("[data-theme-label-text]");
+      if (txt) txt.textContent = dark ? (isEs ? "Modo claro" : "Light mode") : (isEs ? "Modo oscuro" : "Dark mode");
     }
   }
 
@@ -103,5 +105,60 @@ document.addEventListener("click", function (e) {
     try { localStorage.setItem("portaless-theme", next); } catch (err) { /* sin storage */ }
     applyDualMeta(next === "dark");
     syncToggleButtons();
+  });
+})();
+
+// 4. Menu (=) y popover (...) del header: aria-expanded, cierre con Escape
+// (devuelve el foco al disparador), clic fuera y tras elegir una accion.
+(function () {
+  var PAIRS = [
+    { toggle: "[data-header-menu-toggle]", panel: "[data-header-menu]" },
+    { toggle: "[data-header-more-toggle]", panel: "[data-header-popover]" }
+  ];
+
+  function setOpen(toggle, panel, open) {
+    toggle.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) panel.setAttribute("data-open", ""); else panel.removeAttribute("data-open");
+  }
+
+  function closeAll(except) {
+    for (var i = 0; i < PAIRS.length; i++) {
+      var t = document.querySelector(PAIRS[i].toggle);
+      var p = document.querySelector(PAIRS[i].panel);
+      if (t && p && t !== except) setOpen(t, p, false);
+    }
+  }
+
+  document.addEventListener("click", function (e) {
+    var target = e.target;
+    if (!target || !target.closest) return;
+    for (var i = 0; i < PAIRS.length; i++) {
+      var toggle = target.closest(PAIRS[i].toggle);
+      if (!toggle) continue;
+      var panel = document.querySelector(PAIRS[i].panel);
+      if (!panel) return;
+      var willOpen = toggle.getAttribute("aria-expanded") !== "true";
+      closeAll(toggle);
+      setOpen(toggle, panel, willOpen);
+      return;
+    }
+    var insidePanel = target.closest("[data-header-menu], [data-header-popover]");
+    // Elegir un enlace o accion dentro del panel lo cierra (el tema se queda
+    // abierto no: tambien cierra, el cambio es inmediato y visible).
+    if (insidePanel && target.closest("a, button")) { closeAll(null); return; }
+    if (!insidePanel) closeAll(null);
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    for (var i = 0; i < PAIRS.length; i++) {
+      var t = document.querySelector(PAIRS[i].toggle);
+      var p = document.querySelector(PAIRS[i].panel);
+      if (t && p && t.getAttribute("aria-expanded") === "true") {
+        setOpen(t, p, false);
+        if (typeof t.focus === "function") t.focus();
+        return;
+      }
+    }
   });
 })();

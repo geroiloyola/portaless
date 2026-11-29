@@ -14,11 +14,17 @@ import { ecosystemPageTheme } from "../lib/ecosystem-theme";
 import { contentPageHref } from "../lib/routes";
 import { publishedPosts } from "../lib/llms-txt";
 import { getRepostLabel } from "../lib/publications";
+import { normalizeHeaderConfig } from "../lib/header-config";
+import headerConfigJson from "../config/header.json";
 import type { Locale } from "../lib/i18n";
 import type { ElementNode, PageLayout } from "@portaless/visual-elements/types";
 
 interface Props { locale: Locale; }
 const { locale } = Astro.props;
+const headerConfig = normalizeHeaderConfig(headerConfigJson);
+const exploreSearchEnabled = headerConfig.exploreSearchEnabled;
+const searchSiteName = headerConfig.exploreSearchPlaceholderName || headerConfig.siteTitle;
+const searchPlaceholder = locale === "es" ? `Buscar en ${searchSiteName}` : `Search ${searchSiteName}`;
 
 const COPY = {
   en: {
@@ -246,52 +252,70 @@ const scopeItems: Array<{ value: string; label: string }> = [
   <h1>{c.heading}</h1>
   <p class="explore-intro">{exploreIntro}</p>
 
-  <form role="search" class="explore-search" id="explore-search-form" data-search-index={`${base}search-index.json`}>
-    <label class="explore-order-label" for="explore-search-input">{locale === "es" ? "Buscar" : "Search"}</label>
-    <input
-      type="search"
-      id="explore-search-input"
-      name="q"
-      class="explore-search-input"
-      placeholder={locale === "es" ? "Filtrar Páginas y Publications..." : "Filter Pages and Publications..."}
-      autocomplete="off"
-      maxlength="120"
-    />
-    <a class="explore-search-link" href={`${base}search/`}>
-      {locale === "es" ? "Búsqueda completa" : "Full search"}
-    </a>
-  </form>
+  <div class="explore-controls">
+    <details class="explore-dd explore-scope" data-explore-dd>
+      <summary class="explore-dd-pill" aria-label={scopeLabelText}>
+        <svg class="explore-dd-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg>
+        <span class="explore-dd-label" data-explore-dd-label>{scopeItems[0]?.label}</span>
+        <svg class="explore-dd-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="explore-dd-menu explore-order-pills" role="radiogroup" aria-label={scopeLabelText}>
+        {scopeItems.map((s) => (
+          <label class="explore-order-pill">
+            <input type="radio" name="explore-scope" value={s.value} data-scope-label={s.label} checked={s.value === "all"} />
+            <span>{s.label}</span>
+          </label>
+        ))}
+        {flairItems.length > 0 && <span class="explore-scope-divider" aria-hidden="true"></span>}
+        {flairItems.map((f) => (
+          <label class="explore-order-pill explore-flair-pill">
+            <input type="radio" name="explore-scope" value={`flair:${f.slug}`} data-scope-label={f.label} />
+            <span>{f.label}</span>
+          </label>
+        ))}
+      </div>
+    </details>
 
-  <div class="explore-scope">
-    <span class="explore-order-label">{scopeLabelText}</span>
-    <div class="explore-order-pills" role="radiogroup" aria-label={scopeLabelText}>
-      {scopeItems.map((s) => (
-        <label class="explore-order-pill">
-          <input type="radio" name="explore-scope" value={s.value} data-scope-label={s.label} checked={s.value === "all"} />
-          <span>{s.label}</span>
-        </label>
-      ))}
-      {flairItems.length > 0 && <span class="explore-scope-divider" aria-hidden="true"></span>}
-      {flairItems.map((f) => (
-        <label class="explore-order-pill explore-flair-pill">
-          <input type="radio" name="explore-scope" value={`flair:${f.slug}`} data-scope-label={f.label} />
-          <span>{f.label}</span>
-        </label>
-      ))}
-    </div>
+    <details class="explore-dd explore-order" data-explore-dd data-explore-endpoint={exploreEndpoint}>
+      <summary class="explore-dd-pill" aria-label={c.orderBy}>
+        <svg class="explore-dd-ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></svg>
+        <span class="explore-dd-label" data-explore-dd-label>{c.orderBy}: new</span>
+        <svg class="explore-dd-chev" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </summary>
+      <div class="explore-dd-menu explore-order-pills" role="radiogroup" aria-label={c.orderBy}>
+        {RANKING_FILTERS.map((f) => (
+          <label class="explore-order-pill">
+            <input type="radio" name="explore-order" value={f} checked={f === "new"} />
+            <span>{f}</span>
+          </label>
+        ))}
+      </div>
+    </details>
   </div>
 
-  <div class="explore-order" data-explore-endpoint={exploreEndpoint}>
-    <span class="explore-order-label">{c.orderBy}</span>
-    <div class="explore-order-pills" role="radiogroup" aria-label={c.orderBy}>
-      {RANKING_FILTERS.map((f) => (
-        <label class="explore-order-pill">
-          <input type="radio" name="explore-order" value={f} checked={f === "new"} />
-          <span>{f}</span>
-        </label>
-      ))}
-    </div>
-  </div>
+  {exploreSearchEnabled && (
+    <form role="search" class="explore-search" id="explore-search-form" data-search-index={`${base}search-index.json`}>
+      <label class="explore-search-field" for="explore-search-input">
+        <svg class="explore-search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <span class="explore-search-sr">{searchPlaceholder}</span>
+        <input
+          type="search"
+          id="explore-search-input"
+          name="q"
+          class="explore-search-input"
+          placeholder={searchPlaceholder}
+          autocomplete="off"
+          maxlength="120"
+        />
+        <button type="button" class="explore-search-clear" data-explore-search-clear hidden aria-label={locale === "es" ? "Borrar búsqueda" : "Clear search"}>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </label>
+      <a class="explore-search-link" href={`${base}search/`}>
+        {locale === "es" ? "Búsqueda completa" : "Full search"}
+      </a>
+    </form>
+  )}
   <p class="explore-order-status" id="explore-order-status" role="status"></p>
   <script type="application/json" id="explore-order-notes" set:html={notesJson} />
 
@@ -1042,6 +1066,58 @@ const scopeItems: Array<{ value: string; label: string }> = [
     el.addEventListener("change", () => reorder(el.value, true));
   });
 
+  // Dropdowns estilo pill: la etiqueta refleja la opcion activa; se cierran al
+  // elegir, con Escape (foco al pill) y al hacer clic fuera.
+  const dropdowns = Array.from(document.querySelectorAll<HTMLDetailsElement>("[data-explore-dd]"));
+  function syncDropdownLabel(dd: HTMLDetailsElement): void {
+    const checked = dd.querySelector<HTMLInputElement>("input:checked");
+    const labelEl = dd.querySelector<HTMLElement>("[data-explore-dd-label]");
+    if (!checked || !labelEl) return;
+    const text = checked.getAttribute("data-scope-label") || checked.nextElementSibling?.textContent || checked.value;
+    labelEl.textContent = checked.name === "explore-order"
+      ? `${dd.querySelector("summary")?.getAttribute("aria-label") || ""}: ${text}`
+      : text;
+  }
+  dropdowns.forEach((dd) => {
+    syncDropdownLabel(dd);
+    dd.addEventListener("change", () => {
+      syncDropdownLabel(dd);
+      dd.open = false;
+    });
+    dd.addEventListener("toggle", () => {
+      if (!dd.open) return;
+      dropdowns.forEach((other) => { if (other !== dd) other.open = false; });
+    });
+  });
+  document.addEventListener("click", (event) => {
+    const target = event.target as Node | null;
+    dropdowns.forEach((dd) => { if (dd.open && target && !dd.contains(target)) dd.open = false; });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    dropdowns.forEach((dd) => {
+      if (!dd.open) return;
+      dd.open = false;
+      dd.querySelector<HTMLElement>("summary")?.focus();
+    });
+  });
+
+  const clearBtn = document.querySelector<HTMLButtonElement>("[data-explore-search-clear]");
+  function syncClear(): void {
+    if (clearBtn) clearBtn.hidden = !(searchInput && searchInput.value.length > 0);
+  }
+  syncClear();
+  if (searchInput) searchInput.addEventListener("input", syncClear);
+  if (clearBtn && searchInput) {
+    clearBtn.addEventListener("click", () => {
+      searchInput.value = "";
+      activeQuery = "";
+      syncClear();
+      applyScope(activeScope, activeScopeLabel, true);
+      searchInput.focus();
+    });
+  }
+
   if (searchInput) {
     searchInput.addEventListener("input", () => {
       activeQuery = searchInput.value;
@@ -1120,4 +1196,27 @@ const scopeItems: Array<{ value: string; label: string }> = [
   .explore-vote-controls[hidden] { display: none; }
   .explore-vote-btn { min-width: 44px; min-height: 44px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--panel-border, #e4e6c3); background: var(--panel-bg, #fff); color: var(--text, #261c15); font-size: 0.84rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
   .explore-vote-btn[aria-pressed="true"] { background: var(--accent, #c5d86d); color: var(--ve-btn-fg, #261c15); border-color: var(--accent-text, #5a6b24); }
+
+  .explore-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 8px; }
+  .explore-controls .explore-dd { position: relative; margin: 0; display: block; }
+  .explore-dd-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--panel-border, #e4e6c3); border-radius: 999px; background: var(--panel-bg, #fff); color: var(--text, #261c15); font-size: 0.88rem; font-weight: 600; cursor: pointer; list-style: none; text-transform: capitalize; }
+  .explore-dd-pill::-webkit-details-marker { display: none; }
+  .explore-dd-pill:hover { border-color: var(--accent, #c5d86d); }
+  .explore-dd-pill:focus-visible { outline: 2px solid var(--accent-text, #5a6b24); outline-offset: 2px; }
+  .explore-dd[open] > .explore-dd-pill { border-color: var(--accent, #c5d86d); }
+  .explore-dd-chev { transition: transform 0.15s ease; }
+  .explore-dd[open] .explore-dd-chev { transform: rotate(180deg); }
+  .explore-dd-menu.explore-order-pills { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 2px; min-width: 12rem; max-width: calc(100vw - 2rem); padding: 6px; border-radius: 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18); }
+  .explore-dd-menu .explore-order-pill span { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; font-size: 0.9rem; }
+  .explore-dd-menu .explore-scope-divider { width: auto; height: 1px; margin: 4px 6px; }
+  .explore-search { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 6px 0 14px; }
+  .explore-search-field { position: relative; display: flex; align-items: center; flex: 1 1 18rem; min-height: 44px; border: 1px solid var(--panel-border, #e4e6c3); border-radius: 999px; background: var(--panel-bg, #fff); color: var(--muted, #6e6653); }
+  .explore-search-field:focus-within { border-color: var(--accent, #c5d86d); outline: 2px solid var(--accent-text, #5a6b24); outline-offset: 2px; }
+  .explore-search-ico { position: absolute; left: 14px; pointer-events: none; }
+  .explore-search-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .explore-search-input { flex: 1 1 auto; min-width: 0; min-height: 42px; padding: 0 44px 0 40px; max-width: none; border: 0; border-radius: 999px; background: transparent; color: var(--text, #261c15); font: inherit; outline: none; }
+  .explore-search-clear { position: absolute; right: 4px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #6e6653); cursor: pointer; }
+  .explore-search-clear[hidden] { display: none; }
+  .explore-search-clear:hover { color: var(--text, #261c15); }
+  .explore-search-clear:focus-visible { outline: 2px solid var(--accent-text, #5a6b24); }
 </style>
