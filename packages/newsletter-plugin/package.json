@@ -1,0 +1,14 @@
+{
+  "name": "@portaless/newsletter-plugin",
+  "version": "0.1.0",
+  "description": "Plugin oficial de Newsletter soberano para Portaless (doble opt-in, baja en 1 clic y adaptador HTTP agnóstico de proveedor).",
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@portaless/plugin-sandbox": "*"
+  }
+}

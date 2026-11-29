@@ -1,0 +1,18 @@
+{
+  "name": "newsletter-plugin",
+  "version": "0.1.0",
+  "entry": "src/plugin-entry.js",
+  "runtime": "javascript",
+  "description": "Plugin oficial de Newsletter soberano para Portaless: doble opt-in, baja en 1 clic y envío de Publications vía Resend, Postmark o webhook HTTP propio.",
+  "requestedCapabilities": [
+    {
+      "id": "content:read",
+      "reason": "Leer título, descripción, slug y cuerpo de Publications publicadas para formatear el boletín."
+    },
+    {
+      "id": "network:fetch",
+      "allowedHosts": ["api.resend.com", "api.postmarkapp.com"],
+      "reason": "Enviar correos de confirmación (doble opt-in) y boletines mediante el proveedor HTTP configurado."
+    }
+  ]
+}

@@ -1,0 +1,556 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+
+<BaseLayout
+  title="Newsletter soberano — Portaless"
+  description="Gestión de suscriptores (doble opt-in), proveedor HTTP y envío de boletines."
+>
+  <main class="nl-admin-page" id="nl-root" data-base={base}>
+    <header class="nl-header">
+      <div>
+        <p class="nl-breadcrumb"><a href={`${base}admin`}>Admin</a> / Newsletter</p>
+        <h1>Newsletter soberano</h1>
+        <p class="nl-subtitle">
+          Envía tus Publications publicadas a suscriptores confirmados sin acoplar SDKs comerciales al core.
+        </p>
+      </div>
+    </header>
+
+    <div id="nl-status-banner" class="nl-banner" role="status" aria-live="polite" hidden></div>
+
+    <section id="nl-static-notice" class="nl-card" hidden>
+      <h2>Modo estático detectado</h2>
+      <p>
+        Este sitio se está ejecutando en un host 100 % estático sin funciones de nodo (<code>/admin/api/*</code>).
+        Para gestionar suscriptores con doble opt-in y enviar boletines necesitas un nodo activo (Cloudflare Pages con D1 o self-host SQLite).
+      </p>
+    </section>
+
+    <section id="nl-restricted" class="nl-card" hidden>
+      <h2>Acceso restringido</h2>
+      <p>Se requiere rol <code>editor</code> o <code>admin</code> para gestionar el newsletter.</p>
+    </section>
+
+    <div id="nl-workspace" class="nl-workspace" hidden>
+      <section class="nl-stats" aria-label="Resumen de suscriptores">
+        <div class="nl-stat-card">
+          <span class="nl-stat-label">Confirmados</span>
+          <strong class="nl-stat-value" id="nl-count-confirmed">0</strong>
+        </div>
+        <div class="nl-stat-card">
+          <span class="nl-stat-label">Pendientes</span>
+          <strong class="nl-stat-value" id="nl-count-pending">0</strong>
+        </div>
+        <div class="nl-stat-card">
+          <span class="nl-stat-label">Bajas</span>
+          <strong class="nl-stat-value" id="nl-count-unsubscribed">0</strong>
+        </div>
+      </section>
+
+      <section id="nl-config-card" class="nl-card" aria-labelledby="nl-config-heading" hidden>
+        <h2 id="nl-config-heading">Proveedor de envío (solo Admin)</h2>
+        <p class="nl-hint">
+          La clave API se cifra con AES-GCM en el servidor y nunca se vuelve a mostrar.
+        </p>
+        <form id="nl-config-form" class="nl-form">
+          <div class="nl-grid-2">
+            <label class="nl-field">
+              <span>Proveedor</span>
+              <select id="nl-provider" required>
+                <option value="resend">Resend (HTTP API)</option>
+                <option value="postmark">Postmark (HTTP API)</option>
+                <option value="webhook">Webhook HTTP / SMTP propio</option>
+              </select>
+            </label>
+            <label class="nl-field">
+              <span>Email remitente (<code>fromEmail</code>)</span>
+              <input type="email" id="nl-from-email" required placeholder="boletin@tudominio.com" />
+            </label>
+            <label class="nl-field">
+              <span>Nombre remitente (opcional)</span>
+              <input type="text" id="nl-from-name" maxlength="120" placeholder="Mi Sitio" />
+            </label>
+            <label class="nl-field">
+              <span>URL del endpoint (obligatoria para webhook)</span>
+              <input type="url" id="nl-endpoint-url" placeholder="https://mailer.tudominio.com/send" />
+            </label>
+          </div>
+          <label class="nl-field">
+            <span>API Key / Bearer Token <span id="nl-apikey-status" class="nl-tag"></span></span>
+            <input type="password" id="nl-api-key" autocomplete="off" placeholder="Deja vacío para conservar la clave actual" />
+          </label>
+          <div class="nl-actions">
+            <button type="submit" class="nl-btn nl-btn-primary">Guardar proveedor</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="nl-card" aria-labelledby="nl-send-heading">
+        <h2 id="nl-send-heading">Enviar boletín desde Publication</h2>
+        <p class="nl-hint">
+          Solo las Publications en estado <code>published</code> y con fecha activa pueden enviarse a los suscriptores confirmados.
+        </p>
+        <div class="nl-send-row">
+          <label class="nl-field nl-grow">
+            <span>Publicación activa</span>
+            <select id="nl-pub-select">
+              <option value="">Cargando publicaciones…</option>
+            </select>
+          </label>
+          <button type="button" id="nl-send-btn" class="nl-btn nl-btn-primary" disabled>Enviar boletín</button>
+          <button type="button" id="nl-send-confirm-btn" class="nl-btn nl-btn-danger" hidden>Confirmar envío ahora</button>
+          <button type="button" id="nl-send-cancel-btn" class="nl-btn nl-btn-ghost" hidden>Cancelar</button>
+        </div>
+        <p id="nl-send-warning" class="nl-hint" hidden></p>
+      </section>
+
+      <section class="nl-card" aria-labelledby="nl-subs-heading">
+        <h2 id="nl-subs-heading">Suscriptores</h2>
+        <div class="nl-table-wrap">
+          <table class="nl-table">
+            <thead>
+              <tr>
+                <th>Correo</th>
+                <th>Estado</th>
+                <th>Fecha</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="nl-subs-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="nl-card" aria-labelledby="nl-deliveries-heading">
+        <h2 id="nl-deliveries-heading">Historial de envíos</h2>
+        <div class="nl-table-wrap">
+          <table class="nl-table">
+            <thead>
+              <tr>
+                <th>Publicación</th>
+                <th>Proveedor</th>
+                <th>Enviados / Total</th>
+                <th>Fecha</th>
+              </tr>
+            </thead>
+            <tbody id="nl-deliveries-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</BaseLayout>
+
+<script>
+  (() => {
+    const root = document.getElementById("nl-root");
+    if (!root) return;
+    const base = root.getAttribute("data-base") || "/";
+    const api = (p) => `${base.replace(/\/$/, "")}${p}`;
+
+    const banner = document.getElementById("nl-status-banner");
+    const staticNotice = document.getElementById("nl-static-notice");
+    const restricted = document.getElementById("nl-restricted");
+    const workspace = document.getElementById("nl-workspace");
+    const configCard = document.getElementById("nl-config-card");
+    const configForm = document.getElementById("nl-config-form");
+
+    const countConfirmed = document.getElementById("nl-count-confirmed");
+    const countPending = document.getElementById("nl-count-pending");
+    const countUnsubscribed = document.getElementById("nl-count-unsubscribed");
+
+    const providerEl = document.getElementById("nl-provider");
+    const fromEmailEl = document.getElementById("nl-from-email");
+    const fromNameEl = document.getElementById("nl-from-name");
+    const endpointUrlEl = document.getElementById("nl-endpoint-url");
+    const apiKeyEl = document.getElementById("nl-api-key");
+    const apiKeyStatusEl = document.getElementById("nl-apikey-status");
+
+    const pubSelect = document.getElementById("nl-pub-select");
+    const sendBtn = document.getElementById("nl-send-btn");
+    const sendConfirmBtn = document.getElementById("nl-send-confirm-btn");
+    const sendCancelBtn = document.getElementById("nl-send-cancel-btn");
+    const sendWarning = document.getElementById("nl-send-warning");
+
+    const subsTbody = document.getElementById("nl-subs-tbody");
+    const deliveriesTbody = document.getElementById("nl-deliveries-tbody");
+
+    let canDelete = false;
+    let forceResend = false;
+    let sentSlugs = new Set();
+
+    function showBanner(msg, isError = false) {
+      if (!banner) return;
+      banner.textContent = msg;
+      banner.className = isError ? "nl-banner nl-banner-error" : "nl-banner nl-banner-ok";
+      banner.hidden = false;
+    }
+
+    function clearEl(el) {
+      while (el && el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function renderSubscribers(list) {
+      if (!subsTbody) return;
+      clearEl(subsTbody);
+      if (!list.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 4;
+        td.textContent = "Aún no hay suscriptores.";
+        tr.appendChild(td);
+        subsTbody.appendChild(tr);
+        return;
+      }
+      for (const sub of list) {
+        const tr = document.createElement("tr");
+        const tdEmail = document.createElement("td");
+        tdEmail.textContent = sub.email;
+        const tdStatus = document.createElement("td");
+        tdStatus.textContent = sub.status;
+        const tdDate = document.createElement("td");
+        tdDate.textContent = (sub.confirmedAt || sub.createdAt || "").slice(0, 10);
+        const tdActions = document.createElement("td");
+        if (canDelete) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "nl-btn nl-btn-ghost";
+          btn.textContent = "Eliminar";
+          btn.addEventListener("click", async () => {
+            const res = await fetch(api(`/admin/api/newsletter/subscribers/${encodeURIComponent(sub.id)}`), {
+              method: "DELETE",
+            });
+            if (res.ok) {
+              showBanner("Suscriptor eliminado.");
+              await loadSubscribersAndDeliveries();
+            } else {
+              const err = await res.json().catch(() => ({}));
+              showBanner(err.message || "No se pudo eliminar.", true);
+            }
+          });
+          tdActions.appendChild(btn);
+        } else {
+          tdActions.textContent = "—";
+        }
+        tr.append(tdEmail, tdStatus, tdDate, tdActions);
+        subsTbody.appendChild(tr);
+      }
+    }
+
+    function renderDeliveries(list) {
+      if (!deliveriesTbody) return;
+      clearEl(deliveriesTbody);
+      sentSlugs = new Set(list.map((d) => d.slug));
+      if (!list.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 4;
+        td.textContent = "Todavía no se ha enviado ningún boletín.";
+        tr.appendChild(td);
+        deliveriesTbody.appendChild(tr);
+        return;
+      }
+      for (const d of list) {
+        const tr = document.createElement("tr");
+        const tdSlug = document.createElement("td");
+        tdSlug.textContent = d.slug;
+        const tdProv = document.createElement("td");
+        tdProv.textContent = d.provider;
+        const tdStats = document.createElement("td");
+        tdStats.textContent = `${d.sentCount} / ${d.recipientCount}`;
+        const tdDate = document.createElement("td");
+        tdDate.textContent = (d.sentAt || "").slice(0, 16).replace("T", " ");
+        tr.append(tdSlug, tdProv, tdStats, tdDate);
+        deliveriesTbody.appendChild(tr);
+      }
+    }
+
+    async function loadSubscribersAndDeliveries() {
+      const res = await fetch(api("/admin/api/newsletter/subscribers"));
+      if (res.status === 404) {
+        if (staticNotice) staticNotice.hidden = false;
+        return false;
+      }
+      if (res.status === 401 || res.status === 403) {
+        if (restricted) restricted.hidden = false;
+        return false;
+      }
+      if (!res.ok) {
+        showBanner("Error cargando datos del newsletter.", true);
+        return false;
+      }
+      const data = await res.json();
+      canDelete = Boolean(data.canDeleteSubscribers);
+      if (countConfirmed) countConfirmed.textContent = String(data.counts?.confirmed ?? 0);
+      if (countPending) countPending.textContent = String(data.counts?.pending ?? 0);
+      if (countUnsubscribed) countUnsubscribed.textContent = String(data.counts?.unsubscribed ?? 0);
+      renderDeliveries(data.deliveries || []);
+      renderSubscribers(data.subscribers || []);
+      if (workspace) workspace.hidden = false;
+
+      if (data.canManageConfig && configCard) {
+        configCard.hidden = false;
+        await loadConfig();
+      }
+      return true;
+    }
+
+    async function loadConfig() {
+      const res = await fetch(api("/admin/api/newsletter/config"));
+      if (!res.ok) return;
+      const cfg = await res.json();
+      if (providerEl && cfg.provider) providerEl.value = cfg.provider;
+      if (fromEmailEl) fromEmailEl.value = cfg.fromEmail || "";
+      if (fromNameEl) fromNameEl.value = cfg.fromName || "";
+      if (endpointUrlEl) endpointUrlEl.value = cfg.endpointUrl || "";
+      if (apiKeyStatusEl) {
+        apiKeyStatusEl.textContent = cfg.hasApiKey ? "(clave guardada)" : "(sin clave)";
+      }
+    }
+
+    async function loadLivePublications() {
+      if (!pubSelect) return;
+      const res = await fetch(api("/publications.json"));
+      if (!res.ok) {
+        clearEl(pubSelect);
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No hay publicaciones disponibles";
+        pubSelect.appendChild(opt);
+        return;
+      }
+      const data = await res.json();
+      const items = Array.isArray(data.items) ? data.items : Array.isArray(data) ? data : [];
+      clearEl(pubSelect);
+      if (!items.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "No hay publicaciones activas";
+        pubSelect.appendChild(opt);
+        if (sendBtn) sendBtn.disabled = true;
+        return;
+      }
+      for (const item of items) {
+        const opt = document.createElement("option");
+        opt.value = item.slug;
+        opt.textContent = `${item.title || item.slug} (${item.slug})`;
+        pubSelect.appendChild(opt);
+      }
+      if (sendBtn) sendBtn.disabled = false;
+    }
+
+    if (configForm) {
+      configForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const payload = {
+          provider: providerEl?.value,
+          fromEmail: fromEmailEl?.value,
+          fromName: fromNameEl?.value,
+          endpointUrl: endpointUrlEl?.value,
+        };
+        if (apiKeyEl?.value?.trim()) {
+          payload.apiKey = apiKeyEl.value.trim();
+        }
+        const res = await fetch(api("/admin/api/newsletter/config"), {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          if (apiKeyEl) apiKeyEl.value = "";
+          showBanner("Configuración de proveedor guardada.");
+          await loadConfig();
+        } else {
+          showBanner(data.message || "Error guardando configuración.", true);
+        }
+      });
+    }
+
+    function resetSendConfirm() {
+      forceResend = false;
+      if (sendBtn) sendBtn.hidden = false;
+      if (sendConfirmBtn) sendConfirmBtn.hidden = true;
+      if (sendCancelBtn) sendCancelBtn.hidden = true;
+      if (sendWarning) sendWarning.hidden = true;
+    }
+
+    if (sendBtn) {
+      sendBtn.addEventListener("click", () => {
+        const slug = pubSelect?.value;
+        if (!slug) return;
+        const already = sentSlugs.has(slug);
+        forceResend = already;
+        if (sendWarning) {
+          sendWarning.textContent = already
+            ? `Atención: "${slug}" ya fue enviada anteriormente. Al confirmar se reenviará a todos los suscriptores confirmados.`
+            : `Se enviará "${slug}" a todos los suscriptores confirmados.`;
+          sendWarning.hidden = false;
+        }
+        sendBtn.hidden = true;
+        if (sendConfirmBtn) sendConfirmBtn.hidden = false;
+        if (sendCancelBtn) sendCancelBtn.hidden = false;
+      });
+    }
+
+    if (sendCancelBtn) {
+      sendCancelBtn.addEventListener("click", resetSendConfirm);
+    }
+
+    if (sendConfirmBtn) {
+      sendConfirmBtn.addEventListener("click", async () => {
+        const slug = pubSelect?.value;
+        if (!slug) return;
+        sendConfirmBtn.disabled = true;
+        const res = await fetch(api("/admin/api/newsletter/send"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ slug, force: forceResend }),
+        });
+        const data = await res.json().catch(() => ({}));
+        sendConfirmBtn.disabled = false;
+        resetSendConfirm();
+        if (res.ok) {
+          showBanner(`Boletín enviado: ${data.delivery?.sentCount ?? 0} de ${data.delivery?.recipientCount ?? 0} suscriptores.`);
+          await loadSubscribersAndDeliveries();
+        } else {
+          showBanner(data.message || "No se pudo enviar el boletín.", true);
+        }
+      });
+    }
+
+    (async () => {
+      const ok = await loadSubscribersAndDeliveries();
+      if (ok) await loadLivePublications();
+    })();
+  })();
+</script>
+
+<style>
+  .nl-admin-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 2rem 1.25rem 4rem;
+    color: var(--color-ink, #111827);
+  }
+  .nl-breadcrumb {
+    font-size: 0.875rem;
+    margin: 0 0 0.5rem;
+  }
+  .nl-subtitle {
+    color: var(--color-muted, #4b5563);
+    margin: 0.25rem 0 1.5rem;
+  }
+  .nl-banner {
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
+    margin-bottom: 1.25rem;
+    border: 1px solid currentColor;
+  }
+  .nl-banner-ok {
+    background: #ecfdf5;
+    color: #065f46;
+  }
+  .nl-banner-error {
+    background: #fef2f2;
+    color: #991b1b;
+  }
+  .nl-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+  .nl-stat-card,
+  .nl-card {
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: 0.75rem;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .nl-stat-label {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--color-muted, #4b5563);
+  }
+  .nl-stat-value {
+    font-size: 1.75rem;
+    line-height: 1.2;
+  }
+  .nl-form,
+  .nl-grid-2 {
+    display: grid;
+    gap: 1rem;
+  }
+  .nl-grid-2 {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+  .nl-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.9rem;
+  }
+  .nl-field input,
+  .nl-field select {
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--color-border, #d1d5db);
+    border-radius: 0.5rem;
+    font: inherit;
+    background: #ffffff;
+    color: #111827;
+  }
+  .nl-send-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    align-items: flex-end;
+  }
+  .nl-grow {
+    flex: 1 1 280px;
+  }
+  .nl-btn {
+    padding: 0.55rem 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .nl-btn-primary {
+    background: #111827;
+    color: #ffffff;
+  }
+  .nl-btn-danger {
+    background: #b91c1c;
+    color: #ffffff;
+  }
+  .nl-btn-ghost {
+    background: transparent;
+    border-color: #d1d5db;
+    color: #111827;
+  }
+  .nl-hint {
+    font-size: 0.875rem;
+    color: var(--color-muted, #4b5563);
+  }
+  .nl-table-wrap {
+    overflow-x: auto;
+  }
+  .nl-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+  .nl-table th,
+  .nl-table td {
+    text-align: left;
+    padding: 0.6rem 0.5rem;
+    border-bottom: 1px solid var(--color-border, #e5e7eb);
+  }
+</style>
