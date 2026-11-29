@@ -7,6 +7,7 @@
 
 import { createPublicationsStore } from "../_shared/publications-store.js";
 import { createPosseSyndicationStore } from "../_shared/posse-store.js";
+import { createWebmentionsStore } from "../_shared/webmentions-store.js";
 import {
   escapeHtml,
   isPublicationLive,
@@ -35,7 +36,36 @@ function renderSyndicationHtml(syndications, lang) {
   return `<aside class="pub-syndication" aria-label="${escapeHtml(heading)}"><p><strong>${escapeHtml(heading)}:</strong> ${links}</p></aside>`;
 }
 
-function renderPublicationHtml(pub, request, env, syndications = []) {
+function mentionTypeLabel(type, lang) {
+  if (lang === "en") {
+    if (type === "reply") return "Reply";
+    if (type === "like") return "Like";
+    if (type === "repost") return "Repost";
+    return "Mention";
+  }
+  if (type === "reply") return "Respuesta";
+  if (type === "like") return "Me gusta";
+  if (type === "repost") return "Compartido";
+  return "Mención";
+}
+
+function renderWebmentionsHtml(webmentions, lang) {
+  const approved = (webmentions ?? []).filter((m) => m?.status === "approved");
+  if (approved.length === 0) return "";
+  const heading = lang === "en" ? "Mentions & Replies" : "Menciones y respuestas";
+  const items = approved
+    .map((m) => {
+      const typeText = escapeHtml(mentionTypeLabel(m.mentionType, lang));
+      const authorText = escapeHtml(m.authorName || m.sourceUrl);
+      const sourceHref = escapeHtml(m.sourceUrl);
+      const excerptHtml = m.excerpt ? `<p class="wm-item-excerpt">${escapeHtml(m.excerpt)}</p>` : "";
+      return `<li class="wm-item"><p class="wm-item-meta"><span class="badge">${typeText}</span> <a rel="ugc nofollow noopener noreferrer" target="_blank" href="${sourceHref}">${authorText}</a></p>${excerptHtml}</li>`;
+    })
+    .join("");
+  return `<section class="pub-webmentions" aria-label="${escapeHtml(heading)}"><h2>${escapeHtml(heading)}</h2><ul class="wm-list">${items}</ul></section>`;
+}
+
+function renderPublicationHtml(pub, request, env, syndications = [], webmentions = []) {
   const lang = pub.lang === "en" ? "en" : "es";
   const title = escapeHtml(pub.title);
   const description = escapeHtml(pub.description || "");
@@ -43,6 +73,7 @@ function renderPublicationHtml(pub, request, env, syndications = []) {
   const canonicalUrl = `${origin}/blog/${encodeURIComponent(pub.slug)}/`;
   const renderedBody = renderSafeMarkdown(pub.body);
   const syndicationHtml = renderSyndicationHtml(syndications, lang);
+  const webmentionsHtml = renderWebmentionsHtml(webmentions, lang);
   const dateLabel = (() => {
     try {
       return new Date(pub.pubDate).toLocaleDateString(lang === "en" ? "en-US" : "es-CL");
@@ -76,6 +107,7 @@ function renderPublicationHtml(pub, request, env, syndications = []) {
 <title>${title}</title>
 ${description ? `<meta name="description" content="${description}" />` : ""}
 <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+<link rel="webmention" href="/api/webmention" />
 <link rel="stylesheet" href="/api/site-skin" />
 <script src="/portaless-theme-init.js"></script>
 <script src="/portaless-shell.js" defer></script>
@@ -95,6 +127,7 @@ ${headerHtml}
     </header>
     <div class="pub-body">${renderedBody}</div>
     ${syndicationHtml}
+    ${webmentionsHtml}
   </article>
 </main>
 <footer class="site-footer">
@@ -122,8 +155,10 @@ export async function onRequestGet(context) {
 
   let pub = null;
   let syndications = [];
+  let webmentions = [];
   let store = null;
   let posseStore = null;
+  let wmStore = null;
   try {
     store = await createPublicationsStore(env);
     if (!store) return next();
@@ -135,12 +170,19 @@ export async function onRequestGet(context) {
       } catch {
         syndications = [];
       }
+      try {
+        wmStore = await createWebmentionsStore(env);
+        if (wmStore) webmentions = await wmStore.listApprovedByTargetKey(`/blog/${rawSlug}/`);
+      } catch {
+        webmentions = [];
+      }
     }
   } catch {
     return next();
   } finally {
     store?.db?.close?.();
     posseStore?.db?.close?.();
+    wmStore?.db?.close?.();
   }
 
   if (!pub) return next();
@@ -154,7 +196,7 @@ export async function onRequestGet(context) {
     );
   }
 
-  const html = renderPublicationHtml(pub, request, env, syndications);
+  const html = renderPublicationHtml(pub, request, env, syndications, webmentions);
   return withSecurityHeaders(
     new Response(html, {
       status: 200,

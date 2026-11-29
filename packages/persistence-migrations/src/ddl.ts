@@ -143,3 +143,23 @@ export const NEWSLETTER_DELIVERIES_TABLE_DDL =
 export const NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_newsletter_deliveries_slug ON newsletter_deliveries(slug, sent_at DESC)";
 
+export const WEBMENTIONS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS webmentions (" +
+  "id TEXT PRIMARY KEY, " +
+  "source_url TEXT NOT NULL, " +
+  "target_url TEXT NOT NULL, " +
+  "target_key TEXT NOT NULL, " +
+  "mention_type TEXT NOT NULL CHECK (mention_type IN ('mention', 'reply', 'like', 'repost')), " +
+  "author_name TEXT, " +
+  "author_url TEXT, " +
+  "excerpt TEXT, " +
+  "status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'rejected', 'spam')) DEFAULT 'pending', " +
+  "verified_at TEXT NOT NULL, " +
+  "created_at TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL, " +
+  "UNIQUE (source_url, target_key))";
+
+export const WEBMENTIONS_TARGET_STATUS_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_webmentions_target_status ON webmentions(target_key, status)";
+
+

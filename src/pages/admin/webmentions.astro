@@ -1,0 +1,335 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+
+<BaseLayout
+  title="Webmentions — Portaless"
+  description="Bandeja de moderación de Webmentions entrantes (W3C Webmention)."
+>
+  <main class="wm-admin-page" id="wm-root" data-base={base}>
+    <header class="wm-header">
+      <div>
+        <p class="wm-breadcrumb"><a href={`${base}admin`}>Admin</a> / Webmentions</p>
+        <h1>Webmentions</h1>
+        <p class="wm-subtitle">
+          Toda mención verificada entra en estado <code>pending</code> y solo se muestra públicamente tras aprobarla.
+        </p>
+      </div>
+    </header>
+
+    <div id="wm-status-banner" class="wm-banner" role="status" aria-live="polite" hidden></div>
+
+    <section id="wm-static-notice" class="wm-card" hidden>
+      <h2>Modo estático detectado</h2>
+      <p>
+        En un host 100 % estático sin funciones de nodo (<code>/admin/api/*</code>), no hay receptor ni base de datos activa para recibir o moderar Webmentions.
+      </p>
+    </section>
+
+    <section id="wm-restricted" class="wm-card" hidden>
+      <h2>Acceso restringido</h2>
+      <p>Se requiere rol <code>editor</code> o <code>admin</code> para moderar Webmentions.</p>
+    </section>
+
+    <div id="wm-workspace" class="wm-workspace" hidden>
+      <div class="wm-tabs" role="tablist" aria-label="Filtrar webmentions por estado">
+        <button type="button" class="wm-tab wm-tab-active" data-status="pending">Pendientes (<span id="wm-count-pending">0</span>)</button>
+        <button type="button" class="wm-tab" data-status="approved">Aprobadas (<span id="wm-count-approved">0</span>)</button>
+        <button type="button" class="wm-tab" data-status="rejected">Rechazadas (<span id="wm-count-rejected">0</span>)</button>
+        <button type="button" class="wm-tab" data-status="spam">Spam (<span id="wm-count-spam">0</span>)</button>
+      </div>
+
+      <section class="wm-card" aria-label="Lista de Webmentions">
+        <div id="wm-list" class="wm-admin-list"></div>
+      </section>
+    </div>
+  </main>
+</BaseLayout>
+
+<script>
+  (() => {
+    const root = document.getElementById("wm-root");
+    if (!root) return;
+    const base = (root.getAttribute("data-base") || "/").replace(/\/$/, "");
+    const api = (p) => `${base}${p}`;
+
+    const banner = document.getElementById("wm-status-banner");
+    const staticNotice = document.getElementById("wm-static-notice");
+    const restricted = document.getElementById("wm-restricted");
+    const workspace = document.getElementById("wm-workspace");
+    const listEl = document.getElementById("wm-list");
+    const tabs = Array.from(document.querySelectorAll(".wm-tab"));
+
+    let activeStatus = "pending";
+    let canDelete = false;
+
+    function showBanner(msg, isError = false) {
+      if (!banner) return;
+      banner.textContent = msg;
+      banner.className = isError ? "wm-banner wm-banner-error" : "wm-banner wm-banner-ok";
+      banner.hidden = false;
+    }
+
+    function clearEl(el) {
+      while (el && el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    async function moderate(id, status) {
+      const res = await fetch(api(`/admin/api/webmentions/${encodeURIComponent(id)}`), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (res.ok) {
+        showBanner(`Webmention marcada como ${status}.`);
+        await loadMentions();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        showBanner(data.message || "Error al moderar.", true);
+      }
+    }
+
+    async function removeMention(id) {
+      const res = await fetch(api(`/admin/api/webmentions/${encodeURIComponent(id)}`), {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        showBanner("Webmention eliminada definitivamente.");
+        await loadMentions();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        showBanner(data.message || "Error al eliminar.", true);
+      }
+    }
+
+    function renderItems(items) {
+      if (!listEl) return;
+      clearEl(listEl);
+      if (!items.length) {
+        const p = document.createElement("p");
+        p.className = "wm-empty";
+        p.textContent = "No hay webmentions en este estado.";
+        listEl.appendChild(p);
+        return;
+      }
+
+      for (const item of items) {
+        const card = document.createElement("article");
+        card.className = "wm-admin-item";
+
+        const meta = document.createElement("p");
+        meta.className = "wm-admin-meta";
+        const typeSpan = document.createElement("strong");
+        typeSpan.textContent = `[${item.mentionType}] `;
+        meta.appendChild(typeSpan);
+        meta.appendChild(document.createTextNode(`${item.authorName || "Autor"} → ${item.targetKey}`));
+        card.appendChild(meta);
+
+        const link = document.createElement("a");
+        link.href = item.sourceUrl;
+        link.target = "_blank";
+        link.rel = "ugc nofollow noopener noreferrer";
+        link.className = "wm-admin-source";
+        link.textContent = item.sourceUrl;
+        card.appendChild(link);
+
+        if (item.excerpt) {
+          const ex = document.createElement("p");
+          ex.className = "wm-admin-excerpt";
+          ex.textContent = item.excerpt;
+          card.appendChild(ex);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "wm-admin-actions";
+
+        if (item.status !== "approved") {
+          const btnApprove = document.createElement("button");
+          btnApprove.type = "button";
+          btnApprove.className = "wm-btn wm-btn-primary";
+          btnApprove.textContent = "Aprobar";
+          btnApprove.addEventListener("click", () => moderate(item.id, "approved"));
+          actions.appendChild(btnApprove);
+        }
+
+        if (item.status !== "rejected") {
+          const btnReject = document.createElement("button");
+          btnReject.type = "button";
+          btnReject.className = "wm-btn wm-btn-ghost";
+          btnReject.textContent = "Rechazar";
+          btnReject.addEventListener("click", () => moderate(item.id, "rejected"));
+          actions.appendChild(btnReject);
+        }
+
+        if (item.status !== "spam") {
+          const btnSpam = document.createElement("button");
+          btnSpam.type = "button";
+          btnSpam.className = "wm-btn wm-btn-ghost";
+          btnSpam.textContent = "Spam";
+          btnSpam.addEventListener("click", () => moderate(item.id, "spam"));
+          actions.appendChild(btnSpam);
+        }
+
+        if (canDelete) {
+          const btnDelete = document.createElement("button");
+          btnDelete.type = "button";
+          btnDelete.className = "wm-btn wm-btn-danger";
+          btnDelete.textContent = "Eliminar";
+          btnDelete.addEventListener("click", () => removeMention(item.id));
+          actions.appendChild(btnDelete);
+        }
+
+        card.appendChild(actions);
+        listEl.appendChild(card);
+      }
+    }
+
+    async function loadMentions() {
+      const res = await fetch(api(`/admin/api/webmentions?status=${encodeURIComponent(activeStatus)}`));
+      if (res.status === 404 || res.status === 501) {
+        if (staticNotice) staticNotice.hidden = false;
+        return;
+      }
+      if (res.status === 401 || res.status === 403) {
+        if (restricted) restricted.hidden = false;
+        return;
+      }
+      if (!res.ok) {
+        showBanner("No se pudieron cargar las webmentions.", true);
+        return;
+      }
+      const data = await res.json();
+      canDelete = Boolean(data.canDelete);
+      for (const s of ["pending", "approved", "rejected", "spam"]) {
+        const el = document.getElementById(`wm-count-${s}`);
+        if (el) el.textContent = String(data.counts?.[s] ?? 0);
+      }
+      renderItems(data.items || []);
+      if (workspace) workspace.hidden = false;
+    }
+
+    for (const tab of tabs) {
+      tab.addEventListener("click", () => {
+        const next = tab.getAttribute("data-status") || "pending";
+        activeStatus = next;
+        for (const t of tabs) {
+          t.classList.toggle("wm-tab-active", t === tab);
+        }
+        loadMentions();
+      });
+    }
+
+    loadMentions();
+  })();
+</script>
+
+<style>
+  .wm-admin-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 2rem 1.25rem 4rem;
+    color: var(--color-ink, #111827);
+  }
+  .wm-breadcrumb {
+    font-size: 0.875rem;
+    margin: 0 0 0.5rem;
+  }
+  .wm-subtitle {
+    color: var(--color-muted, #4b5563);
+    margin: 0.25rem 0 1.5rem;
+  }
+  .wm-banner {
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
+    margin-bottom: 1.25rem;
+    border: 1px solid currentColor;
+  }
+  .wm-banner-ok {
+    background: #ecfdf5;
+    color: #065f46;
+  }
+  .wm-banner-error {
+    background: #fef2f2;
+    color: #991b1b;
+  }
+  .wm-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  .wm-tab {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--color-border, #d1d5db);
+    border-radius: 0.5rem;
+    background: var(--color-surface, #ffffff);
+    color: var(--color-ink, #111827);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .wm-tab-active {
+    background: #111827;
+    color: #ffffff;
+    border-color: #111827;
+  }
+  .wm-card {
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: 0.75rem;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .wm-admin-list {
+    display: grid;
+    gap: 1rem;
+  }
+  .wm-admin-item {
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: 0.5rem;
+    padding: 1rem;
+  }
+  .wm-admin-meta {
+    margin: 0 0 0.25rem;
+  }
+  .wm-admin-source {
+    display: inline-block;
+    margin-bottom: 0.5rem;
+    word-break: break-all;
+  }
+  .wm-admin-excerpt {
+    margin: 0 0 0.75rem;
+    color: var(--color-muted, #4b5563);
+  }
+  .wm-admin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .wm-btn {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .wm-btn-primary {
+    background: #111827;
+    color: #ffffff;
+  }
+  .wm-btn-danger {
+    background: #b91c1c;
+    color: #ffffff;
+  }
+  .wm-btn-ghost {
+    background: transparent;
+    border-color: #d1d5db;
+    color: #111827;
+  }
+</style>
