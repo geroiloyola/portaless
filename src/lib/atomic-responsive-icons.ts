@@ -206,3 +206,66 @@ export const VOLUME_LISTENER_SCRIPT = `document.addEventListener("click", functi
     try { frame.contentWindow.postMessage(payload, "*"); } catch (err) { /* cross-origin duro: nada */ }
   }
 });`;
+
+// ---------------------------------------------------------------------------
+// Header estilo app moderna: boton (=) de menu a la izquierda; a la derecha UNA
+// accion principal visible + boton circular "..." con popover de acciones
+// secundarias (icono + etiqueta). Markup compartido por el header Astro y el
+// shell runtime; la interaccion vive en public/portaless-shell.js (CSP A-07).
+// ---------------------------------------------------------------------------
+const SVG_ATTRS =
+  'viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+
+export const ICON_MENU_TWO_LINES = `<svg ${SVG_ATTRS}><path d="M4 9h16"/><path d="M4 15h16"/></svg>`;
+export const ICON_MORE_HORIZONTAL = `<svg ${SVG_ATTRS}><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>`;
+export const ICON_SUN_MOON_PAIR =
+  `<svg class="icon-sun" ${SVG_ATTRS}><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`
+  + `<svg class="icon-moon" ${SVG_ATTRS}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
+
+export type HeaderPrimaryAction = "theme" | "share" | "language" | "none";
+
+export interface HeaderMenuLink {
+  href: string;
+  label: string;
+  icon?: string;
+  current?: boolean;
+}
+
+export function headerMenuButtonHtml(menuId: string, label: string): string {
+  return `<button type="button" class="header-icon-btn header-menu-btn" data-header-menu-toggle aria-haspopup="true" aria-expanded="false" aria-controls="${escapeHtml(menuId)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${ICON_MENU_TWO_LINES}</button>`;
+}
+
+export function headerMoreButtonHtml(popoverId: string, label: string): string {
+  return `<button type="button" class="header-icon-btn header-more-btn" data-header-more-toggle aria-haspopup="true" aria-expanded="false" aria-controls="${escapeHtml(popoverId)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${ICON_MORE_HORIZONTAL}</button>`;
+}
+
+/** Fila de popover: icono + etiqueta, minimo 44px de alto (CSS). */
+export function headerPopoverItemHtml(
+  kind: "theme" | "share" | "language",
+  input: { label: string; href?: string; hreflang?: string; ariaLabel?: string }
+): string {
+  const label = escapeHtml(input.label);
+  const aria = escapeHtml(input.ariaLabel ?? input.label);
+  if (kind === "theme") {
+    return `<button type="button" class="header-popover-item header-theme-toggle" role="menuitem" data-theme-toggle data-theme-label aria-pressed="false" aria-label="${aria}" title="${aria}"><span class="header-popover-ico">${ICON_SUN_MOON_PAIR}</span><span class="header-popover-txt" data-theme-label-text>${label}</span></button>`;
+  }
+  if (kind === "share") {
+    return `<button type="button" class="header-popover-item" role="menuitem" data-portaless-share aria-label="${aria}" title="${aria}"><span class="header-popover-ico">${ICON_SHARE_IOS}</span><span class="header-popover-txt">${label}</span></button>`;
+  }
+  return `<a class="header-popover-item header-lang header-lang--circle" role="menuitem" href="${escapeHtml(input.href ?? "#")}" hreflang="${escapeHtml(input.hreflang ?? "")}" aria-label="${aria}" title="${aria}"><span class="header-popover-ico">${ICON_LANGUAGES}</span><span class="header-popover-txt">${label}</span></a>`;
+}
+
+/** Boton circular 44x44 de la accion principal elegida por el admin. */
+export function headerPrimaryActionHtml(
+  kind: "theme" | "share" | "language",
+  input: { label: string; href?: string; hreflang?: string }
+): string {
+  const aria = escapeHtml(input.label);
+  if (kind === "theme") {
+    return `<button type="button" class="header-icon-btn header-theme-toggle header-primary-action" data-theme-toggle aria-pressed="false" aria-label="${aria}" title="${aria}">${ICON_SUN_MOON_PAIR}</button>`;
+  }
+  if (kind === "share") {
+    return `<button type="button" class="header-icon-btn header-primary-action" data-portaless-share aria-label="${aria}" title="${aria}">${ICON_SHARE_IOS}</button>`;
+  }
+  return `<a class="header-icon-btn header-primary-action header-lang header-lang--circle" href="${escapeHtml(input.href ?? "#")}" hreflang="${escapeHtml(input.hreflang ?? "")}" aria-label="${aria}" title="${aria}">${ICON_LANGUAGES}</a>`;
+}

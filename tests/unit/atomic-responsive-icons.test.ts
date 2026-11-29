@@ -167,8 +167,9 @@ describe("langSwitcherHtml -- el selector de idioma como accion", () => {
     const navEnd = html.indexOf("</nav>");
     const actionsStart = html.indexOf('<div class="header-right"');
     expect(actionsStart).toBeGreaterThan(navEnd);
-    expect(html.indexOf('class="header-lang"')).toBeGreaterThan(actionsStart);
-    expect(html.indexOf('class="header-actions"')).toBeGreaterThan(actionsStart);
+    // Rediseno Gemini: el idioma vive en el grupo derecho (primario o popover "...").
+    expect(html.indexOf('hreflang="en"')).toBeGreaterThan(actionsStart);
+    expect(html.indexOf("header-more")).toBeGreaterThan(actionsStart);
   });
 
   it("el shell runtime emite el AVISO de idioma con la MISMA fuente", () => {
@@ -218,7 +219,7 @@ describe("langNoticeHtml -- aviso de idioma honesto (patron Airbnb)", () => {
     expect(renderPublicHeaderHtml({ base: "/", locale: "en", hasPosts: false, commerceEnabled: false }))
       .toContain('class="header-lang-notice"');
     expect(renderPublicHeaderHtml({ base: "/", locale: "en", hasPosts: false, commerceEnabled: false, alternatePath: "/" }))
-      .toContain('class="header-lang"');
+      .toContain("header-lang header-lang--circle");
   });
 
   it("el CSS del aviso esta en ambas superficies", () => {
@@ -261,7 +262,7 @@ describe("nav movil por iconos -- una sola fuente", () => {
     expect(headerSrc).toContain("hasPosts: publicPosts.length > 0");
     expect(shellSrc).toContain("renderPublicHeaderHtml({");
     const html = renderPublicHeaderHtml({ base: "/", locale: "en", hasPosts: true, commerceEnabled: false });
-    expect(html).toContain('<a class="brand nav-home" href="/" aria-label="Home — Portaless">Portaless</a>');
+    expect(html).toContain('<a class="brand nav-home" href="/" aria-label="Home — Portaless"><span class="brand-text">Portaless</span></a>');
     expect(html).toContain('class="nav-ico"');
     expect(html).toContain('<span class="nav-txt">Publications</span>');
     expect(html).toContain('<span class="nav-txt">Explore</span>');
@@ -307,7 +308,7 @@ describe("nav movil por iconos -- una sola fuente", () => {
 describe("rincon del header -- wiring estatico y runtime", () => {
   it("Header.astro usa la fuente unica y expone la prop de contexto", () => {
     expect(headerSrc).toContain("renderPublicHeaderHtml({");
-    expect(publicShellSrc).toContain("headerActionsHtml(null, base)");
+    expect(publicShellSrc).toContain("headerPopoverItemHtml(");
     expect(headerSrc).toContain("context?: HeaderContext");
   });
 
@@ -326,7 +327,7 @@ describe("rincon del header -- wiring estatico y runtime", () => {
     expect(shellSrc).toContain("deriveHeaderContext(layout.root)");
     expect(shellSrc).toContain("context: null");
     expect(shellSrc).toContain("contextActionsHtml(deriveHeaderContext(layout.root))");
-    expect(publicShellSrc).toContain("headerActionsHtml(null, base)");
+    expect(publicShellSrc).toContain("headerPopoverItemHtml(");
     expect(shellSrc).toContain("portaless-shell.js");
   });
 

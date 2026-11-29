@@ -4,6 +4,9 @@
 // page theme never blocks the visitor's Claro/Oscuro toggle.
 (function () {
   var root = document.documentElement;
+  // Mejora progresiva del header: con JS el menu (=) y el popover (...) colapsan;
+  // sin JS la navegacion queda visible en linea.
+  root.setAttribute("data-header-js", "");
   try {
     var t = localStorage.getItem("portaless-theme");
     if (t === "dark" || t === "light") root.setAttribute("data-theme", t);
