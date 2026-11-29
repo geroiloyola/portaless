@@ -310,6 +310,27 @@ describe("hybrid desktop pinned nav, exploreShowNetwork & ThemePack consistency"
       expect(src).toContain("pageThemeModes={pageThemeModes}");
     }
   });
+
+  it("ExplorePage.astro passes pageThemeModes and ecosystem-theme handles both builtin ThemePacks and custom CSS themes", async () => {
+    const exploreSrc = readFileSync(join(root, "src/components/ExplorePage.astro"), "utf8");
+    expect(exploreSrc).toContain("pageTheme={pageTheme}");
+    expect(exploreSrc).toContain("pageThemeModes={ecosystemPageThemeModes()}");
+
+    const {
+      ecosystemPageThemeModes,
+      resolveEcosystemPageTheme,
+      resolveEcosystemPageThemeModes,
+    } = await import("../../src/lib/ecosystem-theme");
+
+    const editorialModes = resolveEcosystemPageThemeModes("portaless-editorial");
+    expect(editorialModes?.lightCss).toContain("--bg:");
+    expect(editorialModes?.darkCss).toContain("--bg:");
+    expect(ecosystemPageThemeModes()).toBeUndefined();
+
+    const customTheme = resolveEcosystemPageTheme("geroi-editorial");
+    expect(customTheme).toEqual({ name: "geroi-editorial", css: "" });
+    expect(resolveEcosystemPageThemeModes("geroi-editorial")).toBeUndefined();
+  });
 });
 
 

@@ -51,6 +51,12 @@ describe("core-upgrade pure helpers", () => {
 
     expect(isCoreManagedPath("src/components/Header.astro", manifest)).toBe(true);
     expect(isCoreManagedPath("functions/admin/api/updates.js", manifest)).toBe(true);
+    expect(isCoreManagedPath("src/pages/search.astro", manifest)).toBe(true);
+    expect(isCoreManagedPath("src/pages/search-index.json.ts", manifest)).toBe(true);
+    expect(isCoreManagedPath("src/pages/explore.astro", manifest)).toBe(true);
+    expect(isCoreManagedPath("src/pages/.well-known/webfinger.ts", manifest)).toBe(true);
+    expect(isCoreManagedPath("src/pages/blog/index.astro", manifest)).toBe(true);
+    expect(isCoreManagedPath("src/pages/docs/[...slug].astro", manifest)).toBe(true);
   });
 
   it("compares semver deterministically and validates release tags", () => {
