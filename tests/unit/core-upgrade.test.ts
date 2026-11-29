@@ -10,6 +10,7 @@ import {
   isUserOwnedPath,
   isValidReleaseTag,
   planCoreUpgrade,
+  resolveAppliedVersion,
   type CoreManifest,
 } from "../../src/lib/core-upgrade";
 import { triggerGitHubUpgradeWorkflow } from "../../src/lib/github-direct-commit";
@@ -63,6 +64,21 @@ describe("core-upgrade pure helpers", () => {
     expect(isValidReleaseTag("0.1.0-rc.2")).toBe(true);
     expect(isValidReleaseTag("v1.0.0; rm -rf /")).toBe(false);
     expect(isValidReleaseTag("../main")).toBe(false);
+
+    expect(
+      resolveAppliedVersion({
+        resolvedTag: "v0.2.1",
+        sourcePkgVersion: "0.1.0-rc.2",
+        manifestVersion: "0.1.0-rc.1",
+      })
+    ).toBe("0.2.1");
+    expect(
+      resolveAppliedVersion({
+        resolvedTag: "",
+        sourcePkgVersion: "0.2.0",
+        manifestVersion: "0.1.0-rc.2",
+      })
+    ).toBe("0.2.0");
   });
 
   it("plans create/update/unchanged/skippedUserOwned and rejects unsafe keys", () => {
