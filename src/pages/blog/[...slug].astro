@@ -24,6 +24,7 @@ export async function getStaticPaths() {
 }
 
 import { getSiteProfileConfig } from "../../lib/site-profile.mjs";
+import WebmentionsList from "../../components/WebmentionsList.astro";
 
 const { post } = Astro.props;
 const { Content } = await render(post);
@@ -37,6 +38,7 @@ const pageTheme = ecosystemPageTheme();
     <p class="badge">{post.data.pubDate.toLocaleDateString(profile.isDemo ? "es-CL" : "en-US")}</p>
     <Content />
   </article>
+  <WebmentionsList target={`/blog/${post.id}/`} />
   {profile.features.projections && (
     <aside class="projections-link">
       <p>

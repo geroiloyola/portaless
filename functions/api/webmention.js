@@ -1,0 +1,155 @@
+// Public W3C Webmention receiver: POST /api/webmention
+// Accepts application/x-www-form-urlencoded (W3C standard) or application/json.
+// Enforces rate-limiting, live public target check, strict anti-SSRF verification,
+// and fail-closed 'pending' moderation state.
+
+import { isPublicationLive } from "../../src/lib/publications.ts";
+import { normalizeTargetKey, verifyIncomingWebmention } from "../../src/lib/webmentions.ts";
+import { createPublicationsStore } from "../_shared/publications-store.js";
+import { publicOriginFromEnv } from "../_shared/public-origin.js";
+import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
+import { withSecurityHeaders } from "../_shared/security-headers.js";
+import { createWebmentionsStore } from "../_shared/webmentions-store.js";
+
+const rateBuckets = new Map();
+
+function checkRateLimit(ip, maxRequests = 20, windowMs = 15 * 60 * 1000) {
+  const now = Date.now();
+  const key = ip || "local";
+  const entry = rateBuckets.get(key);
+  if (!entry || now - entry.windowStart >= windowMs) {
+    rateBuckets.set(key, { windowStart: now, count: 1 });
+    return true;
+  }
+  if (entry.count >= maxRequests) return false;
+  entry.count += 1;
+  return true;
+}
+
+function json(body, status = 200) {
+  return withSecurityHeaders(
+    new Response(JSON.stringify(body), {
+      status,
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+      },
+    }),
+  );
+}
+
+export async function isTargetPublicLive(targetKey, env) {
+  if (!targetKey || targetKey.startsWith("/admin/") || targetKey.startsWith("/api/")) {
+    return false;
+  }
+  const blogMatch = targetKey.match(/^\/blog\/([^/]+)\/?$/);
+  if (blogMatch) {
+    const slug = decodeURIComponent(blogMatch[1]).toLowerCase();
+    let pubStore = null;
+    try {
+      pubStore = await createPublicationsStore(env);
+      if (pubStore) {
+        const pub = await pubStore.getBySlug(slug);
+        if (pub) {
+          return pub.status === "published" && isPublicationLive(pub);
+        }
+      }
+    } finally {
+      pubStore?.db?.close?.();
+    }
+  }
+  return true;
+}
+
+export async function onRequestPost(context) {
+  const { request, env = {} } = context;
+
+  const clientIp =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "local";
+  const maxReqs = Number(env.WEBMENTION_RATE_LIMIT_MAX || 20);
+  if (!checkRateLimit(clientIp, maxReqs)) {
+    return json({ error: "RATE_LIMITED", message: "Demasiadas solicitudes." }, 429);
+  }
+
+  let rawBody;
+  try {
+    rawBody = await readBodyLimited(request, 8192);
+  } catch (err) {
+    if (err instanceof RequestBodyTooLargeError) {
+      return json({ error: "PAYLOAD_TOO_LARGE" }, 413);
+    }
+    return json({ error: "INVALID_BODY" }, 400);
+  }
+
+  let source = "";
+  let target = "";
+  const ct = (request.headers.get("content-type") || "").toLowerCase();
+  if (ct.includes("application/json")) {
+    try {
+      const parsed = JSON.parse(rawBody || "{}");
+      source = typeof parsed.source === "string" ? parsed.source.trim() : "";
+      target = typeof parsed.target === "string" ? parsed.target.trim() : "";
+    } catch {
+      return json({ error: "INVALID_JSON" }, 400);
+    }
+  } else {
+    const params = new URLSearchParams(rawBody || "");
+    source = (params.get("source") || "").trim();
+    target = (params.get("target") || "").trim();
+  }
+
+  if (!source || !target) {
+    return json({ error: "MISSING_PARAMETERS", message: "Se requieren source y target." }, 400);
+  }
+
+  const store = await createWebmentionsStore(env);
+  if (!store) {
+    return json({ error: "NOT_CONFIGURED", message: "Webmentions no está configurado en este nodo." }, 501);
+  }
+
+  try {
+    const reqUrl = new URL(request.url);
+    const siteOrigin = (publicOriginFromEnv(env, request) || reqUrl.origin).replace(/\/+$/, "");
+    const norm = normalizeTargetKey(target, siteOrigin);
+    if (!norm.ok) {
+      return json({ error: norm.error }, 400);
+    }
+
+    const live = await isTargetPublicLive(norm.targetKey, env);
+    if (!live) {
+      return json({ error: "TARGET_NOT_FOUND", message: "El destino no está disponible públicamente." }, 404);
+    }
+
+    const fetchImpl = typeof env.__webmentionFetch === "function" ? env.__webmentionFetch : fetch;
+    const verification = await verifyIncomingWebmention({
+      source,
+      target: norm.targetUrl,
+      siteOrigin,
+      fetchImpl,
+    });
+
+    if (!verification.ok) {
+      return json({ error: verification.error }, verification.status || 400);
+    }
+
+    if (verification.action === "delete") {
+      await store.deleteBySourceAndTarget(verification.sourceUrl, verification.targetKey);
+      return json({ ok: true, action: "deleted" }, 200);
+    }
+
+    const record = await store.upsertVerifiedMention(verification);
+    return json(
+      {
+        ok: true,
+        status: record.status,
+        id: record.id,
+        target: record.targetKey,
+      },
+      202,
+    );
+  } finally {
+    store.db?.close?.();
+  }
+}
