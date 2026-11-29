@@ -294,6 +294,17 @@ const scopeItems: Array<{ value: string; label: string }> = [
   <p class="explore-order-status" id="explore-order-status" role="status"></p>
   <script type="application/json" id="explore-order-notes" set:html={notesJson} />
 
+  <div class="explore-federated-bar" data-federated-toggle-wrap hidden>
+    <label class="explore-order-pill">
+      <input type="checkbox" data-federated-toggle />
+      <span>{locale === "es" ? "Mostrar Red federada (did:apw)" : "Show Federated Network (did:apw)"}</span>
+    </label>
+  </div>
+  <section id="federated-network" class="explore-federated-section" data-federated-section hidden>
+    <h2>{locale === "es" ? "Red federada (did:apw)" : "Federated Network (did:apw)"}</h2>
+    <div class="explore-grid" data-federated-grid></div>
+  </section>
+
   {!profile.isDemo && (
     <section id="site-home" data-explore-section="home">
       <h2>Home</h2>
@@ -772,9 +783,82 @@ const scopeItems: Array<{ value: string; label: string }> = [
     });
   }
 
+  function renderFederatedItems(items: any[]): void {
+    const toggleWrap = document.querySelector<HTMLElement>("[data-federated-toggle-wrap]");
+    const toggle = document.querySelector<HTMLInputElement>("[data-federated-toggle]");
+    const section = document.querySelector<HTMLElement>("[data-federated-section]");
+    const grid = document.querySelector<HTMLElement>("[data-federated-grid]");
+    if (!toggleWrap || !toggle || !section || !grid) return;
+    if (!Array.isArray(items) || items.length === 0) {
+      toggleWrap.hidden = true;
+      section.hidden = true;
+      return;
+    }
+
+    while (grid.firstChild) grid.removeChild(grid.firstChild);
+    for (const item of items) {
+      if (!item || typeof item.url !== "string") continue;
+      const card = document.createElement("a");
+      card.className = "explore-card explore-federated-card";
+      card.href = item.url;
+      card.target = "_blank";
+      card.rel = "noopener noreferrer";
+
+      const originBadge = document.createElement("span");
+      originBadge.className = "explore-flair-badge";
+      let hostLabel = item.peerName || item.peerOrigin || "";
+      try {
+        hostLabel = item.peerName || new URL(item.peerOrigin).hostname;
+      } catch {
+        // fallback to peerOrigin string
+      }
+      originBadge.textContent = `De: ${hostLabel} · DID verificado`;
+      card.appendChild(originBadge);
+
+      const h3 = document.createElement("h3");
+      h3.textContent = item.title || item.slug || item.url;
+      card.appendChild(h3);
+
+      if (item.description) {
+        const p = document.createElement("p");
+        p.textContent = item.description;
+        card.appendChild(p);
+      }
+
+      if (Array.isArray(item.flairs) && item.flairs.length > 0) {
+        const flairsWrap = document.createElement("div");
+        flairsWrap.className = "explore-card-flairs";
+        for (const f of item.flairs) {
+          const span = document.createElement("span");
+          span.className = "explore-flair-badge";
+          span.textContent = String(f);
+          flairsWrap.appendChild(span);
+        }
+        card.appendChild(flairsWrap);
+      }
+
+      grid.appendChild(card);
+    }
+
+    toggleWrap.hidden = false;
+    toggle.checked = true;
+    section.hidden = false;
+    toggle.addEventListener("change", () => {
+      section.hidden = !toggle.checked;
+    });
+  }
+
   function hydrateNodeScores(payload: unknown): void {
     if (!payload || typeof payload !== "object") return;
-    const data = payload as { source?: string; hasSignals?: boolean; items?: Record<string, NodeScoreEntry> };
+    const data = payload as {
+      source?: string;
+      hasSignals?: boolean;
+      items?: Record<string, NodeScoreEntry>;
+      federatedItems?: any[];
+    };
+    if (Array.isArray(data.federatedItems)) {
+      renderFederatedItems(data.federatedItems);
+    }
     if (data.source !== "node" || !data.items || typeof data.items !== "object") {
       return;
     }

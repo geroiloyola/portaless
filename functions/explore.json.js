@@ -65,9 +65,10 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
   let contentVotes = [];
   let pageRows = [];
   let pubRows = [];
+  let fedRows = [];
 
   if (env?.DB) {
-    [attestations, observations, contentVotes, pageRows, pubRows] = await Promise.all([
+    [attestations, observations, contentVotes, pageRows, pubRows, fedRows] = await Promise.all([
       queryD1(
         env.DB,
         "SELECT iss, site_id, sub, category, val, iat, received_at FROM community_attestations ORDER BY iat DESC LIMIT ?",
@@ -85,6 +86,11 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
       ),
       queryD1(env.DB, "SELECT slug, layout_json FROM pages LIMIT ?", [MAX_PAGE_ROWS]),
       queryD1(env.DB, "SELECT slug, status, publish_at FROM publications LIMIT ?", [MAX_PAGE_ROWS]),
+      queryD1(
+        env.DB,
+        "SELECT i.id, i.peer_origin, i.peer_did, i.slug, i.url, i.title, i.description, i.flairs_json, i.published_at, i.verified_at, p.display_name AS peer_name FROM federated_items i JOIN federated_peers p ON p.id = i.peer_id WHERE p.status = 'active' ORDER BY i.published_at DESC LIMIT 50",
+        []
+      ),
     ]);
   } else if (env?.PORTALESS_SQLITE_PATH) {
     let db = null;
@@ -107,12 +113,18 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
       );
       pageRows = querySqlite(db, "SELECT slug, layout_json FROM pages LIMIT ?", [MAX_PAGE_ROWS]);
       pubRows = querySqlite(db, "SELECT slug, status, publish_at FROM publications LIMIT ?", [MAX_PAGE_ROWS]);
+      fedRows = querySqlite(
+        db,
+        "SELECT i.id, i.peer_origin, i.peer_did, i.slug, i.url, i.title, i.description, i.flairs_json, i.published_at, i.verified_at, p.display_name AS peer_name FROM federated_items i JOIN federated_peers p ON p.id = i.peer_id WHERE p.status = 'active' ORDER BY i.published_at DESC LIMIT 50",
+        []
+      );
     } catch {
       attestations = [];
       observations = [];
       contentVotes = [];
       pageRows = [];
       pubRows = [];
+      fedRows = [];
     } finally {
       try {
         db?.close?.();
@@ -123,13 +135,41 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
   }
 
   const excludedKeys = collectExcludedKeys(pageRows, pubRows, nowMs);
-  return computeExploreRanking({
+  const ranking = computeExploreRanking({
     attestations,
     observations,
     contentVotes,
     excludedKeys,
     nowMs,
   });
+
+  const federatedItems = fedRows.map((row) => {
+    let flairs = [];
+    try {
+      const parsed = JSON.parse(row.flairs_json || "[]");
+      if (Array.isArray(parsed)) flairs = parsed;
+    } catch {
+      flairs = [];
+    }
+    return {
+      id: row.id,
+      peerOrigin: row.peer_origin,
+      peerDid: row.peer_did,
+      peerName: row.peer_name || "",
+      slug: row.slug,
+      url: row.url,
+      title: row.title,
+      description: row.description,
+      flairs,
+      publishedAt: row.published_at,
+      verifiedAt: row.verified_at,
+    };
+  });
+
+  return {
+    ...ranking,
+    federatedItems,
+  };
 }
 
 export async function onRequestGet(context) {
