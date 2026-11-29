@@ -122,8 +122,94 @@ export function createPinnedFetch(requestImpl = httpsRequest) {
       resolvePromise(new Response(Readable.toWeb(res), { status, headers: responseHeaders }));
     });
     req.on("error", reject);
+    if (init.body !== undefined && init.body !== null) {
+      if (typeof init.body === "string" || init.body instanceof Uint8Array) {
+        req.write(init.body);
+      } else if (ArrayBuffer.isView(init.body)) {
+        req.write(new Uint8Array(init.body.buffer, init.body.byteOffset, init.body.byteLength));
+      } else {
+        req.write(String(init.body));
+      }
+    }
     req.end();
   });
+}
+
+export function isBlockedResolvedIp(rawIp) {
+  if (typeof rawIp !== "string") return true;
+  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  if (!ip) return true;
+
+  if (ip.startsWith("::ffff:")) {
+    const mapped = ip.slice(7);
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(mapped)) {
+      return isBlockedResolvedIp(mapped);
+    }
+    const hexMatch = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hexMatch) {
+      const hi = parseInt(hexMatch[1], 16);
+      const lo = parseInt(hexMatch[2], 16);
+      return isBlockedResolvedIp(`${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`);
+    }
+    return true;
+  }
+
+  const ipv4Match = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const [a, b, c, d] = ipv4Match.slice(1).map(Number);
+    if ([a, b, c, d].some((n) => n < 0 || n > 255)) return true;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 0 && c === 0) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+
+  // IPv6 private / loopback / link-local / multicast / unspecified
+  if (ip === "::" || ip === "::1") return true;
+  if (/^(fc|fd)[0-9a-f]{2}:/.test(ip)) return true;
+  if (/^fe[89ab][0-9a-f]:/.test(ip)) return true;
+  if (/^ff[0-9a-f]{2}:/.test(ip)) return true;
+  return false;
+}
+
+// F2 (Node runtime): resolves DNS before connecting, rejects any private/loopback/
+// link-local A/AAAA record, and pins the connection to the validated IP to prevent
+// DNS rebinding. (Cloudflare Workers cannot pin DNS manually; Cloudflare's edge
+// network blocks private/RFC1918/loopback IPs at the platform layer.)
+export function createNodeSsrfFetch(
+  lookupFn = async (host) => (await dnsLookup(host, { all: true, verbatim: true })).map((a) => a.address),
+  pinnedFetch = createPinnedFetch(),
+) {
+  return async (input, init = {}) => {
+    const rawUrl = typeof Request !== "undefined" && input instanceof Request ? input.url : String(input);
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new Error("ssrf_invalid_url");
+    }
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+      throw new Error("ssrf_blocked_protocol");
+    }
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
+    if (!hostname) throw new Error("ssrf_invalid_host");
+
+    const addresses = isIP(hostname) ? [hostname] : await lookupFn(hostname);
+    if (!Array.isArray(addresses) || addresses.length === 0) {
+      throw new Error("ssrf_dns_empty");
+    }
+    for (const addr of addresses) {
+      if (isBlockedResolvedIp(addr)) {
+        throw new Error(`ssrf_blocked_ip:${addr}`);
+      }
+    }
+    return pinnedFetch(parsed.toString(), init, addresses[0]);
+  };
 }
 
 function walk(dir) { if (!existsSync(dir)) return []; return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => { const path = join(dir, entry.name); return entry.isDirectory() ? walk(path) : [path]; }); }
@@ -164,27 +250,39 @@ export function createAssetsBinding(staticDir) {
 // strings) y para que el resto de las variables se siga leyendo en vivo.
 // Si la plataforma ya trae su propio ASSETS, se respeta. APW v1.2: marca el
 // runtime y expone lookup DNS solo al self-host para guards anti-SSRF.
-function withRuntimeBindings(env, assets, directoryFetcher) {
+function withRuntimeBindings(env, assets, directoryFetcher, ssrfFetch) {
   const dnsLookupAll = async (host) => (await dnsLookup(host, { all: true, verbatim: true })).map((address) => address.address);
   return new Proxy(env, {
     get: (target, key, receiver) => {
       if (key === "__PORTALESS_RUNTIME") return "node";
       if (key === "__PORTALESS_DNS_LOOKUP") return dnsLookupAll;
       if (key === "__PORTALESS_DIRECTORY_FETCHER") return directoryFetcher;
+      if (key === "__webmentionFetch") return target.__webmentionFetch || ssrfFetch;
+      if (key === "__federationFetch") return target.__federationFetch || ssrfFetch;
       if (key === "ASSETS") return target.ASSETS || assets;
       return Reflect.get(target, key, receiver);
     },
-    has: (target, key) => key === "ASSETS" || key === "__PORTALESS_RUNTIME" || key === "__PORTALESS_DNS_LOOKUP" || key === "__PORTALESS_DIRECTORY_FETCHER" || Reflect.has(target, key),
+    has: (target, key) =>
+      key === "ASSETS" ||
+      key === "__PORTALESS_RUNTIME" ||
+      key === "__PORTALESS_DNS_LOOKUP" ||
+      key === "__PORTALESS_DIRECTORY_FETCHER" ||
+      key === "__webmentionFetch" ||
+      key === "__federationFetch" ||
+      Reflect.has(target, key),
   });
 }
 
 export async function createSelfHostServer(options = {}) {
   const rootDir = resolve(options.rootDir || process.cwd()); const functionsDir = resolve(options.functionsDir || join(rootDir, "functions")); const staticDir = resolve(options.staticDir || join(rootDir, "dist")); const env = options.env || process.env;
+  const dnsLookupAll = async (host) => (await dnsLookup(host, { all: true, verbatim: true })).map((address) => address.address);
+  const pinnedFetch = createPinnedFetch();
   const directoryFetcher = createSafeFetcher({
-    lookup: async (host) => (await dnsLookup(host, { all: true, verbatim: true })).map((address) => address.address),
-    fetchPinned: createPinnedFetch(),
+    lookup: dnsLookupAll,
+    fetchPinned: pinnedFetch,
   });
-  const runtimeEnv = withRuntimeBindings(env, createAssetsBinding(staticDir), directoryFetcher);
+  const ssrfFetch = createNodeSsrfFetch(dnsLookupAll, pinnedFetch);
+  const runtimeEnv = withRuntimeBindings(env, createAssetsBinding(staticDir), directoryFetcher, ssrfFetch);
   const trustedProxies = parseTrustedProxies(env.PORTALESS_TRUSTED_PROXIES);
   const sourceFiles = walk(functionsDir).filter((file) => file.endsWith(".js"));
   const handlers = sourceFiles.filter((file) => !file.endsWith(`${sep}_middleware.js`)).map((file) => ({ file, ...routeFromFile(functionsDir, file) }));

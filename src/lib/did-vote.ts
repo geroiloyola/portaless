@@ -177,6 +177,29 @@ export interface StoredVoterIdentity {
   pkcs8B64u: string;
 }
 
+export interface NonExtractableVoterIdentity {
+  did: string;
+  privateKey: CryptoKey;
+  publicKey: CryptoKey;
+}
+
+export async function generateNonExtractableVoterKeyPair(): Promise<NonExtractableVoterIdentity> {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Web Crypto Ed25519 is not available.");
+  }
+  const kp = (await globalThis.crypto.subtle.generateKey(
+    { name: "Ed25519" },
+    false,
+    ["sign", "verify"]
+  )) as CryptoKeyPair;
+  const rawPub = new Uint8Array(await globalThis.crypto.subtle.exportKey("raw", kp.publicKey));
+  return {
+    did: encodeDidKeyFromRawPublicKey(rawPub),
+    privateKey: kp.privateKey,
+    publicKey: kp.publicKey,
+  };
+}
+
 export async function generateVoterIdentity(): Promise<StoredVoterIdentity> {
   if (!globalThis.crypto?.subtle) {
     throw new Error("Web Crypto Ed25519 is not available.");
