@@ -70,6 +70,7 @@ const llmsTxtUrl = `${base}/llms.txt`;
 // conocen el sitio. /api/analytics sigue el mismo patron: un asset que el
 // hosting con functions puede reemplazar en runtime.
 const rssUrl = `${base}/rss.xml`;
+const atomUrl = `${base}/atom.xml`;
 const analyticsUrl = `${base}/api/analytics`;
 import "../styles/fonts.css";
 import "../styles/global.css";
@@ -100,6 +101,7 @@ import Footer from "../components/Footer.astro";
     {pageThemeModes?.darkCss && <meta name="portaless-theme-dark" content={pageThemeModes.darkCss} />}
     <link rel="describedby" type="text/plain" href={llmsTxtUrl} />
     <link rel="alternate" type="application/rss+xml" title="Feed RSS" href={rssUrl} />
+    <link rel="alternate" type="application/atom+xml" title="Feed Atom" href={atomUrl} />
     {alternates.map((alt) => (
       <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
     ))}
