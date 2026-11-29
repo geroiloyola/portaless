@@ -255,6 +255,14 @@ async function handleRequest(context) {
 
   if (env.ENABLE_TRUST_LAYER !== "true" && gkCtx.mode === "off") return next();
   if (isPublicBotRoute(url.pathname)) return next();
+  if (
+    sitePath === "/ap/actor" ||
+    sitePath === "/ap/outbox" ||
+    sitePath === "/ap/actor.json" ||
+    sitePath === "/ap/outbox.json"
+  ) {
+    return next();
+  }
 
   const publicOrigin = publicOriginFromEnv(env);
   const origin = publicOrigin || url.origin;
