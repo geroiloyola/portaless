@@ -48,6 +48,7 @@ export async function onRequestGet(context) {
             pubDate: p.pubDate,
             updatedAt: p.updatedAt,
             href: `/blog/${p.slug}/`,
+            ...(p.repostOf ? { repostOf: p.repostOf } : {}),
             ...(syndications.length > 0 ? { syndications } : {}),
           };
         })

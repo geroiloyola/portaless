@@ -157,6 +157,49 @@ const base = import.meta.env.BASE_URL;
           <p id="pub-schedule-note" class="pub-muted" role="status" aria-live="polite"></p>
         </div>
 
+        <details id="pub-repost-details" class="gh-direct-panel">
+          <summary>Repost / Cita / Opinión (opcional)</summary>
+          <div class="pub-grid-2">
+            <label class="pub-field">
+              <span>Tipo de publicación</span>
+              <select id="pub-repost-kind">
+                <option value="">Publicación original (sin repost)</option>
+                <option value="repost">Repost</option>
+                <option value="quote">Cita / Opinión (POV)</option>
+                <option value="reply">Respuesta</option>
+                <option value="reaction">Reacción</option>
+              </select>
+            </label>
+          </div>
+          <div id="pub-repost-fields" hidden>
+            <div class="pub-grid-2">
+              <label class="pub-field">
+                <span>URL original (https://...)</span>
+                <input type="url" id="pub-repost-url" placeholder="https://verared.github.io/nota" />
+              </label>
+              <label class="pub-field">
+                <span>Título original (opcional)</span>
+                <input type="text" id="pub-repost-title" maxlength="200" placeholder="Título del artículo citado" />
+              </label>
+              <label class="pub-field">
+                <span>Autor o sitio (opcional)</span>
+                <input type="text" id="pub-repost-author" maxlength="120" placeholder="Verared" />
+              </label>
+              <label class="pub-field">
+                <span>DID original (opcional)</span>
+                <input type="text" id="pub-repost-did" maxlength="200" placeholder="did:apw:..." />
+              </label>
+            </div>
+            <label class="pub-field">
+              <span>Extracto citado (opcional)</span>
+              <input type="text" id="pub-repost-excerpt" maxlength="400" placeholder="Cita breve en texto plano…" />
+            </label>
+            <p id="pub-repost-body-hint" class="pub-muted">
+              El cuerpo Markdown pasa a ser tu punto de vista / comentario (opcional).
+            </p>
+          </div>
+        </details>
+
         <div class="pub-image-box">
           <span class="pub-image-box-label">Insertar imagen (PNG, JPEG, WebP · máx. 4 MiB)</span>
           <div class="pub-image-controls">
@@ -208,7 +251,13 @@ const base = import.meta.env.BASE_URL;
     canTriggerPosseSyndication,
     canUploadImages,
   } from "../../lib/rbac";
-  import { getPublicationDisplayStatus, renderSafeMarkdown, slugifyTitle } from "../../lib/publications";
+  import {
+    getPublicationDisplayStatus,
+    renderSafeMarkdown,
+    slugifyTitle,
+    validateRepostOf,
+    type PublicationRepostOf,
+  } from "../../lib/publications";
   import {
     clearGitHubSession,
     commitBinaryFile,
@@ -441,6 +490,14 @@ const base = import.meta.env.BASE_URL;
     webmentionsBtn.hidden = true;
     syndicateResultsEl.hidden = true;
     syndicateResultsEl.innerHTML = "";
+    repostKindSelect.value = "";
+    repostUrlInput.value = "";
+    repostTitleInput.value = "";
+    repostAuthorInput.value = "";
+    repostExcerptInput.value = "";
+    repostDidInput.value = "";
+    if (repostDetailsEl) repostDetailsEl.open = false;
+    updateRepostUi();
     togglePublishBtn.textContent = "Publicar";
     updateScheduleUi();
     setFeedback("ok", "");
@@ -448,7 +505,23 @@ const base = import.meta.env.BASE_URL;
     switchTab("edit");
   }
 
-  function loadIntoForm(pub: PublicationItem): void {
+  const repostDetailsEl = document.getElementById("pub-repost-details") as HTMLDetailsElement;
+  const repostKindSelect = document.getElementById("pub-repost-kind") as HTMLSelectElement;
+  const repostFieldsEl = document.getElementById("pub-repost-fields") as HTMLElement;
+  const repostUrlInput = document.getElementById("pub-repost-url") as HTMLInputElement;
+  const repostTitleInput = document.getElementById("pub-repost-title") as HTMLInputElement;
+  const repostAuthorInput = document.getElementById("pub-repost-author") as HTMLInputElement;
+  const repostExcerptInput = document.getElementById("pub-repost-excerpt") as HTMLInputElement;
+  const repostDidInput = document.getElementById("pub-repost-did") as HTMLInputElement;
+
+  function updateRepostUi(): void {
+    const hasKind = Boolean(repostKindSelect?.value);
+    if (repostFieldsEl) repostFieldsEl.hidden = !hasKind;
+  }
+
+  repostKindSelect?.addEventListener("change", updateRepostUi);
+
+  function loadIntoForm(pub: PublicationItem & { repostOf?: PublicationRepostOf | null }): void {
     editingSlug = pub.slug;
     editingPub = pub;
     slugManuallyEdited = true;
@@ -462,6 +535,24 @@ const base = import.meta.env.BASE_URL;
     langSelect.value = pub.lang || "es";
     publishAtInput.value = isoToLocalDatetimeInput(pub.publishAt);
     bodyTextarea.value = pub.body || "";
+    if (pub.repostOf) {
+      repostKindSelect.value = pub.repostOf.kind;
+      repostUrlInput.value = pub.repostOf.url || "";
+      repostTitleInput.value = pub.repostOf.title || "";
+      repostAuthorInput.value = pub.repostOf.author || "";
+      repostExcerptInput.value = pub.repostOf.excerpt || "";
+      repostDidInput.value = pub.repostOf.did || "";
+      if (repostDetailsEl) repostDetailsEl.open = true;
+    } else {
+      repostKindSelect.value = "";
+      repostUrlInput.value = "";
+      repostTitleInput.value = "";
+      repostAuthorInput.value = "";
+      repostExcerptInput.value = "";
+      repostDidInput.value = "";
+      if (repostDetailsEl) repostDetailsEl.open = false;
+    }
+    updateRepostUi();
     deleteBtn.hidden = false;
     deleteBtn.textContent = "Eliminar";
 
@@ -676,6 +767,23 @@ const base = import.meta.env.BASE_URL;
       return;
     }
     const publishAt = localDatetimeInputToIso(publishAtInput.value);
+    let repostOf: PublicationRepostOf | null = null;
+    if (repostKindSelect?.value) {
+      const repostCheck = validateRepostOf({
+        kind: repostKindSelect.value,
+        url: repostUrlInput.value.trim(),
+        title: repostTitleInput.value.trim() || undefined,
+        author: repostAuthorInput.value.trim() || undefined,
+        excerpt: repostExcerptInput.value.trim() || undefined,
+        did: repostDidInput.value.trim() || undefined,
+      });
+      if (!repostCheck.valid) {
+        setFeedback("error", repostCheck.error);
+        return;
+      }
+      repostOf = repostCheck.value;
+    }
+
     const payload = {
       title,
       slug,
@@ -684,6 +792,7 @@ const base = import.meta.env.BASE_URL;
       status: targetStatus,
       lang: (langSelect.value === "en" ? "en" : "es") as "es" | "en",
       publishAt,
+      repostOf,
       body: bodyTextarea.value,
     };
 

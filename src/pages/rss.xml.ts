@@ -39,6 +39,7 @@ export const GET: APIRoute = async ({ site }) => {
         bodyMarkdown: post.body ?? "",
         flairs,
         pubDate: post.data.pubDate,
+        repostOf: post.data.repostOf,
       };
     }),
   });

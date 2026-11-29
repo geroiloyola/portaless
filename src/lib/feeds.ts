@@ -2,7 +2,12 @@
 // Zero Node-only imports and zero functions/ imports so static Astro build,
 // Cloudflare Pages Functions, self-host Node runtime, and unit tests share it.
 
-import { renderSafeMarkdown } from "./publications";
+import {
+  escapeHtml,
+  getRepostLabel,
+  renderSafeMarkdown,
+  type PublicationRepostOf,
+} from "./publications";
 
 export interface FeedItem {
   slug: string;
@@ -14,6 +19,16 @@ export interface FeedItem {
   pubDate: Date | string;
   updatedAt?: Date | string;
   lang?: string;
+  repostOf?: PublicationRepostOf | null;
+}
+
+function renderRepostBlockquote(repostOf: PublicationRepostOf | null | undefined): string {
+  if (!repostOf || !repostOf.url) return "";
+  const label = escapeHtml(getRepostLabel(repostOf.kind));
+  const title = escapeHtml(repostOf.title || repostOf.url);
+  const author = repostOf.author ? ` — ${escapeHtml(repostOf.author)}` : "";
+  const excerpt = repostOf.excerpt ? `<p>${escapeHtml(repostOf.excerpt)}</p>` : "";
+  return `<blockquote><p><strong>${label}:</strong> <a href="${escapeHtml(repostOf.url)}">${title}</a>${author}</p>${excerpt}</blockquote>`;
 }
 
 export interface FeedBuildInput {
@@ -130,7 +145,7 @@ export function buildRssXml(input: FeedBuildInput): string {
     const url = item.url.trim();
     const pubDate = toDate(item.pubDate);
     const description = item.description ? oneLine(item.description) : "";
-    const html = absolutizeHtmlUrls(renderSafeMarkdown(item.bodyMarkdown || ""), siteUrl);
+    const html = `${renderRepostBlockquote(item.repostOf)}${absolutizeHtmlUrls(renderSafeMarkdown(item.bodyMarkdown || ""), siteUrl)}`;
 
     lines.push("    <item>");
     lines.push(`      <title>${escapeXml(oneLine(item.title) || item.slug)}</title>`);
@@ -189,7 +204,7 @@ export function buildAtomXml(input: FeedBuildInput): string {
     const pubDate = toDate(item.pubDate);
     const updatedDate = toDate(item.updatedAt ?? item.pubDate) ?? pubDate;
     const summary = item.description ? oneLine(item.description) : "";
-    const html = absolutizeHtmlUrls(renderSafeMarkdown(item.bodyMarkdown || ""), siteUrl);
+    const html = `${renderRepostBlockquote(item.repostOf)}${absolutizeHtmlUrls(renderSafeMarkdown(item.bodyMarkdown || ""), siteUrl)}`;
 
     lines.push("  <entry>");
     lines.push(`    <id>${escapeXml(url)}</id>`);

@@ -25,18 +25,45 @@ export async function getStaticPaths() {
 
 import { getSiteProfileConfig } from "../../lib/site-profile.mjs";
 import WebmentionsList from "../../components/WebmentionsList.astro";
+import { getRepostLabel, getRepostMicroformatClass } from "../../lib/publications";
 
 const { post } = Astro.props;
 const { Content } = await render(post);
 const profile = getSiteProfileConfig(process.env);
 const markdownUrl = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/blog/${post.id}.md`;
 const pageTheme = ecosystemPageTheme();
+const repostOf = post.data.repostOf;
+const repostOrigin = repostOf?.origin || (() => {
+  try {
+    return repostOf?.url ? new URL(repostOf.url).hostname : "";
+  } catch {
+    return "";
+  }
+})();
 ---
 <BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme}>
-  <article>
-    <h1>{post.data.title}</h1>
+  <article class="h-entry">
+    <h1 class="p-name">{post.data.title}</h1>
     <p class="badge">{post.data.pubDate.toLocaleDateString(profile.isDemo ? "es-CL" : "en-US")}</p>
-    <Content />
+    {repostOf && (
+      <aside class="pub-repost-card" aria-label={getRepostLabel(repostOf.kind)}>
+        <p class="pub-repost-meta">
+          <span class="badge">{getRepostLabel(repostOf.kind)}</span>
+          {repostOrigin && <span class="badge">{repostOrigin}</span>}
+          {repostOf.did && <span class="badge" title={repostOf.did}>DID</span>}
+          {repostOf.author && <span> · {repostOf.author}</span>}
+        </p>
+        <p class="pub-repost-link">
+          <a class={getRepostMicroformatClass(repostOf.kind)} rel="noopener noreferrer" target="_blank" href={repostOf.url}>
+            {repostOf.title || repostOf.url}
+          </a>
+        </p>
+        {repostOf.excerpt && <blockquote class="pub-repost-excerpt">{repostOf.excerpt}</blockquote>}
+      </aside>
+    )}
+    <div class="e-content">
+      <Content />
+    </div>
   </article>
   <WebmentionsList target={`/blog/${post.id}/`} />
   {profile.features.projections && (

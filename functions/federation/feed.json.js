@@ -50,6 +50,7 @@ export async function onRequestGet(context) {
       ? pub.flairs.slice(0, 8).map((f) => sanitizePlainText(f, 32)).filter(Boolean)
       : [],
     publishedAt: new Date(pub.publishAt || pub.pubDate || pub.updatedAt || Date.now()).toISOString(),
+    ...(pub.repostOf ? { repostOf: pub.repostOf } : {}),
   }));
 
   let issuerDid = "";

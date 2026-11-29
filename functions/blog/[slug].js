@@ -14,6 +14,7 @@ import {
   PUBLICATION_SLUG_RE,
   renderSafeMarkdown,
 } from "../_shared/publications.js";
+import { renderRepostAttributionHtml } from "../../src/lib/publications.ts";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
 import { publicOriginFromEnv } from "../_shared/public-origin.js";
 import { SITE_LANG } from "../../src/lib/site-lang.ts";
@@ -72,6 +73,7 @@ function renderPublicationHtml(pub, request, env, syndications = [], webmentions
   const origin = publicOriginFromEnv(env, request) || new URL(request.url).origin;
   const canonicalUrl = `${origin}/blog/${encodeURIComponent(pub.slug)}/`;
   const renderedBody = renderSafeMarkdown(pub.body);
+  const repostHtml = renderRepostAttributionHtml(pub.repostOf);
   const syndicationHtml = renderSyndicationHtml(syndications, lang);
   const webmentionsHtml = renderWebmentionsHtml(webmentions, lang);
   const dateLabel = (() => {
@@ -118,14 +120,15 @@ ${headerHtml}
   <nav class="pub-breadcrumb" aria-label="Breadcrumb">
     <a href="/blog/">← ${escapeHtml(breadcrumbLabel)}</a>
   </nav>
-  <article class="pub-article">
+  <article class="pub-article h-entry">
     <header class="pub-header">
-      <h1>${title}</h1>
+      <h1 class="p-name">${title}</h1>
       <p class="badge"><time datetime="${escapeHtml(pub.pubDate)}">${escapeHtml(dateLabel)}</time></p>
       ${description ? `<p class="pub-description">${description}</p>` : ""}
       ${flairsHtml}
     </header>
-    <div class="pub-body">${renderedBody}</div>
+    ${repostHtml}
+    <div class="pub-body e-content">${renderedBody}</div>
     ${syndicationHtml}
     ${webmentionsHtml}
   </article>

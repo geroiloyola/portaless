@@ -331,6 +331,12 @@ export const MIGRATIONS: readonly Migration[] = [
       ],
     },
   },
+  {
+    version: 20,
+    name: "publications_repost_of",
+    statements: [],
+    addColumns: [{ table: "publications", column: "repost_of_json", type: "TEXT" }],
+  },
 ];
 
 /**
@@ -346,7 +352,7 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   auth_rate_limits: ["bucket", "window_start", "count"],
   permission_grants: ["subject_type", "subject_id", "capability_id", "granted", "granted_at", "granted_by"],
   pages: ["slug", "layout_json", "updated_at", "updated_by", "publication_id", "revision_id", "revision_no", "content_hash"],
-  publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "publish_at", "author_id", "updated_at", "updated_by"],
+  publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "publish_at", "author_id", "repost_of_json", "updated_at", "updated_by"],
   posse_syndications: ["id", "slug", "provider", "remote_uri", "remote_url", "status", "error_message", "created_at", "updated_at"],
   content_votes: ["target_key", "voter_did", "vote", "jti", "issued_at", "signature", "updated_at"],
   content_vote_jtis: ["jti", "used_at"],
