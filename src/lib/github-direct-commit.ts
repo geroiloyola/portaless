@@ -5,7 +5,12 @@
 //   - Strict repo, branch, profile, and path whitelist validation (fail-closed).
 //   - Zero Node-only imports so public-export builds and CSP A-07 stay clean.
 
-import { PUBLICATION_SLUG_RE, validatePublicationInput } from "./publications";
+import {
+  PUBLICATION_SLUG_RE,
+  validatePublicationInput,
+  validateRepostOf,
+  type PublicationRepostOf,
+} from "./publications";
 
 export const GITHUB_SESSION_STORAGE_KEY = "portaless.github_direct_session";
 export const MAX_DIRECT_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -44,6 +49,7 @@ export interface ParsedPublicationMarkdown {
   status: "draft" | "published";
   flairs: string[];
   lang: "es" | "en";
+  repostOf?: PublicationRepostOf | null;
   body: string;
 }
 
@@ -547,6 +553,7 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
   let draft = false;
   let flairs: string[] = [];
   let lang: "es" | "en" = "es";
+  let repostRaw: Record<string, string> | null = null;
   let body = text;
 
   const fmMatch = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
@@ -554,6 +561,7 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
     const fmLines = fmMatch[1].split("\n");
     body = fmMatch[2].replace(/^\n+/, "");
     let collectingFlairs = false;
+    let collectingRepost = false;
 
     for (const line of fmLines) {
       if (collectingFlairs) {
@@ -563,6 +571,17 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
           continue;
         }
         collectingFlairs = false;
+      }
+
+      if (collectingRepost) {
+        const subKv = line.match(/^\s{2,}([A-Za-z0-9_]+)\s*:\s*(.*)$/);
+        if (subKv) {
+          repostRaw ??= {};
+          repostRaw[subKv[1]] = unquoteYaml(subKv[2]);
+          continue;
+        }
+        if (!line.trim()) continue;
+        collectingRepost = false;
       }
 
       const kv = line.match(/^([A-Za-z0-9_]+)\s*:\s*(.*)$/);
@@ -596,8 +615,17 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
         }
       } else if (key === "flair" && val) {
         flairs.push(unquoteYaml(val));
+      } else if (key === "repostOf" && !val) {
+        collectingRepost = true;
+        repostRaw = {};
       }
     }
+  }
+
+  let repostOf: PublicationRepostOf | null = null;
+  if (repostRaw) {
+    const check = validateRepostOf(repostRaw);
+    if (check.valid && check.value) repostOf = check.value;
   }
 
   return {
@@ -609,6 +637,7 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
     status: draft ? "draft" : "published",
     flairs: flairs.slice(0, 10),
     lang,
+    ...(repostOf ? { repostOf } : {}),
     body,
   };
 }
@@ -626,6 +655,7 @@ export function serializePublicationMarkdown(pub: {
   status: "draft" | "published";
   flairs?: string[];
   lang?: "es" | "en";
+  repostOf?: PublicationRepostOf | null;
   body: string;
 }): string {
   const check = validatePublicationInput(
@@ -639,6 +669,7 @@ export function serializePublicationMarkdown(pub: {
       body: pub.body,
       ...(pub.pubDate ? { pubDate: pub.pubDate } : {}),
       ...(pub.publishAt !== undefined ? { publishAt: pub.publishAt } : {}),
+      ...(pub.repostOf !== undefined ? { repostOf: pub.repostOf } : {}),
     },
     { partial: false }
   );
@@ -653,6 +684,7 @@ export function serializePublicationMarkdown(pub: {
     status: "draft" | "published";
     flairs: string[];
     lang: "es" | "en";
+    repostOf: PublicationRepostOf | null;
     body: string;
   };
 
@@ -672,6 +704,16 @@ export function serializePublicationMarkdown(pub: {
     lines.push(`flairs: [${v.flairs.map(yamlString).join(", ")}]`);
   }
   lines.push(`lang: ${v.lang}`);
+  if (v.repostOf) {
+    lines.push("repostOf:");
+    lines.push(`  kind: ${yamlString(v.repostOf.kind)}`);
+    lines.push(`  url: ${yamlString(v.repostOf.url)}`);
+    if (v.repostOf.title) lines.push(`  title: ${yamlString(v.repostOf.title)}`);
+    if (v.repostOf.author) lines.push(`  author: ${yamlString(v.repostOf.author)}`);
+    if (v.repostOf.origin) lines.push(`  origin: ${yamlString(v.repostOf.origin)}`);
+    if (v.repostOf.excerpt) lines.push(`  excerpt: ${yamlString(v.repostOf.excerpt)}`);
+    if (v.repostOf.did) lines.push(`  did: ${yamlString(v.repostOf.did)}`);
+  }
   lines.push("---");
   lines.push("");
   lines.push(v.body.replace(/^\n+/, ""));

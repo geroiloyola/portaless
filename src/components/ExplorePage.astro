@@ -13,6 +13,7 @@ import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
 import { ecosystemPageTheme } from "../lib/ecosystem-theme";
 import { contentPageHref } from "../lib/routes";
 import { publishedPosts } from "../lib/llms-txt";
+import { getRepostLabel } from "../lib/publications";
 import type { Locale } from "../lib/i18n";
 import type { ElementNode, PageLayout } from "@portaless/visual-elements/types";
 
@@ -392,8 +393,21 @@ const scopeItems: Array<{ value: string; label: string }> = [
       <div class="explore-grid">
         {posts.map((post) => {
           const cardFlairs = postFlairsMap.get(post.id) ?? [];
+          const repost = post.data.repostOf;
+          const repostOrigin = repost?.origin || (() => {
+            try {
+              return repost?.url ? new URL(repost.url).hostname : "";
+            } catch {
+              return "";
+            }
+          })();
           return (
             <a class="explore-card" href={`${base}blog/${post.id}/`} data-explore-key={`/blog/${post.id}/`} data-order={post.data.pubDate.toISOString()} data-flairs={cardFlairs.map((f) => f.slug).join(",")}>
+              {repost && (
+                <div class="explore-card-flairs">
+                  <span class="explore-flair-badge">{`${getRepostLabel(repost.kind)}${repostOrigin ? ` · ${repostOrigin}` : ""}`}</span>
+                </div>
+              )}
               <h3>{post.data.title}</h3>
               <p class="explore-card-meta">{post.data.pubDate.toLocaleDateString(c.dateLocale)}</p>
               {post.data.description && <p>{post.data.description}</p>}

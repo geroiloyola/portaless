@@ -12,6 +12,170 @@ export const MAX_PUBLICATION_FLAIRS = 10;
 export const MAX_PUBLICATION_FLAIR_LEN = 32;
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 
+export const REPOST_KINDS = ["repost", "quote", "reply", "reaction"] as const;
+export type RepostKind = (typeof REPOST_KINDS)[number];
+
+export interface PublicationRepostOf {
+  kind: RepostKind;
+  url: string;
+  title?: string;
+  author?: string;
+  origin?: string;
+  excerpt?: string;
+  did?: string;
+}
+
+const DID_RE = /^did:(?:apw|web|key):[A-Za-z0-9._:-]{3,200}$/;
+
+function isPrivateIpv4Host(host: string): boolean {
+  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const octets = m.slice(1).map(Number);
+  if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b] = octets;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
+
+function isPrivateIpv6Host(rawHost: string): boolean {
+  const host = rawHost.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!host.includes(":")) return false;
+  if (host === "::" || host === "::1") return true;
+  if (host.startsWith("::ffff:") && isPrivateIpv4Host(host.slice("::ffff:".length))) return true;
+  const firstHex = host.split(":")[0];
+  if (firstHex) {
+    const val = parseInt(firstHex, 16);
+    if (!Number.isNaN(val)) {
+      if ((val & 0xfe00) === 0xfc00 || (val & 0xffc0) === 0xfe80) return true;
+    }
+  }
+  return false;
+}
+
+export function validatePublicRepostUrl(rawUrl: unknown): URL | null {
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+  const host = parsed.hostname.toLowerCase();
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) {
+    return null;
+  }
+  if (isPrivateIpv4Host(host) || isPrivateIpv6Host(host)) return null;
+  return parsed;
+}
+
+function cleanPlainField(raw: unknown, maxLen: number): string {
+  return String(raw ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxLen);
+}
+
+export function validateRepostOf(
+  raw: unknown
+): { valid: true; value: PublicationRepostOf | null } | { valid: false; error: string } {
+  if (raw === null || raw === undefined) {
+    return { valid: true, value: null };
+  }
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    return { valid: false, error: "repostOf debe ser un objeto o null." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const kind = typeof obj.kind === "string" ? obj.kind.trim().toLowerCase() : "";
+  if (!(REPOST_KINDS as readonly string[]).includes(kind)) {
+    return { valid: false, error: "repostOf.kind debe ser repost, quote, reply o reaction." };
+  }
+  const parsedUrl = validatePublicRepostUrl(obj.url);
+  if (!parsedUrl) {
+    return { valid: false, error: "repostOf.url debe ser una URL https:// pública válida." };
+  }
+  const title = obj.title !== undefined ? cleanPlainField(obj.title, 200) : "";
+  const author = obj.author !== undefined ? cleanPlainField(obj.author, 120) : "";
+  const origin =
+    typeof obj.origin === "string" && obj.origin.trim()
+      ? cleanPlainField(obj.origin, 120)
+      : parsedUrl.hostname.toLowerCase();
+  const excerpt = obj.excerpt !== undefined ? cleanPlainField(obj.excerpt, 400) : "";
+  let did = "";
+  if (obj.did !== undefined && obj.did !== null && String(obj.did).trim() !== "") {
+    const rawDid = String(obj.did).trim();
+    if (!DID_RE.test(rawDid)) {
+      return { valid: false, error: "repostOf.did debe tener formato did:apw:, did:web: o did:key: válido." };
+    }
+    did = rawDid;
+  }
+
+  return {
+    valid: true,
+    value: {
+      kind: kind as RepostKind,
+      url: parsedUrl.toString(),
+      ...(title ? { title } : {}),
+      ...(author ? { author } : {}),
+      origin,
+      ...(excerpt ? { excerpt } : {}),
+      ...(did ? { did } : {}),
+    },
+  };
+}
+
+export function getRepostMicroformatClass(kind: RepostKind | string): string {
+  if (kind === "quote") return "u-quotation-of";
+  if (kind === "reply") return "u-in-reply-to";
+  if (kind === "reaction") return "u-like-of";
+  return "u-repost-of";
+}
+
+export function getRepostLabel(kind: RepostKind | string): string {
+  if (kind === "quote") return "Cita / Opinión";
+  if (kind === "reply") return "Respuesta";
+  if (kind === "reaction") return "Reacción";
+  return "Repost";
+}
+
+export function renderRepostAttributionHtml(repostOf: PublicationRepostOf | null | undefined): string {
+  if (!repostOf || !repostOf.url) return "";
+  const label = escapeHtml(getRepostLabel(repostOf.kind));
+  const mfClass = escapeHtml(getRepostMicroformatClass(repostOf.kind));
+  let origin = repostOf.origin || "";
+  if (!origin) {
+    try {
+      origin = new URL(repostOf.url).hostname;
+    } catch {
+      origin = "";
+    }
+  }
+  const titleText = escapeHtml(repostOf.title || repostOf.url);
+  const authorText = repostOf.author ? ` · ${escapeHtml(repostOf.author)}` : "";
+  const originBadge = origin ? `<span class="badge">${escapeHtml(origin)}</span>` : "";
+  const didBadge = repostOf.did ? ` <span class="badge" title="${escapeHtml(repostOf.did)}">DID</span>` : "";
+  const excerptHtml = repostOf.excerpt
+    ? `<blockquote class="pub-repost-excerpt">${escapeHtml(repostOf.excerpt)}</blockquote>`
+    : "";
+
+  return [
+    `<aside class="pub-repost-card" aria-label="${label}">`,
+    `  <p class="pub-repost-meta"><span class="badge">${label}</span> ${originBadge}${didBadge}${authorText}</p>`,
+    `  <p class="pub-repost-link"><a class="${mfClass}" rel="noopener noreferrer" target="_blank" href="${escapeHtml(repostOf.url)}">${titleText}</a></p>`,
+    excerptHtml ? `  ${excerptHtml}` : "",
+    `</aside>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function slugifyTitle(title: string): string {
   if (typeof title !== "string") return "publication";
   const slug = title
@@ -178,6 +342,15 @@ export function validatePublicationInput(
     publishAt = null;
   }
 
+  let repostOf: PublicationRepostOf | null | undefined;
+  if (input.repostOf !== undefined) {
+    const repostCheck = validateRepostOf(input.repostOf);
+    if (!repostCheck.valid) return { valid: false, error: repostCheck.error };
+    repostOf = repostCheck.value;
+  } else if (!partial) {
+    repostOf = null;
+  }
+
   return {
     valid: true,
     value: {
@@ -190,6 +363,7 @@ export function validatePublicationInput(
       ...(lang !== undefined ? { lang } : {}),
       ...(pubDate !== undefined ? { pubDate } : {}),
       ...(publishAt !== undefined ? { publishAt } : {}),
+      ...(repostOf !== undefined ? { repostOf } : {}),
     },
   };
 }

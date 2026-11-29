@@ -58,9 +58,10 @@ export async function onRequestPost(context) {
     const sourceUrl = `${siteOrigin}/blog/${encodeURIComponent(pub.slug)}/`;
     const fetchImpl = typeof env.__webmentionFetch === "function" ? env.__webmentionFetch : fetch;
 
+    const combinedLinks = [pub.repostOf?.url || "", pub.body || ""].filter(Boolean).join("\n\n");
     const summary = await sendOutgoingWebmentions({
       sourceUrl,
-      markdownOrHtml: pub.body || "",
+      markdownOrHtml: combinedLinks,
       siteOrigin,
       fetchImpl,
     });

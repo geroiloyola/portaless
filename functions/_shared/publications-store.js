@@ -26,6 +26,15 @@ function rowToPublication(row) {
   } catch {
     flairs = [];
   }
+  let repostOf = null;
+  if (row.repost_of_json) {
+    try {
+      const parsed = JSON.parse(row.repost_of_json);
+      if (parsed && typeof parsed === "object") repostOf = parsed;
+    } catch {
+      repostOf = null;
+    }
+  }
   return {
     slug: row.slug,
     title: row.title,
@@ -37,6 +46,7 @@ function rowToPublication(row) {
     pubDate: row.pub_date,
     publishAt: row.publish_at ?? null,
     authorId: row.author_id ?? null,
+    repostOf,
     updatedAt: row.updated_at,
     updatedBy: row.updated_by ?? null,
   };
@@ -53,15 +63,16 @@ class D1PublicationsStore {
       this.ready = (async () => {
         await this.db.prepare(PUBLICATIONS_TABLE_DDL).bind().run();
         await this.db.prepare(PUBLICATIONS_STATUS_INDEX_DDL).bind().run();
-        try {
-          await this.db.prepare("ALTER TABLE publications ADD COLUMN publish_at TEXT").bind().run();
-        } catch {
-          // Column already exists.
-        }
-        try {
-          await this.db.prepare("ALTER TABLE publications ADD COLUMN author_id TEXT").bind().run();
-        } catch {
-          // Column already exists.
+        for (const colSql of [
+          "ALTER TABLE publications ADD COLUMN publish_at TEXT",
+          "ALTER TABLE publications ADD COLUMN author_id TEXT",
+          "ALTER TABLE publications ADD COLUMN repost_of_json TEXT",
+        ]) {
+          try {
+            await this.db.prepare(colSql).bind().run();
+          } catch {
+            // Column already exists.
+          }
         }
       })().catch((err) => {
         this.ready = null;
@@ -74,7 +85,7 @@ class D1PublicationsStore {
   async listAll() {
     await this.ensureSchema();
     const { results } = await this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
       .bind(MAX_ROWS)
       .all();
     return (results ?? []).map(rowToPublication);
@@ -83,7 +94,7 @@ class D1PublicationsStore {
   async listPublished(now = new Date()) {
     await this.ensureSchema();
     const { results } = await this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
       .bind(MAX_ROWS)
       .all();
     return (results ?? []).map(rowToPublication).filter((p) => isPublicationLive(p, now));
@@ -92,7 +103,7 @@ class D1PublicationsStore {
   async getBySlug(slug) {
     await this.ensureSchema();
     const { results } = await this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
       .bind(slug)
       .all();
     return rowToPublication(results?.[0] ?? null);
@@ -100,10 +111,11 @@ class D1PublicationsStore {
 
   async create(pub) {
     await this.ensureSchema();
+    const repostJson = pub.repostOf ? JSON.stringify(pub.repostOf) : null;
     try {
       await this.db
         .prepare(
-          "INSERT INTO publications (slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          "INSERT INTO publications (slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         )
         .bind(
           pub.slug,
@@ -116,6 +128,7 @@ class D1PublicationsStore {
           pub.pubDate,
           pub.publishAt ?? null,
           pub.authorId ?? null,
+          repostJson,
           pub.updatedAt,
           pub.updatedBy ?? null
         )
@@ -131,6 +144,7 @@ class D1PublicationsStore {
     await this.ensureSchema();
     const existing = await this.getBySlug(slug);
     if (!existing) return null;
+    const nextRepost = patch.repostOf !== undefined ? patch.repostOf : existing.repostOf;
     const next = {
       title: patch.title ?? existing.title,
       description: patch.description ?? existing.description,
@@ -140,12 +154,13 @@ class D1PublicationsStore {
       lang: patch.lang ?? existing.lang,
       pubDate: patch.pubDate ?? existing.pubDate,
       publishAt: patch.publishAt !== undefined ? patch.publishAt : existing.publishAt,
+      repostOfJson: nextRepost ? JSON.stringify(nextRepost) : null,
       updatedAt: patch.updatedAt ?? new Date().toISOString(),
       updatedBy: patch.updatedBy ?? existing.updatedBy,
     };
     await this.db
       .prepare(
-        "UPDATE publications SET title = ?, description = ?, body = ?, flairs_json = ?, status = ?, lang = ?, pub_date = ?, publish_at = ?, updated_at = ?, updated_by = ? WHERE slug = ?"
+        "UPDATE publications SET title = ?, description = ?, body = ?, flairs_json = ?, status = ?, lang = ?, pub_date = ?, publish_at = ?, repost_of_json = ?, updated_at = ?, updated_by = ? WHERE slug = ?"
       )
       .bind(
         next.title,
@@ -156,6 +171,7 @@ class D1PublicationsStore {
         next.lang,
         next.pubDate,
         next.publishAt,
+        next.repostOfJson,
         next.updatedAt,
         next.updatedBy,
         slug
@@ -176,44 +192,46 @@ class SqlitePublicationsStore {
     this.db = db;
     this.db.exec(PUBLICATIONS_TABLE_DDL);
     this.db.exec(PUBLICATIONS_STATUS_INDEX_DDL);
-    try {
-      this.db.exec("ALTER TABLE publications ADD COLUMN publish_at TEXT");
-    } catch {
-      // Column already exists.
-    }
-    try {
-      this.db.exec("ALTER TABLE publications ADD COLUMN author_id TEXT");
-    } catch {
-      // Column already exists.
+    for (const colSql of [
+      "ALTER TABLE publications ADD COLUMN publish_at TEXT",
+      "ALTER TABLE publications ADD COLUMN author_id TEXT",
+      "ALTER TABLE publications ADD COLUMN repost_of_json TEXT",
+    ]) {
+      try {
+        this.db.exec(colSql);
+      } catch {
+        // Column already exists.
+      }
     }
   }
 
   async listAll() {
     const rows = this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
       .all(MAX_ROWS);
     return rows.map(rowToPublication);
   }
 
   async listPublished(now = new Date()) {
     const rows = this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
       .all(MAX_ROWS);
     return rows.map(rowToPublication).filter((p) => isPublicationLive(p, now));
   }
 
   async getBySlug(slug) {
     const row = this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
       .get(slug);
     return rowToPublication(row ?? null);
   }
 
   async create(pub) {
+    const repostJson = pub.repostOf ? JSON.stringify(pub.repostOf) : null;
     try {
       this.db
         .prepare(
-          "INSERT INTO publications (slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+          "INSERT INTO publications (slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         )
         .run(
           pub.slug,
@@ -226,6 +244,7 @@ class SqlitePublicationsStore {
           pub.pubDate,
           pub.publishAt ?? null,
           pub.authorId ?? null,
+          repostJson,
           pub.updatedAt,
           pub.updatedBy ?? null
         );
@@ -239,6 +258,7 @@ class SqlitePublicationsStore {
   async update(slug, patch) {
     const existing = await this.getBySlug(slug);
     if (!existing) return null;
+    const nextRepost = patch.repostOf !== undefined ? patch.repostOf : existing.repostOf;
     const next = {
       title: patch.title ?? existing.title,
       description: patch.description ?? existing.description,
@@ -248,12 +268,13 @@ class SqlitePublicationsStore {
       lang: patch.lang ?? existing.lang,
       pubDate: patch.pubDate ?? existing.pubDate,
       publishAt: patch.publishAt !== undefined ? patch.publishAt : existing.publishAt,
+      repostOfJson: nextRepost ? JSON.stringify(nextRepost) : null,
       updatedAt: patch.updatedAt ?? new Date().toISOString(),
       updatedBy: patch.updatedBy ?? existing.updatedBy,
     };
     this.db
       .prepare(
-        "UPDATE publications SET title = ?, description = ?, body = ?, flairs_json = ?, status = ?, lang = ?, pub_date = ?, publish_at = ?, updated_at = ?, updated_by = ? WHERE slug = ?"
+        "UPDATE publications SET title = ?, description = ?, body = ?, flairs_json = ?, status = ?, lang = ?, pub_date = ?, publish_at = ?, repost_of_json = ?, updated_at = ?, updated_by = ? WHERE slug = ?"
       )
       .run(
         next.title,
@@ -264,6 +285,7 @@ class SqlitePublicationsStore {
         next.lang,
         next.pubDate,
         next.publishAt,
+        next.repostOfJson,
         next.updatedAt,
         next.updatedBy,
         slug
