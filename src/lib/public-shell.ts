@@ -68,25 +68,62 @@ export function renderPublicHeaderHtml(options: PublicHeaderOptions): string {
   const enLinks = normalizeNavLinks(options.navLinksEn);
   const baseLinks = normalizeNavLinks(options.navLinks);
   const customLinks = locale === "en" && enLinks.length > 0 ? enLinks : baseLinks;
-  const defaultNav = [
-    `<a class="nav-link nav-link-profile" href="${escapeHtml(base)}">${es ? "Perfil" : "Profile"}</a>`,
-    hasPosts
-      ? `<a class="nav-link" href="${escapeHtml(`${base}blog/`)}">${navIconHtml(NAV_ICONS.posts)}<span class="nav-txt">${escapeHtml(postsLabel(locale))}</span></a>`
-      : "",
-    `<a class="nav-link" href="${escapeHtml(`${base}explore/`)}">${navIconHtml(NAV_ICONS.explore)}<span class="nav-txt">${escapeHtml(exploreLabel(locale))}</span></a>`,
-    commerceEnabled
-      ? `<a class="nav-link nav-link-commerce" href="${escapeHtml(`${base}tienda/`)}">${navIconHtml(NAV_ICONS.shop)}<span class="nav-txt">Tienda</span></a>`
-      : "",
-  ].join("");
-  const navContent =
-    customLinks.length > 0
-      ? customLinks
-          .map((link) => {
-            const rel = link.href.startsWith("https://") ? ' rel="noopener noreferrer"' : "";
-            return `<a class="nav-link" href="${escapeHtml(link.href)}"${rel}><span class="nav-txt">${escapeHtml(link.label)}</span></a>`;
-          })
-          .join("")
-      : defaultNav;
+  const isDefaultPinnedHref = (href: string) => /^(\/(?:en|es))?\/(explore|publications|blog)(\/|$)/i.test(href);
+  const hasExplicitPinned = customLinks.some((l) => l.pinned === true);
+
+  let pinnedHtml = "";
+  let navContent = "";
+  let hasUnpinned = false;
+
+  if (customLinks.length > 0) {
+    const pinnedSet = new Set<HeaderNavLink>();
+    for (const link of customLinks) {
+      if (hasExplicitPinned ? link.pinned === true : isDefaultPinnedHref(link.href)) {
+        pinnedSet.add(link);
+        if (!hasExplicitPinned && pinnedSet.size >= 3) break;
+      }
+    }
+    hasUnpinned = customLinks.some((l) => !pinnedSet.has(l));
+    pinnedHtml = Array.from(pinnedSet)
+      .map((link) => {
+        const rel = link.href.startsWith("https://") ? ' rel="noopener noreferrer"' : "";
+        return `<a class="nav-link-pinned" href="${escapeHtml(link.href)}"${rel}>${escapeHtml(link.label)}</a>`;
+      })
+      .join("");
+    navContent = customLinks
+      .map((link) => {
+        const rel = link.href.startsWith("https://") ? ' rel="noopener noreferrer"' : "";
+        const pinnedCls = pinnedSet.has(link) ? " nav-link--pinned" : "";
+        return `<a class="nav-link${pinnedCls}" href="${escapeHtml(link.href)}"${rel}><span class="nav-txt">${escapeHtml(link.label)}</span></a>`;
+      })
+      .join("");
+  } else {
+    const pinnedDefaults: string[] = [];
+    if (hasPosts) {
+      pinnedDefaults.push(
+        `<a class="nav-link-pinned" href="${escapeHtml(`${base}blog/`)}">${escapeHtml(postsLabel(locale))}</a>`
+      );
+    }
+    pinnedDefaults.push(
+      `<a class="nav-link-pinned" href="${escapeHtml(`${base}explore/`)}">${escapeHtml(exploreLabel(locale))}</a>`
+    );
+    pinnedHtml = pinnedDefaults.join("");
+    hasUnpinned = true;
+    navContent = [
+      `<a class="nav-link nav-link-profile" href="${escapeHtml(base)}">${es ? "Perfil" : "Profile"}</a>`,
+      hasPosts
+        ? `<a class="nav-link nav-link--pinned" href="${escapeHtml(`${base}blog/`)}">${navIconHtml(NAV_ICONS.posts)}<span class="nav-txt">${escapeHtml(postsLabel(locale))}</span></a>`
+        : "",
+      `<a class="nav-link nav-link--pinned" href="${escapeHtml(`${base}explore/`)}">${navIconHtml(NAV_ICONS.explore)}<span class="nav-txt">${escapeHtml(exploreLabel(locale))}</span></a>`,
+      commerceEnabled
+        ? `<a class="nav-link nav-link-commerce" href="${escapeHtml(`${base}tienda/`)}">${navIconHtml(NAV_ICONS.shop)}<span class="nav-txt">Tienda</span></a>`
+        : "",
+    ].join("");
+  }
+
+  const pinnedNav = pinnedHtml
+    ? `<div class="site-nav-pinned" role="group" aria-label="${escapeHtml(es ? "Enlaces destacados" : "Pinned navigation")}">${pinnedHtml}</div>`
+    : "";
   const brand = `<a class="brand nav-home" href="${escapeHtml(base)}" aria-label="${escapeHtml(`${homeLabel(locale)} — ${siteTitle}`)}"><span class="brand-text">${escapeHtml(siteTitle)}</span></a>`;
   const menuLabel = es ? "Abrir menú de navegación" : "Open navigation menu";
   const moreLabel = es ? "Más acciones" : "More actions";
@@ -115,6 +152,7 @@ export function renderPublicHeaderHtml(options: PublicHeaderOptions): string {
     ? `<div class="header-more">${headerMoreButtonHtml(moreId, moreLabel)}<div class="header-popover" id="${moreId}" role="menu" aria-label="${escapeHtml(moreLabel)}" data-header-popover>${popoverItems}</div></div>`
     : "";
   const actions = [headerContextActionHtml(headerCtx, base), primaryHtml, more].join("");
+  const unpinnedAttr = hasUnpinned ? ' data-has-unpinned="true"' : "";
 
-  return `<header class="site-header"><div class="site-header-row"><div class="header-left">${headerMenuButtonHtml(menuId, menuLabel)}${brand}<nav class="site-nav" id="${menuId}" aria-label="${escapeHtml(es ? "Navegación principal" : "Primary navigation")}" data-header-menu>${navContent}</nav></div><div class="header-right" role="group" aria-label="${escapeHtml(es ? "Acciones del sitio" : "Site actions")}">${actions}</div></div>${showNotice ? langNoticeHtml({ text: t(locale, "lang.notice") }) : ""}</header>`;
+  return `<header class="site-header"><div class="site-header-row"><div class="header-left">${headerMenuButtonHtml(menuId, menuLabel)}${brand}${pinnedNav}<nav class="site-nav" id="${menuId}" aria-label="${escapeHtml(es ? "Navegación principal" : "Primary navigation")}" data-header-menu${unpinnedAttr}>${navContent}</nav></div><div class="header-right" role="group" aria-label="${escapeHtml(es ? "Acciones del sitio" : "Site actions")}">${actions}</div></div>${showNotice ? langNoticeHtml({ text: t(locale, "lang.notice") }) : ""}</header>`;
 }

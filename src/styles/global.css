@@ -903,3 +903,39 @@ header.site-header .header-popover a.header-popover-item.header-lang.header-lang
   border-radius: 12px;
   justify-content: flex-start;
 }
+
+header.site-header .site-nav-pinned {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  html[data-header-js] header.site-header .site-nav-pinned {
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin-left: 0.35rem;
+  }
+
+  html[data-header-js] header.site-header .site-nav-pinned .nav-link-pinned {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 0.7rem;
+    border-radius: 999px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  html[data-header-js] header.site-header .site-nav-pinned .nav-link-pinned:hover {
+    background: var(--panel-border);
+    color: var(--text);
+  }
+
+  html[data-header-js] header.site-header .site-nav-pinned .nav-link-pinned:focus-visible {
+    outline: 2px solid var(--accent-text, var(--accent));
+    outline-offset: 2px;
+  }
+}

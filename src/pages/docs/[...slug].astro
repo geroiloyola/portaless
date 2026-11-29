@@ -6,7 +6,7 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import DocsSidebar from "../../components/DocsSidebar.astro";
 import { getCollection, render } from "astro:content";
-import { ecosystemPageTheme } from "../../lib/ecosystem-theme";
+import { ecosystemPageTheme, ecosystemPageThemeModes } from "../../lib/ecosystem-theme";
 import { DOC_ENTRIES } from "../../lib/docs-nav.mjs";
 import type { Locale } from "../../lib/i18n";
 
@@ -23,6 +23,7 @@ const { Content } = await render(entry);
 const meta = DOC_ENTRIES.find((d) => d.slug === entry.id);
 const lang = (meta?.lang ?? "en") as Locale;
 const pageTheme = ecosystemPageTheme();
+const pageThemeModes = ecosystemPageThemeModes();
 const base = import.meta.env.BASE_URL;
 const mdHref = `${base.replace(/\/$/, "")}/docs/${entry.id}.md`;
 ---
@@ -31,6 +32,7 @@ const mdHref = `${base.replace(/\/$/, "")}/docs/${entry.id}.md`;
   description={meta?.title}
   lang={lang}
   pageTheme={pageTheme}
+  pageThemeModes={pageThemeModes}
   markdownUrl={mdHref}
 >
   <div class="docs-layout">

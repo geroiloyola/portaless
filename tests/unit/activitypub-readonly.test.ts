@@ -357,4 +357,23 @@ describe("ActivityPub Read-Only (Phase 1)", () => {
     expect(fs.existsSync(path.resolve(process.cwd(), "src/pages/ap/outbox.json.ts"))).toBe(true);
     expect(fs.existsSync(path.resolve(process.cwd(), "src/pages/.well-known/webfinger.ts"))).toBe(true);
   });
+
+  it("5. Static ActivityPub actor and webfinger read siteTitle, siteHandle and siteSummary from header.json", async () => {
+    const { normalizeHeaderConfig, cleanSiteHandle } = await import("../../src/lib/header-config");
+    expect(cleanSiteHandle("@Geroi_Loyola")).toBe("geroi_loyola");
+    expect(cleanSiteHandle("bad handle!")).toBe("");
+    const cfg = normalizeHeaderConfig({
+      siteTitle: "Geroi Loyola",
+      siteHandle: "@geroi",
+      siteSummary: "Notas y proyectos",
+    });
+    expect(cfg.siteHandle).toBe("geroi");
+    expect(cfg.siteSummary).toBe("Notas y proyectos");
+
+    const actorTs = fs.readFileSync(path.resolve(process.cwd(), "src/pages/ap/actor.json.ts"), "utf8");
+    const wfTs = fs.readFileSync(path.resolve(process.cwd(), "src/pages/.well-known/webfinger.ts"), "utf8");
+    expect(actorTs).toContain("headerConfig.siteHandle");
+    expect(actorTs).toContain("headerConfig.siteSummary");
+    expect(wfTs).toContain("headerConfig.siteHandle");
+  });
 });
