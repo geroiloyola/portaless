@@ -81,3 +81,137 @@ describe("/explore/ Reddit-style pill dropdowns + search bar", () => {
     expect(src).not.toMatch(/\son[a-z]+\s*=/i);
   });
 });
+
+describe("custom navLinks normalization and rendering", () => {
+  it("accepts relative /path/ and public https:// URLs, rejects javascript:/data:/http:///// and caps at 10", () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({
+      label: `Item ${i}`,
+      href: i % 2 === 0 ? `/pages/p-${i}/` : `https://example.com/p-${i}`,
+    }));
+    const cfg = normalizeHeaderConfig({
+      navLinks: [
+        { label: "Bad JS", href: "javascript:alert(1)" },
+        { label: "Bad Data", href: "data:text/html,<h1>x</h1>" },
+        { label: "Bad Proto", href: "//evil.example/x" },
+        { label: "Bad HTTP", href: "http://example.com/" },
+        { label: "Bad Local", href: "https://localhost/admin" },
+        ...many,
+      ],
+    });
+    expect(cfg.navLinks).toHaveLength(10);
+    expect(cfg.navLinks[0]).toEqual({ label: "Item 0", href: "/pages/p-0/" });
+    expect(cfg.navLinks[1]).toEqual({ label: "Item 1", href: "https://example.com/p-1" });
+    expect(cfg.navLinks.some((l) => l.href.startsWith("javascript:") || l.href.startsWith("data:"))).toBe(false);
+  });
+
+  it("renders custom navLinks inside (=) menu when non-empty and falls back to defaults when empty", () => {
+    const custom = renderPublicHeaderHtml({
+      ...base,
+      navLinks: [
+        { label: "Sobre mí", href: "/pages/about/" },
+        { label: "GitHub", href: "https://github.com/geroiloyola" },
+      ],
+    });
+    expect(custom).toContain('href="/pages/about/"');
+    expect(custom).toContain("Sobre mí");
+    expect(custom).toContain('href="https://github.com/geroiloyola" rel="noopener noreferrer"');
+    expect(custom).not.toContain('href="/explore/"');
+
+    const empty = renderPublicHeaderHtml({ ...base, navLinks: [] });
+    expect(empty).toContain('href="/explore/"');
+    expect(empty).toContain("Perfil");
+  });
+});
+
+describe("/admin/api/header-config RBAC, 501, and persistence", () => {
+  it("enforces 401/403 RBAC, returns 501 NOT_CONFIGURED without DB, and persists on SQLite", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const mod = await import("../../functions/admin/api/header-config.js");
+
+    // 401 anonymous
+    const unauth = await mod.onRequestGet({ data: {}, env: {} });
+    expect(unauth.status).toBe(401);
+    expect(unauth.headers.get("content-security-policy")).toContain("script-src 'self'");
+
+    // 403 viewer / author
+    for (const role of ["viewer", "author"]) {
+      const rGet = await mod.onRequestGet({ data: { user: { id: "u1", role } }, env: {} });
+      expect(rGet.status).toBe(403);
+      const rPut = await mod.onRequestPut({
+        request: new Request("https://example.test/admin/api/header-config", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ siteTitle: "X" }),
+        }),
+        data: { user: { id: "u1", role } },
+        env: {},
+      });
+      expect(rPut.status).toBe(403);
+    }
+
+    // 501 NOT_CONFIGURED without DB
+    const noDb = await mod.onRequestGet({ data: { user: { id: "u1", role: "editor" } }, env: {} });
+    expect(noDb.status).toBe(501);
+    expect((await noDb.json()).error).toBe("NOT_CONFIGURED");
+
+    // SQLite round-trip + invalid navLink rejection
+    const dir = mkdtempSync(join(tmpdir(), "portaless-hc-"));
+    const dbPath = join(dir, "test.sqlite");
+    try {
+      const badPut = await mod.onRequestPut({
+        request: new Request("https://example.test/admin/api/header-config", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ navLinks: [{ label: "XSS", href: "javascript:alert(1)" }] }),
+        }),
+        data: { user: { id: "u1", role: "editor" } },
+        env: { PORTALESS_SQLITE_PATH: dbPath },
+      });
+      expect(badPut.status).toBe(400);
+
+      const goodPut = await mod.onRequestPut({
+        request: new Request("https://example.test/admin/api/header-config", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            siteTitle: "Geroi Hub",
+            headerPrimaryAction: "share",
+            exploreSearchEnabled: false,
+            exploreSearchPlaceholderName: "geroiloyola",
+            navLinks: [{ label: "Sobre mí", href: "/pages/about/" }],
+          }),
+        }),
+        data: { user: { id: "u1", role: "editor" } },
+        env: { PORTALESS_SQLITE_PATH: dbPath },
+      });
+      expect(goodPut.status).toBe(200);
+      const saved = await goodPut.json();
+      expect(saved.config.siteTitle).toBe("Geroi Hub");
+      expect(saved.config.headerPrimaryAction).toBe("share");
+      expect(saved.config.exploreSearchEnabled).toBe(false);
+      expect(saved.config.navLinks).toEqual([{ label: "Sobre mí", href: "/pages/about/" }]);
+
+      const fetched = await mod.onRequestGet({
+        data: { user: { id: "u1", role: "admin" } },
+        env: { PORTALESS_SQLITE_PATH: dbPath },
+      });
+      expect(fetched.status).toBe(200);
+      expect((await fetched.json()).config.siteTitle).toBe("Geroi Hub");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("/admin/appearance CSP A-07 compliance", () => {
+  it("contains zero innerHTML, zero on*= handlers, and 44px button sizing", () => {
+    const src = readFileSync(join(root, "src/pages/admin/appearance.astro"), "utf8");
+    expect(src).not.toContain("innerHTML");
+    expect(src).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(src).toContain("hc-btn { min-height: 44px; }");
+    expect(src).toContain("/admin/api/header-config");
+    expect(src).toContain("src/config/header.json");
+  });
+});
+
