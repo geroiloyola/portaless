@@ -1,0 +1,455 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import {
+  getTrustBadgeMeta,
+  OFFICIAL_PLUGIN_SIGNING_DIDS,
+  type PluginTrustTier,
+} from "../../lib/plugin-trust";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+
+const TIERS: PluginTrustTier[] = ["official", "certified", "verified", "community", "invalid"];
+const KNOWN_PLUGINS = [
+  {
+    id: "@portaless/posse-syndicator",
+    name: "POSSE Syndicator",
+    source: "Integrado en el core",
+    tier: "official" as PluginTrustTier,
+    did: OFFICIAL_PLUGIN_SIGNING_DIDS[0],
+  },
+  {
+    id: "@portaless/newsletter-plugin",
+    name: "Newsletter Soberano",
+    source: "Integrado en el core",
+    tier: "official" as PluginTrustTier,
+    did: OFFICIAL_PLUGIN_SIGNING_DIDS[0],
+  },
+  {
+    id: "@portaless/commerce-plugin",
+    name: "Commerce",
+    source: "Integrado en el core",
+    tier: "official" as PluginTrustTier,
+    did: OFFICIAL_PLUGIN_SIGNING_DIDS[0],
+  },
+  {
+    id: "portaless-plugin-forms",
+    name: "Bandeja de Formularios (@portaless/plugin-forms)",
+    source: "Plugin externo firmado (portaless-plugin-signature/v1)",
+    tier: "official" as PluginTrustTier,
+    did: "did:key:z6MkoLCsLN3TxQNZwP9jqJbws4fmnt93RNDqiCy22Vn93jtW", // gitleaks:allow
+  },
+];
+---
+
+<BaseLayout
+  title="Plugins y firmas — Portaless"
+  description="Registro de confianza, DIDs oficiales y verificador criptográfico Ed25519 para plugins de Portaless."
+>
+  <main class="plg-admin-page" id="plg-root" data-base={base}>
+    <header class="plg-header">
+      <div>
+        <p class="plg-breadcrumb"><a href={`${base}admin`}>Admin</a> / Plugins y firmas</p>
+        <h1>Plugins y verificación de firmas</h1>
+        <p class="plg-subtitle">
+          Verificación criptográfica fail-closed (<code>portaless-plugin-signature/v1</code>, Ed25519 + <code>did:key</code> + SHA-256).
+          Un plugin jamás obtiene nivel <strong>Oficial</strong> ni <strong>Certificado</strong> solo por declararlo en su manifiesto.
+        </p>
+      </div>
+    </header>
+
+    <section class="plg-card" aria-labelledby="plg-trust-dir-heading">
+      <h2 id="plg-trust-dir-heading">Directorio de confianza</h2>
+      <p class="plg-help">DIDs oficiales fijados en el core de Portaless:</p>
+      <ul class="plg-did-list">
+        {OFFICIAL_PLUGIN_SIGNING_DIDS.map((did) => (
+          <li><code>{did}</code></li>
+        ))}
+      </ul>
+
+      <div class="plg-legend-grid" role="list" aria-label="Niveles de confianza">
+        {TIERS.map((tier) => {
+          const meta = getTrustBadgeMeta(tier);
+          return (
+            <div class="plg-legend-item" role="listitem">
+              <span class={`plg-badge plg-badge-${meta.tone}`}>{meta.label}</span>
+              <p>{meta.description}</p>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+
+    <section class="plg-card" aria-labelledby="plg-known-heading">
+      <h2 id="plg-known-heading">Plugins conocidos del ecosistema</h2>
+      <div class="plg-list" id="plg-known-list">
+        {KNOWN_PLUGINS.map((plugin) => {
+          const meta = getTrustBadgeMeta(plugin.tier);
+          return (
+            <article class="plg-row">
+              <div class="plg-row-main">
+                <div class="plg-row-title">
+                  <strong>{plugin.name}</strong>
+                  <span class={`plg-badge plg-badge-${meta.tone}`}>{meta.label}</span>
+                </div>
+                <p class="plg-row-meta">
+                  <code>{plugin.id}</code> · {plugin.source}
+                </p>
+                <p class="plg-row-did">
+                  DID: <code>{plugin.did}</code>
+                </p>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+
+    <section class="plg-card" aria-labelledby="plg-verify-heading">
+      <h2 id="plg-verify-heading">Verificador de firma en vivo</h2>
+      <p class="plg-help">
+        Pega el <code>manifest.json</code> y (opcionalmente) el <code>plugin-signature.json</code> de cualquier plugin externo para verificar su firma Ed25519 al instante.
+      </p>
+
+      <form id="plg-verify-form" class="plg-form">
+        <div class="plg-grid-2">
+          <label class="plg-field">
+            <span>manifest.json (obligatorio)</span>
+            <textarea
+              id="plg-manifest-input"
+              rows="9"
+              required
+              placeholder='{"name":"mi-plugin","version":"0.1.0","entry":"dist/plugin-entry.js","trustTier":"official","publisher":{"did":"did:key:z..."}}'
+            ></textarea>
+          </label>
+
+          <label class="plg-field">
+            <span>plugin-signature.json (opcional; sin sobre = Comunidad)</span>
+            <textarea
+              id="plg-signature-input"
+              rows="9"
+              placeholder='{"schema":"portaless-plugin-signature/v1","pluginId":"...","version":"0.1.0","publisherDid":"did:key:z...","files":{},"signedAt":"...","signature":"..."}'
+            ></textarea>
+          </label>
+        </div>
+
+        <div class="plg-actions">
+          <button type="submit" class="plg-btn plg-btn-primary">Verificar firma criptográfica</button>
+          <button type="button" id="plg-clear-btn" class="plg-btn plg-btn-ghost">Limpiar</button>
+        </div>
+      </form>
+
+      <div id="plg-verify-result" class="plg-result" role="status" aria-live="polite" hidden>
+        <div class="plg-result-header">
+          <span id="plg-result-badge" class="plg-badge"></span>
+          <strong id="plg-result-title"></strong>
+        </div>
+        <p id="plg-result-desc" class="plg-result-desc"></p>
+        <ul id="plg-result-reasons" class="plg-reasons"></ul>
+      </div>
+    </section>
+  </main>
+</BaseLayout>
+
+<script>
+  import { getTrustBadgeMeta, verifyPluginTrust } from "../../lib/plugin-trust";
+
+  (() => {
+    const root = document.getElementById("plg-root");
+    if (!root) return;
+    const base = (root.getAttribute("data-base") || "/").replace(/\/$/, "");
+    const verifyEndpoint = `${base}/admin/api/plugins/verify`;
+
+    const form = document.getElementById("plg-verify-form");
+    const manifestInput = document.getElementById("plg-manifest-input") as HTMLTextAreaElement | null;
+    const signatureInput = document.getElementById("plg-signature-input") as HTMLTextAreaElement | null;
+    const clearBtn = document.getElementById("plg-clear-btn");
+
+    const resultBox = document.getElementById("plg-verify-result");
+    const resultBadge = document.getElementById("plg-result-badge");
+    const resultTitle = document.getElementById("plg-result-title");
+    const resultDesc = document.getElementById("plg-result-desc");
+    const resultReasons = document.getElementById("plg-result-reasons");
+
+    function clearEl(el: Element | null) {
+      while (el && el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function renderResult(
+      result: {
+        valid: boolean;
+        effectiveTier: "official" | "certified" | "verified" | "community" | "invalid";
+        pluginId: string | null;
+        version: string | null;
+        publisherDid: string | null;
+        reasons: string[];
+      },
+      badge: { label: string; description: string; tone: string }
+    ) {
+      if (!resultBox || !resultBadge || !resultTitle || !resultDesc || !resultReasons) return;
+      resultBadge.className = `plg-badge plg-badge-${badge.tone}`;
+      resultBadge.textContent = badge.label;
+      resultTitle.textContent = result.pluginId
+        ? `${result.pluginId}${result.version ? `@${result.version}` : ""}`
+        : "Resultado de verificación";
+      resultDesc.textContent = result.publisherDid
+        ? `${badge.description} DID: ${result.publisherDid}`
+        : badge.description;
+
+      clearEl(resultReasons);
+      for (const reason of result.reasons) {
+        const li = document.createElement("li");
+        li.textContent = reason;
+        resultReasons.appendChild(li);
+      }
+
+      resultBox.className = result.valid ? "plg-result plg-result-ok" : "plg-result plg-result-err";
+      resultBox.hidden = false;
+    }
+
+    clearBtn?.addEventListener("click", () => {
+      if (manifestInput) manifestInput.value = "";
+      if (signatureInput) signatureInput.value = "";
+      if (resultBox) resultBox.hidden = true;
+    });
+
+    form?.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if (!manifestInput) return;
+
+      let manifest: Record<string, unknown>;
+      try {
+        manifest = JSON.parse(manifestInput.value);
+      } catch {
+        const badge = getTrustBadgeMeta("invalid");
+        renderResult(
+          {
+            valid: false,
+            effectiveTier: "invalid",
+            pluginId: null,
+            version: null,
+            publisherDid: null,
+            reasons: ["invalid_manifest_json"],
+          },
+          badge
+        );
+        return;
+      }
+
+      let signatureEnvelope: Record<string, unknown> | null = null;
+      const sigRaw = signatureInput?.value.trim() ?? "";
+      if (sigRaw) {
+        try {
+          signatureEnvelope = JSON.parse(sigRaw);
+        } catch {
+          const badge = getTrustBadgeMeta("invalid");
+          renderResult(
+            {
+              valid: false,
+              effectiveTier: "invalid",
+              pluginId: typeof manifest.name === "string" ? manifest.name : null,
+              version: typeof manifest.version === "string" ? manifest.version : null,
+              publisherDid: null,
+              reasons: ["invalid_signature_json"],
+            },
+            badge
+          );
+          return;
+        }
+      }
+
+      // Try server endpoint first on active nodes; fall back to isomorphic client verification on static hosts.
+      try {
+        const res = await fetch(verifyEndpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ manifest, signatureEnvelope }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.result && data?.badge) {
+            renderResult(data.result, data.badge);
+            return;
+          }
+        }
+      } catch {
+        // Offline / static host fallback below.
+      }
+
+      const result = await verifyPluginTrust({ manifest, signatureEnvelope });
+      const badge = getTrustBadgeMeta(result.effectiveTier);
+      renderResult(result, badge);
+    });
+  })();
+</script>
+
+<style>
+  .plg-admin-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 2rem 1rem 4rem;
+    display: grid;
+    gap: 1.5rem;
+  }
+  .plg-breadcrumb {
+    font-size: 0.9rem;
+    margin: 0 0 0.4rem;
+  }
+  .plg-subtitle,
+  .plg-help {
+    color: var(--color-muted, #4b5563);
+    margin: 0.4rem 0 0.9rem;
+  }
+  .plg-card {
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: 12px;
+    padding: 1.25rem;
+  }
+  .plg-card h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.15rem;
+  }
+  .plg-did-list {
+    margin: 0 0 1rem;
+    padding-left: 1.2rem;
+    word-break: break-all;
+  }
+  .plg-legend-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.75rem;
+  }
+  .plg-legend-item {
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: 8px;
+    padding: 0.75rem;
+    font-size: 0.88rem;
+  }
+  .plg-legend-item p {
+    margin: 0.45rem 0 0;
+  }
+  .plg-list {
+    display: grid;
+    gap: 0.75rem;
+  }
+  .plg-row {
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+  }
+  .plg-row-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .plg-row-meta,
+  .plg-row-did {
+    margin: 0.35rem 0 0;
+    font-size: 0.88rem;
+    color: var(--color-muted, #4b5563);
+    word-break: break-all;
+  }
+  .plg-badge {
+    display: inline-block;
+    padding: 0.18rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  .plg-badge-official {
+    background: #dbeafe;
+    color: #1e3a8a;
+  }
+  .plg-badge-certified {
+    background: #d1fae5;
+    color: #065f46;
+  }
+  .plg-badge-verified {
+    background: #ede9fe;
+    color: #4c1d95;
+  }
+  .plg-badge-community {
+    background: #f3f4f6;
+    color: #1f2937;
+  }
+  .plg-badge-invalid {
+    background: #fee2e2;
+    color: #991b1b;
+  }
+  .plg-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+  }
+  .plg-field {
+    display: grid;
+    gap: 0.4rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .plg-field textarea {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.82rem;
+    padding: 0.65rem;
+    border: 1px solid var(--color-border, #d1d5db);
+    border-radius: 8px;
+    background: var(--color-bg, #f9fafb);
+    color: inherit;
+  }
+  .plg-actions {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
+  .plg-btn {
+    padding: 0.55rem 1rem;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .plg-btn-primary {
+    background: #1d4ed8;
+    color: #ffffff;
+  }
+  .plg-btn-ghost {
+    background: transparent;
+    border-color: var(--color-border, #d1d5db);
+    color: inherit;
+  }
+  .plg-result {
+    margin-top: 1.25rem;
+    padding: 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--color-border, #e5e7eb);
+  }
+  .plg-result-ok {
+    border-color: #86efac;
+    background: #f0fdf4;
+    color: #14532d;
+  }
+  .plg-result-err {
+    border-color: #fca5a5;
+    background: #fef2f2;
+    color: #7f1d1d;
+  }
+  .plg-result-header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+  }
+  .plg-result-desc {
+    margin: 0.5rem 0;
+    font-size: 0.9rem;
+    word-break: break-all;
+  }
+  .plg-reasons {
+    margin: 0.4rem 0 0;
+    padding-left: 1.2rem;
+    font-size: 0.85rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+</style>

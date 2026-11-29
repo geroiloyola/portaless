@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Public W3C did:key identifiers are public verification keys, not secrets"
+regexes = [
+  '''did:key:z[1-9A-HJ-NP-Za-km-z]{32,}''',
+]

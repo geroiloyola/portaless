@@ -55,6 +55,12 @@ export interface PluginManifest {
    * rango no incluya su version (fail-closed, nunca "instalar y ver").
    */
   engines?: { portaless?: string };
+  trustTier?: "official" | "certified" | "verified" | "community";
+  publisher?: {
+    name?: string;
+    github?: string;
+    did?: string;
+  };
 }
 
 /** El subconjunto de capacidades que un administrador realmente concedio. */
