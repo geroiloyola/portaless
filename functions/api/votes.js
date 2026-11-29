@@ -11,14 +11,39 @@ import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-
 import { withSecurityHeaders } from "../_shared/security-headers.js";
 
 const MAX_VOTE_BODY_BYTES = 4 * 1024;
+const VOTE_RATE_WINDOW_MS = 15 * 60 * 1000;
 
-function json(body, status = 200, cacheControl = "no-store") {
+// Best-effort per-isolate rate limiter in edge Workers; process-global on self-hosted Node.
+const voteRateBuckets = new Map();
+
+export function resetVoteRateLimitForTests() {
+  voteRateBuckets.clear();
+}
+
+function checkVoteRateLimit(ip, maxRequests = 60, windowMs = VOTE_RATE_WINDOW_MS) {
+  const now = Date.now();
+  const key = ip || "local";
+  const entry = voteRateBuckets.get(key);
+  if (!entry || now - entry.windowStart >= windowMs) {
+    voteRateBuckets.set(key, { windowStart: now, count: 1 });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (entry.count >= maxRequests) {
+    const retryAfterSec = Math.max(1, Math.ceil((entry.windowStart + windowMs - now) / 1000));
+    return { allowed: false, retryAfterSec };
+  }
+  entry.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function json(body, status = 200, cacheControl = "no-store", extraHeaders = {}) {
   return withSecurityHeaders(
     new Response(JSON.stringify(body), {
       status,
       headers: {
         "content-type": "application/json; charset=utf-8",
         "cache-control": cacheControl,
+        ...extraHeaders,
       },
     })
   );
@@ -114,6 +139,22 @@ export async function onRequestGet(context) {
 
 export async function onRequestPost(context) {
   const { request, env = {} } = context;
+
+  const clientIp =
+    request.headers.get("x-portaless-client-ip") ||
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "local";
+  const maxReqs = Math.max(1, Number(env.VOTES_RATE_LIMIT_MAX || 60));
+  const rl = checkVoteRateLimit(clientIp, maxReqs);
+  if (!rl.allowed) {
+    return json(
+      { error: "rate_limited", message: "Demasiados votos desde esta IP. Intenta más tarde." },
+      429,
+      "no-store",
+      { "retry-after": String(rl.retryAfterSec) }
+    );
+  }
 
   let body;
   try {

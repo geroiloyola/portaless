@@ -463,9 +463,9 @@ const scopeItems: Array<{ value: string; label: string }> = [
 
 <script>
   import {
-    generateVoterIdentity,
+    generateNonExtractableVoterKeyPair,
     signContentVote,
-    type StoredVoterIdentity,
+    type NonExtractableVoterIdentity,
   } from "../lib/did-vote";
   import {
     normalizeSearchText,
@@ -662,8 +662,71 @@ const scopeItems: Array<{ value: string; label: string }> = [
     syncUrl(pushHistory);
   }
 
-  const VOTER_STORAGE_KEY = "portaless.did_voter_v1";
+  const LEGACY_VOTER_STORAGE_KEY = "portaless.did_voter_v1";
+  const VOTER_IDB_NAME = "portaless-voter-id";
+  const VOTER_IDB_STORE = "keys";
+  const VOTER_IDB_KEY = "default";
   const VOTED_TARGETS_KEY = "portaless.did_votes_v1";
+  let sessionVoterIdentity: NonExtractableVoterIdentity | null = null;
+
+  function clearLegacyLocalStorageVoter(): void {
+    try {
+      localStorage.removeItem(LEGACY_VOTER_STORAGE_KEY);
+    } catch {
+      // ignore storage access errors
+    }
+  }
+
+  function openVoterKeyDb(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === "undefined") {
+        reject(new Error("IndexedDB unavailable"));
+        return;
+      }
+      const req = indexedDB.open(VOTER_IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(VOTER_IDB_STORE)) {
+          db.createObjectStore(VOTER_IDB_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error("IndexedDB open failed"));
+    });
+  }
+
+  function idbReadVoterIdentity(db: IDBDatabase): Promise<NonExtractableVoterIdentity | null> {
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(VOTER_IDB_STORE, "readonly");
+        const req = tx.objectStore(VOTER_IDB_STORE).get(VOTER_IDB_KEY);
+        req.onsuccess = () => {
+          const val = req.result as NonExtractableVoterIdentity | undefined;
+          if (val?.did?.startsWith("did:key:z") && val?.privateKey) {
+            resolve(val);
+          } else {
+            resolve(null);
+          }
+        };
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  function idbWriteVoterIdentity(db: IDBDatabase, identity: NonExtractableVoterIdentity): Promise<void> {
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(VOTER_IDB_STORE, "readwrite");
+        tx.objectStore(VOTER_IDB_STORE).put(identity, VOTER_IDB_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
 
   function readVotedMap(): Record<string, number> {
     try {
@@ -683,20 +746,32 @@ const scopeItems: Array<{ value: string; label: string }> = [
     }
   }
 
-  async function getOrCreateVoterIdentity(): Promise<StoredVoterIdentity | null> {
+  async function getOrCreateVoterIdentity(): Promise<NonExtractableVoterIdentity | null> {
+    clearLegacyLocalStorageVoter();
+    if (sessionVoterIdentity) return sessionVoterIdentity;
     try {
-      const raw = localStorage.getItem(VOTER_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as StoredVoterIdentity;
-        if (parsed?.did?.startsWith("did:key:z") && parsed?.pkcs8B64u) {
-          return parsed;
+      const db = await openVoterKeyDb();
+      try {
+        const existing = await idbReadVoterIdentity(db);
+        if (existing) {
+          sessionVoterIdentity = existing;
+          return existing;
         }
+        const fresh = await generateNonExtractableVoterKeyPair();
+        await idbWriteVoterIdentity(db, fresh);
+        sessionVoterIdentity = fresh;
+        return fresh;
+      } finally {
+        db.close();
       }
-      const fresh = await generateVoterIdentity();
-      localStorage.setItem(VOTER_STORAGE_KEY, JSON.stringify(fresh));
-      return fresh;
     } catch {
-      return null;
+      // Fallback: ephemeral in-memory non-extractable CryptoKeyPair (never persisted in localStorage)
+      try {
+        sessionVoterIdentity = await generateNonExtractableVoterKeyPair();
+        return sessionVoterIdentity;
+      } catch {
+        return null;
+      }
     }
   }
 
@@ -761,7 +836,7 @@ const scopeItems: Array<{ value: string; label: string }> = [
             targetKey: key,
             vote: nextVote,
             voterDid: identity.did,
-            privateKey: identity.pkcs8B64u,
+            privateKey: identity.privateKey,
           });
           const res = await fetch(votesEndpoint, {
             method: "POST",
