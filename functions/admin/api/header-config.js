@@ -155,27 +155,29 @@ export async function onRequestPut(context) {
       return json({ error: "invalid_json_body", message: "El cuerpo debe ser un objeto JSON." }, 400);
     }
 
-    if (body.navLinks !== undefined) {
-      if (!Array.isArray(body.navLinks)) {
-        return json({ error: "invalid_nav_links", message: "navLinks debe ser una lista." }, 400);
-      }
-      if (body.navLinks.length > MAX_HEADER_NAV_LINKS) {
-        return json(
-          { error: "too_many_nav_links", message: `Máximo ${MAX_HEADER_NAV_LINKS} enlaces permitidos.` },
-          400
-        );
-      }
-      for (const item of body.navLinks) {
-        const label = typeof item?.label === "string" ? item.label.trim() : "";
-        const href = cleanNavHref(item?.href);
-        if (!label || !href) {
+    for (const field of ["navLinks", "navLinksEn"]) {
+      if (body[field] !== undefined) {
+        if (!Array.isArray(body[field])) {
+          return json({ error: "invalid_nav_links", message: `${field} debe ser una lista.` }, 400);
+        }
+        if (body[field].length > MAX_HEADER_NAV_LINKS) {
           return json(
-            {
-              error: "invalid_nav_links",
-              message: "Cada enlace debe tener etiqueta y una ruta relativa (/...) o URL https:// pública válida.",
-            },
+            { error: "too_many_nav_links", message: `Máximo ${MAX_HEADER_NAV_LINKS} enlaces permitidos.` },
             400
           );
+        }
+        for (const item of body[field]) {
+          const label = typeof item?.label === "string" ? item.label.trim() : "";
+          const href = cleanNavHref(item?.href);
+          if (!label || !href) {
+            return json(
+              {
+                error: "invalid_nav_links",
+                message: "Cada enlace debe tener etiqueta y una ruta relativa (/...) o URL https:// pública válida.",
+              },
+              400
+            );
+          }
         }
       }
     }

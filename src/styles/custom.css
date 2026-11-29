@@ -1,0 +1,5 @@
+/*
+ * Hoja opcional de estilos propios del sitio (protegida en userOwnedPaths de
+ * core-manifest.json). BaseLayout.astro la carga despues de global.css y
+ * upgrade-core.mjs nunca la sobrescribe al actualizar el nucleo de Portaless.
+ */

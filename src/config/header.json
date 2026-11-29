@@ -3,5 +3,7 @@
   "headerPrimaryAction": "theme",
   "exploreSearchEnabled": true,
   "exploreSearchPlaceholderName": "",
-  "navLinks": []
+  "ecosystemTheme": "",
+  "navLinks": [],
+  "navLinksEn": []
 }

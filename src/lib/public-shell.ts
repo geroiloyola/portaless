@@ -28,6 +28,8 @@ export interface PublicHeaderOptions {
   primaryAction?: HeaderPrimaryAction;
   /** Enlaces configurables del menu (=); vacio/omitido usa los predeterminados. */
   navLinks?: HeaderNavLink[];
+  /** Enlaces configurables del menu (=) para locale === "en" (opcional). */
+  navLinksEn?: HeaderNavLink[];
 }
 
 function escapeHtml(value: unknown): string {
@@ -63,7 +65,9 @@ export function renderPublicHeaderHtml(options: PublicHeaderOptions): string {
   const primary: HeaderPrimaryAction = options.primaryAction ?? "theme";
   const menuId = "site-menu";
   const moreId = "site-more";
-  const customLinks = normalizeNavLinks(options.navLinks);
+  const enLinks = normalizeNavLinks(options.navLinksEn);
+  const baseLinks = normalizeNavLinks(options.navLinks);
+  const customLinks = locale === "en" && enLinks.length > 0 ? enLinks : baseLinks;
   const defaultNav = [
     `<a class="nav-link nav-link-profile" href="${escapeHtml(base)}">${es ? "Perfil" : "Profile"}</a>`,
     hasPosts
