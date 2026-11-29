@@ -122,7 +122,7 @@ export function renderPublicHeaderHtml(options: PublicHeaderOptions): string {
   }
 
   const pinnedNav = pinnedHtml
-    ? `<nav class="site-nav-pinned" aria-label="${escapeHtml(es ? "Enlaces destacados" : "Pinned navigation")}">${pinnedHtml}</nav>`
+    ? `<div class="site-nav-pinned" role="group" aria-label="${escapeHtml(es ? "Enlaces destacados" : "Pinned navigation")}">${pinnedHtml}</div>`
     : "";
   const brand = `<a class="brand nav-home" href="${escapeHtml(base)}" aria-label="${escapeHtml(`${homeLabel(locale)} — ${siteTitle}`)}"><span class="brand-text">${escapeHtml(siteTitle)}</span></a>`;
   const menuLabel = es ? "Abrir menú de navegación" : "Open navigation menu";
