@@ -37,6 +37,8 @@ function createFakeD1() {
                   lang,
                   pub_date,
                   publish_at,
+                  author_id,
+                  repost_of_json,
                   updated_at,
                   updated_by,
                 ] = args;
@@ -50,6 +52,8 @@ function createFakeD1() {
                   lang,
                   pub_date,
                   publish_at,
+                  author_id,
+                  repost_of_json,
                   updated_at,
                   updated_by,
                 });
@@ -63,6 +67,7 @@ function createFakeD1() {
                   lang,
                   pub_date,
                   publish_at,
+                  repost_of_json,
                   updated_at,
                   updated_by,
                   slug,
@@ -79,6 +84,7 @@ function createFakeD1() {
                     lang,
                     pub_date,
                     publish_at,
+                    repost_of_json,
                     updated_at,
                     updated_by,
                   });
