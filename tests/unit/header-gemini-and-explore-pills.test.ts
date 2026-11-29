@@ -1,0 +1,217 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { renderPublicHeaderHtml } from "../../src/lib/public-shell";
+import { normalizeHeaderConfig, DEFAULT_HEADER_CONFIG } from "../../src/lib/header-config";
+
+const root = join(__dirname, "../..");
+const base = { base: "/", locale: "es" as const, hasPosts: true, commerceEnabled: false, context: null };
+
+describe("Header Gemini-style: (=) + title + 1 primary action + ... popover", () => {
+  const html = renderPublicHeaderHtml({ ...base, siteTitle: "Mi Sitio" });
+
+  it("renders the (=) menu button with aria wiring and the editable title", () => {
+    expect(html).toContain("data-header-menu-toggle");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-haspopup="true"');
+    expect(html).toContain(">Mi Sitio<");
+    expect(html).toContain('id="site-menu"');
+    expect(html).toContain("Perfil");
+    expect(html).toContain("/explore/");
+    expect(html).toContain("/blog/");
+  });
+
+  it("shows exactly one primary action; others go to the ... popover with icon + label", () => {
+    expect(html.match(/header-primary-action/g)?.length).toBe(1);
+    expect(html).toContain("data-header-more-toggle");
+    expect(html).toContain('role="menuitem"');
+    expect(html).toContain("header-popover-ico");
+    expect(html).toContain("Compartir");
+    const share = renderPublicHeaderHtml({ ...base, primaryAction: "share" });
+    expect(share.match(/header-primary-action/g)?.length).toBe(1);
+    expect(share).toContain("Modo oscuro");
+    const none = renderPublicHeaderHtml({ ...base, primaryAction: "none" });
+    expect(none).not.toContain("header-primary-action");
+    expect(none).toContain("data-theme-toggle");
+    expect(none).toContain("data-portaless-share");
+  });
+
+  it("escapes the site title and emits no inline handlers/styles", () => {
+    const evil = renderPublicHeaderHtml({ ...base, siteTitle: '<img src=x onerror=alert(1)>' });
+    expect(evil).not.toContain("<img");
+    expect(html).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(html).not.toContain("style=");
+    expect(html).not.toContain("<script");
+  });
+
+  it("shell JS handles Escape, click-outside and aria-expanded", () => {
+    const js = readFileSync(join(root, "public/portaless-shell.js"), "utf8");
+    expect(js).toContain("data-header-menu-toggle");
+    expect(js).toContain('e.key !== "Escape"');
+    expect(js).toContain('"aria-expanded"');
+    expect(js).not.toContain("innerHTML");
+  });
+});
+
+describe("header config normalization (fail-closed)", () => {
+  it("falls back to defaults on invalid input", () => {
+    expect(normalizeHeaderConfig(null)).toEqual(DEFAULT_HEADER_CONFIG);
+    const n = normalizeHeaderConfig({ siteTitle: "  <b>Hola</b>\n", headerPrimaryAction: "evil", exploreSearchEnabled: false });
+    expect(n.siteTitle).not.toMatch(/[<>]/);
+    expect(n.headerPrimaryAction).toBe("theme");
+    expect(n.exploreSearchEnabled).toBe(false);
+    expect(normalizeHeaderConfig({ headerPrimaryAction: "share" }).headerPrimaryAction).toBe("share");
+  });
+});
+
+describe("/explore/ Reddit-style pill dropdowns + search bar", () => {
+  const src = readFileSync(join(root, "src/components/ExplorePage.astro"), "utf8");
+  it("keeps scope before order, with icon + chevron pills", () => {
+    expect(src.indexOf('name="explore-scope"')).toBeLessThan(src.indexOf('name="explore-order"'));
+    expect(src).toContain("explore-dd-pill");
+    expect(src).toContain("explore-dd-chev");
+    expect(src).toContain('{ value: "pages", label: pagesLabel }');
+  });
+  it("renders Search <name> bar below controls, synced with ?q= and clearable", () => {
+    expect(src.indexOf("explore-controls")).toBeLessThan(src.indexOf('id="explore-search-form"'));
+    expect(src).toContain("Search ${searchSiteName}");
+    expect(src).toContain("exploreSearchEnabled &&");
+    expect(src).toContain("data-explore-search-clear");
+    expect(src).toContain('params.set("q"');
+    expect(src).not.toMatch(/\son[a-z]+\s*=/i);
+  });
+});
+
+describe("custom navLinks normalization and rendering", () => {
+  it("accepts relative /path/ and public https:// URLs, rejects javascript:/data:/http:///// and caps at 10", () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({
+      label: `Item ${i}`,
+      href: i % 2 === 0 ? `/pages/p-${i}/` : `https://example.com/p-${i}`,
+    }));
+    const cfg = normalizeHeaderConfig({
+      navLinks: [
+        { label: "Bad JS", href: "javascript:alert(1)" },
+        { label: "Bad Data", href: "data:text/html,<h1>x</h1>" },
+        { label: "Bad Proto", href: "//evil.example/x" },
+        { label: "Bad HTTP", href: "http://example.com/" },
+        { label: "Bad Local", href: "https://localhost/admin" },
+        ...many,
+      ],
+    });
+    expect(cfg.navLinks).toHaveLength(10);
+    expect(cfg.navLinks[0]).toEqual({ label: "Item 0", href: "/pages/p-0/" });
+    expect(cfg.navLinks[1]).toEqual({ label: "Item 1", href: "https://example.com/p-1" });
+    expect(cfg.navLinks.some((l) => l.href.startsWith("javascript:") || l.href.startsWith("data:"))).toBe(false);
+  });
+
+  it("renders custom navLinks inside (=) menu when non-empty and falls back to defaults when empty", () => {
+    const custom = renderPublicHeaderHtml({
+      ...base,
+      navLinks: [
+        { label: "Sobre mí", href: "/pages/about/" },
+        { label: "GitHub", href: "https://github.com/geroiloyola" },
+      ],
+    });
+    expect(custom).toContain('href="/pages/about/"');
+    expect(custom).toContain("Sobre mí");
+    expect(custom).toContain('href="https://github.com/geroiloyola" rel="noopener noreferrer"');
+    expect(custom).not.toContain('href="/explore/"');
+
+    const empty = renderPublicHeaderHtml({ ...base, navLinks: [] });
+    expect(empty).toContain('href="/explore/"');
+    expect(empty).toContain("Perfil");
+  });
+});
+
+describe("/admin/api/header-config RBAC, 501, and persistence", () => {
+  it("enforces 401/403 RBAC, returns 501 NOT_CONFIGURED without DB, and persists on SQLite", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const mod = await import("../../functions/admin/api/header-config.js");
+
+    // 401 anonymous
+    const unauth = await mod.onRequestGet({ data: {}, env: {} });
+    expect(unauth.status).toBe(401);
+    expect(unauth.headers.get("content-security-policy")).toContain("script-src 'self'");
+
+    // 403 viewer / author
+    for (const role of ["viewer", "author"]) {
+      const rGet = await mod.onRequestGet({ data: { user: { id: "u1", role } }, env: {} });
+      expect(rGet.status).toBe(403);
+      const rPut = await mod.onRequestPut({
+        request: new Request("https://example.test/admin/api/header-config", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ siteTitle: "X" }),
+        }),
+        data: { user: { id: "u1", role } },
+        env: {},
+      });
+      expect(rPut.status).toBe(403);
+    }
+
+    // 501 NOT_CONFIGURED without DB
+    const noDb = await mod.onRequestGet({ data: { user: { id: "u1", role: "editor" } }, env: {} });
+    expect(noDb.status).toBe(501);
+    expect((await noDb.json()).error).toBe("NOT_CONFIGURED");
+
+    // SQLite round-trip + invalid navLink rejection
+    const dir = mkdtempSync(join(tmpdir(), "portaless-hc-"));
+    const dbPath = join(dir, "test.sqlite");
+    try {
+      const badPut = await mod.onRequestPut({
+        request: new Request("https://example.test/admin/api/header-config", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ navLinks: [{ label: "XSS", href: "javascript:alert(1)" }] }),
+        }),
+        data: { user: { id: "u1", role: "editor" } },
+        env: { PORTALESS_SQLITE_PATH: dbPath },
+      });
+      expect(badPut.status).toBe(400);
+
+      const goodPut = await mod.onRequestPut({
+        request: new Request("https://example.test/admin/api/header-config", {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            siteTitle: "Geroi Hub",
+            headerPrimaryAction: "share",
+            exploreSearchEnabled: false,
+            exploreSearchPlaceholderName: "geroiloyola",
+            navLinks: [{ label: "Sobre mí", href: "/pages/about/" }],
+          }),
+        }),
+        data: { user: { id: "u1", role: "editor" } },
+        env: { PORTALESS_SQLITE_PATH: dbPath },
+      });
+      expect(goodPut.status).toBe(200);
+      const saved = await goodPut.json();
+      expect(saved.config.siteTitle).toBe("Geroi Hub");
+      expect(saved.config.headerPrimaryAction).toBe("share");
+      expect(saved.config.exploreSearchEnabled).toBe(false);
+      expect(saved.config.navLinks).toEqual([{ label: "Sobre mí", href: "/pages/about/" }]);
+
+      const fetched = await mod.onRequestGet({
+        data: { user: { id: "u1", role: "admin" } },
+        env: { PORTALESS_SQLITE_PATH: dbPath },
+      });
+      expect(fetched.status).toBe(200);
+      expect((await fetched.json()).config.siteTitle).toBe("Geroi Hub");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("/admin/appearance CSP A-07 compliance", () => {
+  it("contains zero innerHTML, zero on*= handlers, and 44px button sizing", () => {
+    const src = readFileSync(join(root, "src/pages/admin/appearance.astro"), "utf8");
+    expect(src).not.toContain("innerHTML");
+    expect(src).not.toMatch(/\son[a-z]+\s*=/i);
+    expect(src).toContain("hc-btn { min-height: 44px; }");
+    expect(src).toContain("/admin/api/header-config");
+    expect(src).toContain("src/config/header.json");
+  });
+});
+
