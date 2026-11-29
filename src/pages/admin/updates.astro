@@ -1,0 +1,411 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import coreManifest from "../../../core-manifest.json";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+const initialVersion = coreManifest.appliedVersion || "0.1.0-rc.2";
+const initialProtectedPaths = Array.isArray(coreManifest.userOwnedPaths) ? coreManifest.userOwnedPaths : [];
+---
+
+<BaseLayout
+  title="Actualizaciones del núcleo — Portaless"
+  description="Estado de versión del núcleo Portaless, rutas protegidas y actualización segura vía PR o terminal."
+>
+  <main
+    class="upd-page"
+    id="updates-root"
+    data-base={base}
+    data-initial-version={initialVersion}
+  >
+    <header class="upd-header">
+      <p class="upd-breadcrumb"><a href={`${base}admin`}>Admin</a> / Actualizaciones</p>
+      <h1>Actualizaciones del núcleo</h1>
+      <p class="upd-subtitle">
+        Actualiza el núcleo de Portaless de forma atómica e idempotente sin tocar tu contenido,
+        configuración ni plugins.
+      </p>
+    </header>
+
+    <div id="upd-status-banner" class="upd-banner" role="status" aria-live="polite" hidden></div>
+
+    <section id="upd-restricted" class="upd-card" hidden>
+      <h2>Acceso restringido</h2>
+      <p>Solo los administradores del nodo pueden consultar y gestionar actualizaciones del núcleo.</p>
+    </section>
+
+    <div id="upd-workspace" class="upd-workspace">
+      <section class="upd-card" aria-labelledby="upd-version-heading">
+        <div class="upd-row-between">
+          <h2 id="upd-version-heading">Estado de versión</h2>
+          <span id="upd-badge" class="upd-badge">Comprobando…</span>
+        </div>
+
+        <dl class="upd-metrics">
+          <div>
+            <dt>Versión instalada</dt>
+            <dd><code id="upd-current-version">{initialVersion}</code></dd>
+          </div>
+          <div>
+            <dt>Última disponible</dt>
+            <dd>
+              <code id="upd-latest-version">—</code>
+              <a id="upd-release-link" class="upd-link" href="https://github.com/geroiloyola/portaless/releases" target="_blank" rel="noopener noreferrer">
+                Notas de release
+              </a>
+            </dd>
+          </div>
+          <div>
+            <dt>Esquema de base de datos</dt>
+            <dd><code id="upd-db-version">Sitio estático / sin DB</code></dd>
+          </div>
+          <div>
+            <dt>Rutas del núcleo gestionadas</dt>
+            <dd><code id="upd-core-count">{coreManifest.corePaths.length}</code></dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="upd-card" aria-labelledby="upd-protected-heading">
+        <h2 id="upd-protected-heading">Rutas protegidas del usuario (nunca se sobrescriben)</h2>
+        <p class="upd-hint">
+          <code>core-manifest.json</code> da prioridad absoluta a estas rutas sobre cualquier archivo del núcleo:
+        </p>
+        <ul id="upd-protected-list" class="upd-pill-list">
+          {initialProtectedPaths.map((p) => (
+            <li class="upd-pill"><code>{p}</code></li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="upd-card" aria-labelledby="upd-gh-heading">
+        <h2 id="upd-gh-heading">Modo GitHub Directo (actualizar vía Pull Request)</h2>
+        <p class="upd-hint">
+          Dispara el workflow <code>upgrade-portaless.yml</code> en tu repositorio para abrir un Pull Request
+          validado por CI (cero cambios directos sobre <code>main</code>). Requiere un Fine-Grained PAT con
+          permisos <code>Actions: Read and write</code> y <code>Contents: Read and write</code>.
+        </p>
+
+        <div class="upd-grid-2">
+          <label class="upd-field">
+            <span>Repositorio (owner/repo)</span>
+            <input type="text" id="upd-gh-repo" placeholder="usuario/usuario.github.io" autocomplete="off" />
+          </label>
+          <label class="upd-field">
+            <span>Rama base</span>
+            <input type="text" id="upd-gh-branch" placeholder="main" autocomplete="off" />
+          </label>
+          <label class="upd-field">
+            <span>Versión objetivo</span>
+            <input type="text" id="upd-gh-version" value="latest" placeholder="latest o v0.1.0" autocomplete="off" />
+          </label>
+          <label class="upd-field">
+            <span>Fine-Grained PAT (sessionStorage)</span>
+            <input type="password" id="upd-gh-token" placeholder="github_pat_..." autocomplete="off" />
+          </label>
+        </div>
+
+        <div class="upd-actions">
+          <button type="button" id="upd-pr-step1" class="upd-btn upd-btn-primary">
+            Actualizar vía Pull Request
+          </button>
+          <button type="button" id="upd-pr-confirm" class="upd-btn upd-btn-confirm" hidden>
+            Confirmar y abrir PR en GitHub
+          </button>
+          <button type="button" id="upd-pr-cancel" class="upd-btn upd-btn-secondary" hidden>
+            Cancelar
+          </button>
+        </div>
+
+        <p id="upd-gh-result" class="upd-feedback" role="status" aria-live="polite" hidden></p>
+        <p id="upd-gh-links" class="upd-links-row" hidden>
+          <a id="upd-actions-link" href="https://github.com" target="_blank" rel="noopener noreferrer">Ver GitHub Actions</a>
+          <a id="upd-pulls-link" href="https://github.com" target="_blank" rel="noopener noreferrer">Ver Pull Requests</a>
+        </p>
+      </section>
+
+      <section class="upd-card" aria-labelledby="upd-cli-heading">
+        <h2 id="upd-cli-heading">Modo Nodo / Docker / Terminal</h2>
+        <p class="upd-hint">
+          Por seguridad, el panel web nunca ejecuta comandos de shell ni <code>git pull</code>. Ejecuta estos
+          comandos en tu servidor o terminal local:
+        </p>
+        <pre class="upd-code"><code id="upd-cli-commands">npm run portaless:upgrade -- --dry-run
+npm run portaless:upgrade</code></pre>
+        <div class="upd-actions">
+          <button type="button" id="upd-copy-cli" class="upd-btn upd-btn-secondary">
+            Copiar comandos
+          </button>
+        </div>
+        <p id="upd-copy-msg" class="upd-feedback" role="status" hidden></p>
+      </section>
+    </div>
+  </main>
+
+  <style>
+    .upd-page { max-width: 820px; margin: 0 auto; padding: 24px 16px 48px; }
+    .upd-header { margin-bottom: 20px; }
+    .upd-breadcrumb { margin: 0 0 8px; font-size: 0.85rem; color: var(--portaless-muted); }
+    .upd-header h1 { margin: 0 0 6px; font-size: 1.5rem; }
+    .upd-subtitle { margin: 0; color: var(--portaless-muted); font-size: 0.95rem; }
+    .upd-workspace { display: grid; gap: 18px; }
+    .upd-card {
+      padding: 20px; border: 1px solid var(--portaless-border); border-radius: 14px;
+      background: var(--panel-bg, #fff);
+    }
+    .upd-card h2 { margin: 0 0 10px; font-size: 1.08rem; }
+    .upd-row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .upd-badge {
+      padding: 4px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+      border: 1px solid var(--portaless-border); color: var(--portaless-fg);
+    }
+    .upd-badge-ok { border-color: var(--success-fg, #4A6B1F); color: var(--success-fg, #4A6B1F); }
+    .upd-badge-warn { background: var(--portaless-accent); color: #261C15; border-color: transparent; }
+    .upd-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 14px 0 0; }
+    .upd-metrics dt { font-size: 0.78rem; color: var(--portaless-muted); margin-bottom: 4px; }
+    .upd-metrics dd { margin: 0; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .upd-link { font-size: 0.82rem; font-weight: 500; }
+    .upd-hint { margin: 0 0 12px; font-size: 0.85rem; color: var(--portaless-muted); line-height: 1.5; }
+    .upd-pill-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+    .upd-pill { padding: 4px 10px; border: 1px solid var(--portaless-border); border-radius: 999px; font-size: 0.82rem; }
+    .upd-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .upd-field { display: block; }
+    .upd-field span { display: block; font-size: 0.8rem; color: var(--portaless-muted); margin-bottom: 4px; }
+    .upd-field input {
+      width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--portaless-border);
+      border-radius: 8px; background: var(--portaless-bg); color: var(--portaless-fg); font: inherit;
+    }
+    .upd-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .upd-btn {
+      min-height: 44px; padding: 8px 16px; border-radius: 10px; font: inherit; font-weight: 700;
+      cursor: pointer; border: 1px solid var(--portaless-border);
+    }
+    .upd-btn-primary { background: var(--portaless-accent); color: #261C15; border-color: transparent; }
+    .upd-btn-confirm { background: #261C15; color: #fff; border-color: transparent; }
+    .upd-btn-secondary { background: transparent; color: var(--portaless-fg); }
+    .upd-code {
+      margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; overflow-x: auto;
+      border: 1px solid var(--portaless-border); background: var(--portaless-bg); font-size: 0.86rem;
+    }
+    .upd-banner { margin-bottom: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--portaless-border); }
+    .upd-feedback { margin: 12px 0 0; font-size: 0.88rem; }
+    .upd-feedback.upd-ok { color: var(--success-fg, #4A6B1F); }
+    .upd-feedback.upd-err { color: var(--danger-fg, #B3372C); }
+    .upd-links-row { display: flex; gap: 16px; margin: 8px 0 0; font-size: 0.88rem; }
+  </style>
+</BaseLayout>
+
+<script>
+  import { readGitHubSession, saveGitHubSession, triggerGitHubUpgradeWorkflow } from "../../lib/github-direct-commit";
+
+  const root = document.getElementById("updates-root")!;
+  const banner = document.getElementById("upd-status-banner")!;
+  const restricted = document.getElementById("upd-restricted")!;
+  const workspace = document.getElementById("upd-workspace")!;
+  const badge = document.getElementById("upd-badge")!;
+  const currentEl = document.getElementById("upd-current-version")!;
+  const latestEl = document.getElementById("upd-latest-version")!;
+  const releaseLink = document.getElementById("upd-release-link") as HTMLAnchorElement;
+  const dbEl = document.getElementById("upd-db-version")!;
+  const coreCountEl = document.getElementById("upd-core-count")!;
+  const protectedList = document.getElementById("upd-protected-list")!;
+
+  const ghRepo = document.getElementById("upd-gh-repo") as HTMLInputElement;
+  const ghBranch = document.getElementById("upd-gh-branch") as HTMLInputElement;
+  const ghVersion = document.getElementById("upd-gh-version") as HTMLInputElement;
+  const ghToken = document.getElementById("upd-gh-token") as HTMLInputElement;
+  const step1Btn = document.getElementById("upd-pr-step1") as HTMLButtonElement;
+  const confirmBtn = document.getElementById("upd-pr-confirm") as HTMLButtonElement;
+  const cancelBtn = document.getElementById("upd-pr-cancel") as HTMLButtonElement;
+  const ghResult = document.getElementById("upd-gh-result")!;
+  const ghLinks = document.getElementById("upd-gh-links")!;
+  const actionsLink = document.getElementById("upd-actions-link") as HTMLAnchorElement;
+  const pullsLink = document.getElementById("upd-pulls-link") as HTMLAnchorElement;
+  const copyBtn = document.getElementById("upd-copy-cli") as HTMLButtonElement;
+  const cliCommands = document.getElementById("upd-cli-commands")!;
+  const copyMsg = document.getElementById("upd-copy-msg")!;
+
+  function renderProtectedPaths(paths: string[]) {
+    protectedList.replaceChildren();
+    for (const item of paths) {
+      const li = document.createElement("li");
+      li.className = "upd-pill";
+      const code = document.createElement("code");
+      code.textContent = item;
+      li.appendChild(code);
+      protectedList.appendChild(li);
+    }
+  }
+
+  function applyUpdatesPayload(data: {
+    currentVersion?: string;
+    latestVersion?: string | null;
+    updateAvailable?: boolean;
+    releaseUrl?: string;
+    dbSchemaVersion?: number | null;
+    corePathsCount?: number;
+    userOwnedPaths?: string[];
+  }) {
+    if (data.currentVersion) currentEl.textContent = data.currentVersion;
+    latestEl.textContent = data.latestVersion || "No disponible";
+    if (data.releaseUrl && data.releaseUrl.startsWith("https://github.com/")) {
+      releaseLink.href = data.releaseUrl;
+    }
+    if (typeof data.dbSchemaVersion === "number") {
+      dbEl.textContent = `v${data.dbSchemaVersion}`;
+    }
+    if (typeof data.corePathsCount === "number") {
+      coreCountEl.textContent = String(data.corePathsCount);
+    }
+    if (Array.isArray(data.userOwnedPaths)) {
+      renderProtectedPaths(data.userOwnedPaths);
+    }
+    if (data.updateAvailable) {
+      badge.textContent = "Actualización disponible";
+      badge.className = "upd-badge upd-badge-warn";
+    } else if (data.latestVersion) {
+      badge.textContent = "Al día";
+      badge.className = "upd-badge upd-badge-ok";
+    } else {
+      badge.textContent = "Sin conexión a GitHub";
+      badge.className = "upd-badge";
+    }
+  }
+
+  async function checkLatestPublicFallback() {
+    try {
+      const res = await fetch("https://api.github.com/repos/geroiloyola/portaless/releases/latest", {
+        headers: { accept: "application/vnd.github+json" },
+      });
+      if (!res.ok) {
+        badge.textContent = "Modo estático";
+        return;
+      }
+      const rel = await res.json();
+      const tag = typeof rel?.tag_name === "string" ? rel.tag_name.replace(/^v/, "") : null;
+      const cur = root.getAttribute("data-initial-version") || "0.1.0-rc.2";
+      applyUpdatesPayload({
+        currentVersion: cur,
+        latestVersion: tag,
+        updateAvailable: Boolean(tag && tag !== cur),
+        releaseUrl: rel?.html_url,
+      });
+    } catch {
+      badge.textContent = "Modo estático";
+    }
+  }
+
+  async function init() {
+    const session = readGitHubSession();
+    if (session) {
+      ghRepo.value = session.repo;
+      ghBranch.value = session.branch;
+      ghToken.value = session.token;
+    } else {
+      ghBranch.value = "main";
+    }
+
+    try {
+      const meRes = await fetch("/admin/api/me");
+      if (meRes.status === 401) {
+        location.href = `${root.getAttribute("data-base") || "/"}admin/login?error=1`;
+        return;
+      }
+      if (meRes.ok) {
+        const me = await meRes.json();
+        if (me?.user?.role !== "admin") {
+          workspace.hidden = true;
+          restricted.hidden = false;
+          return;
+        }
+        const updRes = await fetch("/admin/api/updates");
+        if (updRes.ok) {
+          applyUpdatesPayload(await updRes.json());
+          return;
+        }
+        if (updRes.status === 403) {
+          workspace.hidden = true;
+          restricted.hidden = false;
+          return;
+        }
+      }
+    } catch {
+      // Static deployment without functions/admin/api/*
+    }
+
+    banner.textContent = "Modo estático / GitHub Directo: consulta de versión en vivo y actualización mediante Pull Request.";
+    banner.hidden = false;
+    await checkLatestPublicFallback();
+  }
+
+  step1Btn.addEventListener("click", () => {
+    step1Btn.hidden = true;
+    confirmBtn.hidden = false;
+    cancelBtn.hidden = false;
+  });
+
+  cancelBtn.addEventListener("click", () => {
+    confirmBtn.hidden = true;
+    cancelBtn.hidden = true;
+    step1Btn.hidden = false;
+  });
+
+  confirmBtn.addEventListener("click", async () => {
+    const repoRaw = ghRepo.value.trim();
+    const parts = repoRaw.split("/");
+    if (parts.length !== 2 || !parts[0] || !parts[1]) {
+      ghResult.textContent = "Indica el repositorio en formato owner/repo.";
+      ghResult.className = "upd-feedback upd-err";
+      ghResult.hidden = false;
+      return;
+    }
+    const branch = ghBranch.value.trim() || "main";
+    const token = ghToken.value.trim();
+    const targetVersion = ghVersion.value.trim() || "latest";
+
+    try {
+      saveGitHubSession({
+        repo: repoRaw,
+        branch,
+        profile: readGitHubSession()?.profile || "starter",
+        token,
+      });
+      const res = await triggerGitHubUpgradeWorkflow({
+        owner: parts[0],
+        repo: parts[1],
+        branch,
+        token,
+        targetVersion,
+      });
+      ghResult.textContent = "Workflow disparado. GitHub Actions abrirá un Pull Request si hay cambios.";
+      ghResult.className = "upd-feedback upd-ok";
+      ghResult.hidden = false;
+      actionsLink.href = res.actionsUrl;
+      pullsLink.href = res.pullsUrl;
+      ghLinks.hidden = false;
+    } catch (err) {
+      ghResult.textContent = (err as Error).message;
+      ghResult.className = "upd-feedback upd-err";
+      ghResult.hidden = false;
+    } finally {
+      confirmBtn.hidden = true;
+      cancelBtn.hidden = true;
+      step1Btn.hidden = false;
+    }
+  });
+
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(cliCommands.textContent || "");
+      copyMsg.textContent = "Comandos copiados al portapapeles.";
+      copyMsg.className = "upd-feedback upd-ok";
+      copyMsg.hidden = false;
+    } catch {
+      copyMsg.textContent = "No se pudo copiar automáticamente; selecciona el bloque manualmente.";
+      copyMsg.className = "upd-feedback upd-err";
+      copyMsg.hidden = false;
+    }
+  });
+
+  init();
+</script>

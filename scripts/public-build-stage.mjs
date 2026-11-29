@@ -5,7 +5,7 @@ import { resolveSiteProfile } from "../src/lib/site-profile.mjs";
 // The build context is an allowlist: code and public assets needed by Astro,
 // plus filtered content copied by dedicated functions below. It is not a clone
 // of the private node and must never inherit unknown root files.
-const ROOT_BUILD_FILES = ["package.json", "package-lock.json", "astro.config.mjs"];
+const ROOT_BUILD_FILES = ["package.json", "package-lock.json", "astro.config.mjs", "core-manifest.json"];
 const ROOT_BUILD_DIRS = ["src", "public"];
 const PACKAGE_BUILD_DIRS = ["src", "astro-integration"];
 const BUILD_ENV_KEYS = [

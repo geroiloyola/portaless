@@ -11,6 +11,7 @@ import {
   validateRepostOf,
   type PublicationRepostOf,
 } from "./publications";
+import { isValidReleaseTag } from "./core-upgrade";
 
 export const GITHUB_SESSION_STORAGE_KEY = "portaless.github_direct_session";
 export const MAX_DIRECT_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -719,3 +720,63 @@ export function serializePublicationMarkdown(pub: {
   lines.push(v.body.replace(/^\n+/, ""));
   return lines.join("\n");
 }
+
+export async function triggerGitHubUpgradeWorkflow(input: {
+  owner: string;
+  repo: string;
+  branch: string;
+  token: string;
+  targetVersion?: string;
+  dryRun?: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<{ dispatched: boolean; actionsUrl: string; pullsUrl: string }> {
+  const fullRepo = validateGitHubRepo(`${String(input.owner || "").trim()}/${String(input.repo || "").trim()}`);
+  const branch = validateGitHubBranch(input.branch);
+  const token = typeof input.token === "string" ? input.token.trim() : "";
+  const targetVersion = (input.targetVersion ?? "latest").trim() || "latest";
+
+  if (!fullRepo) {
+    throw new GitHubDirectError(400, "invalid_repo", "Repositorio de GitHub inválido (owner/repo).");
+  }
+  if (!branch) {
+    throw new GitHubDirectError(400, "invalid_branch", "Rama de GitHub inválida.");
+  }
+  if (!token) {
+    throw new GitHubDirectError(401, "missing_token", "Se requiere un Fine-Grained PAT válido.");
+  }
+  if (targetVersion !== "latest" && !isValidReleaseTag(targetVersion)) {
+    throw new GitHubDirectError(400, "invalid_version", `Versión o tag inválido: ${targetVersion}`);
+  }
+
+  const fetchImpl = input.fetchImpl ?? fetch;
+  const res = await fetchImpl(
+    `https://api.github.com/repos/${fullRepo}/actions/workflows/upgrade-portaless.yml/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${token}`,
+        "x-github-api-version": "2022-11-28",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        ref: branch,
+        inputs: {
+          target_version: targetVersion,
+          dry_run: Boolean(input.dryRun),
+        },
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    await mapGitHubFailure(res, "No se pudo disparar el workflow de actualización (verifica permiso Actions: Read and write)");
+  }
+
+  return {
+    dispatched: true,
+    actionsUrl: `https://github.com/${fullRepo}/actions/workflows/upgrade-portaless.yml`,
+    pullsUrl: `https://github.com/${fullRepo}/pulls`,
+  };
+}
+

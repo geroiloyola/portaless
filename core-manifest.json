@@ -1,0 +1,37 @@
+{
+  "schema": "portaless-core-manifest/v1",
+  "upstreamRepo": "geroiloyola/portaless",
+  "appliedVersion": "0.1.0-rc.2",
+  "corePaths": [
+    "src/components/",
+    "src/layouts/",
+    "src/lib/",
+    "src/styles/",
+    "src/pages/admin/",
+    "src/pages/explore/",
+    "src/pages/search/",
+    "src/pages/rss.xml.ts",
+    "src/pages/atom.xml.ts",
+    "src/pages/ap/",
+    "src/pages/federation/",
+    "public/portaless-shell.js",
+    "public/portaless-theme-init.js",
+    "functions/",
+    "scripts/upgrade-core.mjs",
+    "core-manifest.json"
+  ],
+  "userOwnedPaths": [
+    "src/content/",
+    "src/config/header.json",
+    "public/images/",
+    "public/uploads/",
+    "CNAME",
+    "astro.config.mjs",
+    "astro.config.ts",
+    "plugins/",
+    ".env",
+    ".env.*",
+    "wrangler.toml",
+    "wrangler.jsonc"
+  ]
+}
