@@ -10,7 +10,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { getCollection } from "astro:content";
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
-import { ecosystemPageTheme } from "../lib/ecosystem-theme";
+import { ecosystemPageTheme, ecosystemPageThemeModes } from "../lib/ecosystem-theme";
 import { contentPageHref } from "../lib/routes";
 import { publishedPosts } from "../lib/llms-txt";
 import { getRepostLabel } from "../lib/publications";
@@ -248,7 +248,7 @@ const scopeItems: Array<{ value: string; label: string }> = [
 ];
 ---
 
-<BaseLayout title={c.title} description={exploreDescription} pageTheme={pageTheme} lang={locale} alternatePath={profile.features.esRoutes ? "/explore/" : undefined}>
+<BaseLayout title={c.title} description={exploreDescription} pageTheme={pageTheme} pageThemeModes={ecosystemPageThemeModes()} lang={locale} alternatePath={profile.features.esRoutes ? "/explore/" : undefined}>
   <h1>{c.heading}</h1>
   <p class="explore-intro">{exploreIntro}</p>
 
@@ -295,9 +295,9 @@ const scopeItems: Array<{ value: string; label: string }> = [
 
   {exploreSearchEnabled && (
     <form role="search" class="explore-search" id="explore-search-form" data-search-index={`${base}search-index.json`}>
-      <label class="explore-search-field" for="explore-search-input">
+      <div class="explore-search-field">
         <svg class="explore-search-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-        <span class="explore-search-sr">{searchPlaceholder}</span>
+        <label class="explore-search-sr" for="explore-search-input">{searchPlaceholder}</label>
         <input
           type="search"
           id="explore-search-input"
@@ -310,7 +310,7 @@ const scopeItems: Array<{ value: string; label: string }> = [
         <button type="button" class="explore-search-clear" data-explore-search-clear hidden aria-label={locale === "es" ? "Borrar búsqueda" : "Clear search"}>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
-      </label>
+      </div>
       <a class="explore-search-link" href={`${base}search/`}>
         {locale === "es" ? "Búsqueda completa" : "Full search"}
       </a>
@@ -447,6 +447,8 @@ const scopeItems: Array<{ value: string; label: string }> = [
     </section>
   )}
 
+  <p class="explore-empty" id="explore-empty" role="status" hidden></p>
+
   {profile.features.projections && (
     <section id="how">
       <h2>{c.howHeading}</h2>
@@ -572,15 +574,26 @@ const scopeItems: Array<{ value: string; label: string }> = [
     window.history.replaceState(null, "", nextUrl);
   }
 
-  function buildMatchedUrlKeys(query: string): Set<string> | null {
+  const emptyEl = document.getElementById("explore-empty");
+  const auxSections = [
+    document.getElementById("network"),
+    document.getElementById("how"),
+  ].filter((el): el is HTMLElement => Boolean(el));
+  const isEsDoc = (document.documentElement.getAttribute("lang") || "").toLowerCase().startsWith("es");
+  let lastVisibleCount = 0;
+
+  function buildSearchScoreMap(query: string): Map<string, number> | null {
     if (!searchIndexEntries || !query.trim()) return null;
     const results = searchIndex(searchIndexEntries, query, { limit: 200 });
-    const keys = new Set<string>();
+    const scores = new Map<string, number>();
     for (const result of results) {
       const key = normalizeExploreKey(result.entry.url);
-      if (key) keys.add(key);
+      if (key) {
+        const prev = scores.get(key) ?? 0;
+        if (result.score > prev) scores.set(key, result.score);
+      }
     }
-    return keys;
+    return scores;
   }
 
   function cardMatchesLocalTokens(card: HTMLElement, tokens: string[]): boolean {
@@ -598,8 +611,9 @@ const scopeItems: Array<{ value: string; label: string }> = [
     const targetFlair = isFlair ? scope.slice("flair:".length) : "";
     const trimmedQuery = activeQuery.trim();
     const queryTokens = tokenizeSearchQuery(trimmedQuery);
-    const indexedMatches = trimmedQuery ? buildMatchedUrlKeys(trimmedQuery) : null;
+    const searchScores = trimmedQuery ? buildSearchScoreMap(trimmedQuery) : null;
 
+    let totalVisible = 0;
     document.querySelectorAll<HTMLElement>("section[data-explore-section]").forEach((sec) => {
       const secName = sec.getAttribute("data-explore-section") || "";
       const cards = Array.from(sec.querySelectorAll<HTMLElement>(".explore-card"));
@@ -612,15 +626,22 @@ const scopeItems: Array<{ value: string; label: string }> = [
         const flairs = (card.getAttribute("data-flairs") || "").split(",").filter(Boolean);
         const scopeMatch = isFlair ? flairs.includes(targetFlair) : sectionMatchesScope;
         let queryMatch = true;
+        let matchScore = 0;
         if (queryTokens.length > 0) {
           const cardKey = normalizeExploreKey(
             card.getAttribute("data-explore-key") || card.getAttribute("href"),
           );
-          if (indexedMatches && cardKey && indexedMatches.has(cardKey)) {
+          const idxScore = searchScores && cardKey ? searchScores.get(cardKey) : undefined;
+          if (idxScore !== undefined) {
             queryMatch = true;
+            matchScore = idxScore;
           } else {
             queryMatch = cardMatchesLocalTokens(card, queryTokens);
+            matchScore = queryMatch ? 1 : 0;
           }
+          card.setAttribute("data-search-score", String(matchScore));
+        } else {
+          card.removeAttribute("data-search-score");
         }
         const match = scopeMatch && queryMatch;
         const shell = card.closest<HTMLElement>(".explore-card-shell") ?? card;
@@ -628,7 +649,25 @@ const scopeItems: Array<{ value: string; label: string }> = [
         if (match) visibleCount += 1;
       });
       sec.hidden = !sectionMatchesScope || visibleCount === 0;
+      totalVisible += visibleCount;
     });
+
+    lastVisibleCount = totalVisible;
+    const hasQuery = trimmedQuery.length > 0;
+    auxSections.forEach((sec) => {
+      sec.hidden = hasQuery;
+    });
+
+    if (emptyEl) {
+      if (hasQuery && totalVisible === 0) {
+        emptyEl.textContent = isEsDoc
+          ? `No se encontraron resultados para «${trimmedQuery}».`
+          : `No results found for "${trimmedQuery}".`;
+        emptyEl.hidden = false;
+      } else {
+        emptyEl.hidden = true;
+      }
+    }
 
     reorder(activeCriterion, pushHistory);
   }
@@ -646,6 +685,8 @@ const scopeItems: Array<{ value: string; label: string }> = [
     const applyDate = desc || asc;
     const isNodeMetric = criterion === "top" || criterion === "confidence" || criterion === "history";
     const applyNode = hasNodeSignals && isNodeMetric;
+    const trimmedQuery = activeQuery.trim();
+    const hasQuery = trimmedQuery.length > 0;
 
     document.querySelectorAll(".explore-grid").forEach((grid) => {
       const parentSection = grid.closest("section");
@@ -658,6 +699,11 @@ const scopeItems: Array<{ value: string; label: string }> = [
       children.sort((a, b) => {
         const ca = getCardEl(a);
         const cb = getCardEl(b);
+        if (hasQuery) {
+          const qa = Number(ca.getAttribute("data-search-score") || 0);
+          const qb = Number(cb.getAttribute("data-search-score") || 0);
+          if (qb !== qa) return qb - qa;
+        }
         if (applyNode) {
           const sa = Number(ca.getAttribute(`data-score-${criterion}`) || 0);
           const sb = Number(cb.getAttribute(`data-score-${criterion}`) || 0);
@@ -679,8 +725,14 @@ const scopeItems: Array<{ value: string; label: string }> = [
     });
 
     if (status) {
-      const note = (hasNodeSignals && NODE_NOTES[criterion]) || LOCAL_NOTES[criterion] || "";
-      status.textContent = activeScopeLabel && note ? `${activeScopeLabel} — ${note}` : note;
+      if (hasQuery) {
+        status.textContent = isEsDoc
+          ? `Mostrando ${lastVisibleCount} ${lastVisibleCount === 1 ? "resultado" : "resultados"} para «${trimmedQuery}»`
+          : `Showing ${lastVisibleCount} ${lastVisibleCount === 1 ? "result" : "results"} for "${trimmedQuery}"`;
+      } else {
+        const note = (hasNodeSignals && NODE_NOTES[criterion]) || LOCAL_NOTES[criterion] || "";
+        status.textContent = activeScopeLabel && note ? `${activeScopeLabel} — ${note}` : note;
+      }
     }
 
     syncUrl(pushHistory);
@@ -1215,8 +1267,11 @@ const scopeItems: Array<{ value: string; label: string }> = [
   .explore-search-ico { position: absolute; left: 14px; pointer-events: none; }
   .explore-search-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .explore-search-input { flex: 1 1 auto; min-width: 0; min-height: 42px; padding: 0 44px 0 40px; max-width: none; border: 0; border-radius: 999px; background: transparent; color: var(--text, #261c15); font: inherit; outline: none; }
+  input.explore-search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
   .explore-search-clear { position: absolute; right: 4px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 0; border-radius: 999px; background: transparent; color: var(--muted, #6e6653); cursor: pointer; }
   .explore-search-clear[hidden] { display: none; }
   .explore-search-clear:hover { color: var(--text, #261c15); }
   .explore-search-clear:focus-visible { outline: 2px solid var(--accent-text, #5a6b24); }
+  .explore-empty { margin: 28px 0; padding: 20px; border: 1px dashed var(--panel-border, #e4e6c3); border-radius: 14px; color: var(--muted, #6e6653); text-align: center; font-size: 0.95rem; }
+  .explore-empty[hidden] { display: none; }
 </style>

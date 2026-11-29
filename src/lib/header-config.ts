@@ -6,17 +6,19 @@ export interface HeaderNavLink {
 }
 
 /**
- * Configuracion editable del header publico y del buscador de /explore/.
- * Vive en un JSON versionado (src/config/header.json): funciona igual en GitHub
- * Pages estatico (se edita por commit directo) y en nodos D1/SQLite, sin
- * migraciones de esquema.
+ * Configuracion editable del header publico, tema del ecosistema y buscador
+ * de /explore/. Vive en un JSON versionado (src/config/header.json) protegido
+ * en userOwnedPaths de core-manifest.json: funciona igual en GitHub Pages
+ * estatico y en nodos D1/SQLite, sin migraciones de esquema.
  */
 export interface HeaderConfig {
   siteTitle: string;
   headerPrimaryAction: HeaderPrimaryAction;
   exploreSearchEnabled: boolean;
   exploreSearchPlaceholderName: string;
+  ecosystemTheme: string;
   navLinks: HeaderNavLink[];
+  navLinksEn: HeaderNavLink[];
 }
 
 export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
@@ -24,12 +26,15 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
   headerPrimaryAction: "theme",
   exploreSearchEnabled: true,
   exploreSearchPlaceholderName: "",
+  ecosystemTheme: "",
   navLinks: [],
+  navLinksEn: [],
 };
 
 export const MAX_HEADER_NAV_LINKS = 10;
 
 const ACTIONS: readonly HeaderPrimaryAction[] = ["theme", "share", "language", "none"];
+const THEME_SLUG_RE = /^[a-z0-9-]+$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 
@@ -37,6 +42,14 @@ function cleanText(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
   // eslint-disable-next-line no-control-regex
   return value.replace(/[\u0000-\u001f\u007f<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/** Fail-closed: solo slugs seguros [a-z0-9-]+ de hasta 40 chars; invalido => "". */
+export function cleanThemeSlug(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed || trimmed.length > 40) return "";
+  return THEME_SLUG_RE.test(trimmed) ? trimmed : "";
 }
 
 function isDisallowedHost(hostname: string): boolean {
@@ -104,6 +117,8 @@ export function normalizeHeaderConfig(input: unknown): HeaderConfig {
     headerPrimaryAction: action,
     exploreSearchEnabled: raw.exploreSearchEnabled === false ? false : true,
     exploreSearchPlaceholderName: cleanText(raw.exploreSearchPlaceholderName, 60),
+    ecosystemTheme: cleanThemeSlug(raw.ecosystemTheme),
     navLinks: normalizeNavLinks(raw.navLinks),
+    navLinksEn: normalizeNavLinks(raw.navLinksEn),
   };
 }

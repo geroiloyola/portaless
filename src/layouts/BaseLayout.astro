@@ -74,6 +74,8 @@ const atomUrl = `${base}/atom.xml`;
 const analyticsUrl = `${base}/api/analytics`;
 import "../styles/fonts.css";
 import "../styles/global.css";
+// Hoja opcional de estilos propios del sitio (protegida en core-manifest.json).
+import.meta.glob("../styles/custom.css", { eager: true });
 // Layout de los elementos con grilla (intrinseco, sin media queries): una sola
 // hoja del core, compartida con el shell runtime y el editor.
 import "@portaless/visual-elements/elements.css";

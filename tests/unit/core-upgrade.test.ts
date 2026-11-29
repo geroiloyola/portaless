@@ -125,6 +125,7 @@ describe("scripts/upgrade-core.mjs integration", () => {
     const site = join(tmp, "site");
     try {
       mkdirSync(join(upstream, "src/components"), { recursive: true });
+      mkdirSync(join(upstream, "src/styles"), { recursive: true });
       mkdirSync(join(upstream, "src/content/posts"), { recursive: true });
       mkdirSync(join(upstream, "src/config"), { recursive: true });
       mkdirSync(join(upstream, "public/images"), { recursive: true });
@@ -133,12 +134,14 @@ describe("scripts/upgrade-core.mjs integration", () => {
       writeFileSync(join(upstream, "package.json"), JSON.stringify({ name: "portaless", version: "0.2.0" }));
       writeFileSync(join(upstream, "core-manifest.json"), JSON.stringify({ ...manifest, appliedVersion: "0.2.0" }));
       writeFileSync(join(upstream, "src/components/Header.astro"), "<!-- updated v0.2.0 -->\n");
+      writeFileSync(join(upstream, "src/styles/custom.css"), "/* UPSTREAM SHOULD NOT OVERWRITE */\n");
       writeFileSync(join(upstream, "src/content/posts/mi-post.md"), "UPSTREAM_SHOULD_NOT_OVERWRITE");
       writeFileSync(join(upstream, "src/config/header.json"), '{"siteTitle":"Upstream"}');
       writeFileSync(join(upstream, "public/images/foto.png"), Buffer.from([1, 2, 3]));
       writeFileSync(join(upstream, "plugins/mi-plugin/index.js"), "upstream plugin");
 
       mkdirSync(join(site, "src/components"), { recursive: true });
+      mkdirSync(join(site, "src/styles"), { recursive: true });
       mkdirSync(join(site, "src/content/posts"), { recursive: true });
       mkdirSync(join(site, "src/config"), { recursive: true });
       mkdirSync(join(site, "public/images"), { recursive: true });
@@ -146,6 +149,7 @@ describe("scripts/upgrade-core.mjs integration", () => {
 
       writeFileSync(join(site, "core-manifest.json"), JSON.stringify({ ...manifest, appliedVersion: "0.1.0-rc.2" }));
       writeFileSync(join(site, "src/components/Header.astro"), "<!-- old v0.1.0 -->\n");
+      writeFileSync(join(site, "src/styles/custom.css"), "/* MI DISENO PERSONAL */\nbody { color: navy; }\n");
       writeFileSync(join(site, "src/content/posts/mi-post.md"), "MI POST PERSONAL\n");
       writeFileSync(join(site, "src/config/header.json"), '{"siteTitle":"Mi Hub"}');
       const userImg = Buffer.from([0x89, 0x50, 0x4e, 0x47, 9, 8, 7]);
@@ -162,6 +166,7 @@ describe("scripts/upgrade-core.mjs integration", () => {
       const dryJson = JSON.parse(dryOut);
       expect(dryJson.dryRun).toBe(true);
       expect(dryJson.toUpdate).toContain("src/components/Header.astro");
+      expect(dryJson.skippedUserOwned).toContain("src/styles/custom.css");
       expect(readFileSync(join(site, "src/components/Header.astro"), "utf8")).toBe("<!-- old v0.1.0 -->\n");
 
       const applyOut = execFileSync(
@@ -178,6 +183,7 @@ describe("scripts/upgrade-core.mjs integration", () => {
       expect(JSON.parse(readFileSync(join(site, "core-manifest.json"), "utf8")).appliedVersion).toBe("0.2.0");
 
       // User files byte-for-byte intact
+      expect(readFileSync(join(site, "src/styles/custom.css"), "utf8")).toBe("/* MI DISENO PERSONAL */\nbody { color: navy; }\n");
       expect(readFileSync(join(site, "src/content/posts/mi-post.md"), "utf8")).toBe("MI POST PERSONAL\n");
       expect(readFileSync(join(site, "src/config/header.json"), "utf8")).toBe('{"siteTitle":"Mi Hub"}');
       expect(readFileSync(join(site, "public/images/foto.png"))).toEqual(userImg);

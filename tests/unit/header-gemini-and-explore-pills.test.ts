@@ -212,6 +212,45 @@ describe("/admin/appearance CSP A-07 compliance", () => {
     expect(src).toContain("hc-btn { min-height: 44px; }");
     expect(src).toContain("/admin/api/header-config");
     expect(src).toContain("src/config/header.json");
+    expect(src).toContain("hc-ecosystem-theme");
   });
 });
+
+describe("ExplorePage search feedback, empty state, relevance & mobile clear button", () => {
+  const src = readFileSync(join(root, "src/components/ExplorePage.astro"), "utf8");
+
+  it("renders div.explore-search-field (clear button outside label), #explore-empty, score sorting, count status and hides #network on query", () => {
+    expect(src).toContain('<div class="explore-search-field">');
+    expect(src).toContain('<label class="explore-search-sr" for="explore-search-input">');
+    expect(src).toContain("::-webkit-search-cancel-button");
+    expect(src).toContain('id="explore-empty"');
+    expect(src).toContain("buildSearchScoreMap");
+    expect(src).toContain("data-search-score");
+    expect(src).toContain('document.getElementById("network")');
+    expect(src).toContain("Mostrando ${lastVisibleCount}");
+    expect(src).toContain("Showing ${lastVisibleCount}");
+  });
+});
+
+describe("ecosystemTheme fail-closed & bilingual navLinksEn", () => {
+  it("normalizes ecosystemTheme fail-closed and uses navLinksEn when locale === en", () => {
+    expect(normalizeHeaderConfig({ ecosystemTheme: "geroi-editorial" }).ecosystemTheme).toBe("geroi-editorial");
+    expect(normalizeHeaderConfig({ ecosystemTheme: "../evil;alert(1)" }).ecosystemTheme).toBe("");
+    expect(normalizeHeaderConfig({ ecosystemTheme: "A".repeat(45) }).ecosystemTheme).toBe("");
+
+    const navEs = [{ label: "Proyectos", href: "/pages/projects/" }];
+    const navEn = [{ label: "Projects", href: "/pages/en-projects/" }];
+
+    const htmlEs = renderPublicHeaderHtml({ ...base, locale: "es", navLinks: navEs, navLinksEn: navEn });
+    expect(htmlEs).toContain('href="/pages/projects/"');
+    expect(htmlEs).toContain("Proyectos");
+    expect(htmlEs).not.toContain('href="/pages/en-projects/"');
+
+    const htmlEn = renderPublicHeaderHtml({ ...base, locale: "en", navLinks: navEs, navLinksEn: navEn });
+    expect(htmlEn).toContain('href="/pages/en-projects/"');
+    expect(htmlEn).toContain("Projects");
+    expect(htmlEn).not.toContain('href="/pages/projects/"');
+  });
+});
+
 

@@ -147,6 +147,16 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
           <input type="text" id="hc-explore-placeholder" maxlength="60" placeholder="geroiloyola (→ Search geroiloyola)" />
         </label>
 
+        <label class="ap-field">
+          <span>Tema del ecosistema (opcional, ThemePack)</span>
+          <input type="text" id="hc-ecosystem-theme" list="hc-theme-options" maxlength="40" placeholder="portaless-nocturno (vacío = default)" />
+          <datalist id="hc-theme-options">
+            {BUILTIN_THEMES.map((pack) => (
+              <option value={pack.name}>{pack.displayName}</option>
+            ))}
+          </datalist>
+        </label>
+
         <div class="ap-field">
           <span>Enlaces del menú (=)</span>
           <p class="ap-hint">
@@ -339,6 +349,7 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
   const hcPrimary = document.getElementById("hc-primary-action") as HTMLSelectElement;
   const hcSearch = document.getElementById("hc-explore-search") as HTMLInputElement;
   const hcPlaceholder = document.getElementById("hc-explore-placeholder") as HTMLInputElement;
+  const hcEcosystemTheme = document.getElementById("hc-ecosystem-theme") as HTMLInputElement;
   const hcNavList = document.getElementById("hc-nav-list")!;
   const hcAddLinkBtn = document.getElementById("hc-add-link") as HTMLButtonElement;
   const hcMsg = document.getElementById("hc-msg")!;
@@ -353,6 +364,7 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
 
   let headerSaveMode: "node" | "github" = "node";
   let githubFileSha: string | undefined;
+  let loadedNavLinksEn: HeaderNavLink[] = [];
 
   function showHcMsg(text: string, ok: boolean) {
     hcMsg.textContent = text;
@@ -400,6 +412,8 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
     hcPrimary.value = cfg.headerPrimaryAction;
     hcSearch.checked = cfg.exploreSearchEnabled;
     hcPlaceholder.value = cfg.exploreSearchPlaceholderName;
+    hcEcosystemTheme.value = cfg.ecosystemTheme || "";
+    loadedNavLinksEn = Array.isArray(cfg.navLinksEn) ? cfg.navLinksEn : [];
     hcNavList.replaceChildren();
     for (const item of cfg.navLinks ?? []) addNavRow(item);
   }
@@ -425,7 +439,9 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
         headerPrimaryAction: hcPrimary.value,
         exploreSearchEnabled: hcSearch.checked,
         exploreSearchPlaceholderName: hcPlaceholder.value,
+        ecosystemTheme: hcEcosystemTheme.value,
         navLinks: rawLinks,
+        navLinksEn: loadedNavLinksEn,
       }),
     };
   }
