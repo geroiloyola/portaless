@@ -63,6 +63,7 @@ const SOURCES = [
   { path: "schema-additions/posse-syndications.sql", selfBanner: true },
   { path: "schema-additions/newsletter.sql", selfBanner: true },
   { path: "schema-additions/webmentions.sql", selfBanner: true },
+  { path: "schema-additions/federation.sql", selfBanner: true },
 ];
 
 const BANNER_LINE = "-- -----------------------------------------------------------------------------";

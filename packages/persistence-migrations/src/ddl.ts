@@ -162,4 +162,36 @@ export const WEBMENTIONS_TABLE_DDL =
 export const WEBMENTIONS_TARGET_STATUS_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_webmentions_target_status ON webmentions(target_key, status)";
 
+export const FEDERATED_PEERS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS federated_peers (" +
+  "id TEXT PRIMARY KEY, " +
+  "origin TEXT NOT NULL UNIQUE, " +
+  "did TEXT NOT NULL, " +
+  "public_key_b64 TEXT NOT NULL, " +
+  "display_name TEXT, " +
+  "status TEXT NOT NULL CHECK (status IN ('active', 'paused')) DEFAULT 'active', " +
+  "last_synced_at TEXT, " +
+  "last_error TEXT, " +
+  "created_at TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL)";
+
+export const FEDERATED_ITEMS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS federated_items (" +
+  "id TEXT PRIMARY KEY, " +
+  "peer_id TEXT NOT NULL REFERENCES federated_peers(id) ON DELETE CASCADE, " +
+  "peer_origin TEXT NOT NULL, " +
+  "peer_did TEXT NOT NULL, " +
+  "slug TEXT NOT NULL, " +
+  "url TEXT NOT NULL, " +
+  "title TEXT NOT NULL, " +
+  "description TEXT NOT NULL, " +
+  "flairs_json TEXT NOT NULL, " +
+  "published_at TEXT NOT NULL, " +
+  "verified_at TEXT NOT NULL, " +
+  "UNIQUE (peer_id, slug))";
+
+export const FEDERATED_ITEMS_PUBLISHED_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_federated_items_published ON federated_items(published_at DESC)";
+
+
 

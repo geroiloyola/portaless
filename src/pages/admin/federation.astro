@@ -1,0 +1,388 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+
+<BaseLayout
+  title="Federación did:apw — Portaless"
+  description="Sigue otros nodos Portaless verificados criptográficamente por did:apw."
+>
+  <main class="fed-admin-page" id="fed-root" data-base={base}>
+    <header class="fed-header">
+      <div>
+        <p class="fed-breadcrumb"><a href={`${base}admin`}>Admin</a> / Federación</p>
+        <h1>Federación de contenido (<code>did:apw</code>)</h1>
+        <p class="fed-subtitle">
+          Sigue otros nodos Portaless sin servidor central. Cada feed remoto se verifica con firma Ed25519 contra su <code>did:apw</code>.
+        </p>
+      </div>
+    </header>
+
+    <div id="fed-status-banner" class="fed-banner" role="status" aria-live="polite" hidden></div>
+
+    <section class="fed-card" aria-label="Feed propio de este nodo">
+      <h2>Tu feed federado</h2>
+      <p>
+        Otros nodos Portaless pueden seguir este sitio usando su origen HTTPS. El feed canónico firmado se publica en
+        <a href={`${base}federation/feed.json`} target="_blank" rel="noopener noreferrer"><code>{`${base}federation/feed.json`}</code></a>.
+      </p>
+    </section>
+
+    <section id="fed-static-notice" class="fed-card" hidden>
+      <h2>Modo estático detectado</h2>
+      <p>
+        En un host 100 % estático sin funciones de nodo (<code>/admin/api/*</code>), no es posible seguir nodos ni sincronizar feeds en D1/SQLite.
+      </p>
+    </section>
+
+    <section id="fed-restricted" class="fed-card" hidden>
+      <h2>Acceso restringido</h2>
+      <p>Se requiere rol <code>editor</code> o <code>admin</code> para consultar la federación.</p>
+    </section>
+
+    <div id="fed-workspace" class="fed-workspace" hidden>
+      <section id="fed-add-card" class="fed-card" aria-labelledby="fed-add-heading" hidden>
+        <h2 id="fed-add-heading">Seguir nodo Portaless (solo Admin)</h2>
+        <form id="fed-add-form" class="fed-form">
+          <div class="fed-grid-2">
+            <label class="fed-field">
+              <span>Origen HTTPS del nodo</span>
+              <input type="url" id="fed-origin-input" required placeholder="https://otro-nodo.example" />
+            </label>
+            <label class="fed-field">
+              <span>Nombre visible (opcional)</span>
+              <input type="text" id="fed-name-input" maxlength="80" placeholder="Blog de Ana" />
+            </label>
+          </div>
+          <div class="fed-actions">
+            <button type="submit" class="fed-btn fed-btn-primary">Descubrir y seguir nodo</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="fed-card" aria-labelledby="fed-peers-heading">
+        <div class="fed-list-header">
+          <h2 id="fed-peers-heading">Nodos seguidos</h2>
+          <button type="button" id="fed-sync-all-btn" class="fed-btn fed-btn-ghost">Sincronizar ahora</button>
+        </div>
+        <div id="fed-peers-list" class="fed-peers-list"></div>
+      </section>
+    </div>
+  </main>
+</BaseLayout>
+
+<script>
+  (() => {
+    const root = document.getElementById("fed-root");
+    if (!root) return;
+    const base = (root.getAttribute("data-base") || "/").replace(/\/$/, "");
+    const api = (p) => `${base}${p}`;
+
+    const banner = document.getElementById("fed-status-banner");
+    const staticNotice = document.getElementById("fed-static-notice");
+    const restricted = document.getElementById("fed-restricted");
+    const workspace = document.getElementById("fed-workspace");
+    const addCard = document.getElementById("fed-add-card");
+    const addForm = document.getElementById("fed-add-form");
+    const originInput = document.getElementById("fed-origin-input");
+    const nameInput = document.getElementById("fed-name-input");
+    const peersListEl = document.getElementById("fed-peers-list");
+    const syncAllBtn = document.getElementById("fed-sync-all-btn");
+
+    let canManagePeers = false;
+
+    function showBanner(msg, isError = false) {
+      if (!banner) return;
+      banner.textContent = msg;
+      banner.className = isError ? "fed-banner fed-banner-error" : "fed-banner fed-banner-ok";
+      banner.hidden = false;
+    }
+
+    function clearEl(el) {
+      while (el && el.firstChild) el.removeChild(el.firstChild);
+    }
+
+    function truncateDid(did) {
+      const s = String(did || "");
+      return s.length > 36 ? `${s.slice(0, 24)}…${s.slice(-8)}` : s;
+    }
+
+    async function syncPeers(peerId) {
+      const res = await fetch(api("/admin/api/federation/sync"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(peerId ? { peerId } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showBanner(data.message || "Error al sincronizar.", true);
+        return;
+      }
+      const okCount = (data.results || []).filter((r) => r.ok).length;
+      const failCount = (data.results || []).filter((r) => !r.ok).length;
+      showBanner(`Sincronización: ${okCount} verificados, ${failCount} con error.`, failCount > 0);
+      await loadPeers();
+    }
+
+    async function togglePeerStatus(peer) {
+      const nextStatus = peer.status === "active" ? "paused" : "active";
+      const res = await fetch(api(`/admin/api/federation/peers/${encodeURIComponent(peer.id)}`), {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (res.ok) {
+        showBanner(`Nodo ${nextStatus === "active" ? "activado" : "pausado"}.`);
+        await loadPeers();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showBanner(err.message || "Error al actualizar estado.", true);
+      }
+    }
+
+    async function deletePeer(peer) {
+      const res = await fetch(api(`/admin/api/federation/peers/${encodeURIComponent(peer.id)}`), {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        showBanner("Nodo eliminado de la federación.");
+        await loadPeers();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        showBanner(err.message || "Error al eliminar nodo.", true);
+      }
+    }
+
+    function renderPeers(peers) {
+      if (!peersListEl) return;
+      clearEl(peersListEl);
+      if (!peers.length) {
+        const p = document.createElement("p");
+        p.textContent = "Aún no sigues ningún nodo externo.";
+        peersListEl.appendChild(p);
+        return;
+      }
+
+      for (const peer of peers) {
+        const card = document.createElement("article");
+        card.className = "fed-peer-item";
+
+        const title = document.createElement("h3");
+        title.className = "fed-peer-title";
+        title.textContent = peer.displayName ? `${peer.displayName} (${peer.origin})` : peer.origin;
+        card.appendChild(title);
+
+        const meta = document.createElement("p");
+        meta.className = "fed-peer-meta";
+        const statusLabel = peer.status === "active" ? "Activo" : "Pausado";
+        meta.textContent = `Estado: ${statusLabel} · DID: ${truncateDid(peer.did)} · Ítems: ${peer.itemCount ?? 0}`;
+        card.appendChild(meta);
+
+        if (peer.lastError) {
+          const errP = document.createElement("p");
+          errP.className = "fed-peer-error";
+          errP.textContent = `Último error de verificación: ${peer.lastError}`;
+          card.appendChild(errP);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "fed-peer-actions";
+
+        const syncBtn = document.createElement("button");
+        syncBtn.type = "button";
+        syncBtn.className = "fed-btn fed-btn-ghost";
+        syncBtn.textContent = "Sincronizar";
+        syncBtn.addEventListener("click", () => syncPeers(peer.id));
+        actions.appendChild(syncBtn);
+
+        if (canManagePeers) {
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.className = "fed-btn fed-btn-ghost";
+          toggleBtn.textContent = peer.status === "active" ? "Pausar" : "Activar";
+          toggleBtn.addEventListener("click", () => togglePeerStatus(peer));
+          actions.appendChild(toggleBtn);
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "fed-btn fed-btn-danger";
+          delBtn.textContent = "Eliminar";
+          delBtn.addEventListener("click", () => deletePeer(peer));
+          actions.appendChild(delBtn);
+        }
+
+        card.appendChild(actions);
+        peersListEl.appendChild(card);
+      }
+    }
+
+    async function loadPeers() {
+      const res = await fetch(api("/admin/api/federation/peers"));
+      if (res.status === 404 || res.status === 501) {
+        if (staticNotice) staticNotice.hidden = false;
+        return;
+      }
+      if (res.status === 401 || res.status === 403) {
+        if (restricted) restricted.hidden = false;
+        return;
+      }
+      if (!res.ok) {
+        showBanner("Error al cargar nodos federados.", true);
+        return;
+      }
+      const data = await res.json();
+      canManagePeers = Boolean(data.canManagePeers);
+      if (addCard) addCard.hidden = !canManagePeers;
+      renderPeers(data.peers || []);
+      if (workspace) workspace.hidden = false;
+    }
+
+    if (addForm) {
+      addForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const origin = originInput?.value?.trim() || "";
+        const displayName = nameInput?.value?.trim() || "";
+        const res = await fetch(api("/admin/api/federation/peers"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ origin, displayName }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          if (originInput) originInput.value = "";
+          if (nameInput) nameInput.value = "";
+          showBanner(`Nodo seguido y verificado (${data.peer?.did || origin}).`);
+          await loadPeers();
+        } else {
+          showBanner(data.message || "No se pudo seguir al nodo.", true);
+        }
+      });
+    }
+
+    if (syncAllBtn) {
+      syncAllBtn.addEventListener("click", () => syncPeers());
+    }
+
+    loadPeers();
+  })();
+</script>
+
+<style>
+  .fed-admin-page {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 2rem 1.25rem 4rem;
+    color: var(--color-ink, #111827);
+  }
+  .fed-breadcrumb {
+    font-size: 0.875rem;
+    margin: 0 0 0.5rem;
+  }
+  .fed-subtitle {
+    color: var(--color-muted, #4b5563);
+    margin: 0.25rem 0 1.5rem;
+  }
+  .fed-banner {
+    padding: 0.75rem 1rem;
+    border-radius: 0.5rem;
+    margin-bottom: 1.25rem;
+    border: 1px solid currentColor;
+  }
+  .fed-banner-ok {
+    background: #ecfdf5;
+    color: #065f46;
+  }
+  .fed-banner-error {
+    background: #fef2f2;
+    color: #991b1b;
+  }
+  .fed-card {
+    background: var(--color-surface, #ffffff);
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: 0.75rem;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+  .fed-form,
+  .fed-grid-2 {
+    display: grid;
+    gap: 1rem;
+  }
+  .fed-grid-2 {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+  .fed-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.9rem;
+  }
+  .fed-field input {
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--color-border, #d1d5db);
+    border-radius: 0.5rem;
+    font: inherit;
+    background: #ffffff;
+    color: #111827;
+  }
+  .fed-list-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+  .fed-peers-list {
+    display: grid;
+    gap: 1rem;
+  }
+  .fed-peer-item {
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: 0.5rem;
+    padding: 1rem;
+  }
+  .fed-peer-title {
+    margin: 0 0 0.25rem;
+    font-size: 1rem;
+  }
+  .fed-peer-meta {
+    margin: 0 0 0.5rem;
+    font-size: 0.875rem;
+    color: var(--color-muted, #4b5563);
+  }
+  .fed-peer-error {
+    margin: 0 0 0.75rem;
+    color: #991b1b;
+    font-size: 0.875rem;
+  }
+  .fed-peer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .fed-btn {
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid transparent;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .fed-btn-primary {
+    background: #111827;
+    color: #ffffff;
+  }
+  .fed-btn-danger {
+    background: #b91c1c;
+    color: #ffffff;
+  }
+  .fed-btn-ghost {
+    background: transparent;
+    border-color: #d1d5db;
+    color: #111827;
+  }
+</style>
