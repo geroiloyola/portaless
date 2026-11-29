@@ -3,17 +3,19 @@
 // siendo el Markdown de docs/ (fuente unica); esta pagina solo lo cataloga con
 // el shell y el tema oscuro del ecosistema (docs/i18n-design.md).
 import BaseLayout from "../../../layouts/BaseLayout.astro";
-import { ecosystemPageTheme } from "../../../lib/ecosystem-theme";
+import { ecosystemPageTheme, ecosystemPageThemeModes } from "../../../lib/ecosystem-theme";
 import { DOC_GROUPS, DOC_ENTRIES } from "../../../lib/docs-nav.mjs";
 
 const base = import.meta.env.BASE_URL;
 const pageTheme = ecosystemPageTheme();
+const pageThemeModes = ecosystemPageThemeModes();
 ---
 <BaseLayout
   title="Documentation — Portaless"
   description="Guías, referencia y conceptos de Portaless: instalación, self-hosting, autores de plugins, Protocol APW y la arquitectura del kernel."
   lang="en"
   pageTheme={pageTheme}
+  pageThemeModes={pageThemeModes}
 >
   <h1>Documentation</h1>
   <p class="docs-intro">

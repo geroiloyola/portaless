@@ -253,4 +253,63 @@ describe("ecosystemTheme fail-closed & bilingual navLinksEn", () => {
   });
 });
 
+describe("hybrid desktop pinned nav, exploreShowNetwork & ThemePack consistency", () => {
+  it("renders explicit pinned links and auto-pins /explore/ and /publications/ when pinned is omitted", () => {
+    const htmlAuto = renderPublicHeaderHtml({
+      ...base,
+      locale: "en",
+      navLinks: [
+        { label: "Profile", href: "/" },
+        { label: "Explore", href: "/explore/" },
+        { label: "Publications", href: "/publications/" },
+        { label: "Projects", href: "/pages/projects/" },
+      ],
+    });
+    expect(htmlAuto).toContain('class="site-nav-pinned"');
+    expect(htmlAuto).toContain('class="nav-link nav-link-pinned" href="/explore/"');
+    expect(htmlAuto).toContain('class="nav-link nav-link-pinned" href="/publications/"');
+    expect(htmlAuto).not.toContain('class="nav-link nav-link-pinned" href="/pages/projects/"');
+    expect(htmlAuto).toContain('data-has-unpinned="true"');
+
+    const htmlExplicit = renderPublicHeaderHtml({
+      ...base,
+      locale: "es",
+      navLinks: [
+        { label: "Explorar", href: "/explore/" },
+        { label: "Proyectos", href: "/pages/projects/", pinned: true },
+      ],
+    });
+    expect(htmlExplicit).toContain('class="nav-link nav-link-pinned" href="/pages/projects/"');
+    expect(htmlExplicit).not.toContain('class="nav-link nav-link-pinned" href="/explore/"');
+  });
+
+  it("defaults exploreShowNetwork to false and gates #network in ExplorePage.astro", () => {
+    expect(normalizeHeaderConfig({}).exploreShowNetwork).toBe(false);
+    expect(normalizeHeaderConfig({ exploreShowNetwork: true }).exploreShowNetwork).toBe(true);
+    const exploreSrc = readFileSync(join(root, "src/components/ExplorePage.astro"), "utf8");
+    expect(exploreSrc).toContain("{headerConfig.exploreShowNetwork && (");
+  });
+
+  it("passes pageThemeModes on search, blog and docs routes and uses ThemePack tokens in search.astro", () => {
+    const searchSrc = readFileSync(join(root, "src/pages/search.astro"), "utf8");
+    expect(searchSrc).toContain("ecosystemPageThemeModes()");
+    expect(searchSrc).toContain("pageTheme={pageTheme}");
+    expect(searchSrc).toContain("pageThemeModes={pageThemeModes}");
+    expect(searchSrc).toContain("var(--panel-bg)");
+    expect(searchSrc).toContain("var(--panel-border)");
+    expect(searchSrc).not.toContain("#1d4ed8");
+    expect(searchSrc).not.toContain("#fef08a");
+
+    for (const rel of [
+      "src/pages/blog/index.astro",
+      "src/pages/blog/[...slug].astro",
+      "src/pages/docs/[...slug].astro",
+    ]) {
+      const src = readFileSync(join(root, rel), "utf8");
+      expect(src).toContain("ecosystemPageThemeModes()");
+      expect(src).toContain("pageThemeModes={pageThemeModes}");
+    }
+  });
+});
+
 

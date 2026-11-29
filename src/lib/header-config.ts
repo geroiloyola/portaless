@@ -3,6 +3,7 @@ import type { HeaderPrimaryAction } from "./atomic-responsive-icons";
 export interface HeaderNavLink {
   label: string;
   href: string;
+  pinned?: boolean;
 }
 
 /**
@@ -13,9 +14,12 @@ export interface HeaderNavLink {
  */
 export interface HeaderConfig {
   siteTitle: string;
+  siteHandle: string;
+  siteSummary: string;
   headerPrimaryAction: HeaderPrimaryAction;
   exploreSearchEnabled: boolean;
   exploreSearchPlaceholderName: string;
+  exploreShowNetwork: boolean;
   ecosystemTheme: string;
   navLinks: HeaderNavLink[];
   navLinksEn: HeaderNavLink[];
@@ -23,9 +27,12 @@ export interface HeaderConfig {
 
 export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
   siteTitle: "Portaless",
+  siteHandle: "",
+  siteSummary: "",
   headerPrimaryAction: "theme",
   exploreSearchEnabled: true,
   exploreSearchPlaceholderName: "",
+  exploreShowNetwork: false,
   ecosystemTheme: "",
   navLinks: [],
   navLinksEn: [],
@@ -35,6 +42,7 @@ export const MAX_HEADER_NAV_LINKS = 10;
 
 const ACTIONS: readonly HeaderPrimaryAction[] = ["theme", "share", "language", "none"];
 const THEME_SLUG_RE = /^[a-z0-9-]+$/;
+const SITE_HANDLE_RE = /^[a-z0-9_-]{1,32}$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 
@@ -50,6 +58,14 @@ export function cleanThemeSlug(value: unknown): string {
   const trimmed = value.trim().toLowerCase();
   if (!trimmed || trimmed.length > 40) return "";
   return THEME_SLUG_RE.test(trimmed) ? trimmed : "";
+}
+
+/** Fail-closed: handle ActivityPub [a-z0-9_-]{1,32} sin @ inicial; invalido => "". */
+export function cleanSiteHandle(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim().toLowerCase().replace(/^@+/, "");
+  if (!trimmed || trimmed.length > 32) return "";
+  return SITE_HANDLE_RE.test(trimmed) ? trimmed : "";
 }
 
 function isDisallowedHost(hostname: string): boolean {
@@ -100,7 +116,9 @@ export function normalizeNavLinks(input: unknown): HeaderNavLink[] {
     const label = cleanText(item.label, 40);
     const href = cleanNavHref(item.href);
     if (!label || !href) continue;
-    out.push({ label, href });
+    const entry: HeaderNavLink = { label, href };
+    if (item.pinned === true) entry.pinned = true;
+    out.push(entry);
     if (out.length >= MAX_HEADER_NAV_LINKS) break;
   }
   return out;
@@ -114,9 +132,12 @@ export function normalizeHeaderConfig(input: unknown): HeaderConfig {
     : DEFAULT_HEADER_CONFIG.headerPrimaryAction;
   return {
     siteTitle: cleanText(raw.siteTitle, 60) || DEFAULT_HEADER_CONFIG.siteTitle,
+    siteHandle: cleanSiteHandle(raw.siteHandle),
+    siteSummary: cleanText(raw.siteSummary, 240),
     headerPrimaryAction: action,
     exploreSearchEnabled: raw.exploreSearchEnabled === false ? false : true,
     exploreSearchPlaceholderName: cleanText(raw.exploreSearchPlaceholderName, 60),
+    exploreShowNetwork: raw.exploreShowNetwork === true,
     ecosystemTheme: cleanThemeSlug(raw.ecosystemTheme),
     navLinks: normalizeNavLinks(raw.navLinks),
     navLinksEn: normalizeNavLinks(raw.navLinksEn),
