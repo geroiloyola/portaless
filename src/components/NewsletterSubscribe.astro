@@ -1,0 +1,144 @@
+---
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const {
+  title = "Suscríbete por correo",
+  description = "Recibe nuevas publicaciones en tu bandeja de entrada (doble opt-in, baja en 1 clic).",
+} = Astro.props;
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+
+<aside class="nl-subscribe-box" id="nl-subscribe-box" data-base={base} hidden>
+  <h2 class="nl-subscribe-title">{title}</h2>
+  <p class="nl-subscribe-desc">{description}</p>
+  <form id="nl-subscribe-form" class="nl-subscribe-form">
+    <label class="nl-sr-only" for="nl-subscribe-email">Correo electrónico</label>
+    <input
+      id="nl-subscribe-email"
+      type="email"
+      name="email"
+      required
+      placeholder="tu@correo.com"
+      autocomplete="email"
+    />
+    <input
+      type="text"
+      name="website"
+      tabindex="-1"
+      autocomplete="off"
+      class="nl-honeypot"
+      aria-hidden="true"
+    />
+    <button type="submit">Suscribirme</button>
+  </form>
+  <p id="nl-subscribe-feedback" class="nl-subscribe-feedback" role="status" aria-live="polite" hidden></p>
+</aside>
+
+<script>
+  (() => {
+    const box = document.getElementById("nl-subscribe-box");
+    if (!box) return;
+    const base = (box.getAttribute("data-base") || "/").replace(/\/$/, "");
+    const form = document.getElementById("nl-subscribe-form");
+    const feedback = document.getElementById("nl-subscribe-feedback");
+
+    // Solo mostrar en nodos activos donde existen /api/newsletter/* (oculta silenciosamente en hosts estáticos)
+    fetch(`${base}/api/newsletter/confirm`, { method: "GET" })
+      .then((res) => {
+        if (res.status !== 404) {
+          box.hidden = false;
+        }
+      })
+      .catch(() => {});
+
+    if (form) {
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fd = new FormData(form);
+        const email = String(fd.get("email") || "").trim();
+        const website = String(fd.get("website") || "");
+        const res = await fetch(`${base}/api/newsletter/subscribe`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email, website }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (feedback) {
+          feedback.textContent =
+            data.message ||
+            (res.ok ? "Revisa tu correo para confirmar la suscripción." : "No se pudo completar la suscripción.");
+          feedback.hidden = false;
+        }
+        if (res.ok && form instanceof HTMLFormElement) {
+          form.reset();
+        }
+      });
+    }
+  })();
+</script>
+
+<style>
+  .nl-subscribe-box {
+    border: 1px solid var(--color-border, #e5e7eb);
+    border-radius: 0.75rem;
+    padding: 1.25rem;
+    margin: 2rem 0;
+    background: var(--color-surface, #ffffff);
+  }
+  .nl-subscribe-title {
+    margin: 0 0 0.35rem;
+    font-size: 1.125rem;
+  }
+  .nl-subscribe-desc {
+    margin: 0 0 0.9rem;
+    font-size: 0.925rem;
+    color: var(--color-muted, #4b5563);
+  }
+  .nl-subscribe-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .nl-subscribe-form input[type="email"] {
+    flex: 1 1 220px;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid var(--color-border, #d1d5db);
+    border-radius: 0.5rem;
+    font: inherit;
+    background: #ffffff;
+    color: #111827;
+  }
+  .nl-subscribe-form button {
+    padding: 0.55rem 1rem;
+    border: none;
+    border-radius: 0.5rem;
+    background: #111827;
+    color: #ffffff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .nl-honeypot {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+  }
+  .nl-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+  .nl-subscribe-feedback {
+    margin: 0.75rem 0 0;
+    font-size: 0.9rem;
+  }
+</style>
