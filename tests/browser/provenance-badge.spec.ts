@@ -76,18 +76,14 @@ test("provenance: crear publicación firma evento, badge visible, history 200 y 
   expect(api.events[0].signature).toBeTruthy();
   expect(api.head).toMatch(/^[0-9a-f]{64}$/);
 
-  // Draft -> 404 fail-closed en API e history
-  const draftApi = await page.evaluate(async (s) => {
-    const res = await fetch(`/api/provenance?target=publication:${encodeURIComponent(s)}`);
-    return res.status;
-  }, draftSlug);
-  expect(draftApi).toBe(404);
-  // history del draft via fetch (page.goto a un 404 loguea console error)
-  const draftHistory = await page.evaluate(async (s) => {
-    const res = await fetch(`/blog/${encodeURIComponent(s)}/history`);
-    return res.status;
-  }, draftSlug);
-  expect(draftHistory).toBe(404);
+  // Draft -> 404 fail-closed en API e history. Se chequea con page.request
+  // (fuera de la pagina, comparte cookies del contexto): un fetch in-page a
+  // un 404 loguea "Failed to load resource" en la consola de Chromium y
+  // romperia el guardrail estricto de consola limpia del final.
+  const draftApi = await page.request.get(`/api/provenance?target=publication:${encodeURIComponent(draftSlug)}`);
+  expect(draftApi.status()).toBe(404);
+  const draftHistory = await page.request.get(`/blog/${encodeURIComponent(draftSlug)}/history`);
+  expect(draftHistory.status()).toBe(404);
 
   expect(cspViolations, cspViolations.join("\n")).toEqual([]);
   expect(pageErrors, pageErrors.join("\n")).toEqual([]);
