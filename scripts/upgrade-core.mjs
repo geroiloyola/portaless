@@ -3,6 +3,13 @@
 // Usage:
 //   node scripts/upgrade-core.mjs --source <dir> [--target <dir>] [--dry-run] [--json]
 //   node scripts/upgrade-core.mjs --version <tag|latest> [--target <dir>] [--dry-run] [--json]
+//                                          [--trusted-did <did:key:...>]... [--allow-unsigned]
+//
+// U1 (supply-chain): remote upgrades verify a signed release-manifest.json
+// (Ed25519/did:key, official plugin signing DIDs by default) plus SHA-256 and
+// exact size of the tarball BEFORE decompressing or writing any file.
+// U2 (anti-DoS): tarball downloads are hard-capped at 50 MB (Content-Length
+// pre-check + streaming byte counter; never an unbounded arrayBuffer()).
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -10,12 +17,20 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  MAX_RELEASE_MANIFEST_BYTES,
+  MAX_TARBALL_BYTES,
+  OFFICIAL_PLUGIN_SIGNING_DIDS,
   isSafeRelativePath,
   isUserOwnedPath,
   isValidReleaseTag,
   planCoreUpgrade,
+  readResponseWithByteLimit,
   resolveAppliedVersion,
+  validateReleaseManifestShape,
+  verifyReleaseManifestSignature,
+  verifyTarballIntegrity,
 } from "../src/lib/core-upgrade-core.mjs";
+import { sha256Hex } from "../src/lib/ed25519-signing-core.mjs";
 
 const UPSTREAM_REPO = "geroiloyola/portaless";
 
@@ -26,17 +41,24 @@ function parseArgs(argv) {
     target: process.cwd(),
     dryRun: false,
     json: false,
+    allowUnsigned: false,
+    trustedDids: [],
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--dry-run") opts.dryRun = true;
     else if (arg === "--json") opts.json = true;
+    else if (arg === "--allow-unsigned") opts.allowUnsigned = true;
     else if (arg === "--source") opts.source = argv[++i] ?? "";
     else if (arg === "--version") opts.version = argv[++i] ?? "";
     else if (arg === "--target") opts.target = argv[++i] ?? "";
-    else if (arg === "--help" || arg === "-h") {
+    else if (arg === "--trusted-did") {
+      const did = argv[++i] ?? "";
+      if (!did.startsWith("did:key:z")) throw new Error(`Invalid --trusted-did (expected did:key:z...): ${did}`);
+      opts.trustedDids.push(did);
+    } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage: node scripts/upgrade-core.mjs [--source <dir> | --version <tag|latest>] [--target <dir>] [--dry-run] [--json]"
+        "Usage: node scripts/upgrade-core.mjs [--source <dir> | --version <tag|latest>] [--target <dir>] [--dry-run] [--json] [--trusted-did <did:key:...>]... [--allow-unsigned]"
       );
       process.exit(0);
     } else {
@@ -136,26 +158,130 @@ export async function fetchReleaseTag(
   return tag;
 }
 
-async function downloadTarball(tag, destDir) {
+/**
+ * U1: downloads release-manifest.json for a tag (hard-capped at 64 KB).
+ * Returns null on 404 (unsigned release), throws on other errors.
+ */
+export async function fetchReleaseManifest({
+  tag,
+  repo = UPSTREAM_REPO,
+  fetchImpl = fetch,
+  token = "",
+  maxBytes = MAX_RELEASE_MANIFEST_BYTES,
+}) {
+  const url = `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/release-manifest.json`;
+  const headers = {
+    accept: "application/json",
+    "user-agent": "portaless-core-updater",
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+  };
+  const res = await fetchImpl(url, { headers, signal: AbortSignal.timeout(10000) });
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`Failed to download release-manifest.json for ${tag} (HTTP ${res.status})`);
+  }
+  const bytes = await readResponseWithByteLimit(res, maxBytes, { label: "release-manifest.json" });
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    throw new Error(`release-manifest.json for ${tag} is not valid JSON`);
+  }
+}
+
+/**
+ * U1+U2: downloads and verifies a remote release artifact, fail-closed.
+ * Order of operations (nothing is written to the target site here):
+ *   1. release-manifest.json (<= 64 KB) — required unless --allow-unsigned.
+ *   2. Shape check (repo/tag), signer DID trust check, Ed25519 signature.
+ *   3. Tarball download hard-capped at MAX_TARBALL_BYTES (U2: Content-Length
+ *      pre-check + streaming counter).
+ *   4. SHA-256 + exact size of the tarball vs the signed manifest — BEFORE
+ *      any decompression or file write.
+ * Returns { tarballBytes, manifest, verified, signerDid, tarballSha256, warnings }.
+ */
+export async function downloadVerifiedReleaseArtifact({
+  tag,
+  repo = UPSTREAM_REPO,
+  fetchImpl = fetch,
+  env = process.env,
+  trustedDids = [],
+  allowUnsigned = false,
+  maxTarballBytes = MAX_TARBALL_BYTES,
+}) {
   if (!isValidReleaseTag(tag)) {
     throw new Error(`Invalid release tag: ${tag}`);
   }
-  const url = `https://github.com/${UPSTREAM_REPO}/archive/refs/tags/${encodeURIComponent(tag)}.tar.gz`;
-  const res = await fetch(url, {
+  const token = (env?.GITHUB_TOKEN || env?.GH_TOKEN || "").trim();
+  const warnings = [];
+
+  let manifest = null;
+  try {
+    manifest = await fetchReleaseManifest({ tag, repo, fetchImpl, token });
+  } catch (err) {
+    if (!allowUnsigned) throw err;
+    warnings.push(`release-manifest.json unavailable (${err?.message || err})`);
+  }
+
+  let verified = false;
+  let signerDid = null;
+  if (manifest) {
+    const shape = validateReleaseManifestShape(manifest, { repo, tag });
+    if (!shape.valid) {
+      if (!allowUnsigned) {
+        throw new Error(`release-manifest.json for ${tag} failed validation: ${shape.reasons.join(", ")}`);
+      }
+      warnings.push(`release-manifest.json invalid shape: ${shape.reasons.join(", ")}`);
+    } else {
+      const trusted = trustedDids.length > 0 ? trustedDids : OFFICIAL_PLUGIN_SIGNING_DIDS;
+      const sig = await verifyReleaseManifestSignature(manifest, trusted);
+      if (!sig.valid) {
+        if (!allowUnsigned) {
+          throw new Error(
+            `release-manifest.json signature verification failed: ${sig.reason} (signerDid=${sig.signerDid ?? "none"})`
+          );
+        }
+        warnings.push(`release-manifest.json signature invalid: ${sig.reason} (signerDid=${sig.signerDid ?? "none"})`);
+      } else {
+        verified = true;
+        signerDid = sig.signerDid;
+      }
+    }
+  } else if (!allowUnsigned) {
+    throw new Error(
+      `release-manifest.json not found for ${tag} in ${repo} releases (fail-closed; use --allow-unsigned to override)`
+    );
+  } else {
+    warnings.push(`release-manifest.json not found for ${tag}; continuing UNSIGNED`);
+  }
+
+  const tarballUrl = `https://github.com/${repo}/archive/refs/tags/${encodeURIComponent(tag)}.tar.gz`;
+  const res = await fetchImpl(tarballUrl, {
     headers: { "user-agent": "portaless-core-updater" },
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(120000),
   });
   if (!res.ok) {
     throw new Error(`Failed to download release archive ${tag} (HTTP ${res.status})`);
   }
-  const tgzPath = path.join(destDir, "upstream.tar.gz");
-  const extractDir = path.join(destDir, "upstream");
-  fs.mkdirSync(extractDir, { recursive: true });
-  fs.writeFileSync(tgzPath, Buffer.from(await res.arrayBuffer()));
-  execFileSync("tar", ["-xzf", tgzPath, "-C", extractDir, "--strip-components=1"], {
-    stdio: "pipe",
-  });
-  return extractDir;
+  const bytes = await readResponseWithByteLimit(res, maxTarballBytes, { label: "Tarball" });
+  const tarballSha256 = await sha256Hex(bytes);
+
+  if (verified && manifest) {
+    const integrity = await verifyTarballIntegrity(bytes, manifest);
+    if (!integrity.valid) {
+      throw new Error(
+        `Tarball integrity check failed for ${tag}: ${integrity.reason} (fail-closed; nothing was written)`
+      );
+    }
+  }
+
+  return {
+    tarballBytes: Buffer.from(bytes),
+    manifest,
+    verified,
+    signerDid,
+    tarballSha256,
+    warnings,
+  };
 }
 
 function mergeManifests(targetManifest, sourceManifest) {
@@ -190,24 +316,65 @@ function writeFileSafely(targetRootReal, relPath, bytes) {
   fs.writeFileSync(destPath, bytes);
 }
 
-async function main() {
-  const opts = parseArgs(process.argv.slice(2));
-  const targetDir = path.resolve(opts.target);
-  if (!fs.existsSync(targetDir)) {
-    throw new Error(`Target directory does not exist: ${targetDir}`);
-  }
-  const targetRootReal = fs.realpathSync(targetDir);
+/**
+ * Injectable CLI core: deps = { stdout, stderr, fetchImpl, env }.
+ * Returns { exitCode, summary? , error? } instead of calling process.exit,
+ * so tests can assert fail-closed exit codes without touching a real site.
+ */
+export async function runUpgradeCli(argv, deps = {}) {
+  const stdout = deps.stdout ?? ((line) => console.log(line));
+  const stderr = deps.stderr ?? ((line) => console.error(line));
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const env = deps.env ?? process.env;
 
   let tempDir = null;
-  let sourceDir = opts.source ? path.resolve(opts.source) : "";
-  let resolvedTag = "";
-
   try {
+    const opts = parseArgs(argv);
+    const targetDir = path.resolve(opts.target);
+    if (!fs.existsSync(targetDir)) {
+      throw new Error(`Target directory does not exist: ${targetDir}`);
+    }
+    const targetRootReal = fs.realpathSync(targetDir);
+
+    let sourceDir = opts.source ? path.resolve(opts.source) : "";
+    let resolvedTag = "";
+    let verification = null;
+
     if (!sourceDir) {
       const versionArg = opts.version || "latest";
-      resolvedTag = await fetchReleaseTag(versionArg);
+      resolvedTag = await fetchReleaseTag(versionArg, { fetchImpl, env, repo: UPSTREAM_REPO });
+      const artifact = await downloadVerifiedReleaseArtifact({
+        tag: resolvedTag,
+        repo: UPSTREAM_REPO,
+        fetchImpl,
+        env,
+        trustedDids: opts.trustedDids,
+        allowUnsigned: opts.allowUnsigned,
+      });
+      for (const warning of artifact.warnings) {
+        stderr(`[portaless:upgrade] WARNING: ${warning}`);
+      }
+      if (opts.allowUnsigned && !artifact.verified) {
+        stderr(
+          "[portaless:upgrade] WARNING: --allow-unsigned is active; the release artifact was NOT verified (verified=false)."
+        );
+      }
+      // Only now (after signature + integrity checks) write to the temp dir
+      // and decompress. The target site is still untouched.
       tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "portaless-upgrade-"));
-      sourceDir = await downloadTarball(resolvedTag, tempDir);
+      const tgzPath = path.join(tempDir, "upstream.tar.gz");
+      fs.writeFileSync(tgzPath, artifact.tarballBytes);
+      const extractDir = path.join(tempDir, "upstream");
+      fs.mkdirSync(extractDir, { recursive: true });
+      execFileSync("tar", ["-xzf", tgzPath, "-C", extractDir, "--strip-components=1"], {
+        stdio: "pipe",
+      });
+      sourceDir = extractDir;
+      verification = {
+        verified: artifact.verified,
+        signerDid: artifact.signerDid,
+        tarballSha256: artifact.tarballSha256,
+      };
     }
 
     if (!fs.existsSync(sourceDir)) {
@@ -254,6 +421,9 @@ async function main() {
       ok: true,
       dryRun: opts.dryRun,
       appliedVersion,
+      verified: verification ? verification.verified : null,
+      signerDid: verification ? verification.signerDid : null,
+      tarballSha256: verification ? verification.tarballSha256 : null,
       toCreate: plan.toCreate,
       toUpdate: plan.toUpdate,
       skippedUserOwned: plan.skippedUserOwned,
@@ -261,13 +431,23 @@ async function main() {
     };
 
     if (opts.json) {
-      console.log(JSON.stringify(summary, null, 2));
+      stdout(JSON.stringify(summary, null, 2));
     } else {
       const modeLabel = opts.dryRun ? "[DRY RUN]" : "[APPLIED]";
-      console.log(
-        `${modeLabel} Portaless Core v${appliedVersion}: ${plan.toCreate.length} created, ${plan.toUpdate.length} updated, ${plan.skippedUserOwned.length} user-owned preserved, ${plan.unchanged.length} unchanged.`
+      const verifiedLabel =
+        verification == null
+          ? ""
+          : verification.verified
+            ? ` verified(signer=${verification.signerDid})`
+            : " UNVERIFIED";
+      stdout(
+        `${modeLabel} Portaless Core v${appliedVersion}${verifiedLabel}: ${plan.toCreate.length} created, ${plan.toUpdate.length} updated, ${plan.skippedUserOwned.length} user-owned preserved, ${plan.unchanged.length} unchanged.`
       );
     }
+    return { exitCode: 0, summary };
+  } catch (err) {
+    stderr(`[portaless:upgrade] ERROR: ${err?.message || err}`);
+    return { exitCode: 1, error: err?.message || String(err) };
   } finally {
     if (tempDir) {
       fs.rmSync(tempDir, { recursive: true, force: true });
@@ -279,8 +459,7 @@ const isDirectRun =
   Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 if (isDirectRun) {
-  main().catch((err) => {
-    console.error(`[portaless:upgrade] ERROR: ${err?.message || err}`);
-    process.exit(1);
+  runUpgradeCli(process.argv.slice(2)).then((result) => {
+    if (result.exitCode !== 0) process.exit(result.exitCode);
   });
 }

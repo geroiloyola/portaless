@@ -1,0 +1,66 @@
+# Signs and uploads release-manifest.json (Ed25519/did:key) for every
+# published GitHub Release. U1 supply-chain hardening: the core updater
+# (scripts/upgrade-core.mjs) refuses remote tarballs whose release-manifest.json
+# is missing, badly signed, or whose SHA-256/size do not match.
+#
+# If the PORTALESS_RELEASE_SIGNING_KEY secret is not defined (e.g. on a fork),
+# the job exits cleanly with a notice and CI stays green.
+
+name: Sign release manifest
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (ej. v0.2.6)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  sign-release-manifest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      # No npm ci needed: the signer only uses node:crypto + local .mjs modules.
+      - name: Sign, verify and upload release-manifest.json
+        env:
+          PORTALESS_RELEASE_SIGNING_KEY: ${{ secrets.PORTALESS_RELEASE_SIGNING_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PORTALESS_RELEASE_SIGNING_KEY}" ]; then
+            echo "::notice::PORTALESS_RELEASE_SIGNING_KEY is not defined (fork?); skipping release-manifest.json signing."
+            exit 0
+          fi
+          if [ -z "${TAG}" ]; then
+            echo "::error::No release tag available (release event or --dispatch input)."
+            exit 1
+          fi
+          echo "Signing release-manifest.json for ${REPO} @ ${TAG}"
+          curl -fsSL "https://github.com/${REPO}/archive/refs/tags/${TAG}.tar.gz" -o /tmp/release.tar.gz
+          node scripts/sign-release-manifest.mjs \
+            --tag "${TAG}" \
+            --tarball /tmp/release.tar.gz \
+            --repo "${REPO}" \
+            --out release-manifest.json
+          node scripts/sign-release-manifest.mjs \
+            --verify \
+            --tag "${TAG}" \
+            --tarball /tmp/release.tar.gz \
+            --repo "${REPO}" \
+            --manifest release-manifest.json
+          gh release upload "${TAG}" release-manifest.json --clobber
+          echo "Uploaded release-manifest.json to release ${TAG}"

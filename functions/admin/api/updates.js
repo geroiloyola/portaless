@@ -15,8 +15,31 @@ import { canManageNodeAdmin } from "../../../src/lib/rbac.ts";
 import { compareSemver, isValidReleaseTag } from "../../../src/lib/core-upgrade.ts";
 import { withSecurityHeaders } from "../../_shared/security-headers.js";
 
-const OFFICIAL_LATEST_RELEASE_URL =
-  "https://api.github.com/repos/geroiloyola/portaless/releases/latest";
+const DEFAULT_UPSTREAM_REPO = "geroiloyola/portaless";
+
+// U3: in-memory, per-process/per-isolate cache for upstream release checks.
+// Indexed by upstreamRepo; entries expire after UPDATES_CACHE_TTL_MS and only
+// successful lookups are cached (errors are never cached).
+export const UPDATES_CACHE_TTL_MS = 60_000;
+
+const updatesCache = new Map(); // upstreamRepo -> { expiresAt: number, payload: object }
+
+export function clearUpdatesCacheForTest() {
+  updatesCache.clear();
+}
+
+function getCachedUpstream(upstreamRepo, now) {
+  const entry = updatesCache.get(upstreamRepo);
+  if (entry && now < entry.expiresAt) {
+    return { hit: true, payload: entry.payload };
+  }
+  if (entry) updatesCache.delete(upstreamRepo);
+  return { hit: false, payload: null };
+}
+
+function setCachedUpstream(upstreamRepo, now, payload) {
+  updatesCache.set(upstreamRepo, { expiresAt: now + UPDATES_CACHE_TTL_MS, payload });
+}
 
 const FALLBACK_USER_OWNED = [
   "src/content/",
@@ -33,13 +56,14 @@ const FALLBACK_USER_OWNED = [
   "wrangler.jsonc",
 ];
 
-function json(body, status = 200) {
+function json(body, status = 200, extraHeaders = {}) {
   return withSecurityHeaders(
     new Response(JSON.stringify(body), {
       status,
       headers: {
         "content-type": "application/json; charset=utf-8",
         "cache-control": "no-store",
+        ...extraHeaders,
       },
     })
   );
@@ -99,6 +123,70 @@ async function readDbSchemaVersion(env) {
   return null;
 }
 
+// U3: fetches the latest upstream release for a repo. Sends GITHUB_TOKEN as
+// Bearer when configured, and falls back to the releases/latest redirect on
+// 403/429 (rate limit) before giving up. Never throws.
+async function fetchUpstreamRelease({ upstreamRepo, fetchImpl, token }) {
+  const apiUrl = `https://api.github.com/repos/${upstreamRepo}/releases/latest`;
+  const headers = {
+    accept: "application/vnd.github+json",
+    "user-agent": "portaless-admin-updates",
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+  };
+  try {
+    const res = await fetchImpl(apiUrl, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(4500),
+    });
+    if (res.ok) {
+      const payload = await res.json();
+      const rawTag = typeof payload?.tag_name === "string" ? payload.tag_name.trim() : "";
+      return {
+        ok: true,
+        latestVersion: isValidReleaseTag(rawTag) ? rawTag.replace(/^v/, "") : null,
+        releaseUrl:
+          typeof payload?.html_url === "string" && payload.html_url.startsWith("https://github.com/")
+            ? payload.html_url
+            : `https://github.com/${upstreamRepo}/releases`,
+        publishedAt: typeof payload?.published_at === "string" ? payload.published_at : null,
+        error: null,
+      };
+    }
+    if (res.status === 403 || res.status === 429) {
+      // Rate-limited: resolve the latest tag via the public redirect.
+      const webRes = await fetchImpl(`https://github.com/${upstreamRepo}/releases/latest`, {
+        method: "GET",
+        headers: { "user-agent": "portaless-admin-updates" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(4500),
+      });
+      const targetUrl = webRes.headers?.get?.("location") || webRes.url || "";
+      const match = /\/releases\/tag\/([^/?#]+)/.exec(targetUrl);
+      const fallbackTag = match ? decodeURIComponent(match[1]).trim() : "";
+      if (isValidReleaseTag(fallbackTag)) {
+        return {
+          ok: true,
+          latestVersion: fallbackTag.replace(/^v/, ""),
+          releaseUrl: `https://github.com/${upstreamRepo}/releases/tag/${encodeURIComponent(fallbackTag)}`,
+          publishedAt: null,
+          error: null,
+        };
+      }
+      return { ok: false, latestVersion: null, releaseUrl: null, publishedAt: null, error: `HTTP ${res.status}` };
+    }
+    return { ok: false, latestVersion: null, releaseUrl: null, publishedAt: null, error: `HTTP ${res.status}` };
+  } catch (err) {
+    return {
+      ok: false,
+      latestVersion: null,
+      releaseUrl: null,
+      publishedAt: null,
+      error: err?.name === "TimeoutError" ? "timeout" : "unavailable",
+    };
+  }
+}
+
 export async function handleUpdatesGet(context, options = {}) {
   const { data, env = {} } = context;
   const user = data?.user;
@@ -111,42 +199,38 @@ export async function handleUpdatesGet(context, options = {}) {
   }
 
   const fetchImpl = options.fetchImpl ?? fetch;
+  const now = options.now ?? Date.now;
+  const upstreamRepo = String(
+    options.upstreamRepo ?? env?.PORTALESS_UPSTREAM_REPO ?? DEFAULT_UPSTREAM_REPO
+  ).trim() || DEFAULT_UPSTREAM_REPO;
+  const token = String(env?.GITHUB_TOKEN ?? process.env?.GITHUB_TOKEN ?? "").trim();
+
   const meta = await readLocalMetadata();
   const dbSchemaVersion = await readDbSchemaVersion(env);
   const mode = env?.DB ? "cloudflare-d1" : env?.PORTALESS_SQLITE_PATH ? "node-sqlite" : "node";
 
-  let latestVersion = null;
-  let releaseUrl = "https://github.com/geroiloyola/portaless/releases";
-  let publishedAt = null;
-  let releaseCheckError = null;
-
-  try {
-    const res = await fetchImpl(OFFICIAL_LATEST_RELEASE_URL, {
-      method: "GET",
-      headers: {
-        accept: "application/vnd.github+json",
-        "user-agent": "portaless-admin-updates",
-      },
-      signal: AbortSignal.timeout(4500),
-    });
-    if (res.ok) {
-      const payload = await res.json();
-      const rawTag = typeof payload?.tag_name === "string" ? payload.tag_name.trim() : "";
-      if (isValidReleaseTag(rawTag)) {
-        latestVersion = rawTag.replace(/^v/, "");
-      }
-      if (typeof payload?.html_url === "string" && payload.html_url.startsWith("https://github.com/")) {
-        releaseUrl = payload.html_url;
-      }
-      if (typeof payload?.published_at === "string") {
-        publishedAt = payload.published_at;
-      }
-    } else {
-      releaseCheckError = `HTTP ${res.status}`;
+  // U3: 60 s in-memory cache per upstream repo (only successful lookups).
+  let cacheStatus = "MISS";
+  let upstream = null;
+  const cached = getCachedUpstream(upstreamRepo, now());
+  if (cached.hit) {
+    cacheStatus = "HIT";
+    upstream = cached.payload;
+  } else {
+    upstream = await fetchUpstreamRelease({ upstreamRepo, fetchImpl, token });
+    if (upstream.ok && upstream.latestVersion) {
+      setCachedUpstream(upstreamRepo, now(), {
+        latestVersion: upstream.latestVersion,
+        releaseUrl: upstream.releaseUrl,
+        publishedAt: upstream.publishedAt,
+      });
     }
-  } catch (err) {
-    releaseCheckError = err?.name === "TimeoutError" ? "timeout" : "unavailable";
   }
+
+  const latestVersion = upstream.latestVersion ?? null;
+  const releaseUrl = upstream.releaseUrl || `https://github.com/${upstreamRepo}/releases`;
+  const publishedAt = upstream.publishedAt ?? null;
+  const releaseCheckError = upstream.error ?? null;
 
   const updateAvailable = Boolean(
     latestVersion && compareSemver(meta.currentVersion, latestVersion) < 0
@@ -165,7 +249,8 @@ export async function handleUpdatesGet(context, options = {}) {
       mode,
       ...(releaseCheckError ? { releaseCheckError } : {}),
     },
-    200
+    200,
+    { "x-portaless-updates-cache": cacheStatus }
   );
 }
 

@@ -13,6 +13,33 @@ export interface CoreUpgradePlan {
   unchanged: string[];
 }
 
+export interface ReleaseManifest {
+  schemaVersion: number;
+  repo: string;
+  tag: string;
+  version: string;
+  tarballUrl: string;
+  tarballSha256: string;
+  sizeBytes: number;
+  publishedAt: string;
+  signerDid: string;
+  signature: string;
+}
+
+export interface ReleaseManifestSignatureResult {
+  valid: boolean;
+  reason: string;
+  signerDid: string | null;
+}
+
+export interface TarballIntegrityResult {
+  valid: boolean;
+  reason: string;
+  actualSha256?: string;
+  actualBytes?: number;
+  expectedBytes?: number;
+}
+
 export {
   compareSemver,
   isCoreManagedPath,
@@ -21,4 +48,14 @@ export {
   isValidReleaseTag,
   planCoreUpgrade,
   resolveAppliedVersion,
+  OFFICIAL_PLUGIN_SIGNING_DIDS,
+  canonicalReleaseManifestPayload,
+  validateReleaseManifestShape,
+  verifyReleaseManifestSignature,
+  verifyTarballIntegrity,
+  readResponseWithByteLimit,
+  MAX_TARBALL_BYTES,
+  MAX_RELEASE_MANIFEST_BYTES,
+  RELEASE_MANIFEST_SCHEMA,
+  RELEASE_MANIFEST_SCHEMA_VERSION,
 } from "./core-upgrade-core.mjs";
