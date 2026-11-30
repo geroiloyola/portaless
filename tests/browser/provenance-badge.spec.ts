@@ -9,11 +9,15 @@ import { login } from "./helpers";
 test("provenance: crear publicación firma evento, badge visible, history 200 y API verificable; draft -> 404", async ({ page }) => {
   const consoleErrors: string[] = [];
   const cspViolations: string[] = [];
+  const pageErrors: string[] = [];
   page.on("console", (msg) => {
-    if (msg.type() === "error") consoleErrors.push(msg.text());
+    if (msg.type() !== "error") return;
     if (/Content Security Policy/i.test(msg.text())) cspViolations.push(msg.text());
+    // 404 de recursos estaticos (favicon etc.) no son errores de la pagina
+    if (/Failed to load resource.*404/i.test(msg.text()) && /favicon|\.png|\.ico|\.woff/i.test(msg.text())) return;
+    consoleErrors.push(msg.text());
   });
-  page.on("pageerror", (err) => consoleErrors.push(String(err)));
+  page.on("pageerror", (err) => pageErrors.push(String(err)));
 
   await login(page);
 
@@ -81,6 +85,7 @@ test("provenance: crear publicación firma evento, badge visible, history 200 y 
   const draftHistory = await page.goto(`/blog/${draftSlug}/history`);
   expect(draftHistory?.status()).toBe(404);
 
-  expect(cspViolations).toEqual([]);
-  expect(consoleErrors).toEqual([]);
+  expect(cspViolations, cspViolations.join("\n")).toEqual([]);
+  expect(pageErrors, pageErrors.join("\n")).toEqual([]);
+  expect(consoleErrors, consoleErrors.join("\n")).toEqual([]);
 });
