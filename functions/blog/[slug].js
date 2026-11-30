@@ -14,7 +14,8 @@ import {
   PUBLICATION_SLUG_RE,
   renderSafeMarkdown,
 } from "../_shared/publications.js";
-import { renderProvenanceBadgeHtml, renderRepostAttributionHtml } from "../../src/lib/publications.ts";
+import { renderProvenanceBadgeHtml, renderCertificationBadgeHtml, renderRepostAttributionHtml } from "../../src/lib/publications.ts";
+import { computeCertificationForTarget } from "../_shared/certification-runtime.js";
 import { createProvenanceStore } from "../_shared/provenance-store.js";
 import { deriveProvenanceState } from "../../src/lib/provenance-core.mjs";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
@@ -68,7 +69,7 @@ function renderWebmentionsHtml(webmentions, lang) {
   return `<section class="pub-webmentions" aria-label="${escapeHtml(heading)}"><h2>${escapeHtml(heading)}</h2><ul class="wm-list">${items}</ul></section>`;
 }
 
-function renderPublicationHtml(pub, request, env, syndications = [], webmentions = [], provenanceState = null) {
+function renderPublicationHtml(pub, request, env, syndications = [], webmentions = [], provenanceState = null, certification = null) {
   const lang = pub.lang === "en" ? "en" : "es";
   const title = escapeHtml(pub.title);
   const description = escapeHtml(pub.description || "");
@@ -83,6 +84,7 @@ function renderPublicationHtml(pub, request, env, syndications = [], webmentions
     },
     { historyHref: `/blog/${encodeURIComponent(pub.slug)}/history`, lang }
   );
+  const certificationHtml = renderCertificationBadgeHtml(certification, { lang });
   const syndicationHtml = renderSyndicationHtml(syndications, lang);
   const webmentionsHtml = renderWebmentionsHtml(webmentions, lang);
   const dateLabel = (() => {
@@ -137,7 +139,7 @@ ${headerHtml}
       ${flairsHtml}
     </header>
     ${repostHtml}
-    ${provenanceHtml}
+    ${provenanceHtml}${certificationHtml ? ` ${certificationHtml}` : ""}
     <div class="pub-body e-content">${renderedBody}</div>
     ${syndicationHtml}
     ${webmentionsHtml}
@@ -170,6 +172,7 @@ export async function onRequestGet(context) {
   let syndications = [];
   let webmentions = [];
   let provenanceState = null;
+  let certification = null;
   let store = null;
   let posseStore = null;
   let wmStore = null;
@@ -200,6 +203,11 @@ export async function onRequestGet(context) {
       } catch {
         provenanceState = null;
       }
+      try {
+        certification = await computeCertificationForTarget(env, "publication", rawSlug);
+      } catch {
+        certification = null;
+      }
     }
   } catch {
     return next();
@@ -221,7 +229,7 @@ export async function onRequestGet(context) {
     );
   }
 
-  const html = renderPublicationHtml(pub, request, env, syndications, webmentions, provenanceState);
+  const html = renderPublicationHtml(pub, request, env, syndications, webmentions, provenanceState, certification);
   return withSecurityHeaders(
     new Response(html, {
       status: 200,

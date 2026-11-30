@@ -13,6 +13,8 @@ import { createPublicationsStore } from "../_shared/publications-store.js";
 import { createProvenanceStore } from "../_shared/provenance-store.js";
 import { isPublicationLive } from "../_shared/publications.js";
 import { parseProvenanceTarget, verifyProvenanceChain } from "../../src/lib/provenance-core.mjs";
+import { isProvenanceTargetLive } from "../_shared/target-liveness.js";
+import { computeCertificationSummaryForTarget } from "../_shared/certification-runtime.js";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -39,58 +41,6 @@ function notFound() {
   );
 }
 
-async function isPublicationTargetLive(env, slug) {
-  const store = await createPublicationsStore(env);
-  if (!store) return false;
-  try {
-    const pub = await store.getBySlug(slug);
-    if (!pub) return false;
-    return isPublicationLive(pub);
-  } finally {
-    store.db?.close?.();
-  }
-}
-
-async function isPageTargetLive(env, slug) {
-  const { openSqlite } = await import("@portaless/sqlite-driver");
-  const { isPubliclyPublishable } = await import("@portaless/deploy-engine/draft-filter");
-  try {
-    if (env?.DB) {
-      const { results } = await env.DB.prepare(
-        "SELECT slug, layout_json FROM pages WHERE slug = ? LIMIT 1"
-      ).bind(slug).all();
-      const row = results?.[0];
-      if (!row) return false;
-      let layout = null;
-      try { layout = JSON.parse(row.layout_json || "{}"); } catch { layout = {}; }
-      return isPubliclyPublishable({
-        slug: row.slug,
-        draft: Boolean(layout?.status === "draft" || layout?.draft),
-        visibility: layout?.status === "private" || layout?.private ? "private" : "public",
-      });
-    }
-    if (env?.PORTALESS_SQLITE_PATH) {
-      const db = await openSqlite(env.PORTALESS_SQLITE_PATH);
-      try {
-        const row = db.prepare("SELECT slug, layout_json FROM pages WHERE slug = ? LIMIT 1").get(slug);
-        if (!row) return false;
-        let layout = null;
-        try { layout = JSON.parse(row.layout_json || "{}"); } catch { layout = {}; }
-        return isPubliclyPublishable({
-          slug: row.slug,
-          draft: Boolean(layout?.status === "draft" || layout?.draft),
-          visibility: layout?.status === "private" || layout?.private ? "private" : "public",
-        });
-      } finally {
-        db?.close?.();
-      }
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
 export async function onRequestGet(context) {
   const { env = {}, request } = context;
   const url = new URL(request.url);
@@ -106,15 +56,7 @@ export async function onRequestGet(context) {
   const offset = Number.isFinite(offsetParam) ? Math.max(Math.trunc(offsetParam), 0) : 0;
 
   // Fail-closed: el target debe existir y ser publico/visible AHORA.
-  let live = false;
-  if (parsed.type === "publication") {
-    live = await isPublicationTargetLive(env, parsed.key);
-  } else if (parsed.type === "page") {
-    live = await isPageTargetLive(env, parsed.key);
-  } else {
-    live = false;
-  }
-  if (!live) return notFound();
+  if (!(await isProvenanceTargetLive(env, parsed))) return notFound();
 
   const store = await createProvenanceStore(env);
   if (!store) return notFound();
@@ -129,8 +71,10 @@ export async function onRequestGet(context) {
     const fullChain = total <= MAX_LIMIT ? chain : await verifyProvenanceChain(allEvents);
 
     const head = events.length > 0 ? events[events.length - 1].event_hash : null;
+    const certification = await computeCertificationSummaryForTarget(env, parsed.type, parsed.key);
 
     return json({
+      ...(certification ? { certification } : {}),
       target: { type: parsed.type, key: parsed.key },
       head,
       total,

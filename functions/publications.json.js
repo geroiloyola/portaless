@@ -7,6 +7,7 @@ import { withSecurityHeaders } from "./_shared/security-headers.js";
 import { isPublicationLive } from "./_shared/publications.js";
 import { createPublicationsStore } from "./_shared/publications-store.js";
 import { createPosseSyndicationStore } from "./_shared/posse-store.js";
+import { computeCertificationSummaryForTarget } from "./_shared/certification-runtime.js";
 
 export async function onRequestGet(context) {
   const { env } = context;
@@ -57,6 +58,16 @@ export async function onRequestGet(context) {
               ...(p.provenanceHead ? { head: p.provenanceHead } : {}),
             },
             ...(syndications.length > 0 ? { syndications } : {}),
+            // v22: resumen de certificacion comunitaria (eje ortogonal a
+            // provenance; author_id jamas se expone).
+            ...(await (async () => {
+              try {
+                const cert = await computeCertificationSummaryForTarget(env, "publication", p.slug);
+                return cert ? { certification: cert } : {};
+              } catch {
+                return {};
+              }
+            })()),
           };
         })
       );

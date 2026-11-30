@@ -420,6 +420,9 @@ const scopeItems: Array<{ value: string; label: string }> = [
           const cardFlairs = postFlairsMap.get(post.id) ?? [];
           const repost = post.data.repostOf;
           const provenance = post.data.provenance;
+          const certification = post.data.certification ?? null;
+          const certCount = Math.max(0, Math.trunc(Number(certification?.distinctIssuers ?? 0)));
+          const certScore = certification?.scoreOutOf10 != null ? Number(certification.scoreOutOf10).toFixed(1) : null;
           const provDid = provenance?.dids?.[0] ?? null;
           const provBadge = !provenance
             ? ""
@@ -449,6 +452,18 @@ const scopeItems: Array<{ value: string; label: string }> = [
               {provenance && (
                 <div class="explore-card-flairs">
                   <span class="explore-flair-badge" title={provDid ?? undefined}>{`provenance: ${provBadge}${provDid ? ` · ${shortenDid(provDid)}` : ""}`}</span>
+                </div>
+              )}
+              {certification?.certified === true && (
+                <div class="explore-card-flairs">
+                  <span class="explore-flair-badge" title={locale === "en" ? "Community review level (verifiable offline), not a truth guarantee" : "Nivel de revisión comunitaria verificable offline, no una garantía de veracidad"}>
+                    {locale === "en" ? `certified · ${certScore}/10 · ${certCount} DIDs` : `certificada · ${certScore}/10 · ${certCount} DIDs`}
+                  </span>
+                </div>
+              )}
+              {certification && certification.certified !== true && certCount > 0 && (
+                <div class="explore-card-flairs">
+                  <span class="explore-flair-badge">{locale === "en" ? `${certCount} attestations` : `${certCount} atestaciones`}</span>
                 </div>
               )}
               <h3>{post.data.title}</h3>

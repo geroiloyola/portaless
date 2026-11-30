@@ -11,6 +11,7 @@ import { withSecurityHeaders } from "../../_shared/security-headers.js";
 import { publicOriginFromEnv } from "../../_shared/public-origin.js";
 import { renderPublicHeaderHtml } from "../../../src/lib/public-shell.ts";
 import { deriveProvenanceState, shortenDid, verifyProvenanceChain } from "../../../src/lib/provenance-core.mjs";
+import { computeCertificationForTarget } from "../../_shared/certification-runtime.js";
 
 const ACTION_LABELS = {
   es: { create: "Creación", edit: "Edición", approve: "Aprobación", publish: "Publicación", vote: "Voto" },
@@ -26,7 +27,7 @@ function notFound() {
   );
 }
 
-function renderHistoryHtml({ pub, events, actors, chain, request, env }) {
+function renderHistoryHtml({ pub, events, actors, chain, certification, request, env }) {
   const lang = pub.lang === "en" ? "en" : "es";
   const labels = ACTION_LABELS[lang];
   const origin = publicOriginFromEnv(env, request) || new URL(request.url).origin;
@@ -61,6 +62,24 @@ function renderHistoryHtml({ pub, events, actors, chain, request, env }) {
 </li>`;
     })
     .join("\n");
+
+  const attestations = Array.isArray(certification?.attestations) ? certification.attestations : [];
+  const attestationItems = attestations.length
+    ? `<ol class="prov-timeline prov-attestation-list">${attestations
+        .map((a) => {
+          const name = escapeHtml(a.displayName || a.iss);
+          const didShort = escapeHtml(shortenDid(a.iss));
+          const typeBadge = escapeHtml(a.actorType === "agent" ? "agent" : a.actorType);
+          const score = escapeHtml(`${Number(a.scoreOutOf10 ?? a.val * 2).toFixed(1)}/10`);
+          const weight = escapeHtml(String(a.weight));
+          const when = escapeHtml(new Date(Number(a.iat) * 1000).toISOString());
+          return `<li class="prov-event prov-attestation">
+  <p class="prov-event-meta"><span class="badge">${typeBadge}</span> <strong>${name}</strong> <span class="badge" title="${escapeHtml(a.iss)}">${didShort}</span> <span class="badge">${score}</span> <span class="badge" title="${lang === "en" ? "anti-Sybil weight F4" : "peso anti-Sybil F4"}">w=${weight}</span></p>
+  <p class="prov-event-time"><time datetime="${when}">${when}</time></p>
+</li>`;
+        })
+        .join("\n")}</ol>`
+    : `<p>${lang === "en" ? "No community attestations yet." : "Aún no hay atestaciones comunitarias."}</p>`;
 
   const headerHtml = renderPublicHeaderHtml({
     base: "/",
@@ -98,9 +117,19 @@ ${headerHtml}
         <a href="${escapeHtml(apiUrl)}">${escapeHtml(jsonLabel)}</a>
       </p>
     </header>
-    <ol class="prov-timeline">
+    <section class="prov-section">
+      <h2>${lang === "en" ? "1 · Declared provenance chain" : "1 · Cadena de provenance declarada"}</h2>
+      <ol class="prov-timeline">
 ${items || `<li class="prov-event"><p>${lang === "en" ? "No signed events yet." : "Aún no hay eventos firmados."}</p></li>`}
-    </ol>
+      </ol>
+    </section>
+    <section class="prov-section prov-attestations">
+      <h2>${lang === "en" ? "2 · Community attestations (veracity)" : "2 · Atestaciones comunitarias (veracidad)"}</h2>
+      <p class="pub-description">${lang === "en"
+        ? "Each issuer is a distinct DID with its anti-Sybil weight (F4). This is a community review level, verifiable offline — not a truth guarantee."
+        : "Cada emisor es un DID distinto con su peso anti-Sybil (F4). Es un nivel de revisión comunitaria, verificable offline — no una garantía de veracidad."}</p>
+${attestationItems}
+    </section>
   </article>
 </main>
 </body>
@@ -133,7 +162,13 @@ export async function onRequestGet(context) {
     const events = await provStore.listEvents("publication", rawSlug, { limit: 200, offset: 0 });
     const actors = await provStore.listActorsForEvents(events);
     const chain = await verifyProvenanceChain(events);
-    const html = renderHistoryHtml({ pub, events, actors, chain, request, env });
+    let certification = null;
+    try {
+      certification = await computeCertificationForTarget(env, "publication", rawSlug);
+    } catch {
+      certification = null;
+    }
+    const html = renderHistoryHtml({ pub, events, actors, chain, certification, request, env });
     return withSecurityHeaders(
       new Response(html, {
         status: 200,
