@@ -5,6 +5,11 @@
 #
 # If the PORTALESS_RELEASE_SIGNING_KEY secret is not defined (e.g. on a fork),
 # the job exits cleanly with a notice and CI stays green.
+#
+# Besides `on: release: published`, this workflow can be dispatched manually
+# (workflow_dispatch, input `tag`) to re-sign an already published release —
+# e.g. v0.2.6 after fixing PORTALESS_RELEASE_SIGNING_KEY normalization —
+# without recreating the tag. The upload uses `gh release upload --clobber`.
 
 name: Sign release manifest
 
@@ -14,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (ej. v0.2.6)"
+        description: "Release tag to (re-)sign, ej. v0.2.6"
         required: true
         type: string
 
