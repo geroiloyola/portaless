@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   compareSemver,
   isCoreManagedPath,
@@ -396,7 +397,7 @@ function buildUnsignedManifest(overrides: Record<string, unknown> = {}) {
     tarballSha256: "0".repeat(64),
     sizeBytes: 123,
     publishedAt: "2026-11-30T00:00:00.000Z",
-    signerDid: "did:key:z6MkrYPryAQgcdExSwCquabDzHjfKunpeLpZT9rgjD8Uo8WC", // gitleaks:allow
+    signerDid: OFFICIAL_PLUGIN_SIGNING_DIDS[0],
     ...overrides,
   };
 }
@@ -688,5 +689,87 @@ describe("U2: hard 50 MB byte cap on downloads (Content-Length + streaming)", ()
     await expect(
       downloadVerifiedReleaseArtifact({ tag: "v9.9.9", fetchImpl, env: {}, trustedDids: [signer.did] })
     ).rejects.toThrow(/Tarball exceeds maximum allowed size of 50 MB/);
+  });
+});
+
+describe("sign-release-manifest: PORTALESS_RELEASE_SIGNING_KEY normalization (fixes v0.2.6 DECODER error)", () => {
+  let loadSigningKeyFromEnv: (raw: unknown) => { did: string; signBytes: (b: Uint8Array) => Uint8Array };
+  let normalizeSigningKeyMaterial: (raw: unknown) => string;
+
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const pem = privateKey.export({ type: "pkcs8", format: "pem" }) as string;
+  const jwkJson = JSON.stringify(privateKey.export({ format: "jwk" }));
+  const rawSeedB64Url = Buffer.from(privateKey.export({ format: "jwk" }).d, "base64url").toString("base64url");
+  const rawSeedHex = Buffer.from(privateKey.export({ format: "jwk" }).d, "base64url").toString("hex");
+
+  beforeAll(async () => {
+    ({ loadSigningKeyFromEnv, normalizeSigningKeyMaterial } = await import(
+      "../../scripts/sign-release-manifest.mjs"
+    ));
+  });
+
+  it("accepts a plain PKCS#8 PEM and derives the did:key", () => {
+    const key = loadSigningKeyFromEnv(pem);
+    expect(key.did).toMatch(/^did:key:z[1-9A-HJ-NP-Za-km-z]+$/);
+    // the signature it produces verifies against the same did
+    return verifyReleaseManifestSignature(
+      (() => {
+        const unsigned = buildUnsignedManifest({ signerDid: key.did });
+        const payload = new TextEncoder().encode(canonicalReleaseManifestPayload(unsigned));
+        return { ...unsigned, signature: Buffer.from(key.signBytes(payload)).toString("base64url") };
+      })(),
+      [key.did]
+    ).then((res) => expect(res.valid).toBe(true));
+  });
+
+  it("accepts PEM with literal \\n escapes instead of real newlines", () => {
+    const mangled = pem.replace(/\n/g, "\\n");
+    expect(mangled).not.toContain("\n");
+    expect(loadSigningKeyFromEnv(mangled).did).toBe(loadSigningKeyFromEnv(pem).did);
+    expect(normalizeSigningKeyMaterial(mangled)).toContain("\n");
+  });
+
+  it("accepts PEM wrapped in double or single quotes (with literal \\n)", () => {
+    const quoted = `"${pem.replace(/\n/g, "\\n")}"`;
+    const quotedSingle = `'${pem.replace(/\n/g, "\\n")}'`;
+    const expected = loadSigningKeyFromEnv(pem).did;
+    expect(loadSigningKeyFromEnv(quoted).did).toBe(expected);
+    expect(loadSigningKeyFromEnv(quotedSingle).did).toBe(expected);
+  });
+
+  it("accepts a PEM collapsed into a single line with spaces", () => {
+    const oneLine = pem.replace(/\n/g, " ").trim();
+    expect(oneLine).not.toContain("\n");
+    expect(oneLine).toContain("-----BEGIN PRIVATE KEY-----");
+    expect(loadSigningKeyFromEnv(oneLine).did).toBe(loadSigningKeyFromEnv(pem).did);
+  });
+
+  it("accepts a whole PEM block base64-encoded", () => {
+    const b64 = Buffer.from(pem, "utf8").toString("base64");
+    expect(b64).not.toContain("BEGIN");
+    expect(loadSigningKeyFromEnv(b64).did).toBe(loadSigningKeyFromEnv(pem).did);
+  });
+
+  it("accepts JWK JSON, raw base64url seed and raw hex seed", () => {
+    const expected = loadSigningKeyFromEnv(pem).did;
+    expect(loadSigningKeyFromEnv(jwkJson).did).toBe(expected);
+    expect(loadSigningKeyFromEnv(rawSeedB64Url).did).toBe(expected);
+    expect(loadSigningKeyFromEnv(rawSeedHex).did).toBe(expected);
+  });
+
+  it("fails with a clear format hint and never prints the key material", () => {
+    const garbage = "not-a-real-key-0123456789abcdef";
+    let err: Error | null = null;
+    try {
+      loadSigningKeyFromEnv(garbage);
+    } catch (e) {
+      err = e as Error;
+    }
+    expect(err).not.toBeNull();
+    expect(err!.message).toMatch(/PORTALESS_RELEASE_SIGNING_KEY/);
+    expect(err!.message).toMatch(/PKCS#8|JWK|32-byte/);
+    expect(err!.message).not.toContain(garbage);
+    expect(() => loadSigningKeyFromEnv("")).toThrow(/not set/);
+    expect(() => loadSigningKeyFromEnv(undefined)).toThrow(/not set/);
   });
 });

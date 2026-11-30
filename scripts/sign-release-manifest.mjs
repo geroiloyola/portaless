@@ -8,9 +8,10 @@
 //   node scripts/sign-release-manifest.mjs --verify --tag <vX.Y.Z> --tarball <path-or-url> [--manifest release-manifest.json]
 //
 // The private key is read from PORTALESS_RELEASE_SIGNING_KEY and may be:
-//   - a PKCS8 PEM ("-----BEGIN PRIVATE KEY-----..."),
+//   - a PKCS8 PEM ("-----BEGIN PRIVATE KEY-----..."; quotes, literal \n
+//     escapes, single-line collapse and base64-wrapped PEM are normalized),
 //   - a JSON JWK ({ kty: "OKP", crv: "Ed25519", d, x }),
-//   - a raw 32-byte Ed25519 seed in base64url/base64.
+//   - a raw 32-byte Ed25519 seed in base64/base64url/hex.
 
 import { createPrivateKey, sign as cryptoSign } from "node:crypto";
 import fs from "node:fs";
@@ -39,35 +40,99 @@ export const DEFAULT_UPSTREAM_REPO = "geroiloyola/portaless";
 // 16-byte header followed by the 32-byte seed inside an OCTET STRING.
 const ED25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
 
+const KEY_FORMAT_HINT =
+  "Expected an unencrypted PKCS#8 Ed25519 PEM (-----BEGIN PRIVATE KEY-----), " +
+  "an OKP/Ed25519 JSON JWK, or a raw 32-byte seed in base64/base64url/hex. " +
+  "Key material is never printed.";
+
 /**
- * Loads an Ed25519 private key from PEM (PKCS8), JSON JWK, or raw 32-byte
- * base64url seed — the same formats accepted by the plugin signer.
- * Returns { did, signBytes } where did is the did:key of the public key.
+ * Normalizes PORTALESS_RELEASE_SIGNING_KEY before handing it to OpenSSL.
+ * GitHub secrets and copy-paste often mangle PEM blocks, so we repair:
+ *   - surrounding quotes ("..." / '...'),
+ *   - literal \n / \r\n escape sequences instead of real newlines,
+ *   - a PEM collapsed into a single line (spaces instead of newlines),
+ *   - a whole PEM block base64-encoded (decodes to text containing BEGIN).
+ * Returns the normalized string; never logs the input.
  */
-export function loadSigningKeyFromEnv(rawKey) {
-  const raw = String(rawKey ?? "").trim();
+export function normalizeSigningKeyMaterial(rawKey) {
+  let raw = String(rawKey ?? "").trim();
   if (!raw) {
     throw new Error("PORTALESS_RELEASE_SIGNING_KEY is not set");
   }
-  let keyObject;
-  if (raw.includes("-----BEGIN")) {
-    keyObject = createPrivateKey({ key: raw, format: "pem" });
-  } else if (raw.startsWith("{")) {
-    keyObject = createPrivateKey({ key: JSON.parse(raw), format: "jwk" });
-  } else {
-    const seed = Buffer.from(decodeBase64Url(raw));
-    if (seed.length !== 32) {
-      throw new Error("Raw Ed25519 signing key must be a 32-byte seed (base64url/base64)");
+  if (
+    raw.length >= 2 &&
+    ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'")))
+  ) {
+    raw = raw.slice(1, -1).trim();
+  }
+  raw = raw.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\r/g, "\n");
+  if (!raw.includes("-----BEGIN") && !raw.startsWith("{")) {
+    const compact = raw.replace(/\s+/g, "");
+    if (compact.length >= 40 && /^[A-Za-z0-9+/]+={0,2}$/.test(compact)) {
+      try {
+        const decoded = Buffer.from(compact, "base64").toString("utf8");
+        if (decoded.includes("-----BEGIN")) raw = decoded;
+      } catch {
+        // not base64-wrapped PEM; fall through to the other formats
+      }
     }
-    keyObject = createPrivateKey({
-      key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]),
-      format: "der",
-      type: "pkcs8",
-    });
+  }
+  if (raw.includes("-----BEGIN") && !raw.includes("\n")) {
+    raw = raw
+      .replace(/(-----BEGIN [A-Z0-9 ]+-----)\s+/, "$1\n")
+      .replace(/\s+(-----END [A-Z0-9 ]+-----)/, "\n$1\n");
+    raw = raw
+      .split("\n")
+      .map((line) => (line.startsWith("-----") ? line : line.replace(/\s+/g, "")))
+      .join("\n");
+  }
+  return raw;
+}
+
+/**
+ * Loads an Ed25519 private key from PEM (PKCS8), JSON JWK, or raw 32-byte
+ * seed (base64/base64url/hex) — the same formats accepted by the plugin
+ * signer. The input is normalized first (see normalizeSigningKeyMaterial).
+ * Returns { did, signBytes } where did is the did:key of the public key.
+ * On failure throws a clear format hint; the key material is never printed.
+ */
+export function loadSigningKeyFromEnv(rawKey) {
+  const raw = normalizeSigningKeyMaterial(rawKey);
+  let keyObject;
+  try {
+    if (raw.includes("-----BEGIN")) {
+      keyObject = createPrivateKey({ key: raw, format: "pem" });
+    } else if (raw.trim().startsWith("{")) {
+      keyObject = createPrivateKey({ key: JSON.parse(raw), format: "jwk" });
+    } else {
+      const compact = raw.replace(/\s+/g, "");
+      let seed = null;
+      try {
+        seed = Buffer.from(decodeBase64Url(compact));
+      } catch {
+        seed = null;
+      }
+      if ((!seed || seed.length !== 32) && /^[0-9a-fA-F]{64}$/.test(compact)) {
+        seed = Buffer.from(compact, "hex");
+      }
+      if (!seed || seed.length !== 32) {
+        throw new Error("Raw Ed25519 signing key must be a 32-byte seed (base64/base64url/hex)");
+      }
+      keyObject = createPrivateKey({
+        key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]),
+        format: "der",
+        type: "pkcs8",
+      });
+    }
+  } catch (err) {
+    if (err instanceof SyntaxError || /JSON/.test(String(err?.message))) {
+      throw new Error(`PORTALESS_RELEASE_SIGNING_KEY is not valid JSON JWK. ${KEY_FORMAT_HINT}`);
+    }
+    throw new Error(`PORTALESS_RELEASE_SIGNING_KEY could not be decoded. ${KEY_FORMAT_HINT} (${err?.code || err?.message || "unknown error"})`);
   }
   const jwk = keyObject.export({ format: "jwk" });
   if (jwk?.kty !== "OKP" || jwk?.crv !== "Ed25519" || typeof jwk?.x !== "string") {
-    throw new Error("PORTALESS_RELEASE_SIGNING_KEY is not an Ed25519 key");
+    throw new Error(`PORTALESS_RELEASE_SIGNING_KEY is not an Ed25519 key. ${KEY_FORMAT_HINT}`);
   }
   const rawPub = new Uint8Array(Buffer.from(jwk.x, "base64url"));
   return {
