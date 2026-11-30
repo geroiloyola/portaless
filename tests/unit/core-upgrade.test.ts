@@ -282,14 +282,69 @@ describe("/admin/updates CSP A-07 & workflow YAML", () => {
     expect(src).toContain("/admin/api/updates");
   });
 
-  it("upgrade-portaless.yml defines workflow_dispatch, Node 24, build check, and PR creation", () => {
+  it("upgrade-portaless.yml defines workflow_dispatch, Node 24, GITHUB_TOKEN, pipefail, build check, and PR creation", () => {
     const wf = readFileSync(join(root, ".github/workflows/upgrade-portaless.yml"), "utf8");
     expect(wf).toContain("workflow_dispatch:");
     expect(wf).toContain("target_version:");
     expect(wf).toContain("dry_run:");
     expect(wf).toContain('node-version: "24"');
+    expect(wf).toContain("set -o pipefail");
+    expect(wf).toContain("GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
     expect(wf).toContain("scripts/upgrade-core.mjs");
     expect(wf).toContain("npm run build");
     expect(wf).toContain("gh pr create");
+  });
+
+  it("fetchReleaseTag sends Bearer token when present and falls back to releases/latest redirect on 403/429", async () => {
+    const { fetchReleaseTag } = await import("../../scripts/upgrade-core.mjs");
+
+    let seenAuth = "";
+    const apiTag = await fetchReleaseTag("latest", {
+      env: { GITHUB_TOKEN: "ghs_test_token" },
+      fetchImpl: async (_url, init) => {
+        seenAuth = (init?.headers as Record<string, string>)?.authorization || "";
+        return new Response(JSON.stringify({ tag_name: "v0.2.5" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    });
+    expect(seenAuth).toBe("Bearer ghs_test_token");
+    expect(apiTag).toBe("v0.2.5");
+
+    const fallbackCalls: string[] = [];
+    const fallbackTag = await fetchReleaseTag("latest", {
+      env: {},
+      fetchImpl: async (url) => {
+        fallbackCalls.push(String(url));
+        if (String(url).includes("api.github.com")) {
+          return new Response("rate limit", { status: 403 });
+        }
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://github.com/geroiloyola/portaless/releases/tag/v0.2.5" },
+        });
+      },
+    });
+    expect(fallbackTag).toBe("v0.2.5");
+    expect(fallbackCalls).toEqual([
+      "https://api.github.com/repos/geroiloyola/portaless/releases/latest",
+      "https://github.com/geroiloyola/portaless/releases/latest",
+    ]);
+
+    await expect(
+      fetchReleaseTag("latest", {
+        env: {},
+        fetchImpl: async (url) => {
+          if (String(url).includes("api.github.com")) {
+            return new Response("rate limit", { status: 429 });
+          }
+          return new Response(null, {
+            status: 302,
+            headers: { location: "https://github.com/geroiloyola/portaless/releases/tag/bad;tag" },
+          });
+        },
+      })
+    ).rejects.toThrow(/HTTP 429/);
   });
 });
