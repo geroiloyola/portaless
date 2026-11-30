@@ -1,6 +1,28 @@
 // Pure, isomorphic Portaless Core Upgrade contract & planner (ESM).
 // Re-exported with TypeScript types from src/lib/core-upgrade.ts and consumed
 // directly by scripts/upgrade-core.mjs without requiring a TS loader.
+//
+// U1 (supply-chain): signed release-manifest.json (Ed25519, did:key) +
+// SHA-256/size verification. U2 (anti-DoS): hard byte caps on downloads.
+// Crypto primitives are shared with the plugin signature verifier via
+// ./ed25519-signing-core.mjs (single implementation, no duplicated crypto).
+import {
+  OFFICIAL_PLUGIN_SIGNING_DIDS,
+  canonicalJson,
+  sha256Hex,
+  timingSafeEqualHex,
+  verifyEd25519Signature,
+} from "./ed25519-signing-core.mjs";
+
+export { OFFICIAL_PLUGIN_SIGNING_DIDS };
+
+/** U2: hard cap for release tarballs (50 MB). */
+export const MAX_TARBALL_BYTES = 50 * 1024 * 1024;
+/** U1: hard cap for release-manifest.json downloads (64 KB). */
+export const MAX_RELEASE_MANIFEST_BYTES = 64 * 1024;
+/** U1: release-manifest.json format identifier. */
+export const RELEASE_MANIFEST_SCHEMA = "portaless-release-manifest/v1";
+export const RELEASE_MANIFEST_SCHEMA_VERSION = 1;
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
@@ -159,4 +181,188 @@ export function resolveAppliedVersion(input) {
   if (pkg) return pkg;
   const man = typeof input?.manifestVersion === "string" ? input.manifestVersion.trim() : "";
   return man || "0.0.0";
+}
+
+// ---------------------------------------------------------------------------
+// U1 — signed release-manifest.json (Ed25519 / did:key, same primitives as
+// the official plugin signatures in ed25519-signing-core.mjs).
+// ---------------------------------------------------------------------------
+
+/**
+ * Canonical payload that gets signed: the whole manifest object with the
+ * `signature` field removed, keys sorted deterministically (canonicalJson).
+ */
+export function canonicalReleaseManifestPayload(manifest) {
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    throw new Error("release manifest must be a JSON object");
+  }
+  const { signature, ...rest } = manifest;
+  return canonicalJson(rest);
+}
+
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
+
+/**
+ * Structural validation of release-manifest.json against the expected
+ * upstream repo and tag. Returns { valid, reasons[] }.
+ */
+export function validateReleaseManifestShape(manifest, { repo, tag } = {}) {
+  const reasons = [];
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    return { valid: false, reasons: ["manifest_not_an_object"] };
+  }
+  if (manifest.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) {
+    reasons.push("unsupported_schema_version");
+  }
+  if (repo && manifest.repo !== repo) reasons.push("repo_mismatch");
+  if (tag && manifest.tag !== tag) reasons.push("tag_mismatch");
+  if (typeof manifest.version !== "string" || !manifest.version.trim()) {
+    reasons.push("missing_version");
+  }
+  if (typeof manifest.tarballUrl !== "string" || !/^https:\/\/github\.com\//.test(manifest.tarballUrl)) {
+    reasons.push("invalid_tarball_url");
+  }
+  if (typeof manifest.tarballSha256 !== "string" || !SHA256_HEX_RE.test(manifest.tarballSha256.toLowerCase())) {
+    reasons.push("invalid_tarball_sha256");
+  }
+  if (!Number.isInteger(manifest.sizeBytes) || manifest.sizeBytes <= 0) {
+    reasons.push("invalid_size_bytes");
+  }
+  if (typeof manifest.publishedAt !== "string" || !manifest.publishedAt.trim()) {
+    reasons.push("missing_published_at");
+  }
+  if (typeof manifest.signerDid !== "string" || !manifest.signerDid.startsWith("did:key:z")) {
+    reasons.push("invalid_signer_did");
+  }
+  if (typeof manifest.signature !== "string" || !manifest.signature.trim()) {
+    reasons.push("missing_signature");
+  }
+  return { valid: reasons.length === 0, reasons };
+}
+
+/**
+ * Verifies the Ed25519 signature of a release manifest against a list of
+ * trusted signer DIDs (official plugin signing DIDs by default, extensible
+ * for forks). Returns { valid, reason, signerDid }.
+ */
+export async function verifyReleaseManifestSignature(
+  manifest,
+  trustedDids = OFFICIAL_PLUGIN_SIGNING_DIDS
+) {
+  const signerDid =
+    manifest && typeof manifest.signerDid === "string" ? manifest.signerDid.trim() : "";
+  if (!signerDid) {
+    return { valid: false, reason: "missing_signer_did", signerDid: null };
+  }
+  if (manifest?.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) {
+    return { valid: false, reason: "unsupported_schema_version", signerDid };
+  }
+  const trusted = new Set(trustedDids ?? OFFICIAL_PLUGIN_SIGNING_DIDS);
+  if (!trusted.has(signerDid)) {
+    return { valid: false, reason: "untrusted_signer_did", signerDid };
+  }
+  if (typeof manifest.signature !== "string" || !manifest.signature.trim()) {
+    return { valid: false, reason: "missing_signature", signerDid };
+  }
+  let ok = false;
+  try {
+    const payload = new TextEncoder().encode(canonicalReleaseManifestPayload(manifest));
+    ok = await verifyEd25519Signature(signerDid, payload, manifest.signature);
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    return { valid: false, reason: "invalid_ed25519_signature", signerDid };
+  }
+  return { valid: true, reason: "ok", signerDid };
+}
+
+/**
+ * Verifies a downloaded tarball against the signed manifest: SHA-256 in
+ * constant time + exact byte length. Must run BEFORE decompressing or
+ * writing any file to the target site.
+ */
+export async function verifyTarballIntegrity(bytes, manifest) {
+  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const actualSha256 = await sha256Hex(view);
+  const expected = String(manifest?.tarballSha256 ?? "").toLowerCase();
+  if (!timingSafeEqualHex(actualSha256, expected)) {
+    return { valid: false, reason: "sha256_mismatch", actualSha256 };
+  }
+  if (view.byteLength !== manifest?.sizeBytes) {
+    return { valid: false, reason: "size_mismatch", actualBytes: view.byteLength, expectedBytes: manifest?.sizeBytes };
+  }
+  return { valid: true, reason: "ok", actualSha256 };
+}
+
+// ---------------------------------------------------------------------------
+// U2 — hard byte cap on remote downloads (Content-Length pre-check plus
+// streaming byte counter; never an unbounded arrayBuffer()).
+// ---------------------------------------------------------------------------
+
+/**
+ * Reads a fetch Response body with a strict byte limit.
+ * 1. If Content-Length is present and exceeds maxBytes, aborts without
+ *    reading the body.
+ * 2. Otherwise reads the stream chunk by chunk, counting bytes; if the
+ *    running total exceeds maxBytes, cancels the reader and throws.
+ * Returns a single Uint8Array only when within the limit.
+ */
+function formatByteLimit(limit) {
+  if (limit % (1024 * 1024) === 0) return `${limit / (1024 * 1024)} MB`;
+  if (limit % 1024 === 0) return `${limit / 1024} KB`;
+  return `${limit} bytes`;
+}
+
+export async function readResponseWithByteLimit(response, maxBytes, { label = "response" } = {}) {
+  if (!response || typeof response !== "object") {
+    throw new Error(`${label}: invalid response`);
+  }
+  const limit = Number.isInteger(maxBytes) && maxBytes > 0 ? maxBytes : MAX_TARBALL_BYTES;
+  const humanLimit = formatByteLimit(limit);
+  const contentLengthHeader = response.headers?.get?.("content-length");
+  const contentLength = contentLengthHeader === null || contentLengthHeader === undefined
+    ? NaN
+    : Number(contentLengthHeader);
+  if (Number.isFinite(contentLength) && contentLength > limit) {
+    try { await response.body?.cancel?.(); } catch { /* best effort */ }
+    throw new Error(
+      `${label} exceeds maximum allowed size of ${humanLimit} (Content-Length: ${contentLength})`
+    );
+  }
+  if (!response.body || typeof response.body.getReader !== "function") {
+    const buf = new Uint8Array(await response.arrayBuffer());
+    if (buf.byteLength > limit) {
+      throw new Error(`${label} exceeds maximum allowed size of ${humanLimit} (body: ${buf.byteLength})`);
+    }
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        total += value.byteLength;
+        if (total > limit) {
+          try { await reader.cancel(); } catch { /* best effort */ }
+          throw new Error(
+            `${label} exceeds maximum allowed size of ${humanLimit} (streamed ${total} bytes)`
+          );
+        }
+        chunks.push(value);
+      }
+    }
+  } finally {
+    try { reader.releaseLock(); } catch { /* best effort */ }
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }

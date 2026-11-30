@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,8 +11,17 @@ import {
   isValidReleaseTag,
   planCoreUpgrade,
   resolveAppliedVersion,
+  MAX_RELEASE_MANIFEST_BYTES,
+  MAX_TARBALL_BYTES,
+  OFFICIAL_PLUGIN_SIGNING_DIDS,
+  canonicalReleaseManifestPayload,
+  readResponseWithByteLimit,
+  validateReleaseManifestShape,
+  verifyReleaseManifestSignature,
+  verifyTarballIntegrity,
   type CoreManifest,
 } from "../../src/lib/core-upgrade";
+import { rawEd25519ToDidKey } from "../../src/lib/plugin-trust";
 import { triggerGitHubUpgradeWorkflow } from "../../src/lib/github-direct-commit";
 
 const root = join(__dirname, "../..");
@@ -346,5 +355,338 @@ describe("/admin/updates CSP A-07 & workflow YAML", () => {
         },
       })
     ).rejects.toThrow(/HTTP 429/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// U1/U2: signed release-manifest.json + hard byte caps on downloads
+// ---------------------------------------------------------------------------
+
+function toBase64Url(bytes: ArrayBuffer | Uint8Array): string {
+  const buf = bytes instanceof Uint8Array ? Buffer.from(bytes) : Buffer.from(new Uint8Array(bytes));
+  return buf.toString("base64url");
+}
+
+async function createReleaseSigner() {
+  const keyPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const rawPub = new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey));
+  const did = rawEd25519ToDidKey(rawPub);
+  return {
+    did,
+    async signManifest(manifestWithoutSignature: Record<string, unknown>) {
+      const payload = new TextEncoder().encode(canonicalReleaseManifestPayload(manifestWithoutSignature));
+      const sig = await crypto.subtle.sign("Ed25519", keyPair.privateKey, payload);
+      return { ...manifestWithoutSignature, signature: toBase64Url(sig) };
+    },
+  };
+}
+
+async function sha256HexOf(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function buildUnsignedManifest(overrides: Record<string, unknown> = {}) {
+  return {
+    schemaVersion: 1,
+    repo: "geroiloyola/portaless",
+    tag: "v9.9.9",
+    version: "9.9.9",
+    tarballUrl: "https://github.com/geroiloyola/portaless/archive/refs/tags/v9.9.9.tar.gz",
+    tarballSha256: "0".repeat(64),
+    sizeBytes: 123,
+    publishedAt: "2026-11-30T00:00:00.000Z",
+    signerDid: "did:key:z6MkrYPryAQgcdExSwCquabDzHjfKunpeLpZT9rgjD8Uo8WC", // gitleaks:allow
+    ...overrides,
+  };
+}
+
+describe("U1: signed release-manifest.json (Ed25519 / did:key)", () => {
+  it("verifies a real ephemeral Ed25519 signature and rejects untrusted DIDs by default", async () => {
+    const signer = await createReleaseSigner();
+    const unsigned = buildUnsignedManifest({ signerDid: signer.did });
+    const manifest = await signer.signManifest(unsigned);
+
+    const ok = await verifyReleaseManifestSignature(manifest, [signer.did]);
+    expect(ok.valid).toBe(true);
+    expect(ok.signerDid).toBe(signer.did);
+
+    // Default trust list = official plugin signing DIDs: ephemeral DID must be rejected.
+    const untrusted = await verifyReleaseManifestSignature(manifest, OFFICIAL_PLUGIN_SIGNING_DIDS);
+    expect(untrusted.valid).toBe(false);
+    expect(untrusted.reason).toBe("untrusted_signer_did");
+
+    // Official DIDs are exactly the plugin signing DIDs (shared source of truth).
+    expect(OFFICIAL_PLUGIN_SIGNING_DIDS.length).toBeGreaterThan(0);
+  });
+
+  it("rejects an altered signature, altered payload, and wrong shape (repo/tag)", async () => {
+    const signer = await createReleaseSigner();
+    const manifest = await signer.signManifest(buildUnsignedManifest({ signerDid: signer.did }));
+
+    const tamperedSig = { ...manifest, signature: manifest.signature.slice(0, -2) + (manifest.signature.endsWith("AA") ? "BB" : "AA") };
+    const badSig = await verifyReleaseManifestSignature(tamperedSig, [signer.did]);
+    expect(badSig.valid).toBe(false);
+    expect(badSig.reason).toBe("invalid_ed25519_signature");
+
+    // Same valid signature, but the signed payload was altered afterwards.
+    const swapped = { ...manifest, sizeBytes: manifest.sizeBytes + 1 };
+    const badPayload = await verifyReleaseManifestSignature(swapped, [signer.did]);
+    expect(badPayload.valid).toBe(false);
+    expect(badPayload.reason).toBe("invalid_ed25519_signature");
+
+    const shape = validateReleaseManifestShape(manifest, { repo: "geroiloyola/portaless", tag: "v9.9.9" });
+    expect(shape.valid).toBe(true);
+    const wrongRepo = validateReleaseManifestShape(manifest, { repo: "evil/fork", tag: "v9.9.9" });
+    expect(wrongRepo.valid).toBe(false);
+    expect(wrongRepo.reasons).toContain("repo_mismatch");
+    const wrongTag = validateReleaseManifestShape(manifest, { repo: "geroiloyola/portaless", tag: "v8.8.8" });
+    expect(wrongTag.reasons).toContain("tag_mismatch");
+  });
+
+  it("verifyTarballIntegrity checks SHA-256 (constant time) and exact sizeBytes", async () => {
+    const signer = await createReleaseSigner();
+    const tarball = new TextEncoder().encode("fake-tarball-bytes");
+    const sha = await sha256HexOf(tarball);
+    const manifest = await signer.signManifest(
+      buildUnsignedManifest({ signerDid: signer.did, tarballSha256: sha, sizeBytes: tarball.byteLength })
+    );
+
+    const ok = await verifyTarballIntegrity(tarball, manifest);
+    expect(ok.valid).toBe(true);
+    expect(ok.actualSha256).toBe(sha);
+
+    const otherSha = await sha256HexOf(new TextEncoder().encode("other"));
+    const badSha = await verifyTarballIntegrity(tarball, { ...manifest, tarballSha256: otherSha });
+    expect(badSha.valid).toBe(false);
+    expect(badSha.reason).toBe("sha256_mismatch");
+
+    const badSize = await verifyTarballIntegrity(tarball, { ...manifest, sizeBytes: tarball.byteLength + 1 });
+    expect(badSize.valid).toBe(false);
+    expect(badSize.reason).toBe("size_mismatch");
+  });
+
+  it("downloadVerifiedReleaseArtifact is fail-closed when the manifest is missing, and honors --allow-unsigned", async () => {
+    const { downloadVerifiedReleaseArtifact } = await import("../../scripts/upgrade-core.mjs");
+
+    const noManifestFetch = async (url: string) => {
+      if (String(url).includes("release-manifest.json")) return new Response("not found", { status: 404 });
+      return new Response(new Uint8Array([1, 2, 3]), { status: 200 });
+    };
+
+    await expect(
+      downloadVerifiedReleaseArtifact({ tag: "v9.9.9", fetchImpl: noManifestFetch, env: {} })
+    ).rejects.toThrow(/release-manifest\.json not found/);
+
+    const unsigned = await downloadVerifiedReleaseArtifact({
+      tag: "v9.9.9",
+      fetchImpl: noManifestFetch,
+      env: {},
+      allowUnsigned: true,
+    });
+    expect(unsigned.verified).toBe(false);
+    expect(unsigned.signerDid).toBeNull();
+    expect(unsigned.warnings.length).toBeGreaterThan(0);
+
+    // Invalid signature (untrusted DID) must also fail closed.
+    const signer = await createReleaseSigner();
+    const tarball = new TextEncoder().encode("tgz-bytes");
+    const sha = await sha256HexOf(tarball);
+    const manifest = await signer.signManifest(
+      buildUnsignedManifest({ signerDid: signer.did, tarballSha256: sha, sizeBytes: tarball.byteLength })
+    );
+    const badSigFetch = async (url: string) => {
+      if (String(url).includes("release-manifest.json")) {
+        return new Response(JSON.stringify(manifest), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(tarball, { status: 200 });
+    };
+    await expect(
+      downloadVerifiedReleaseArtifact({ tag: "v9.9.9", fetchImpl: badSigFetch, env: {} })
+    ).rejects.toThrow(/signature verification failed: untrusted_signer_did/);
+
+    // Happy path with --trusted-did for a fork signer.
+    const good = await downloadVerifiedReleaseArtifact({
+      tag: "v9.9.9",
+      fetchImpl: badSigFetch,
+      env: {},
+      trustedDids: [signer.did],
+    });
+    expect(good.verified).toBe(true);
+    expect(good.signerDid).toBe(signer.did);
+    expect(good.tarballSha256).toBe(sha);
+    expect(good.tarballBytes).toEqual(Buffer.from(tarball));
+
+    // Tampered tarball (sha mismatch vs signed manifest) fails closed.
+    const tamperedFetch = async (url: string) => {
+      if (String(url).includes("release-manifest.json")) {
+        return new Response(JSON.stringify(manifest), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(new TextEncoder().encode("tampered-tgz"), { status: 200 });
+    };
+    await expect(
+      downloadVerifiedReleaseArtifact({
+        tag: "v9.9.9",
+        fetchImpl: tamperedFetch,
+        env: {},
+        trustedDids: [signer.did],
+      })
+    ).rejects.toThrow(/Tarball integrity check failed/);
+  });
+
+  it("runUpgradeCli end-to-end: verified remote upgrade applies; missing manifest exits 1 without writing", async () => {
+    const { runUpgradeCli } = await import("../../scripts/upgrade-core.mjs");
+    const tmp = mkdtempSync(join(tmpdir(), "portaless-u1-cli-"));
+    try {
+      // Build a real upstream tarball (tag layout: one root dir).
+      const upstreamSrc = join(tmp, "portaless-9.9.9");
+      mkdirSync(join(upstreamSrc, "src/components"), { recursive: true });
+      writeFileSync(join(upstreamSrc, "package.json"), JSON.stringify({ name: "portaless", version: "9.9.9" }));
+      writeFileSync(join(upstreamSrc, "core-manifest.json"), JSON.stringify({ ...manifest, appliedVersion: "9.9.9" }));
+      writeFileSync(join(upstreamSrc, "src/components/Header.astro"), "<!-- v9.9.9 -->\n");
+      const tgz = join(tmp, "v9.9.9.tar.gz");
+      execFileSync("tar", ["-czf", tgz, "-C", tmp, "portaless-9.9.9"], { stdio: "pipe" });
+      const tgzBytes = readFileSync(tgz);
+      const sha = await sha256HexOf(tgzBytes);
+
+      const signer = await createReleaseSigner();
+      const signedManifest = await signer.signManifest(
+        buildUnsignedManifest({ signerDid: signer.did, tarballSha256: sha, sizeBytes: tgzBytes.length })
+      );
+
+      const makeFetch = (withManifest: boolean) => async (url: string) => {
+        const u = String(url);
+        if (u.includes("release-manifest.json")) {
+          if (!withManifest) return new Response("nf", { status: 404 });
+          return new Response(JSON.stringify(signedManifest), {
+            status: 200,
+            headers: { "content-type": "application/json", "content-length": String(JSON.stringify(signedManifest).length) },
+          });
+        }
+        if (u.includes("/archive/refs/tags/v9.9.9.tar.gz")) {
+          return new Response(tgzBytes, { status: 200, headers: { "content-length": String(tgzBytes.length) } });
+        }
+        throw new Error(`unexpected fetch: ${u}`);
+      };
+
+      // Fail-closed: no manifest -> exitCode 1 and the site dir stays empty.
+      const siteA = join(tmp, "site-a");
+      mkdirSync(siteA, { recursive: true });
+      const errLines: string[] = [];
+      const resA = await runUpgradeCli(["--version", "v9.9.9", "--target", siteA, "--json"], {
+        fetchImpl: makeFetch(false),
+        env: {},
+        stderr: (l: string) => errLines.push(l),
+      });
+      expect(resA.exitCode).toBe(1);
+      expect(resA.error).toMatch(/release-manifest\.json not found/);
+      expect(readdirSync(siteA)).toEqual([]);
+
+      // Happy path: signed manifest + matching tarball -> applies, verified=true.
+      const siteB = join(tmp, "site-b");
+      mkdirSync(join(siteB, "src/components"), { recursive: true });
+      writeFileSync(join(siteB, "core-manifest.json"), JSON.stringify({ ...manifest, appliedVersion: "0.2.5" }));
+      writeFileSync(join(siteB, "src/components/Header.astro"), "<!-- old -->\n");
+      const outLines: string[] = [];
+      const resB = await runUpgradeCli(["--version", "v9.9.9", "--target", siteB, "--json"], {
+        fetchImpl: makeFetch(true),
+        env: {},
+        stdout: (l: string) => outLines.push(l),
+      });
+      // Ephemeral signer is not in the official list -> fail closed by default.
+      expect(resB.exitCode).toBe(1);
+      expect(resB.error).toMatch(/untrusted_signer_did/);
+      expect(readdirSync(join(siteB, "src/components"))).toEqual(["Header.astro"]);
+      expect(readFileSync(join(siteB, "src/components/Header.astro"), "utf8")).toBe("<!-- old -->\n");
+
+      const resC = await runUpgradeCli(
+        ["--version", "v9.9.9", "--target", siteB, "--json", "--trusted-did", signer.did],
+        { fetchImpl: makeFetch(true), env: {}, stdout: (l: string) => outLines.push(l) }
+      );
+      expect(resC.exitCode).toBe(0);
+      expect(resC.summary?.verified).toBe(true);
+      expect(resC.summary?.signerDid).toBe(signer.did);
+      expect(resC.summary?.tarballSha256).toBe(sha);
+      expect(resC.summary?.appliedVersion).toBe("9.9.9");
+      expect(readFileSync(join(siteB, "src/components/Header.astro"), "utf8")).toBe("<!-- v9.9.9 -->\n");
+      expect(JSON.parse(readFileSync(join(siteB, "core-manifest.json"), "utf8")).appliedVersion).toBe("9.9.9");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("U2: hard 50 MB byte cap on downloads (Content-Length + streaming)", () => {
+  it("MAX_TARBALL_BYTES is exactly 50 * 1024 * 1024 and manifest cap is 64 KB", () => {
+    expect(MAX_TARBALL_BYTES).toBe(50 * 1024 * 1024);
+    expect(MAX_RELEASE_MANIFEST_BYTES).toBe(64 * 1024);
+  });
+
+  it("aborts immediately when Content-Length exceeds the cap, without reading the body", async () => {
+    let pulled = 0;
+    const stream = new ReadableStream({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(10));
+      },
+    });
+    const res = new Response(stream, {
+      status: 200,
+      headers: { "content-length": String(MAX_TARBALL_BYTES + 1) },
+    });
+    await expect(
+      readResponseWithByteLimit(res, MAX_TARBALL_BYTES, { label: "Tarball" })
+    ).rejects.toThrow(/Tarball exceeds maximum allowed size of 50 MB \(Content-Length: 52428801\)/);
+    expect(pulled).toBe(0); // body never pulled: the Content-Length pre-check fired first
+  });
+
+  it("aborts mid-stream when Content-Length is missing or lies and the body exceeds the cap", async () => {
+    const chunk = new Uint8Array(1024);
+    const stream = new ReadableStream({
+      start(controller) {
+        for (let i = 0; i < 200; i++) controller.enqueue(chunk); // 200 KB total, no content-length
+        controller.close();
+      },
+    });
+    const res = new Response(stream, { status: 200 });
+    await expect(
+      readResponseWithByteLimit(res, 50 * 1024, { label: "Tarball" })
+    ).rejects.toThrow(/streamed \d+ bytes/);
+  });
+
+  it("returns the full body when within the cap (chunked, no Content-Length)", async () => {
+    const chunk = new Uint8Array(1024).fill(7);
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(chunk);
+        controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const res = new Response(stream, { status: 200 });
+    const out = await readResponseWithByteLimit(res, MAX_TARBALL_BYTES, { label: "Tarball" });
+    expect(out.byteLength).toBe(2048);
+    expect(out[0]).toBe(7);
+  });
+
+  it("downloadVerifiedReleaseArtifact rejects a tarball whose Content-Length exceeds 50 MB", async () => {
+    const { downloadVerifiedReleaseArtifact } = await import("../../scripts/upgrade-core.mjs");
+    const signer = await createReleaseSigner();
+    const manifest = await signer.signManifest(
+      buildUnsignedManifest({ signerDid: signer.did, tarballSha256: "0".repeat(64), sizeBytes: 1 })
+    );
+    const fetchImpl = async (url: string) => {
+      const u = String(url);
+      if (u.includes("release-manifest.json")) {
+        return new Response(JSON.stringify(manifest), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(new Uint8Array([1]), {
+        status: 200,
+        headers: { "content-length": String(MAX_TARBALL_BYTES + 1) },
+      });
+    };
+    await expect(
+      downloadVerifiedReleaseArtifact({ tag: "v9.9.9", fetchImpl, env: {}, trustedDids: [signer.did] })
+    ).rejects.toThrow(/Tarball exceeds maximum allowed size of 50 MB/);
   });
 });

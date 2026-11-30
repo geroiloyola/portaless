@@ -1,6 +1,6 @@
 {
   "name": "portaless",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Portaless: CMS ligero open source basado en Astro, sin hosting pagado, con modulo de comercio opcional, Trust Layer para agentes de IA, dashboard modular con skins, Visual Elements",
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -41,7 +41,8 @@
     "verify:design": "vitest run tests/unit/theme-pack.test.ts tests/unit/visual-elements-css-first-and-bento.test.ts tests/unit/header-actions-and-explore-scope.test.ts tests/unit/static-sweep.test.ts tests/unit/security-headers.test.ts",
     "check:boundaries": "node scripts/check-architecture-boundaries.mjs --strict",
     "check:boundaries:report": "node scripts/check-architecture-boundaries.mjs --report",
-    "portaless:upgrade": "node scripts/upgrade-core.mjs"
+    "portaless:upgrade": "node scripts/upgrade-core.mjs",
+    "portaless:sign-release": "node scripts/sign-release-manifest.mjs"
   },
   "dependencies": {
     "@noble/post-quantum": "^0.5.0",

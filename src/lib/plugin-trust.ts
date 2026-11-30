@@ -1,11 +1,32 @@
 // Isomorphic cryptographic plugin signature & trust-tier verifier
 // (Web Crypto Ed25519 + SHA-256, zero Node/functions imports).
 // Compatible byte-for-byte with `portaless-plugin-signature/v1`.
+//
+// All cryptographic primitives (canonical JSON, did:key, base58/base64url,
+// Ed25519 verify, SHA-256) live in ./ed25519-signing-core.mjs and are
+// re-exported here unchanged, so release-manifest verification
+// (core-upgrade-core.mjs) and plugin verification share ONE implementation.
+import {
+  OFFICIAL_PLUGIN_SIGNING_DIDS,
+  canonicalJson,
+  toHex,
+  verifyEd25519Signature,
+} from "./ed25519-signing-core.mjs";
 
-export const OFFICIAL_PLUGIN_SIGNING_DIDS = [
-  "did:key:z6MkrYPryAQgcdExSwCquabDzHjfKunpeLpZT9rgjD8Uo8WC", // gitleaks:allow
-  "did:key:z6MkoLCsLN3TxQNZwP9jqJbws4fmnt93RNDqiCy22Vn93jtW", // gitleaks:allow
-] as const;
+export {
+  OFFICIAL_PLUGIN_SIGNING_DIDS,
+  base58Decode,
+  base58Encode,
+  canonicalJson,
+  decodeBase64Url,
+  didKeyToRawEd25519,
+  encodeBase64Url,
+  rawEd25519ToDidKey,
+  sha256Hex,
+  timingSafeEqualHex,
+  toHex,
+  verifyEd25519Signature,
+} from "./ed25519-signing-core.mjs";
 
 export const PLUGIN_SIGNATURE_SCHEMA = "portaless-plugin-signature/v1";
 
@@ -62,99 +83,11 @@ export interface TrustBadgeMeta {
   tone: PluginTrustTier;
 }
 
-const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-
-function base58Decode(str: string): Uint8Array {
-  if (!str) throw new Error("Empty base58 string");
-  let num = 0n;
-  for (const ch of str) {
-    const idx = BASE58_ALPHABET.indexOf(ch);
-    if (idx === -1) throw new Error(`Invalid base58 character: ${ch}`);
-    num = num * 58n + BigInt(idx);
-  }
-  const bytes: number[] = [];
-  while (num > 0n) {
-    bytes.unshift(Number(num & 0xffn));
-    num >>= 8n;
-  }
-  for (const ch of str) {
-    if (ch === "1") bytes.unshift(0);
-    else break;
-  }
-  return new Uint8Array(bytes);
-}
-
-function decodeBase64Url(b64url: string): Uint8Array {
-  const padLen = (4 - (b64url.length % 4)) % 4;
-  const b64 = b64url.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat(padLen);
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-  return bytes;
-}
-
-function toHex(bytes: ArrayBuffer | Uint8Array): string {
-  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  let hex = "";
-  for (let i = 0; i < view.length; i++) {
-    hex += view[i].toString(16).padStart(2, "0");
-  }
-  return hex;
-}
-
 function toUint8Array(input: string | Uint8Array): Uint8Array {
   if (typeof input === "string") {
     return new TextEncoder().encode(input);
   }
   return input;
-}
-
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map((v) => canonicalJson(v)).join(",")}]`;
-  }
-  if (value && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    const keys = Object.keys(record).sort();
-    return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(record[k])}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-export function didKeyToRawEd25519(did: string): Uint8Array {
-  if (typeof did !== "string" || !did.startsWith("did:key:z")) {
-    throw new Error("invalid_did_key_format");
-  }
-  const decoded = base58Decode(did.slice("did:key:z".length));
-  if (decoded.length !== 34 || decoded[0] !== 0xed || decoded[1] !== 0x01) {
-    throw new Error("invalid_did_key_multicodec");
-  }
-  return decoded.slice(2);
-}
-
-async function verifyEd25519Signature(
-  did: string,
-  payloadBytes: Uint8Array,
-  signatureB64Url: string
-): Promise<boolean> {
-  const rawPub = didKeyToRawEd25519(did);
-  const sigBytes = decodeBase64Url(signatureB64Url);
-  if (sigBytes.length !== 64) return false;
-  const pubKey = await crypto.subtle.importKey(
-    "raw",
-    rawPub as unknown as BufferSource,
-    { name: "Ed25519" },
-    false,
-    ["verify"]
-  );
-  return crypto.subtle.verify(
-    "Ed25519",
-    pubKey,
-    sigBytes as unknown as BufferSource,
-    payloadBytes as unknown as BufferSource
-  );
 }
 
 export function getTrustBadgeMeta(tier: PluginTrustTier): TrustBadgeMeta {
