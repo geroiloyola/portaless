@@ -74,6 +74,7 @@ export const INTRA_LAYER_ALLOWLIST = new Set([
   "identity-atproto->trust-layer",
   "persistence-migrations->sqlite-driver",
   "trust-storage-adapters->sqlite-driver",
+  "trust-storage-adapters->persistence-migrations",
   "deploy-engine->visual-elements",
   "dashboard->auth",
   "plugin-sandbox->permissions",

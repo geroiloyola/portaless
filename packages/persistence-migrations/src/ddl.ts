@@ -66,11 +66,54 @@ export const PUBLICATIONS_TABLE_DDL =
   "pub_date TEXT NOT NULL, " +
   "publish_at TEXT, " +
   "author_id TEXT, " +
+  "repost_of_json TEXT, " +
+  "provenance TEXT NOT NULL DEFAULT 'manual' CHECK (provenance IN ('manual', 'auto', 'revisada', 'organizacion', 'comunidad')), " +
+  "last_actor_did TEXT, " +
+  "last_actor_type TEXT CHECK (last_actor_type IN ('human', 'agent', 'org', 'community')), " +
+  "provenance_head TEXT, " +
   "updated_at TEXT NOT NULL, " +
   "updated_by TEXT)";
 
 export const PUBLICATIONS_STATUS_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_publications_status_pubdate ON publications(status, pub_date DESC)";
+
+/** v21: actores que firman eventos de provenance. Espeja schema-additions/provenance.sql. */
+export const ACTORS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS actors (" +
+  "did TEXT PRIMARY KEY, " +
+  "type TEXT NOT NULL CHECK (type IN ('human', 'agent', 'org', 'community')), " +
+  "display_name TEXT NOT NULL, " +
+  "verification TEXT, " +
+  "members_json TEXT, " +
+  "created_at TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL)";
+
+/** v21: cadena de eventos de provenance firmada (append-only via triggers). */
+export const PROVENANCE_EVENTS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS provenance_events (" +
+  "event_id TEXT PRIMARY KEY, " +
+  "target_type TEXT NOT NULL CHECK (target_type IN ('publication', 'page', 'vote', 'webmention')), " +
+  "target_key TEXT NOT NULL, " +
+  "actor_did TEXT NOT NULL, " +
+  "actor_type TEXT NOT NULL CHECK (actor_type IN ('human', 'agent', 'org', 'community')), " +
+  "action TEXT NOT NULL CHECK (action IN ('create', 'edit', 'approve', 'publish', 'vote')), " +
+  "prev_hash TEXT, " +
+  "event_hash TEXT NOT NULL, " +
+  "signature TEXT NOT NULL, " +
+  "metadata_json TEXT, " +
+  "created_at TEXT NOT NULL)";
+
+export const PROVENANCE_EVENTS_TARGET_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_provenance_events_target ON provenance_events(target_type, target_key, created_at)";
+
+export const PROVENANCE_EVENTS_HASH_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_provenance_events_hash ON provenance_events(event_hash)";
+
+export const PROVENANCE_EVENTS_NO_UPDATE_DDL =
+  "CREATE TRIGGER IF NOT EXISTS provenance_events_no_update BEFORE UPDATE ON provenance_events BEGIN SELECT RAISE(ABORT, 'provenance events are append-only'); END";
+
+export const PROVENANCE_EVENTS_NO_DELETE_DDL =
+  "CREATE TRIGGER IF NOT EXISTS provenance_events_no_delete BEFORE DELETE ON provenance_events BEGIN SELECT RAISE(ABORT, 'provenance events are append-only'); END";
 
 export const POSSE_SYNDICATIONS_TABLE_DDL =
   "CREATE TABLE IF NOT EXISTS posse_syndications (" +

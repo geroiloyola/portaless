@@ -49,6 +49,13 @@ export async function onRequestGet(context) {
             updatedAt: p.updatedAt,
             href: `/blog/${p.slug}/`,
             ...(p.repostOf ? { repostOf: p.repostOf } : {}),
+            // v21: resumen de provenance declarada (author_id jamas se expone).
+            provenance: {
+              status: p.provenance ?? "manual",
+              ...(p.lastActorDid ? { lastActorDid: p.lastActorDid } : {}),
+              ...(p.lastActorType ? { lastActorType: p.lastActorType } : {}),
+              ...(p.provenanceHead ? { head: p.provenanceHead } : {}),
+            },
             ...(syndications.length > 0 ? { syndications } : {}),
           };
         })

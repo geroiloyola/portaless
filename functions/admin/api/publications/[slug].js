@@ -14,6 +14,7 @@ import { withSecurityHeaders } from "../../../_shared/security-headers.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../../_shared/read-body-limited.js";
 import { PUBLICATION_SLUG_RE, validatePublicationInput } from "../../../_shared/publications.js";
 import { createPublicationsStore } from "../../../_shared/publications-store.js";
+import { recordPublicationProvenance } from "../../../_shared/provenance-hooks.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -116,6 +117,13 @@ export async function onRequestPut(context) {
       updatedBy: userId,
     });
     if (!publication) return json({ error: "not_found" }, 404);
+    // v21: evento de provenance firmado por la llave del nodo.
+    await recordPublicationProvenance(
+      env,
+      slug,
+      publication.status === "published" && existing.status !== "published" ? "publish" : "edit",
+      { metadata: { by: userId } }
+    );
     return json({ ok: true, publication }, 200);
   } finally {
     store.db?.close?.();

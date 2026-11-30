@@ -19,7 +19,7 @@
 // Modulo PURO (sin I/O, sin SQLite): lo importan el runner, el doctor y los
 // tests, y tambien `functions/` y `server/`.
 
-import { CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, FEDERATED_ITEMS_PUBLISHED_INDEX_DDL, FEDERATED_ITEMS_TABLE_DDL, FEDERATED_PEERS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL, NEWSLETTER_DELIVERIES_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_CONFIRM_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_STATUS_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_UNSUB_INDEX_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL, WEBMENTIONS_TABLE_DDL, WEBMENTIONS_TARGET_STATUS_INDEX_DDL } from "./ddl";
+import { ACTORS_TABLE_DDL, CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, FEDERATED_ITEMS_PUBLISHED_INDEX_DDL, FEDERATED_ITEMS_TABLE_DDL, FEDERATED_PEERS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL, NEWSLETTER_DELIVERIES_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_CONFIRM_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_STATUS_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_UNSUB_INDEX_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PROVENANCE_EVENTS_HASH_INDEX_DDL, PROVENANCE_EVENTS_NO_DELETE_DDL, PROVENANCE_EVENTS_NO_UPDATE_DDL, PROVENANCE_EVENTS_TABLE_DDL, PROVENANCE_EVENTS_TARGET_INDEX_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL, WEBMENTIONS_TABLE_DDL, WEBMENTIONS_TARGET_STATUS_INDEX_DDL } from "./ddl";
 
 export interface Migration {
   version: number;
@@ -337,6 +337,43 @@ export const MIGRATIONS: readonly Migration[] = [
     statements: [],
     addColumns: [{ table: "publications", column: "repost_of_json", type: "TEXT" }],
   },
+  {
+    version: 21,
+    name: "provenance_declared",
+    statements: [
+      ACTORS_TABLE_DDL,
+      PROVENANCE_EVENTS_TABLE_DDL,
+      PROVENANCE_EVENTS_TARGET_INDEX_DDL,
+      PROVENANCE_EVENTS_HASH_INDEX_DDL,
+      PROVENANCE_EVENTS_NO_UPDATE_DDL,
+      PROVENANCE_EVENTS_NO_DELETE_DDL,
+      // Backfill seguro: las publicaciones existentes quedan en 'manual'
+      // (el DEFAULT de la columna hace el trabajo en el ALTER).
+      "UPDATE publications SET provenance = 'manual' WHERE provenance IS NULL OR provenance = ''",
+    ],
+    addColumns: [
+      { table: "publications", column: "provenance", type: "TEXT NOT NULL DEFAULT 'manual'" },
+      { table: "publications", column: "last_actor_did", type: "TEXT" },
+      { table: "publications", column: "last_actor_type", type: "TEXT" },
+      { table: "publications", column: "provenance_head", type: "TEXT" },
+    ],
+    createsTables: {
+      actors: ["did", "type", "display_name", "verification", "members_json", "created_at", "updated_at"],
+      provenance_events: [
+        "event_id",
+        "target_type",
+        "target_key",
+        "actor_did",
+        "actor_type",
+        "action",
+        "prev_hash",
+        "event_hash",
+        "signature",
+        "metadata_json",
+        "created_at",
+      ],
+    },
+  },
 ];
 
 /**
@@ -352,7 +389,9 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   auth_rate_limits: ["bucket", "window_start", "count"],
   permission_grants: ["subject_type", "subject_id", "capability_id", "granted", "granted_at", "granted_by"],
   pages: ["slug", "layout_json", "updated_at", "updated_by", "publication_id", "revision_id", "revision_no", "content_hash"],
-  publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "publish_at", "author_id", "repost_of_json", "updated_at", "updated_by"],
+  publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "publish_at", "author_id", "repost_of_json", "provenance", "last_actor_did", "last_actor_type", "provenance_head", "updated_at", "updated_by"],
+  actors: ["did", "type", "display_name", "verification", "members_json", "created_at", "updated_at"],
+  provenance_events: ["event_id", "target_type", "target_key", "actor_did", "actor_type", "action", "prev_hash", "event_hash", "signature", "metadata_json", "created_at"],
   posse_syndications: ["id", "slug", "provider", "remote_uri", "remote_url", "status", "error_message", "created_at", "updated_at"],
   content_votes: ["target_key", "voter_did", "vote", "jti", "issued_at", "signature", "updated_at"],
   content_vote_jtis: ["jti", "used_at"],

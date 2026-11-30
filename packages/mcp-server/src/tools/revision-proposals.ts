@@ -8,6 +8,7 @@ import type { UsageLedgerStore } from "@verared/trust-layer/ledger";
 import type { AgentIdentityResolver, AgentInvocationContext } from "../permissions/agent-identity";
 import { requireCapability } from "../permissions/require-capability";
 import { recordToolInvocation } from "../audit/record-tool-invocation";
+import { recordMcpProvenance } from "../audit/provenance";
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
 import { elementNodeSchema, toolCatalog, checkNodeTypes } from "./element-node-schema";
 import type { ResolvedCatalog } from "@portaless/visual-elements/element-pack";
@@ -23,6 +24,7 @@ export interface RevisionProposalToolDeps {
   usageLedger: UsageLedgerStore;
   resolveAgent: AgentIdentityResolver;
   elementCatalog?: ResolvedCatalog;
+  env?: Record<string, any>;
 }
 
 export function registerRevisionProposalTools(server: McpServer, deps: RevisionProposalToolDeps): void {
@@ -55,6 +57,14 @@ export function registerRevisionProposalTools(server: McpServer, deps: RevisionP
           status: "draft",
         };
         const revision = await deps.pageStore.saveProposal(proposed, baseRevisionId, agent.key);
+        // v21: evento de agente (edit) firmado por la llave del nodo.
+        await recordMcpProvenance(deps.env ?? {}, {
+          targetType: "page",
+          targetKey: slug,
+          action: "edit",
+          agentKeyId: agent.key,
+          metadata: { revisionId: revision.revisionId, tool: "propose_page_revision" },
+        });
         return { slug, ...revision };
       },
     }).then((result) => ({ content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] }));
@@ -110,7 +120,16 @@ export function registerRevisionProposalTools(server: McpServer, deps: RevisionP
       run: async () => {
         await requireCapability(deps.permissionStore, agent, PUBLISH);
         if (!deps.pageStore.approveRevision) throw new Error("revision_approval_unavailable");
-        return deps.pageStore.approveRevision(slug, revisionId, agent.key);
+        const approved = await deps.pageStore.approveRevision(slug, revisionId, agent.key);
+        // v21: aprobación (agente con content:publish) firmada por la llave del nodo.
+        await recordMcpProvenance(deps.env ?? {}, {
+          targetType: "page",
+          targetKey: slug,
+          action: "approve",
+          agentKeyId: agent.key,
+          metadata: { revisionId, tool: "approve_page_revision" },
+        });
+        return approved;
       },
     }).then((result) => ({ content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] }));
   });

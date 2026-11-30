@@ -2,6 +2,7 @@
 // Lives in src/lib/ so both Astro (src/pages/admin/publications.astro,
 // including public-export stage) and Functions (functions/_shared/publications.js)
 // share the exact same logic.
+import { shortenDid } from "./provenance-core";
 
 export const PUBLICATION_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const MAX_PUBLICATION_SLUG_LEN = 96;
@@ -83,6 +84,60 @@ function cleanPlainField(raw: unknown, maxLen: number): string {
     .slice(0, maxLen);
 }
 
+export const PROVENANCE_FRONTMATTER_TYPES = ["manual", "auto", "revisada", "organizacion", "comunidad"] as const;
+export type ProvenanceFrontmatterType = (typeof PROVENANCE_FRONTMATTER_TYPES)[number];
+
+/** Provenance declarada en frontmatter (v21): que llave firmo cada cambio. */
+export interface PublicationProvenance {
+  type: ProvenanceFrontmatterType;
+  dids: string[];
+  agentName?: string;
+  reviewedBy?: string;
+  head?: string;
+}
+
+export function validateProvenanceFrontmatter(
+  raw: unknown
+): { valid: true; value: PublicationProvenance | null } | { valid: false; error: string } {
+  if (raw === null || raw === undefined) {
+    return { valid: true, value: null };
+  }
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    return { valid: false, error: "provenance debe ser un objeto o null." };
+  }
+  const obj = raw as Record<string, unknown>;
+  const type = typeof obj.type === "string" ? obj.type.trim().toLowerCase() : "";
+  if (!(PROVENANCE_FRONTMATTER_TYPES as readonly string[]).includes(type)) {
+    return {
+      valid: false,
+      error: `provenance.type debe ser ${PROVENANCE_FRONTMATTER_TYPES.join(", ")}.`,
+    };
+  }
+  let dids: string[] = [];
+  if (obj.dids !== undefined) {
+    if (!Array.isArray(obj.dids) || obj.dids.some((d) => typeof d !== "string" || !DID_RE.test(d))) {
+      return { valid: false, error: "provenance.dids debe ser un array de DIDs validos (did:key/did:apw/did:web)." };
+    }
+    dids = obj.dids.slice(0, 20);
+  }
+  const agentName = obj.agentName !== undefined ? cleanPlainField(obj.agentName, 120) : "";
+  const reviewedBy = obj.reviewedBy !== undefined ? cleanPlainField(obj.reviewedBy, 200) : "";
+  const head = obj.head !== undefined ? cleanPlainField(obj.head, 80) : "";
+  if (head && !/^[0-9a-f]{64}$/i.test(head)) {
+    return { valid: false, error: "provenance.head debe ser un SHA-256 hex de 64 caracteres." };
+  }
+  return {
+    valid: true,
+    value: {
+      type: type as ProvenanceFrontmatterType,
+      dids,
+      ...(agentName ? { agentName } : {}),
+      ...(reviewedBy ? { reviewedBy } : {}),
+      ...(head ? { head: head.toLowerCase() } : {}),
+    },
+  };
+}
+
 export function validateRepostOf(
   raw: unknown
 ): { valid: true; value: PublicationRepostOf | null } | { valid: false; error: string } {
@@ -143,6 +198,46 @@ export function getRepostLabel(kind: RepostKind | string): string {
   if (kind === "reply") return "Respuesta";
   if (kind === "reaction") return "Reacción";
   return "Repost";
+}
+
+/**
+ * v21: badge semántico de provenance declarada (qué llave firmó cada cambio).
+ * Texto siempre "provenance declarada y verificable por llave" — nunca
+ * "detector de IA" ni garantía de veracidad. Todo escapado, sin inline JS/CSS.
+ */
+export function renderProvenanceBadgeHtml(
+  prov: {
+    status?: string | null;
+    lastActorDid?: string | null;
+    agentName?: string | null;
+    reviewerDid?: string | null;
+    agentDid?: string | null;
+  } | null | undefined,
+  opts: { historyHref?: string | null; lang?: "es" | "en" } = {}
+): string {
+  if (!prov || !prov.status) return "";
+  const lang = opts.lang === "en" ? "en" : "es";
+  const status = String(prov.status);
+  const did = prov.lastActorDid ? shortenDid(prov.lastActorDid) : "";
+  const didTitle = prov.lastActorDid ? ` title="${escapeHtml(prov.lastActorDid)}"` : "";
+  let label: string;
+  if (status === "auto") {
+    label = `${lang === "en" ? "Provenance (declared): auto" : "Provenance declarada: auto"}${prov.agentName ? ` · ${prov.agentName}` : ""}${did ? ` · ${did}` : ""}`;
+  } else if (status === "revisada") {
+    const reviewer = prov.reviewerDid ? shortenDid(prov.reviewerDid) : "";
+    const agent = prov.agentDid ? shortenDid(prov.agentDid) : "";
+    label = `${lang === "en" ? "Provenance (declared): reviewed" : "Provenance declarada: revisada"} · human:${reviewer} · auto:${agent}`;
+  } else if (status === "organizacion") {
+    label = `${lang === "en" ? "Provenance (declared): organization" : "Provenance declarada: organización"}${did ? ` · ${did}` : ""}`;
+  } else if (status === "comunidad") {
+    label = `${lang === "en" ? "Provenance (declared): community" : "Provenance declarada: comunidad"}${did ? ` · ${did}` : ""}`;
+  } else {
+    label = `${lang === "en" ? "Provenance (declared): manual" : "Provenance declarada: manual"}${did ? ` · ${did}` : ""}`;
+  }
+  const historyLink = opts.historyHref
+    ? ` <a href="${escapeHtml(opts.historyHref)}">${lang === "en" ? "history" : "historial"}</a>`
+    : "";
+  return `<p class="pub-provenance"><span class="badge"${didTitle}>${escapeHtml(label)}</span>${historyLink}</p>`;
 }
 
 export function renderRepostAttributionHtml(repostOf: PublicationRepostOf | null | undefined): string {
@@ -351,6 +446,15 @@ export function validatePublicationInput(
     repostOf = null;
   }
 
+  let provenance: PublicationProvenance | null | undefined;
+  if (input.provenance !== undefined) {
+    const provCheck = validateProvenanceFrontmatter(input.provenance);
+    if (!provCheck.valid) return { valid: false, error: provCheck.error };
+    provenance = provCheck.value;
+  } else if (!partial) {
+    provenance = null;
+  }
+
   return {
     valid: true,
     value: {
@@ -364,6 +468,7 @@ export function validatePublicationInput(
       ...(pubDate !== undefined ? { pubDate } : {}),
       ...(publishAt !== undefined ? { publishAt } : {}),
       ...(repostOf !== undefined ? { repostOf } : {}),
+      ...(provenance !== undefined ? { provenance } : {}),
     },
   };
 }

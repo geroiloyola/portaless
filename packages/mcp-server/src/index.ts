@@ -103,7 +103,7 @@ async function main(): Promise<void> {
     themes = [...BUILTIN_THEMES];
   }
 
-  const deps: McpStoreDeps = { pageStore, permissionStore, pluginRegistry, auditLog, usageLedger, elementCatalog, themes, siteSkin };
+  const deps: McpStoreDeps = { pageStore, permissionStore, pluginRegistry, auditLog, usageLedger, elementCatalog, themes, siteSkin, env };
 
   if (httpTransport) {
     const port = Number(process.env.PORTALESS_MCP_HTTP_PORT ?? 8788);
