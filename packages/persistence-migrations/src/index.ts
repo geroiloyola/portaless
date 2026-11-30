@@ -347,9 +347,8 @@ export const MIGRATIONS: readonly Migration[] = [
       PROVENANCE_EVENTS_HASH_INDEX_DDL,
       PROVENANCE_EVENTS_NO_UPDATE_DDL,
       PROVENANCE_EVENTS_NO_DELETE_DDL,
-      // Backfill seguro: las publicaciones existentes quedan en 'manual'
-      // (el DEFAULT de la columna hace el trabajo en el ALTER).
-      "UPDATE publications SET provenance = 'manual' WHERE provenance IS NULL OR provenance = ''",
+      // Backfill seguro: el DEFAULT 'manual' del ALTER (addColumns, que corre
+      // DESPUES de estos statements) rellena las filas existentes.
     ],
     addColumns: [
       { table: "publications", column: "provenance", type: "TEXT NOT NULL DEFAULT 'manual'" },
