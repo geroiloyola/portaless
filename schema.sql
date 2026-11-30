@@ -1200,6 +1200,13 @@ CREATE TABLE IF NOT EXISTS publications (
   publish_at TEXT,
   author_id TEXT,
   repost_of_json TEXT,
+  -- v21: provenance declarada (qué llave firmó cada cambio). Backfill seguro:
+  -- las filas existentes quedan en 'manual' via el DEFAULT del ALTER/CREATE.
+  provenance TEXT NOT NULL DEFAULT 'manual'
+    CHECK (provenance IN ('manual', 'auto', 'revisada', 'organizacion', 'comunidad')),
+  last_actor_did TEXT,
+  last_actor_type TEXT CHECK (last_actor_type IN ('human', 'agent', 'org', 'community')),
+  provenance_head TEXT,
   updated_at TEXT NOT NULL,
   updated_by TEXT
 );
@@ -1320,3 +1327,46 @@ CREATE TABLE IF NOT EXISTS federated_items (
 
 CREATE INDEX IF NOT EXISTS idx_federated_items_published
   ON federated_items(published_at DESC);
+
+-- -----------------------------------------------------------------------------
+-- v21 -- Provenance declarada: actores y cadena de eventos firmada (Ed25519).
+-- Cada evento declara qué llave (did:key) firmó la creación/edición/aprobación
+-- de un target. Append-only: los triggers bloquean UPDATE y DELETE.
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS actors (
+  did TEXT PRIMARY KEY,
+  type TEXT NOT NULL CHECK (type IN ('human', 'agent', 'org', 'community')),
+  display_name TEXT NOT NULL,
+  verification TEXT,
+  members_json TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS provenance_events (
+  event_id TEXT PRIMARY KEY,
+  target_type TEXT NOT NULL CHECK (target_type IN ('publication', 'page', 'vote', 'webmention')),
+  target_key TEXT NOT NULL,
+  actor_did TEXT NOT NULL,
+  actor_type TEXT NOT NULL CHECK (actor_type IN ('human', 'agent', 'org', 'community')),
+  action TEXT NOT NULL CHECK (action IN ('create', 'edit', 'approve', 'publish', 'vote')),
+  prev_hash TEXT,
+  event_hash TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  metadata_json TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_provenance_events_target
+  ON provenance_events(target_type, target_key, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_provenance_events_hash
+  ON provenance_events(event_hash);
+
+CREATE TRIGGER IF NOT EXISTS provenance_events_no_update
+  BEFORE UPDATE ON provenance_events
+  BEGIN SELECT RAISE(ABORT, 'provenance events are append-only'); END;
+
+CREATE TRIGGER IF NOT EXISTS provenance_events_no_delete
+  BEFORE DELETE ON provenance_events
+  BEGIN SELECT RAISE(ABORT, 'provenance events are append-only'); END;

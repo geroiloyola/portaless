@@ -12,6 +12,7 @@ import { withSecurityHeaders } from "../../_shared/security-headers.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../_shared/read-body-limited.js";
 import { validatePublicationInput } from "../../_shared/publications.js";
 import { createPublicationsStore, DUPLICATE_PUBLICATION_SLUG } from "../../_shared/publications-store.js";
+import { recordPublicationProvenance } from "../../_shared/provenance-hooks.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -92,6 +93,13 @@ export async function onRequestPost(context) {
       updatedAt: nowIso,
       updatedBy: authorId,
     });
+    // v21: evento de provenance firmado por la llave del nodo (degrada en silencio).
+    await recordPublicationProvenance(
+      env,
+      publication.slug,
+      publication.status === "published" ? "publish" : "create",
+      { metadata: { by: authorId } }
+    );
     return json({ ok: true, publication }, 201);
   } catch (err) {
     if (err?.message === DUPLICATE_PUBLICATION_SLUG) {

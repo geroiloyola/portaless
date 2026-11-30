@@ -47,6 +47,11 @@ function rowToPublication(row) {
     publishAt: row.publish_at ?? null,
     authorId: row.author_id ?? null,
     repostOf,
+    // v21: resumen de provenance declarada (nunca author_id en lo publico).
+    provenance: row.provenance ?? "manual",
+    lastActorDid: row.last_actor_did ?? null,
+    lastActorType: row.last_actor_type ?? null,
+    provenanceHead: row.provenance_head ?? null,
     updatedAt: row.updated_at,
     updatedBy: row.updated_by ?? null,
   };
@@ -67,6 +72,10 @@ class D1PublicationsStore {
           "ALTER TABLE publications ADD COLUMN publish_at TEXT",
           "ALTER TABLE publications ADD COLUMN author_id TEXT",
           "ALTER TABLE publications ADD COLUMN repost_of_json TEXT",
+          "ALTER TABLE publications ADD COLUMN provenance TEXT NOT NULL DEFAULT 'manual'",
+          "ALTER TABLE publications ADD COLUMN last_actor_did TEXT",
+          "ALTER TABLE publications ADD COLUMN last_actor_type TEXT",
+          "ALTER TABLE publications ADD COLUMN provenance_head TEXT",
         ]) {
           try {
             await this.db.prepare(colSql).bind().run();
@@ -85,7 +94,7 @@ class D1PublicationsStore {
   async listAll() {
     await this.ensureSchema();
     const { results } = await this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, provenance, last_actor_did, last_actor_type, provenance_head, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
       .bind(MAX_ROWS)
       .all();
     return (results ?? []).map(rowToPublication);
@@ -94,7 +103,7 @@ class D1PublicationsStore {
   async listPublished(now = new Date()) {
     await this.ensureSchema();
     const { results } = await this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, provenance, last_actor_did, last_actor_type, provenance_head, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
       .bind(MAX_ROWS)
       .all();
     return (results ?? []).map(rowToPublication).filter((p) => isPublicationLive(p, now));
@@ -103,7 +112,7 @@ class D1PublicationsStore {
   async getBySlug(slug) {
     await this.ensureSchema();
     const { results } = await this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, provenance, last_actor_did, last_actor_type, provenance_head, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
       .bind(slug)
       .all();
     return rowToPublication(results?.[0] ?? null);
@@ -196,6 +205,10 @@ class SqlitePublicationsStore {
       "ALTER TABLE publications ADD COLUMN publish_at TEXT",
       "ALTER TABLE publications ADD COLUMN author_id TEXT",
       "ALTER TABLE publications ADD COLUMN repost_of_json TEXT",
+          "ALTER TABLE publications ADD COLUMN provenance TEXT NOT NULL DEFAULT 'manual'",
+          "ALTER TABLE publications ADD COLUMN last_actor_did TEXT",
+          "ALTER TABLE publications ADD COLUMN last_actor_type TEXT",
+          "ALTER TABLE publications ADD COLUMN provenance_head TEXT",
     ]) {
       try {
         this.db.exec(colSql);
@@ -207,21 +220,21 @@ class SqlitePublicationsStore {
 
   async listAll() {
     const rows = this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, provenance, last_actor_did, last_actor_type, provenance_head, updated_at, updated_by FROM publications ORDER BY updated_at DESC LIMIT ?")
       .all(MAX_ROWS);
     return rows.map(rowToPublication);
   }
 
   async listPublished(now = new Date()) {
     const rows = this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, provenance, last_actor_did, last_actor_type, provenance_head, updated_at, updated_by FROM publications WHERE status = 'published' ORDER BY pub_date DESC LIMIT ?")
       .all(MAX_ROWS);
     return rows.map(rowToPublication).filter((p) => isPublicationLive(p, now));
   }
 
   async getBySlug(slug) {
     const row = this.db
-      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
+      .prepare("SELECT slug, title, description, body, flairs_json, status, lang, pub_date, publish_at, author_id, repost_of_json, provenance, last_actor_did, last_actor_type, provenance_head, updated_at, updated_by FROM publications WHERE slug = ? LIMIT 1")
       .get(slug);
     return rowToPublication(row ?? null);
   }

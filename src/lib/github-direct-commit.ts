@@ -8,7 +8,9 @@
 import {
   PUBLICATION_SLUG_RE,
   validatePublicationInput,
+  validateProvenanceFrontmatter,
   validateRepostOf,
+  type PublicationProvenance,
   type PublicationRepostOf,
 } from "./publications";
 import { isValidReleaseTag } from "./core-upgrade";
@@ -51,6 +53,7 @@ export interface ParsedPublicationMarkdown {
   flairs: string[];
   lang: "es" | "en";
   repostOf?: PublicationRepostOf | null;
+  provenance?: PublicationProvenance | null;
   body: string;
 }
 
@@ -559,6 +562,8 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
   let flairs: string[] = [];
   let lang: "es" | "en" = "es";
   let repostRaw: Record<string, string> | null = null;
+  let provenanceRaw: Record<string, unknown> | null = null;
+  let provDids: string[] | null = null;
   let body = text;
 
   const fmMatch = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
@@ -567,6 +572,8 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
     body = fmMatch[2].replace(/^\n+/, "");
     let collectingFlairs = false;
     let collectingRepost = false;
+    let collectingProvenance = false;
+    let collectingProvDids = false;
 
     for (const line of fmLines) {
       if (collectingFlairs) {
@@ -576,6 +583,42 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
           continue;
         }
         collectingFlairs = false;
+      }
+
+      if (collectingProvDids) {
+        const listItem = line.match(/^\s*-\s+(.+)$/);
+        if (listItem) {
+          provDids!.push(unquoteYaml(listItem[1]));
+          continue;
+        }
+        collectingProvDids = false;
+      }
+
+      if (collectingProvenance) {
+        const subKv = line.match(/^\s{2,}([A-Za-z0-9_]+)\s*:\s*(.*)$/);
+        if (subKv) {
+          provenanceRaw ??= {};
+          const key = subKv[1];
+          const rawVal = subKv[2];
+          if (key === "dids") {
+            if (!rawVal.trim()) {
+              provDids = [];
+              collectingProvDids = true;
+            } else if (rawVal.trim().startsWith("[") && rawVal.trim().endsWith("]")) {
+              provDids = rawVal
+                .trim()
+                .slice(1, -1)
+                .split(",")
+                .map((s) => unquoteYaml(s))
+                .filter(Boolean);
+            }
+          } else {
+            provenanceRaw[key] = unquoteYaml(rawVal);
+          }
+          continue;
+        }
+        if (!line.trim()) continue;
+        collectingProvenance = false;
       }
 
       if (collectingRepost) {
@@ -623,6 +666,10 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
       } else if (key === "repostOf" && !val) {
         collectingRepost = true;
         repostRaw = {};
+      } else if (key === "provenance" && !val) {
+        collectingProvenance = true;
+        provenanceRaw = {};
+        provDids = null;
       }
     }
   }
@@ -631,6 +678,13 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
   if (repostRaw) {
     const check = validateRepostOf(repostRaw);
     if (check.valid && check.value) repostOf = check.value;
+  }
+
+  let provenance: PublicationProvenance | null = null;
+  if (provenanceRaw) {
+    if (provDids) provenanceRaw.dids = provDids;
+    const provCheck = validateProvenanceFrontmatter(provenanceRaw);
+    if (provCheck.valid && provCheck.value) provenance = provCheck.value;
   }
 
   return {
@@ -643,6 +697,7 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
     flairs: flairs.slice(0, 10),
     lang,
     ...(repostOf ? { repostOf } : {}),
+    ...(provenance ? { provenance } : {}),
     body,
   };
 }
@@ -661,6 +716,7 @@ export function serializePublicationMarkdown(pub: {
   flairs?: string[];
   lang?: "es" | "en";
   repostOf?: PublicationRepostOf | null;
+  provenance?: PublicationProvenance | null;
   body: string;
 }): string {
   const check = validatePublicationInput(
@@ -675,6 +731,7 @@ export function serializePublicationMarkdown(pub: {
       ...(pub.pubDate ? { pubDate: pub.pubDate } : {}),
       ...(pub.publishAt !== undefined ? { publishAt: pub.publishAt } : {}),
       ...(pub.repostOf !== undefined ? { repostOf: pub.repostOf } : {}),
+      ...(pub.provenance !== undefined ? { provenance: pub.provenance } : {}),
     },
     { partial: false }
   );
@@ -690,6 +747,7 @@ export function serializePublicationMarkdown(pub: {
     flairs: string[];
     lang: "es" | "en";
     repostOf: PublicationRepostOf | null;
+    provenance: PublicationProvenance | null;
     body: string;
   };
 
@@ -718,6 +776,16 @@ export function serializePublicationMarkdown(pub: {
     if (v.repostOf.origin) lines.push(`  origin: ${yamlString(v.repostOf.origin)}`);
     if (v.repostOf.excerpt) lines.push(`  excerpt: ${yamlString(v.repostOf.excerpt)}`);
     if (v.repostOf.did) lines.push(`  did: ${yamlString(v.repostOf.did)}`);
+  }
+  if (v.provenance) {
+    lines.push("provenance:");
+    lines.push(`  type: ${yamlString(v.provenance.type)}`);
+    if (v.provenance.dids.length > 0) {
+      lines.push(`  dids: [${v.provenance.dids.map(yamlString).join(", ")}]`);
+    }
+    if (v.provenance.agentName) lines.push(`  agentName: ${yamlString(v.provenance.agentName)}`);
+    if (v.provenance.reviewedBy) lines.push(`  reviewedBy: ${yamlString(v.provenance.reviewedBy)}`);
+    if (v.provenance.head) lines.push(`  head: ${yamlString(v.provenance.head)}`);
   }
   lines.push("---");
   lines.push("");

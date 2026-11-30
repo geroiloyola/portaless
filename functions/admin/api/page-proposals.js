@@ -3,6 +3,7 @@ import { diffPageLayouts } from "@portaless/visual-elements/revision-diff";
 import { emitActivity } from "@portaless/dashboard/activity";
 
 import { canManagePagesAndProposals } from "../../../src/lib/rbac.ts";
+import { recordProvenanceEvent } from "../../_shared/provenance-hooks.js";
 
 function respond(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -71,6 +72,15 @@ export async function onRequestPost(context) {
       actor: data.user.username,
       subject: input.slug,
       detail: `revision:${revision.revisionId}`,
+    });
+    // v21: aprobación humana -> transición a 'revisada' en la cadena de la página.
+    await recordProvenanceEvent(env, {
+      targetType: "page",
+      targetKey: input.slug,
+      action: "approve",
+      actorType: "human",
+      actorDisplayName: data.user.username,
+      metadata: { revisionId: input.revisionId, by: data.user.username },
     });
     return respond({ ok: true, ...revision });
   } catch (error) {

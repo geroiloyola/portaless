@@ -9,6 +9,26 @@
     ".": {
       "types": "./src/index.ts",
       "import": "./src/index.ts"
+    },
+    "./ed25519-signing-core": {
+      "types": "./src/ed25519-signing-core.mjs",
+      "import": "./src/ed25519-signing-core.mjs"
+    },
+    "./provenance-core": {
+      "types": "./src/provenance-core.mjs",
+      "import": "./src/provenance-core.mjs"
+    },
+    "./provenance-store": {
+      "types": "./src/provenance-store.mjs",
+      "import": "./src/provenance-store.mjs"
+    },
+    "./provenance-signer": {
+      "types": "./src/provenance-signer.ts",
+      "import": "./src/provenance-signer.ts"
+    },
+    "./provenance-anchor": {
+      "types": "./src/provenance-anchor.ts",
+      "import": "./src/provenance-anchor.ts"
     }
   },
   "dependencies": {}

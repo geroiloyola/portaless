@@ -74,6 +74,8 @@ export interface CreatePortalessMcpServerDeps {
    */
   themes?: ThemePack[];
   siteSkin?: SiteSkinStore;
+  /** env del proceso (DB / PORTALESS_SQLITE_PATH) para hooks de provenance v21. */
+  env?: Record<string, any>;
 }
 
 /** Solo stores (sin resolver) -- lo que el servidor HTTP comparte entre peticiones. */
@@ -116,6 +118,7 @@ export function createPortalessMcpServer(deps: CreatePortalessMcpServerDeps): Mc
     usageLedger: deps.usageLedger,
     resolveAgent: deps.resolveAgent,
     elementCatalog: deps.elementCatalog,
+    env: deps.env,
   });
 
   // Tools de contenido (requieren content:write / content:read, ver

@@ -26,6 +26,7 @@ export async function getStaticPaths() {
 import { getSiteProfileConfig } from "../../lib/site-profile.mjs";
 import WebmentionsList from "../../components/WebmentionsList.astro";
 import { getRepostLabel, getRepostMicroformatClass } from "../../lib/publications";
+import { shortenDid } from "../../lib/provenance-core";
 
 const { post } = Astro.props;
 const { Content } = await render(post);
@@ -41,11 +42,35 @@ const repostOrigin = repostOf?.origin || (() => {
     return "";
   }
 })();
+// v21: provenance declarada leída del frontmatter (sitios estáticos / GitHub Pages).
+const provenance = post.data.provenance;
+const provenanceDid = provenance?.dids?.[0] ?? null;
+const provenanceLabel = (() => {
+  if (!provenance) return "";
+  const did = provenanceDid ? shortenDid(provenanceDid) : "";
+  switch (provenance.type) {
+    case "auto":
+      return `Provenance declarada: auto${provenance.agentName ? ` · ${provenance.agentName}` : ""}${did ? ` · ${did}` : ""}`;
+    case "revisada":
+      return `Provenance declarada: revisada${provenance.reviewedBy ? ` · ${provenance.reviewedBy}` : ""}${did ? ` · ${did}` : ""}`;
+    case "organizacion":
+      return `Provenance declarada: organización${did ? ` · ${did}` : ""}`;
+    case "comunidad":
+      return `Provenance declarada: comunidad${did ? ` · ${did}` : ""}`;
+    default:
+      return `Provenance declarada: manual${did ? ` · ${did}` : ""}`;
+  }
+})();
 ---
 <BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes}>
   <article class="h-entry">
     <h1 class="p-name">{post.data.title}</h1>
     <p class="badge">{post.data.pubDate.toLocaleDateString(profile.isDemo ? "es-CL" : "en-US")}</p>
+    {provenance && (
+      <p class="pub-provenance">
+        <span class="badge" title={provenanceDid ?? undefined}>{provenanceLabel}</span>
+      </p>
+    )}
     {repostOf && (
       <aside class="pub-repost-card" aria-label={getRepostLabel(repostOf.kind)}>
         <p class="pub-repost-meta">

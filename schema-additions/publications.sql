@@ -13,6 +13,13 @@ CREATE TABLE IF NOT EXISTS publications (
   publish_at TEXT,
   author_id TEXT,
   repost_of_json TEXT,
+  -- v21: provenance declarada (qué llave firmó cada cambio). Backfill seguro:
+  -- las filas existentes quedan en 'manual' via el DEFAULT del ALTER/CREATE.
+  provenance TEXT NOT NULL DEFAULT 'manual'
+    CHECK (provenance IN ('manual', 'auto', 'revisada', 'organizacion', 'comunidad')),
+  last_actor_did TEXT,
+  last_actor_type TEXT CHECK (last_actor_type IN ('human', 'agent', 'org', 'community')),
+  provenance_head TEXT,
   updated_at TEXT NOT NULL,
   updated_by TEXT
 );

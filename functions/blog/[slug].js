@@ -14,7 +14,9 @@ import {
   PUBLICATION_SLUG_RE,
   renderSafeMarkdown,
 } from "../_shared/publications.js";
-import { renderRepostAttributionHtml } from "../../src/lib/publications.ts";
+import { renderProvenanceBadgeHtml, renderRepostAttributionHtml } from "../../src/lib/publications.ts";
+import { createProvenanceStore } from "../_shared/provenance-store.js";
+import { deriveProvenanceState } from "../../src/lib/provenance-core.mjs";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
 import { publicOriginFromEnv } from "../_shared/public-origin.js";
 import { SITE_LANG } from "../../src/lib/site-lang.ts";
@@ -66,7 +68,7 @@ function renderWebmentionsHtml(webmentions, lang) {
   return `<section class="pub-webmentions" aria-label="${escapeHtml(heading)}"><h2>${escapeHtml(heading)}</h2><ul class="wm-list">${items}</ul></section>`;
 }
 
-function renderPublicationHtml(pub, request, env, syndications = [], webmentions = []) {
+function renderPublicationHtml(pub, request, env, syndications = [], webmentions = [], provenanceState = null) {
   const lang = pub.lang === "en" ? "en" : "es";
   const title = escapeHtml(pub.title);
   const description = escapeHtml(pub.description || "");
@@ -74,6 +76,13 @@ function renderPublicationHtml(pub, request, env, syndications = [], webmentions
   const canonicalUrl = `${origin}/blog/${encodeURIComponent(pub.slug)}/`;
   const renderedBody = renderSafeMarkdown(pub.body);
   const repostHtml = renderRepostAttributionHtml(pub.repostOf);
+  const provenanceHtml = renderProvenanceBadgeHtml(
+    provenanceState ?? {
+      status: pub.provenance ?? "manual",
+      lastActorDid: pub.lastActorDid ?? null,
+    },
+    { historyHref: `/blog/${encodeURIComponent(pub.slug)}/history`, lang }
+  );
   const syndicationHtml = renderSyndicationHtml(syndications, lang);
   const webmentionsHtml = renderWebmentionsHtml(webmentions, lang);
   const dateLabel = (() => {
@@ -128,6 +137,7 @@ ${headerHtml}
       ${flairsHtml}
     </header>
     ${repostHtml}
+    ${provenanceHtml}
     <div class="pub-body e-content">${renderedBody}</div>
     ${syndicationHtml}
     ${webmentionsHtml}
@@ -159,9 +169,11 @@ export async function onRequestGet(context) {
   let pub = null;
   let syndications = [];
   let webmentions = [];
+  let provenanceState = null;
   let store = null;
   let posseStore = null;
   let wmStore = null;
+  let provStore = null;
   try {
     store = await createPublicationsStore(env);
     if (!store) return next();
@@ -179,6 +191,15 @@ export async function onRequestGet(context) {
       } catch {
         webmentions = [];
       }
+      try {
+        provStore = await createProvenanceStore(env);
+        if (provStore) {
+          const events = await provStore.listEvents("publication", rawSlug, { limit: 200, offset: 0 });
+          if (events.length > 0) provenanceState = deriveProvenanceState(events);
+        }
+      } catch {
+        provenanceState = null;
+      }
     }
   } catch {
     return next();
@@ -186,6 +207,7 @@ export async function onRequestGet(context) {
     store?.db?.close?.();
     posseStore?.db?.close?.();
     wmStore?.db?.close?.();
+    provStore?.db?.close?.();
   }
 
   if (!pub) return next();
@@ -199,7 +221,7 @@ export async function onRequestGet(context) {
     );
   }
 
-  const html = renderPublicationHtml(pub, request, env, syndications, webmentions);
+  const html = renderPublicationHtml(pub, request, env, syndications, webmentions, provenanceState);
   return withSecurityHeaders(
     new Response(html, {
       status: 200,
