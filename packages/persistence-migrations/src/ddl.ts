@@ -115,6 +115,20 @@ export const PROVENANCE_EVENTS_NO_UPDATE_DDL =
 export const PROVENANCE_EVENTS_NO_DELETE_DDL =
   "CREATE TRIGGER IF NOT EXISTS provenance_events_no_delete BEFORE DELETE ON provenance_events BEGIN SELECT RAISE(ABORT, 'provenance events are append-only'); END";
 
+/** v22: reputacion anti-Sybil (F4) persistida. Espeja schema-additions/voter-reputation.sql. */
+export const VOTER_REPUTATION_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS voter_reputation (" +
+  "did TEXT PRIMARY KEY, " +
+  "actor_type TEXT NOT NULL DEFAULT 'human' CHECK (actor_type IN ('human', 'agent', 'org', 'community')), " +
+  "conduct_score REAL NOT NULL DEFAULT 0, " +
+  "witness_count INTEGER NOT NULL DEFAULT 0, " +
+  "verified_group INTEGER NOT NULL DEFAULT 0, " +
+  "reputation_weight REAL NOT NULL DEFAULT 0.1 CHECK (reputation_weight BETWEEN 0.05 AND 1.0), " +
+  "computed_at TEXT NOT NULL)";
+
+export const VOTER_REPUTATION_WEIGHT_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_voter_reputation_weight ON voter_reputation(reputation_weight DESC)";
+
 export const POSSE_SYNDICATIONS_TABLE_DDL =
   "CREATE TABLE IF NOT EXISTS posse_syndications (" +
   "id TEXT PRIMARY KEY, " +
