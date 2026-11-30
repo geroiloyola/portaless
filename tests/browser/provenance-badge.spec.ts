@@ -82,8 +82,12 @@ test("provenance: crear publicación firma evento, badge visible, history 200 y 
     return res.status;
   }, draftSlug);
   expect(draftApi).toBe(404);
-  const draftHistory = await page.goto(`/blog/${draftSlug}/history`);
-  expect(draftHistory?.status()).toBe(404);
+  // history del draft via fetch (page.goto a un 404 loguea console error)
+  const draftHistory = await page.evaluate(async (s) => {
+    const res = await fetch(`/blog/${encodeURIComponent(s)}/history`);
+    return res.status;
+  }, draftSlug);
+  expect(draftHistory).toBe(404);
 
   expect(cspViolations, cspViolations.join("\n")).toEqual([]);
   expect(pageErrors, pageErrors.join("\n")).toEqual([]);
