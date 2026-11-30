@@ -331,6 +331,63 @@ describe("hybrid desktop pinned nav, exploreShowNetwork & ThemePack consistency"
     expect(customTheme).toEqual({ name: "geroi-editorial", css: "" });
     expect(resolveEcosystemPageThemeModes("geroi-editorial")).toBeUndefined();
   });
+
+  it("portaless-theme-init.js and portaless-shell.js inherit prefers-color-scheme and listen for live OS changes unless overridden", async () => {
+    const { runInNewContext } = await import("node:vm");
+    const initCode = readFileSync(join(root, "public/portaless-theme-init.js"), "utf8");
+    const shellCode = readFileSync(join(root, "public/portaless-shell.js"), "utf8");
+
+    expect(shellCode).toContain("readStoredTheme()");
+    expect(shellCode).toContain("applyDualMeta(sysDark)");
+
+    const attrs: Record<string, string> = {};
+    const store: Record<string, string> = {};
+    let mqMatches = true;
+    const listeners: Array<() => void> = [];
+
+    const ctx = {
+      document: {
+        documentElement: {
+          setAttribute: (k: string, v: string) => { attrs[k] = v; },
+          getAttribute: (k: string) => attrs[k] ?? null,
+        },
+        querySelector: (sel: string) => {
+          if (sel === 'meta[name="portaless-theme-light"]') return { getAttribute: () => "--bg:#fff" };
+          if (sel === 'meta[name="portaless-theme-dark"]') return { getAttribute: () => "--bg:#000" };
+          return null;
+        },
+      },
+      localStorage: {
+        getItem: (k: string) => store[k] ?? null,
+        setItem: (k: string, v: string) => { store[k] = v; },
+      },
+      window: {
+        matchMedia: () => ({
+          get matches() { return mqMatches; },
+          addEventListener: (_ev: string, fn: () => void) => { listeners.push(fn); },
+        }),
+      },
+    };
+
+    runInNewContext(initCode, ctx);
+    expect(attrs["data-theme"]).toBe("dark");
+    expect(attrs["style"]).toBe("--bg:#000");
+
+    // OS switches to light -> follows automatically when no manual override in localStorage
+    mqMatches = false;
+    listeners.forEach((fn) => fn());
+    expect(attrs["data-theme"]).toBe("light");
+    expect(attrs["style"]).toBe("--bg:#fff");
+
+    // Manual override in localStorage blocks automatic OS switch
+    store["portaless-theme"] = "dark";
+    attrs["data-theme"] = "dark";
+    attrs["style"] = "--bg:#000";
+    mqMatches = false;
+    listeners.forEach((fn) => fn());
+    expect(attrs["data-theme"]).toBe("dark");
+    expect(attrs["style"]).toBe("--bg:#000");
+  });
 });
 
 

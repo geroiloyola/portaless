@@ -37,9 +37,11 @@ jobs:
       - name: Run Portaless Core Upgrade
         id: upgrade
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_VERSION: ${{ inputs.target_version }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
+          set -o pipefail
           ARGS=(--version "${TARGET_VERSION:-latest}" --json)
           if [ "$DRY_RUN" = "true" ]; then
             ARGS+=(--dry-run)

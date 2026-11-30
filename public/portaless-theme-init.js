@@ -7,22 +7,34 @@
   // Mejora progresiva del header: con JS el menu (=) y el popover (...) colapsan;
   // sin JS la navegacion queda visible en linea.
   root.setAttribute("data-header-js", "");
-  try {
-    var t = localStorage.getItem("portaless-theme");
-    if (t === "dark" || t === "light") root.setAttribute("data-theme", t);
-  } catch (e) { /* sin storage: auto */ }
+  var mq = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+
+  function readStoredTheme() {
+    try {
+      var t = localStorage.getItem("portaless-theme");
+      return t === "dark" || t === "light" ? t : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function syncRootTheme() {
+    var stored = readStoredTheme();
+    var resolved = stored || (mq && mq.matches ? "dark" : "light");
+    root.setAttribute("data-theme", resolved);
+  }
+
+  syncRootTheme();
 
   var lightMeta = document.querySelector('meta[name="portaless-theme-light"]');
   var darkMeta = document.querySelector('meta[name="portaless-theme-dark"]');
   var lightCss = lightMeta ? lightMeta.getAttribute("content") : null;
   var darkCss = darkMeta ? darkMeta.getAttribute("content") : null;
-  if (!lightCss && !darkCss) return;
-
-  var mq = typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-color-scheme: dark)")
-    : null;
 
   function applyDualTheme() {
+    if (!lightCss && !darkCss) return;
     var attr = root.getAttribute("data-theme");
     var isDark = attr === "dark" || (attr !== "light" && Boolean(mq && mq.matches));
     var css = isDark ? (darkCss || lightCss) : (lightCss || darkCss);
@@ -31,8 +43,14 @@
 
   applyDualTheme();
 
+  function onSystemSchemeChange() {
+    if (readStoredTheme()) return;
+    syncRootTheme();
+    applyDualTheme();
+  }
+
   if (mq && typeof mq.addEventListener === "function") {
-    mq.addEventListener("change", applyDualTheme);
+    mq.addEventListener("change", onSystemSchemeChange);
   }
   if (typeof MutationObserver === "function") {
     new MutationObserver(applyDualTheme).observe(root, {

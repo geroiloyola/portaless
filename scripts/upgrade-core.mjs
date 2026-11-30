@@ -91,17 +91,40 @@ function readJsonIfExists(filePath) {
   return JSON.parse(fs.readFileSync(filePath, "utf8"));
 }
 
-async function fetchReleaseTag(versionArg) {
+export async function fetchReleaseTag(
+  versionArg,
+  { fetchImpl = fetch, env = process.env, repo = UPSTREAM_REPO } = {}
+) {
   if (versionArg && versionArg !== "latest") {
     if (!isValidReleaseTag(versionArg)) {
       throw new Error(`Invalid release tag: ${versionArg}`);
     }
     return versionArg;
   }
-  const res = await fetch(`https://api.github.com/repos/${UPSTREAM_REPO}/releases/latest`, {
-    headers: { accept: "application/vnd.github+json", "user-agent": "portaless-core-updater" },
+  const token = (env?.GITHUB_TOKEN || env?.GH_TOKEN || "").trim();
+  const headers = {
+    accept: "application/vnd.github+json",
+    "user-agent": "portaless-core-updater",
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
+  };
+  const res = await fetchImpl(`https://api.github.com/repos/${repo}/releases/latest`, {
+    headers,
     signal: AbortSignal.timeout(10000),
   });
+  if (res.status === 403 || res.status === 429) {
+    const webRes = await fetchImpl(`https://github.com/${repo}/releases/latest`, {
+      headers: { "user-agent": "portaless-core-updater" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(10000),
+    });
+    const targetUrl = webRes.headers?.get?.("location") || webRes.url || "";
+    const match = /\/releases\/tag\/([^/?#]+)/.exec(targetUrl);
+    const fallbackTag = match ? decodeURIComponent(match[1]).trim() : "";
+    if (isValidReleaseTag(fallbackTag)) {
+      return fallbackTag;
+    }
+    throw new Error(`Failed to fetch latest release metadata (HTTP ${res.status})`);
+  }
   if (!res.ok) {
     throw new Error(`Failed to fetch latest release metadata (HTTP ${res.status})`);
   }
@@ -252,7 +275,12 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(`[portaless:upgrade] ERROR: ${err?.message || err}`);
-  process.exit(1);
-});
+const isDirectRun =
+  Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error(`[portaless:upgrade] ERROR: ${err?.message || err}`);
+    process.exit(1);
+  });
+}

@@ -90,9 +90,25 @@ document.addEventListener("click", function (e) {
     }
   }
 
+  function readStoredTheme() {
+    try {
+      var t = localStorage.getItem("portaless-theme");
+      return t === "dark" || t === "light" ? t : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
   syncToggleButtons();
   if (mq && typeof mq.addEventListener === "function") {
-    mq.addEventListener("change", syncToggleButtons);
+    mq.addEventListener("change", function () {
+      if (!readStoredTheme()) {
+        var sysDark = Boolean(mq.matches);
+        root.setAttribute("data-theme", sysDark ? "dark" : "light");
+        applyDualMeta(sysDark);
+      }
+      syncToggleButtons();
+    });
   }
 
   document.addEventListener("click", function (e) {

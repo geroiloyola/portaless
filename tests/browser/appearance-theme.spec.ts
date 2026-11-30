@@ -134,13 +134,14 @@ test("toggle oscuro: data-theme=dark aplica la paleta oficial oscura y auto la r
   const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bodyBg).toBe(hexToRgb("#261C15"));
 
-  // Volver a auto: sin data-theme, manda la preferencia del SO (light
-  // en el runner) -> paleta clara otra vez.
+  // Volver a auto: hereda la preferencia del SO (light en el runner) ->
+  // data-theme="light" y paleta clara otra vez.
   await login(page);
   await page.goto("/admin/appearance");
   await expect(page.locator("#ap-root")).toBeVisible();
   await page.selectOption("#ap-theme", "auto");
   await page.goto(SKIN_WITNESS_URL);
   await page.waitForLoadState("networkidle");
-  expect(await page.evaluate(() => document.documentElement.hasAttribute("data-theme"))).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBe("light");
+  expect(await varOf(page, "--bg")).toBe("#f7f7f2");
 });
