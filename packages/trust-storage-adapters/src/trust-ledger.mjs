@@ -48,6 +48,23 @@ export function parsePaymentHeader(header) {
 }
 
 const RECEIPT_RE = /^[A-Za-z0-9_-]{16,}$/;
+const HASH_RE = /^[0-9a-f]{64}$/;
+
+/** Fixed 32-byte comparison; no early exit based on digest contents. All
+ * stored candidates are visited. JS engines do not promise cycle-level timing,
+ * so this is constant-work Web-API-compatible code, not a timing proof.
+ */
+export function matchesMcpTokenHash(hash, candidates) {
+  if (typeof hash !== "string" || !HASH_RE.test(hash) || !candidates) return false;
+  let found = 0;
+  for (const candidate of candidates) {
+    if (typeof candidate !== "string" || !HASH_RE.test(candidate)) continue;
+    let difference = 0;
+    for (let i = 0; i < 64; i++) difference |= hash.charCodeAt(i) ^ candidate.charCodeAt(i);
+    found |= Number(difference === 0);
+  }
+  return found !== 0;
+}
 
 /**
  * Evalua el acceso al ledger. bearerTokenHash es el sha256 hex del bearer
@@ -56,13 +73,10 @@ const RECEIPT_RE = /^[A-Za-z0-9_-]{16,}$/;
  */
 export function evaluateLedgerAccess({ paywall, bearerTokenHash = null, paymentHeader = null, mcpTokenHashes = null }) {
   if (!paywall || paywall.enabled !== true) return { allow: true, via: "open" };
-  if (bearerTokenHash && mcpTokenHashes && mcpTokenHashes.has(bearerTokenHash)) {
+  if (matchesMcpTokenHash(bearerTokenHash, mcpTokenHashes)) {
     return { allow: true, via: "mcp-token" };
   }
-  const pay = parsePaymentHeader(paymentHeader);
-  if (pay && pay.scheme === paywall.scheme && RECEIPT_RE.test(pay.receipt)) {
-    return { allow: true, via: "payment" };
-  }
+  // Parsing or a caller-supplied boolean is never settlement verification.
   return { allow: false, reason: "payment_required", scheme: paywall.scheme, priceSats: paywall.priceSats };
 }
 
@@ -125,7 +139,7 @@ class BaseTrustLedgerStore {
 
   async attestations() {
     return this.all(
-      "SELECT iss, sub, category, val, iat FROM community_attestations WHERE category = ? ORDER BY iat DESC LIMIT 2000",
+      "SELECT iss, jti, sub, category, val, iat FROM community_attestations WHERE category = ? ORDER BY iat DESC, jti DESC, iss ASC LIMIT 2000",
       [CERTIFICATION_CATEGORY]
     );
   }
@@ -169,7 +183,7 @@ class BaseTrustLedgerStore {
     const weights = {};
     for (const r of reps) if (r?.did) weights[r.did] = Number(r.reputation_weight ?? 0.1);
     const actorMap = {};
-    for (const a of actors) if (a?.did) actorMap[a.did] = { type: a.type, displayName: a.display_name };
+    for (const a of actors) if (a?.did) actorMap[a.did] = { type: a.type, displayName: a.display_name, verification: a.verification };
     const witnessBySubject = new Map();
     for (const w of witnesses) {
       if (!w?.subject_did) continue;
@@ -268,7 +282,7 @@ export async function createTrustLedgerStore(env = {}) {
  * Lee el ledger completo y evalua el acceso. Devuelve { access, payload }.
  * Sin DB -> access allow (open) con ledger vacio (sitio estatico puro).
  */
-export async function readTrustLedger(env, { scope = "all", limit, offset, bearerTokenHash = null, paymentHeader = null, nowMs = Date.now() } = {}) {
+export async function readTrustLedger(env, { scope = "all", limit, offset, bearerTokenHash = null, paymentHeader = null, nowMs = Date.now(), paymentContext = null } = {}) {
   const store = await createTrustLedgerStore(env);
   if (!store) {
     return {
@@ -279,12 +293,26 @@ export async function readTrustLedger(env, { scope = "all", limit, offset, beare
   }
   try {
     const [settings, mcpTokenHashes] = await Promise.all([store.trustSettings(), store.mcpTokenHashes().catch(() => new Set())]);
-    const access = evaluateLedgerAccess({
+    let access = evaluateLedgerAccess({
       paywall: settings.paywall,
       bearerTokenHash,
       paymentHeader,
       mcpTokenHashes,
     });
+    if (!access.allow && typeof env?.TRUST_LEDGER_PAYMENT_VERIFIER?.verify === "function") {
+      const payment = parsePaymentHeader(paymentHeader);
+      if (payment && payment.scheme === settings.paywall.scheme && RECEIPT_RE.test(payment.receipt)) {
+        try {
+          // Trusted host binding, not site_settings or untrusted request data.
+          // The adapter must verify settlement, audience, price and one-use
+          // admission atomically. Exceptions/unavailability stay denied.
+          const verified = await env.TRUST_LEDGER_PAYMENT_VERIFIER.verify({
+            ...payment, priceSats: settings.paywall.priceSats, scope, paymentContext, nowMs,
+          });
+          if (verified === true) access = { allow: true, via: "payment" };
+        } catch { /* fail closed, never log receipt or verifier errors */ }
+      }
+    }
     if (!access.allow) return { access, payload: null, store };
     const [catalog, reputation] = await Promise.all([store.catalog(nowMs), store.reputation()]);
     return {
