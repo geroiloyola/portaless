@@ -25,6 +25,8 @@ import { t } from "../../src/lib/i18n.ts";
 import { renderPublicHeaderHtml } from "../../src/lib/public-shell.ts";
 import { readProvenancePolicy, readPublicationProvenance } from "../_shared/provenance-policy.js";
 import { displayProvenance } from "../../src/lib/provenance-policy-core.mjs";
+import { readNodeTrust } from "../_shared/node-certificates.js";
+import { renderNodeTrustHtml } from "../../src/lib/node-trust-render.ts";
 
 function renderSyndicationHtml(syndications, lang) {
   const synced = (syndications ?? []).filter(
@@ -71,7 +73,7 @@ function renderWebmentionsHtml(webmentions, lang) {
   return `<section class="pub-webmentions" aria-label="${escapeHtml(heading)}"><h2>${escapeHtml(heading)}</h2><ul class="wm-list">${items}</ul></section>`;
 }
 
-function renderPublicationHtml(pub, request, env, syndications = [], webmentions = [], provenanceState = null, certification = null, showProvenance = true) {
+function renderPublicationHtml(pub, request, env, syndications = [], webmentions = [], provenanceState = null, certification = null, showProvenance = true, nodeTrust = null) {
   const lang = pub.lang === "en" ? "en" : "es";
   const title = escapeHtml(pub.title);
   const description = escapeHtml(pub.description || "");
@@ -158,6 +160,7 @@ ${headerHtml}
       <a href="https://github.com/geroiloyola/portaless" target="_blank" rel="noopener noreferrer">${escapeHtml(t(SITE_LANG, "footer.poweredBy"))}</a>
     </nav>
     <p class="footer-note">${escapeHtml(t(SITE_LANG, "footer.promise"))}</p>
+    ${renderNodeTrustHtml(nodeTrust)}
   </div>
 </footer>
 </body>
@@ -234,7 +237,7 @@ export async function onRequestGet(context) {
     );
   }
 
-  const html = renderPublicationHtml(pub, request, env, syndications, webmentions, provenanceState, certification, showProvenance);
+  const html = renderPublicationHtml(pub, request, env, syndications, webmentions, provenanceState, certification, showProvenance, await readNodeTrust(env));
   return withSecurityHeaders(
     new Response(html, {
       status: 200,

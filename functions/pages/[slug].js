@@ -30,6 +30,8 @@ import { createProvenanceStore } from "../_shared/provenance-store.js";
 import { deriveProvenanceState } from "../../src/lib/provenance-core.mjs";
 import { renderProvenanceBadgeHtml, renderCertificationBadgeHtml } from "../../src/lib/publications.ts";
 import { computeCertificationForTarget } from "../_shared/certification-runtime.js";
+import { readNodeTrust } from "../_shared/node-certificates.js";
+import { renderNodeTrustHtml } from "../../src/lib/node-trust-render.ts";
 import { publicOriginFromEnv } from "../_shared/public-origin.js";
 import { validatePageLayout } from "@portaless/visual-elements/page-schema";
 import { renderPage } from "@portaless/visual-elements/render";
@@ -208,7 +210,7 @@ function esc(value) {
   );
 }
 
-export function renderShell(layout, bodyHtml, request, { preview = false, revisionHistory = null, publicOrigin = null, canonicalPath = null, provenanceFooter = "" } = {}) {
+export function renderShell(layout, bodyHtml, request, { preview = false, revisionHistory = null, publicOrigin = null, canonicalPath = null, provenanceFooter = "", nodeTrust = null } = {}) {
   const title = esc(layout.title || layout.slug);
   const description = esc(layout.description || "");
   const resolvedPath = canonicalPath ?? `/pages/${encodeURIComponent(layout.slug)}`;
@@ -298,6 +300,7 @@ ${historyHtml}
     <p class="footer-note">
       ${t(SITE_LANG, "footer.promise")}
     </p>
+    ${preview ? "" : renderNodeTrustHtml(nodeTrust)}
   </div>
 </footer>
 </body>
@@ -389,6 +392,7 @@ export async function renderDynamicPageResponse(
         publicOrigin: publicOriginFromEnv(env),
         canonicalPath,
         provenanceFooter,
+        nodeTrust: await readNodeTrust(env),
       });
   return new Response(html, {
     status: 200,

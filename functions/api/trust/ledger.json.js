@@ -17,6 +17,8 @@
 import { withSecurityHeaders } from "../../_shared/security-headers.js";
 import { sha256Hex } from "../../../src/lib/ed25519-signing-core.mjs";
 import { emitActivity } from "@portaless/dashboard/activity";
+import { readNodeTrust } from "../../_shared/node-certificates.js";
+import { readProvenancePolicy } from "../../_shared/provenance-policy.js";
 import {
   readTrustLedger,
   parseBearerToken,
@@ -108,5 +110,5 @@ export async function onRequestGet(context) {
     );
   }
 
-  return json(payload, 200, { "cache-control": "public, max-age=60" });
+  return json({ ...payload, nodeTrust: await readNodeTrust(env), provenancePolicy: await readProvenancePolicy(env) });
 }

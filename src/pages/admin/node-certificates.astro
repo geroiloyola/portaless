@@ -1,0 +1,46 @@
+---
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import { NODE_CERTIFICATE_DISCLAIMER } from "../../lib/node-certificate-core.mjs";
+---
+<BaseLayout title="Certificados del nodo">
+  <h1>Certificados del nodo</h1>
+  <p>Registro local extensible: varios certificadores acreditados pueden coexistir. No se concede confianza por nombre de marca. Cada certificado se verifica offline con Ed25519 y debe corresponder al DID de este nodo.</p>
+  <p>{NODE_CERTIFICATE_DISCLAIMER}</p>
+  <form id="node-certificates-form">
+    <label for="node-certificate-config">Registro y certificados JSON (trustedCertifierDids, certificates)</label>
+    <textarea id="node-certificate-config" rows="16" maxlength="131072" spellcheck="false"></textarea>
+    <button type="submit">Verificar y guardar en el historial firmado</button>
+  </form>
+  <p id="node-certificates-status" role="status">Requiere un nodo con identidad y sesión Admin. En GitHub Pages esta función no está disponible.</p>
+</BaseLayout>
+<script>
+  import { adminRuntime } from "../../lib/admin-runtime";
+  const form = document.getElementById("node-certificates-form") as HTMLFormElement;
+  const field = document.getElementById("node-certificate-config") as HTMLTextAreaElement;
+  const status = document.getElementById("node-certificates-status")!;
+  const endpoint = `${import.meta.env.BASE_URL}admin/api/node-certificates`;
+  form.hidden = true;
+  void adminRuntime().then(async (identity) => {
+    if (identity?.role !== "admin") return;
+    const response = await fetch(endpoint);
+    if (!response.ok) return;
+    const { config, nodeTrust } = await response.json();
+    field.value = JSON.stringify(config, null, 2);
+    status.textContent = `${nodeTrust.subjectDid || "Sin identidad"} · ${nodeTrust.tier}`;
+    form.hidden = false;
+  }).catch(() => {});
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const config = JSON.parse(field.value);
+      const response = await fetch(endpoint, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(config) });
+      const result = await response.json();
+      status.textContent = response.ok ? `Configuración verificada y registrada · ${result.nodeTrust.tier}` : `No aplicado: ${result.reason || result.error}`;
+    } catch { status.textContent = "JSON inválido o nodo no disponible."; }
+  });
+</script>
+<style>
+  form { display: grid; gap: 1rem; max-width: 60rem; }
+  textarea { min-width: 0; width: 100%; padding: 1rem; background: var(--panel-bg); color: var(--text); border: 1px solid var(--panel-border); border-radius: var(--radius-input); }
+  button { min-height: 44px; background: var(--panel-bg); color: var(--text); border: 1px solid var(--panel-border); border-radius: var(--radius-button); cursor: pointer; }
+</style>

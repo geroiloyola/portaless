@@ -34,6 +34,7 @@ import { ROUTES } from "../src/lib/routes.ts";
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
 import { readProvenancePolicy } from "./_shared/provenance-policy.js";
 import { provenanceClaimsText } from "../src/lib/provenance-policy-core.mjs";
+import { readNodeTrust } from "./_shared/node-certificates.js";
 
 const MAX_DB_PAGES = 200;
 
@@ -71,7 +72,7 @@ export async function onRequestGet(context) {
   const policy = await readProvenancePolicy(env);
   const text = original.includes("<!-- portaless:ai-input-blocked -->") && policy.enabled && policy.displayPublic
     ? original
-    : `${original}\n\n## Node claims\n${provenanceClaimsText(policy)}\n`;
+    : `${original}\n\n## Node claims\n${provenanceClaimsText(policy)}\nNode certificate: ${JSON.stringify(await readNodeTrust(env))}\n`;
   // El site URL en runtime puede diferir del build (proxy, dominio
   // propio): PORTALESS_SITE_URL manda si esta; si no, el origen pedido.
   const siteUrl = env.PORTALESS_SITE_URL || new URL(request.url).origin;

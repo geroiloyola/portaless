@@ -25,6 +25,7 @@ import { createSiteIdentityStore, createSiteAtprotoLinksStore } from "@portaless
 import { buildDidDocument } from "@verared/apw/did-apw";
 import { publicJwkMembers } from "@verared/apw/did-apw";
 import { readProvenancePolicy } from "../_shared/provenance-policy.js";
+import { readNodeTrust } from "../_shared/node-certificates.js";
 
 const SITE_ID = "default";
 
@@ -63,7 +64,9 @@ export async function onRequestGet(context) {
 
   const alsoKnownAs = await loadAlsoKnownAs(env);
   const didDocument = buildDidDocument(identity.did, publicKeyJwk, { alsoKnownAs });
-  didDocument.portalessClaims = { provenancePolicy: await readProvenancePolicy(env) };
+  const nodeTrust = await readNodeTrust(env);
+  didDocument.portalessClaims = { provenancePolicy: await readProvenancePolicy(env), nodeTrust };
+  didDocument.nodeCertificates = nodeTrust.certificates;
   return new Response(JSON.stringify(didDocument), {
     status: 200,
     headers: {

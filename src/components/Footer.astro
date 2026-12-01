@@ -21,6 +21,7 @@
 import { t, type Locale } from "../lib/i18n";
 import { SITE_LANG } from "../lib/site-lang";
 import { ROUTES } from "../lib/routes";
+import NodeCertificateStatus from "./NodeCertificateStatus.astro";
 
 interface Props {
   locale?: Locale;
@@ -46,5 +47,6 @@ const shopLabel = locale === "es" ? "Tienda" : "Shop";
     <p class="footer-note">
       {t(locale, "footer.promise")}
     </p>
+    <NodeCertificateStatus />
   </div>
 </footer>
