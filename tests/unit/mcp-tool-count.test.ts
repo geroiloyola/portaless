@@ -33,8 +33,8 @@ const DOCS = [
 ];
 
 describe("conteo de tools MCP: server.ts es la fuente de verdad", () => {
-  it("cada registro compartido/directo corresponde a una tool y el total es 19", () => {
-    expect(TOOL_COUNT).toBe(19);
+  it("cada registro compartido/directo corresponde a una tool y el total es 20", () => {
+    expect(TOOL_COUNT).toBe(20);
     // Sin duplicados: dos register de la misma tool seria un bug.
     expect(new Set(registered).size).toBe(registered.length);
   });
