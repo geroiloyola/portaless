@@ -2,6 +2,7 @@ import { defineCollection, z } from "astro:content";
 import { glob } from "astro/loaders";
 import { docsLoader } from "./lib/docs-loader.mjs";
 import { getSiteProfileConfig } from "./lib/site-profile.mjs";
+import { AGENT_RUNTIME_RE } from "./lib/provenance-policy-core.mjs";
 
 const siteProfile = getSiteProfileConfig(process.env);
 
@@ -35,6 +36,9 @@ const posts = defineCollection({
         type: z.enum(["manual", "auto", "revisada", "organizacion", "comunidad"]),
         dids: z.array(z.string()).default([]),
         agentName: z.string().optional(),
+        agentRuntime: z.string().max(512).regex(AGENT_RUNTIME_RE).optional(),
+        generatedAt: z.string().datetime().optional(),
+        display: z.boolean().optional(),
         reviewedBy: z.string().optional(),
         head: z.string().optional(),
       })

@@ -10,6 +10,7 @@ import { ROUTES } from "../src/lib/routes.ts";
 import { computeExploreRanking, normalizeExploreKey } from "./_shared/explore-ranking.js";
 import { computeCertification, certificationSummary, targetSubVariants } from "@portaless/trust-storage-adapters/certification-core";
 import { withSecurityHeaders } from "./_shared/security-headers.js";
+import { readProvenancePolicy, readPublicationProvenance } from "./_shared/provenance-policy.js";
 
 const MAX_SIGNAL_ROWS = 2000;
 const MAX_VOTE_ROWS = 5000;
@@ -163,7 +164,7 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
     const keys = variants.map((v) => normalizeExploreKey(v)).filter(Boolean);
     if (keys.length === 0) continue;
     for (const key of keys) {
-      provenanceByKey[key] = { status: pub.provenance ?? "manual", head: pub.provenance_head ?? null };
+      provenanceByKey[key] = { ...(await readPublicationProvenance(env, pub.slug) ?? {}), status: pub.provenance ?? "manual", head: pub.provenance_head ?? null };
     }
     if (certBudget > 0) {
       certBudget -= 1;
@@ -210,6 +211,7 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
 
   return {
     ...ranking,
+    provenancePolicy: await readProvenancePolicy(env),
     federatedItems,
   };
 }

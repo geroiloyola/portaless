@@ -29,6 +29,7 @@ export async function isPageTargetLive(env, slug) {
       if (!row) return false;
       let layout = null;
       try { layout = JSON.parse(row.layout_json || "{}"); } catch { layout = {}; }
+      if (layout?.publishAt && (!Number.isFinite(Date.parse(layout.publishAt)) || Date.parse(layout.publishAt) > Date.now())) return false;
       return isPubliclyPublishable({
         slug: row.slug,
         draft: Boolean(layout?.status === "draft" || layout?.draft),
@@ -42,6 +43,7 @@ export async function isPageTargetLive(env, slug) {
         if (!row) return false;
         let layout = null;
         try { layout = JSON.parse(row.layout_json || "{}"); } catch { layout = {}; }
+        if (layout?.publishAt && (!Number.isFinite(Date.parse(layout.publishAt)) || Date.parse(layout.publishAt) > Date.now())) return false;
         return isPubliclyPublishable({
           slug: row.slug,
           draft: Boolean(layout?.status === "draft" || layout?.draft),

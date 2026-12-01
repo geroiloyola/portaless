@@ -21,7 +21,7 @@ export const GET: APIRoute = async ({ site }) => {
   const postLinks = posts.map((post) => ({
     title: post.data.title,
     url: url(`/blog/${post.id}.md`),
-    note: post.data.description,
+    note: [post.data.description, post.data.provenance ? `Declared provenance: ${JSON.stringify(post.data.provenance)}` : ""].filter(Boolean).join(" · "),
   }));
 
   const pageLinks = loadContentPages(profile.id).map((page) => ({

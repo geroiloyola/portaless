@@ -15,6 +15,7 @@ import { readBodyLimited, RequestBodyTooLargeError } from "../../../_shared/read
 import { PUBLICATION_SLUG_RE, validatePublicationInput } from "../../../_shared/publications.js";
 import { createPublicationsStore } from "../../../_shared/publications-store.js";
 import { recordPublicationProvenance } from "../../../_shared/provenance-hooks.js";
+import { readPublicationProvenance, savePublicationProvenance } from "../../../_shared/provenance-policy.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -48,6 +49,7 @@ export async function onRequestGet(context) {
   try {
     const publication = await store.getBySlug(slug);
     if (!publication) return json({ error: "not_found" }, 404);
+    publication.provenanceMetadata = await readPublicationProvenance(env, slug);
     return json({ publication }, 200);
   } finally {
     store.db?.close?.();
@@ -118,11 +120,13 @@ export async function onRequestPut(context) {
     });
     if (!publication) return json({ error: "not_found" }, 404);
     // v21: evento de provenance firmado por la llave del nodo.
+    await savePublicationProvenance(env, slug, check.value.provenance);
+    publication.provenanceMetadata = await readPublicationProvenance(env, slug);
     await recordPublicationProvenance(
       env,
       slug,
       publication.status === "published" && existing.status !== "published" ? "publish" : "edit",
-      { metadata: { by: userId } }
+      { metadata: publication.provenanceMetadata ?? {} }
     );
     return json({ ok: true, publication }, 200);
   } finally {

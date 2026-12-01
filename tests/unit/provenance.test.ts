@@ -243,7 +243,8 @@ describe("provenance store (SQLite) + endpoints fail-closed", () => {
 
     const ok = await req("publication:post-live");
     expect(ok.status).toBe(200);
-    expect(ok.headers.get("cache-control")).toContain("public, max-age=60");
+    // Visibility and opt-out may change immediately after this read.
+    expect(ok.headers.get("cache-control")).toBe("no-store");
     const bodyText = await ok.text();
     expect(bodyText).not.toContain("SECRET_AUTHOR_ID_123");
     expect(bodyText).not.toContain("author_id");

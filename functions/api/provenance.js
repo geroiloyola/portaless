@@ -15,6 +15,7 @@ import { isPublicationLive } from "../_shared/publications.js";
 import { parseProvenanceTarget, verifyProvenanceChain } from "../../src/lib/provenance-core.mjs";
 import { isProvenanceTargetLive } from "../_shared/target-liveness.js";
 import { computeCertificationSummaryForTarget } from "../_shared/certification-runtime.js";
+import { readProvenancePolicy, readPublicationProvenance } from "../_shared/provenance-policy.js";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -25,7 +26,7 @@ function json(body, status = 200, extraHeaders = {}) {
       status,
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "cache-control": "public, max-age=60",
+        "cache-control": "no-store",
         ...extraHeaders,
       },
     })
@@ -74,6 +75,8 @@ export async function onRequestGet(context) {
     const certification = await computeCertificationSummaryForTarget(env, parsed.type, parsed.key);
 
     return json({
+      provenancePolicy: await readProvenancePolicy(env),
+      ...(parsed.type === "publication" ? { provenance: await readPublicationProvenance(env, parsed.key) } : {}),
       ...(certification ? { certification } : {}),
       target: { type: parsed.type, key: parsed.key },
       head,
@@ -88,6 +91,8 @@ export async function onRequestGet(context) {
       })),
       events: events.map((e) => ({
         event_id: e.event_id,
+        target_type: e.target_type,
+        target_key: e.target_key,
         prev_hash: e.prev_hash,
         event_hash: e.event_hash,
         signature: e.signature,

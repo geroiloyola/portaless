@@ -13,6 +13,7 @@ import { readBodyLimited, RequestBodyTooLargeError } from "../../_shared/read-bo
 import { validatePublicationInput } from "../../_shared/publications.js";
 import { createPublicationsStore, DUPLICATE_PUBLICATION_SLUG } from "../../_shared/publications-store.js";
 import { recordPublicationProvenance } from "../../_shared/provenance-hooks.js";
+import { savePublicationProvenance, readPublicationProvenance } from "../../_shared/provenance-policy.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -36,6 +37,7 @@ export async function onRequestGet(context) {
 
   try {
     const publications = await store.listAll();
+    for (const publication of publications) publication.provenanceMetadata = await readPublicationProvenance(env, publication.slug);
     return json({ publications }, 200);
   } finally {
     store.db?.close?.();
@@ -93,12 +95,14 @@ export async function onRequestPost(context) {
       updatedAt: nowIso,
       updatedBy: authorId,
     });
+    await savePublicationProvenance(env, publication.slug, check.value.provenance);
+    publication.provenanceMetadata = check.value.provenance ?? null;
     // v21: evento de provenance firmado por la llave del nodo (degrada en silencio).
     await recordPublicationProvenance(
       env,
       publication.slug,
       publication.status === "published" ? "publish" : "create",
-      { metadata: { by: authorId } }
+      { metadata: check.value.provenance ?? {} }
     );
     return json({ ok: true, publication }, 201);
   } catch (err) {
