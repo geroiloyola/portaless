@@ -26,7 +26,7 @@ describe("MCP interoperability profile", () => {
       },
       transportSecurity: { publicHttpsRequired: true, secure: true },
     });
-    expect(profile.toolCount).toBe(19);
+    expect(profile.toolCount).toBe(20);
     expect(profile.tools).toEqual([...MCP_TOOL_NAMES]);
     expect(JSON.stringify(profile)).not.toMatch(/pless_mcp_|Bearer ey/);
     expect(JSON.stringify(profile)).not.toMatch(/"apiKey"/);
@@ -51,7 +51,7 @@ describe("MCP interoperability profile", () => {
     expect(response.headers.get("content-type")).toContain("application/json");
     const body = await response.json();
     expect(body.endpoint.url).toBe("https://site.example/mcp");
-    expect(body.tools).toHaveLength(19);
+    expect(body.tools).toHaveLength(20);
     expect(JSON.stringify(body)).not.toContain("Bearer ey");
   });
 

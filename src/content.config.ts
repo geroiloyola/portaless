@@ -39,6 +39,16 @@ const posts = defineCollection({
         head: z.string().optional(),
       })
       .optional(),
+    // v22: certificacion comunitaria (eje ortogonal). Opcional: en sitios
+    // estaticos puros (GitHub Pages) se lee de aqui; con nodo (functions/)
+    // se calcula en vivo desde la DB y esto solo es metadata de respaldo.
+    certification: z
+      .object({
+        certified: z.boolean().default(false),
+        scoreOutOf10: z.number().min(0).max(10).optional(),
+        distinctIssuers: z.number().int().min(0).default(0),
+      })
+      .optional(),
   }),
 });
 

@@ -10,7 +10,13 @@ CREATE TABLE IF NOT EXISTS actors (
   verification TEXT,
   members_json TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  -- v22: verificacion de grupos (organizacion / comunidad). En bases viejas
+  -- las agrega la migracion v22 (ALTER TABLE idempotente via addColumns).
+  org_handle TEXT,
+  did_doc_url TEXT,
+  verified_at TEXT,
+  verification_proof_json TEXT
 );
 
 CREATE TABLE IF NOT EXISTS provenance_events (

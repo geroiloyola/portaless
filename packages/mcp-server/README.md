@@ -12,7 +12,7 @@ orden de desarrollo por commits en
 
 ## Estado
 
-Activo. El servidor registra 19 tools MCP: contenido, contexto acotado y
+Activo. El servidor registra 20 tools MCP: contenido, contexto acotado y
 flujo de propuestas/aprobación por revisión exacta. La auditoría por evento
 usa D1/SQLite append-only; el detalle y las decisiones de permisos están en
 [`docs/architecture/mcp-agents.md`](../../docs/architecture/mcp-agents.md).

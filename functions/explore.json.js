@@ -7,7 +7,8 @@ import { openSqlite } from "@portaless/sqlite-driver";
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
 import { isPublicationLive } from "../src/lib/publications.ts";
 import { ROUTES } from "../src/lib/routes.ts";
-import { computeExploreRanking } from "./_shared/explore-ranking.js";
+import { computeExploreRanking, normalizeExploreKey } from "./_shared/explore-ranking.js";
+import { computeCertification, certificationSummary, targetSubVariants } from "@portaless/trust-storage-adapters/certification-core";
 import { withSecurityHeaders } from "./_shared/security-headers.js";
 
 const MAX_SIGNAL_ROWS = 2000;
@@ -66,9 +67,12 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
   let pageRows = [];
   let pubRows = [];
   let fedRows = [];
+  let repRows = [];
+  let actorRows = [];
+  let certAttRows = [];
 
   if (env?.DB) {
-    [attestations, observations, contentVotes, pageRows, pubRows, fedRows] = await Promise.all([
+    [attestations, observations, contentVotes, pageRows, pubRows, fedRows, repRows, actorRows, certAttRows] = await Promise.all([
       queryD1(
         env.DB,
         "SELECT iss, site_id, sub, category, val, iat, received_at FROM community_attestations ORDER BY iat DESC LIMIT ?",
@@ -85,12 +89,15 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
         [MAX_VOTE_ROWS]
       ),
       queryD1(env.DB, "SELECT slug, layout_json FROM pages LIMIT ?", [MAX_PAGE_ROWS]),
-      queryD1(env.DB, "SELECT slug, status, publish_at FROM publications LIMIT ?", [MAX_PAGE_ROWS]),
+      queryD1(env.DB, "SELECT slug, status, publish_at, provenance, provenance_head, last_actor_type FROM publications LIMIT ?", [MAX_PAGE_ROWS]),
+      queryD1(env.DB, "SELECT did, reputation_weight FROM voter_reputation LIMIT ?", [5000]),
+      queryD1(env.DB, "SELECT did, type, display_name FROM actors LIMIT ?", [2000]),
       queryD1(
         env.DB,
         "SELECT i.id, i.peer_origin, i.peer_did, i.slug, i.url, i.title, i.description, i.flairs_json, i.published_at, i.verified_at, p.display_name AS peer_name FROM federated_items i JOIN federated_peers p ON p.id = i.peer_id WHERE p.status = 'active' ORDER BY i.published_at DESC LIMIT 50",
         []
       ),
+      queryD1(env.DB, "SELECT iss, sub, category, val, iat FROM community_attestations WHERE category = 'content_accuracy' ORDER BY iat DESC LIMIT ?", [MAX_SIGNAL_ROWS]),
     ]);
   } else if (env?.PORTALESS_SQLITE_PATH) {
     let db = null;
@@ -112,12 +119,15 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
         [MAX_VOTE_ROWS]
       );
       pageRows = querySqlite(db, "SELECT slug, layout_json FROM pages LIMIT ?", [MAX_PAGE_ROWS]);
-      pubRows = querySqlite(db, "SELECT slug, status, publish_at FROM publications LIMIT ?", [MAX_PAGE_ROWS]);
+      pubRows = querySqlite(db, "SELECT slug, status, publish_at, provenance, provenance_head, last_actor_type FROM publications LIMIT ?", [MAX_PAGE_ROWS]);
+      repRows = querySqlite(db, "SELECT did, reputation_weight FROM voter_reputation LIMIT ?", [5000]);
+      actorRows = querySqlite(db, "SELECT did, type, display_name FROM actors LIMIT ?", [2000]);
       fedRows = querySqlite(
         db,
         "SELECT i.id, i.peer_origin, i.peer_did, i.slug, i.url, i.title, i.description, i.flairs_json, i.published_at, i.verified_at, p.display_name AS peer_name FROM federated_items i JOIN federated_peers p ON p.id = i.peer_id WHERE p.status = 'active' ORDER BY i.published_at DESC LIMIT 50",
         []
       );
+      certAttRows = querySqlite(db, "SELECT iss, sub, category, val, iat FROM community_attestations WHERE category = 'content_accuracy' ORDER BY iat DESC LIMIT ?", [MAX_SIGNAL_ROWS]);
     } catch {
       attestations = [];
       observations = [];
@@ -125,6 +135,9 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
       pageRows = [];
       pubRows = [];
       fedRows = [];
+      repRows = [];
+      actorRows = [];
+      certAttRows = [];
     } finally {
       try {
         db?.close?.();
@@ -135,12 +148,41 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
   }
 
   const excludedKeys = collectExcludedKeys(pageRows, pubRows, nowMs);
+
+  // v22: señales de confianza verificable (F4 + certification + provenance).
+  const weights = {};
+  for (const r of repRows) if (r?.did) weights[r.did] = Number(r.reputation_weight ?? 0.1);
+  const actorMap = {};
+  for (const a of actorRows) if (a?.did) actorMap[a.did] = { type: a.type, displayName: a.display_name };
+  const provenanceByKey = {};
+  const certifications = {};
+  let certBudget = 50;
+  for (const pub of pubRows) {
+    if (!pub?.slug || !isPublicationLive({ status: pub.status, publishAt: pub.publish_at }, new Date(nowMs))) continue;
+    const variants = targetSubVariants("publication", pub.slug);
+    const keys = variants.map((v) => normalizeExploreKey(v)).filter(Boolean);
+    if (keys.length === 0) continue;
+    for (const key of keys) {
+      provenanceByKey[key] = { status: pub.provenance ?? "manual", head: pub.provenance_head ?? null };
+    }
+    if (certBudget > 0) {
+      certBudget -= 1;
+      const subAtt = certAttRows.filter((a) => a && variants.includes(String(a.sub ?? "")));
+      const cert = computeCertification({ attestations: subAtt, weights, actors: actorMap, witnessCount: 0 });
+      const summary = certificationSummary(cert);
+      for (const key of keys) certifications[key] = summary;
+    }
+  }
+
   const ranking = computeExploreRanking({
     attestations,
     observations,
     contentVotes,
     excludedKeys,
     nowMs,
+    reputations: repRows,
+    certifications,
+    provenanceByKey,
   });
 
   const federatedItems = fedRows.map((row) => {
@@ -173,7 +215,13 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
 }
 
 export async function onRequestGet(context) {
+  const url = new URL(context?.request?.url ?? "http://localhost/explore.json");
+  const sort = url.searchParams.get("sort");
   const payload = await buildExploreRankingPayload(context?.env || {});
+  if (sort === "trusted" || sort === "best") {
+    payload.sort = "trusted";
+    payload.order = payload.trustedOrder ?? [];
+  }
   const response = new Response(JSON.stringify(payload), {
     status: 200,
     headers: {

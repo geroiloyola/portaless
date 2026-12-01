@@ -1,4 +1,6 @@
 export { registerQueryUsageLogTool } from "./query-usage-log";
+export { registerTrustLedgerTool } from "./trust-ledger";
+export type { RegisterTrustLedgerToolDeps } from "./trust-ledger";
 export type { RegisterQueryUsageLogToolDeps } from "./query-usage-log";
 export { registerListPageComponentsTool } from "./list-page-components";
 export { registerCreatePageTool } from "./create-page";

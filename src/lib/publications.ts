@@ -240,6 +240,36 @@ export function renderProvenanceBadgeHtml(
   return `<p class="pub-provenance"><span class="badge"${didTitle}>${escapeHtml(label)}</span>${historyLink}</p>`;
 }
 
+/**
+ * Badge de certificacion comunitaria (v22, eje ortogonal a provenance).
+ * Regla honesta: solo cuando certified === true se muestra "Certificada ·
+ * X.X/10 · N DIDs" (nivel de revision comunitaria verificable, jamas un
+ * oraculo de verdad); si no, solo el conteo crudo de emisores (N atestaciones).
+ * CSP A-07: HTML escapado, sin inline JS/CSS.
+ */
+export function renderCertificationBadgeHtml(
+  cert: { certified?: boolean; scoreOutOf10?: number; distinctIssuers?: number } | null | undefined,
+  opts: { lang?: "es" | "en" } = {}
+): string {
+  if (!cert) return "";
+  const lang = opts.lang === "en" ? "en" : "es";
+  const n = Math.max(0, Math.trunc(Number(cert.distinctIssuers ?? 0)));
+  if (cert.certified === true) {
+    const score = (Number(cert.scoreOutOf10 ?? 0)).toFixed(1);
+    const label = lang === "en" ? `Certified · ${score}/10 · ${n} DIDs` : `Certificada · ${score}/10 · ${n} DIDs`;
+    const title =
+      lang === "en"
+        ? `Community review level, verifiable offline: ${n} distinct DIDs with reputation signed ${score}/10. Not a truth guarantee.`
+        : `Nivel de revisión comunitaria verificable offline: ${n} DIDs distintos con reputación firmaron ${score}/10. No es una garantía de veracidad.`;
+    return `<span class="badge badge-certified" title="${escapeHtml(title)}">${escapeHtml(label)}</span>`;
+  }
+  if (n > 0) {
+    const label = lang === "en" ? `${n} attestations` : `${n} atestaciones`;
+    return `<span class="badge">${escapeHtml(label)}</span>`;
+  }
+  return "";
+}
+
 export function renderRepostAttributionHtml(repostOf: PublicationRepostOf | null | undefined): string {
   if (!repostOf || !repostOf.url) return "";
   const label = escapeHtml(getRepostLabel(repostOf.kind));

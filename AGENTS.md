@@ -64,7 +64,7 @@ The per-module status table lives in one place only. Do not copy it here:
 - [`ROADMAP.md`](./ROADMAP.md) — what is shipped, partial or open today (read before proposing).
 - [`docs/README.md`](./docs/README.md) — documentation index and which repository owns what.
 
-Headline facts an agent must not contradict: the MCP server exposes 19 tools (stdio + HTTP); the Plugin SDK is consumed from `@portaless/plugin-sdk`; 5 plugin capabilities still return explicit `501` by design; the plugin HTTP installer is off by default.
+Headline facts an agent must not contradict: the MCP server exposes 20 tools (stdio + HTTP); the Plugin SDK is consumed from `@portaless/plugin-sdk`; 5 plugin capabilities still return explicit `501` by design; the plugin HTTP installer is off by default.
 
 ## What to read before proposing a new feature
 
@@ -146,7 +146,7 @@ packages/
   plugin-sdk/                 # MIT SDK for third-party plugin authors
   trust-layer/                # AI agent ID + SiteTrustScore + pay-per-crawl
   apw-resolver/               # Protocol APW reference implementation
-  mcp-server/                 # Native MCP server (19 tools)
+  mcp-server/                 # Native MCP server (20 tools)
   auth/                       # Login, roles, 2FA, OAuth, persistence
 functions/                    # Cloudflare Pages Functions (middlewares, APIs)
 server/                       # Self-hosted Node runtime (mirrors functions/)

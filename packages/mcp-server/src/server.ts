@@ -37,6 +37,7 @@ import { registerListThemesTool } from "./tools/list-themes";
 import { registerApplyThemeTool } from "./tools/apply-theme";
 import { registerListInstalledPluginsTool } from "./tools/list-installed-plugins";
 import { registerQueryUsageLogTool } from "./tools/query-usage-log";
+import { registerTrustLedgerTool } from "./tools/trust-ledger";
 import { registerSiteContextTools } from "./tools/site-context";
 import { registerRevisionProposalTools } from "./tools/revision-proposals";
 import { SERVER_NAME, SERVER_VERSION } from "./metadata.js";
@@ -91,6 +92,12 @@ export function createPortalessMcpServer(deps: CreatePortalessMcpServerDeps): Mc
   // interno mas alla de list_page_components que no necesita ninguna).
   registerListPageComponentsTool(server, { elementCatalog: deps.elementCatalog });
   registerListThemesTool(server, { themes: deps.themes });
+  registerTrustLedgerTool(server, {
+    auditLog: deps.auditLog,
+    usageLedger: deps.usageLedger,
+    resolveAgent: deps.resolveAgent,
+    env: deps.env,
+  });
   registerQueryUsageLogTool(server, {
     usageLedger: deps.usageLedger,
     auditLog: deps.auditLog,

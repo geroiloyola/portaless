@@ -29,6 +29,26 @@
     "./provenance-anchor": {
       "types": "./src/provenance-anchor.ts",
       "import": "./src/provenance-anchor.ts"
+    },
+    "./ranking-math": {
+      "types": "./src/ranking-math.mjs",
+      "import": "./src/ranking-math.mjs"
+    },
+    "./trust-policy-core": {
+      "types": "./src/trust-policy-core.mjs",
+      "import": "./src/trust-policy-core.mjs"
+    },
+    "./voter-reputation-core": {
+      "types": "./src/voter-reputation-core.mjs",
+      "import": "./src/voter-reputation-core.mjs"
+    },
+    "./certification-core": {
+      "types": "./src/certification-core.mjs",
+      "import": "./src/certification-core.mjs"
+    },
+    "./trust-ledger": {
+      "types": "./src/trust-ledger.mjs",
+      "import": "./src/trust-ledger.mjs"
     }
   },
   "dependencies": {}

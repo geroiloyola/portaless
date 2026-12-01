@@ -72,6 +72,7 @@ describe("createPortalessMcpServer -- integracion con el SDK real (InMemoryTrans
       "delete_block",
       "get_page_context",
       "get_site_context",
+      "get_verified_trust_ledger",
       "grant_capability",
       "insert_block",
       "list_installed_plugins",

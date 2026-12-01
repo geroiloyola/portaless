@@ -2,13 +2,12 @@
 // Computes deterministic per-item scores from verified community_attestations
 // and witness_observations rows without side effects or I/O.
 
+import { wilsonLowerBound, round4 } from "@portaless/trust-storage-adapters/ranking-math";
+
+export { wilsonLowerBound };
+
 const DEFAULT_WINDOW_DAYS = 30;
 const MS_PER_DAY = 86_400_000;
-const WILSON_Z = 1.96;
-
-function round4(value) {
-  return Math.round(value * 10_000) / 10_000;
-}
 
 /**
  * Normalizes a target/route identifier so paths like "/pages/foo", "pages/foo",
@@ -38,21 +37,7 @@ export function normalizeExploreKey(raw) {
   return value.toLowerCase();
 }
 
-/**
- * Lower bound of Wilson score confidence interval for Bernoulli parameter.
- * Ensures an item with 1/1 positive signals ranks below 20/21 or 50/50.
- */
-export function wilsonLowerBound(positives, total, z = WILSON_Z) {
-  if (!Number.isFinite(positives) || !Number.isFinite(total) || total <= 0) return 0;
-  const clampedPos = Math.max(0, Math.min(positives, total));
-  const p = clampedPos / total;
-  const z2 = z * z;
-  const denom = 1 + z2 / total;
-  const center = p + z2 / (2 * total);
-  const margin = z * Math.sqrt((p * (1 - p) + z2 / (4 * total)) / total);
-  const lower = (center - margin) / denom;
-  return round4(Math.max(0, Math.min(1, lower)));
-}
+
 
 function parseTimestampMs(raw) {
   if (typeof raw === "number" && Number.isFinite(raw)) {
@@ -83,6 +68,8 @@ function ensureBucket(map, key) {
       witnessObservations: 0,
       witnesses: new Set(),
       issuers: new Set(),
+      repPositives: 0,
+      repTotal: 0,
       days: new Set(),
       minTs: Infinity,
       maxTs: -Infinity,
@@ -108,12 +95,28 @@ function recordTimestamp(bucket, tsMs) {
  *   excludedKeys?: Iterable<string>,
  *   nowMs?: number,
  *   windowDays?: number,
+ *   reputations?: Array<{ did?: string, reputation_weight?: number }> | Record<string, number>,
+ *   certifications?: Record<string, { certified?: boolean, scoreOutOf10?: number, distinctIssuers?: number } | null>,
+ *   provenanceByKey?: Record<string, { status?: string | null, head?: string | null } | null>,
  * }} input
  */
 export function computeExploreRanking(input = {}) {
   const attestations = Array.isArray(input.attestations) ? input.attestations : [];
   const observations = Array.isArray(input.observations) ? input.observations : [];
   const contentVotes = Array.isArray(input.contentVotes) ? input.contentVotes : [];
+  const reputations = input.reputations ?? [];
+  const repWeightOf = (did) => {
+    if (!did) return 0.1;
+    if (Array.isArray(reputations)) {
+      const row = reputations.find((r) => r?.did === did);
+      const w = Number(row?.reputation_weight);
+      return Number.isFinite(w) && w > 0 ? w : 0.1;
+    }
+    const w = Number(reputations[did]);
+    return Number.isFinite(w) && w > 0 ? w : 0.1;
+  };
+  const certifications = input.certifications ?? {};
+  const provenanceByKey = input.provenanceByKey ?? {};
   const nowMs = Number.isFinite(input.nowMs) ? input.nowMs : Date.now();
   const windowDays =
     Number.isFinite(input.windowDays) && input.windowDays > 0 ? input.windowDays : DEFAULT_WINDOW_DAYS;
@@ -148,6 +151,9 @@ export function computeExploreRanking(input = {}) {
     bucket.signals += 1;
     bucket.positives += quality;
     bucket.totalWeight += 1;
+    const w = repWeightOf(row.iss);
+    bucket.repTotal += w;
+    if (val >= 4) bucket.repPositives += w;
     // top weights recent window fully and older attestations at 0.5x
     bucket.topNet += inWindow ? net : net * 0.5;
     if (typeof row.iss === "string" && row.iss.trim()) {
@@ -190,9 +196,12 @@ export function computeExploreRanking(input = {}) {
     const bucket = ensureBucket(buckets, key);
     bucket.signals += 1;
     bucket.totalWeight += 1;
+    const w = repWeightOf(row.voter_did);
+    bucket.repTotal += w;
     if (voteVal === 1) {
       bucket.upvotes += 1;
       bucket.positives += 1;
+      bucket.repPositives += w;
       bucket.topNet += inWindow ? 1 : 0.5;
     } else {
       bucket.downvotes += 1;
@@ -224,6 +233,22 @@ export function computeExploreRanking(input = {}) {
         Math.log1p(b.witnessObservations + b.upvotes + b.downvotes)
     );
 
+    // Senal de confianza verificable (v22): wilson ponderado por F4 +
+    // certificacion comunitaria + provenance declarada. Deterministico.
+    const wilsonRep = wilsonLowerBound(b.repPositives, b.repTotal);
+    const cert = certifications[key] ?? null;
+    const certSignal = cert ? (cert.certified === true ? 1 : Math.min(0.5, (Number(cert.distinctIssuers ?? 0)) * 0.1)) : 0;
+    const prov = provenanceByKey[key] ?? null;
+    const provStatus = prov?.status ?? null;
+    const provSignal = !provStatus
+      ? 0.2
+      : provStatus === "revisada" || provStatus === "organizacion" || provStatus === "comunidad"
+        ? 1
+        : provStatus === "auto"
+          ? 0.7
+          : 0.3;
+    const trustScore = round4(0.45 * wilsonRep + 0.35 * certSignal + 0.2 * provSignal);
+
     items[key] = {
       top: round4(b.topNet),
       confidence: wilsonLowerBound(b.positives, b.totalWeight),
@@ -231,8 +256,19 @@ export function computeExploreRanking(input = {}) {
       signals: b.signals,
       upvotes: b.upvotes,
       downvotes: b.downvotes,
+      trust: {
+        provenanceStatus: provStatus,
+        certified: cert?.certified === true,
+        scoreOutOf10: cert?.scoreOutOf10 ?? null,
+        distinctIssuers: Number(cert?.distinctIssuers ?? 0),
+        trustScore,
+      },
     };
   }
+
+  const trustedOrder = Object.keys(items).sort(
+    (a, b) => (items[b].trust.trustScore - items[a].trust.trustScore) || a.localeCompare(b)
+  );
 
   const hasSignals = sortedKeys.length > 0;
   return {
@@ -241,5 +277,6 @@ export function computeExploreRanking(input = {}) {
     hasSignals,
     windowDays,
     items,
+    trustedOrder,
   };
 }
