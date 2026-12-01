@@ -14,6 +14,7 @@ import { validatePublicationInput } from "../../_shared/publications.js";
 import { createPublicationsStore, DUPLICATE_PUBLICATION_SLUG } from "../../_shared/publications-store.js";
 import { recordPublicationProvenance } from "../../_shared/provenance-hooks.js";
 import { savePublicationProvenance, readPublicationProvenance } from "../../_shared/provenance-policy.js";
+import { adminPublicationView } from "../../_shared/admin-publication-view.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -38,7 +39,7 @@ export async function onRequestGet(context) {
   try {
     const publications = await store.listAll();
     for (const publication of publications) publication.provenanceMetadata = await readPublicationProvenance(env, publication.slug);
-    return json({ publications }, 200);
+    return json({ publications: publications.map((pub) => adminPublicationView(pub, user)) }, 200);
   } finally {
     store.db?.close?.();
   }
@@ -104,7 +105,7 @@ export async function onRequestPost(context) {
       publication.status === "published" ? "publish" : "create",
       { metadata: check.value.provenance ?? {} }
     );
-    return json({ ok: true, publication }, 201);
+    return json({ ok: true, publication: adminPublicationView(publication, user) }, 201);
   } catch (err) {
     if (err?.message === DUPLICATE_PUBLICATION_SLUG) {
       return json({ error: "slug_conflict", message: `Ya existe una publicación con slug '${check.value.slug}'.` }, 409);

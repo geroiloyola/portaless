@@ -4,6 +4,7 @@ import { openSqlite } from "@portaless/sqlite-driver";
 import { resolveNodeSigner } from "./provenance-signer.js";
 import { canonicalJson, encodeBase64Url } from "../../src/lib/ed25519-signing-core.mjs";
 import { verifyNodeCertificate, deriveNodeTrustTier } from "../../src/lib/node-certificate-core.mjs";
+import { emitActivity } from "@portaless/dashboard/activity";
 
 export async function readNodeCertificateConfig(env) {
   const store = await createSiteSettingsStore(env);
@@ -53,4 +54,6 @@ export async function saveNodeCertificateConfig(env, config, subjectDid) {
   if (!store) throw new Error("storage_not_configured");
   try { await store.set("node_certificate_config", JSON.stringify(config)); }
   finally { store.db?.close?.(); }
+  try { await emitActivity(env, { kind: "node_certificate_config", actor: "node", subject: subjectDid, detail: `${config.certificates.length} certificates; ${config.trustedCertifierDids.length} accredited issuer DIDs` }); }
+  catch { /* The authoritative signed history was already persisted. */ }
 }

@@ -71,7 +71,7 @@ export async function onRequestGet(context) {
     status: 200,
     headers: {
       "content-type": "application/did+json",
-      "cache-control": "public, max-age=300",
+      "cache-control": "no-store",
       "access-control-allow-origin": "*",
     },
   });

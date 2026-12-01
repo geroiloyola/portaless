@@ -10,9 +10,10 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import { getCollection, render } from "astro:content";
 import { ecosystemPageTheme, ecosystemPageThemeModes } from "../../lib/ecosystem-theme";
 import { publishedPosts } from "../../lib/llms-txt";
+import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
 
 export async function getStaticPaths() {
-  const posts = publishedPosts(await getCollection("posts"));
+  const posts = publishedPosts(await getCollection("posts", ({ id, data }) => isPubliclyPublishable({ slug: id, draft: data.draft, visibility: data.private ? "private" : "public" })));
   return posts.map((post) => ({
     params: { slug: post.id },
     props: { post },

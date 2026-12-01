@@ -262,8 +262,6 @@ const base = import.meta.env.BASE_URL;
   import { adminRuntime } from "../../lib/admin-runtime";
   import {
     canCreatePublicationDraft,
-    canDeletePublication,
-    canEditPublication,
     canManageNodeAdmin,
     canPublishOrSchedule,
     canTriggerPosseSyndication,
@@ -305,7 +303,7 @@ const base = import.meta.env.BASE_URL;
     lang: "es" | "en";
     pubDate: string;
     publishAt?: string | null;
-    authorId?: string | null;
+    permissions?: { edit: boolean; delete: boolean };
     updatedAt: string;
   }
 
@@ -390,10 +388,10 @@ const base = import.meta.env.BASE_URL;
     const canNodeAdmin = canManageNodeAdmin(role);
     const canImg = canUploadImages(role);
     const canEditTarget = targetPub
-      ? canEditPublication(role, currentUser.id, targetPub)
+      ? targetPub.permissions?.edit === true
       : canDraft;
     const canDeleteTarget = targetPub
-      ? canDeletePublication(role, currentUser.id, targetPub)
+      ? targetPub.permissions?.delete === true
       : false;
 
     roleNoticeEl.hidden = false;

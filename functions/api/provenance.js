@@ -16,6 +16,7 @@ import { parseProvenanceTarget, verifyProvenanceChain } from "../../src/lib/prov
 import { isProvenanceTargetLive } from "../_shared/target-liveness.js";
 import { computeCertificationSummaryForTarget } from "../_shared/certification-runtime.js";
 import { readProvenancePolicy, readPublicationProvenance } from "../_shared/provenance-policy.js";
+import { hasPrivateProvenanceMetadata } from "../../src/lib/provenance-policy-core.mjs";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -73,6 +74,7 @@ export async function onRequestGet(context) {
 
     const head = events.length > 0 ? events[events.length - 1].event_hash : null;
     const certification = await computeCertificationSummaryForTarget(env, parsed.type, parsed.key);
+    const redacted = events.some((event) => hasPrivateProvenanceMetadata(event.metadata));
 
     return json({
       provenancePolicy: await readProvenancePolicy(env),
@@ -81,7 +83,9 @@ export async function onRequestGet(context) {
       target: { type: parsed.type, key: parsed.key },
       head,
       total,
-      chainValid: fullChain.valid,
+      chainValid: redacted ? null : fullChain.valid,
+      offlineVerifiable: !redacted,
+      ...(redacted ? { verificationNote: "Historical private account metadata withheld; original signed payloads are not published." } : {}),
       ...(fullChain.valid ? {} : { chainError: { reason: fullChain.reason, brokenAtIndex: fullChain.brokenAtIndex } }),
       actors: actors.map((a) => ({
         did: a.did,
@@ -100,7 +104,7 @@ export async function onRequestGet(context) {
         actor_type: e.actor_type,
         action: e.action,
         created_at: e.created_at,
-        ...(e.metadata ? { metadata: e.metadata } : {}),
+        ...(hasPrivateProvenanceMetadata(e.metadata) ? { metadataRedacted: true } : e.metadata ? { metadata: e.metadata } : {}),
       })),
       pagination: { limit, offset, total },
     });

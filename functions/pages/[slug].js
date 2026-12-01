@@ -233,17 +233,10 @@ export function renderShell(layout, bodyHtml, request, { preview = false, revisi
     ? `${lightCss ? `\n<meta name="portaless-theme-light" content="${esc(lightCss)}" />` : ""}${darkCss ? `\n<meta name="portaless-theme-dark" content="${esc(darkCss)}" />` : ""}`
     : "";
   const themeStyleAttr = themeCss ? ` style="${esc(themeCss)}"` : "";
-  const jsonLd = esc(JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "WebPage",
-    name: layout.title || layout.slug,
-    description: layout.description || undefined,
-    url: canonical,
-  }));
   const discoveryMeta = preview
     ? '<meta name="robots" content="noindex, nofollow, noarchive" />'
     : canonical ? `<link rel="canonical" href="${esc(canonical)}" />` : "";
-  const jsonLdScript = preview || !canonical ? "" : `<script type="application/ld+json">${jsonLd}</script>`;
+  const jsonLdLink = preview || !canonical ? "" : `<link rel="alternate" type="application/ld+json" href="/api/page-schema.json?slug=${encodeURIComponent(layout.slug)}" />`;
   const altLang = layout.alternateLang && typeof layout.alternateLang.code === "string" && typeof layout.alternateLang.href === "string"
     ? {
         hreflang: layout.alternateLang.code.toLowerCase(),
@@ -278,7 +271,7 @@ ${discoveryMeta}
 <link rel="stylesheet" href="/api/site-skin" />
 <script src="/portaless-theme-init.js"></script>
 <script src="/portaless-shell.js" defer></script>
-${jsonLdScript}
+${jsonLdLink}
 <link rel="stylesheet" href="/api/core-styles.css" />
 </head>
 <body>

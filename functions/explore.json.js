@@ -47,7 +47,8 @@ function collectExcludedKeys(pageRows, pubRows = [], nowMs = Date.now()) {
       layout = null;
     }
     const slug = row.slug.trim();
-    if (!layout || !isPubliclyPublishable({ ...layout, slug: layout.slug || slug })) {
+    if (!layout || layout.private === true || !isPubliclyPublishable({ ...layout, slug: layout.slug || slug }) || (layout.publishAt && (!Number.isFinite(Date.parse(layout.publishAt)) || Date.parse(layout.publishAt) > nowMs))) {
+      for (const variant of targetSubVariants("page", slug)) excluded.add(normalizeExploreKey(variant));
       excluded.add(`/${ROUTES.PAGES}/${slug}/`);
       excluded.add(`/${ROUTES.PAGES_LEGACY}/${slug}/`);
       excluded.add(`/${slug}/`);
@@ -56,6 +57,7 @@ function collectExcludedKeys(pageRows, pubRows = [], nowMs = Date.now()) {
   for (const pub of pubRows) {
     if (!pub || typeof pub.slug !== "string" || !pub.slug.trim()) continue;
     if (!isPublicationLive({ status: pub.status, publishAt: pub.publish_at }, now)) {
+      for (const variant of targetSubVariants("publication", pub.slug.trim())) excluded.add(normalizeExploreKey(variant));
       excluded.add(`/blog/${pub.slug.trim()}/`);
     }
   }
@@ -159,6 +161,13 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
   const provenanceByKey = {};
   const nodeTrust = await readNodeTrust(env, nowMs);
   const nodeTrustByKey = {};
+  for (const page of pageRows) {
+    if (!page?.slug) continue;
+    for (const variant of targetSubVariants("page", page.slug)) {
+      const key = normalizeExploreKey(variant);
+      if (key && !excludedKeys.has(key)) nodeTrustByKey[key] = nodeTrust;
+    }
+  }
   const certifications = {};
   let certBudget = 50;
   for (const pub of pubRows) {

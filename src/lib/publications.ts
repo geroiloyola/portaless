@@ -27,7 +27,7 @@ export interface PublicationRepostOf {
   did?: string;
 }
 
-const DID_RE = /^did:(?:apw|web|key):[A-Za-z0-9._:-]{3,200}$/;
+const DID_RE = /^(?:did:key:[A-Za-z0-9._-]{3,200}|did:(?:apw|web):[A-Za-z0-9._:%-]{3,200})$/;
 
 function isPrivateIpv4Host(host: string): boolean {
   const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);

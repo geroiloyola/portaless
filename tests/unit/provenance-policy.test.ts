@@ -15,16 +15,44 @@ import { onRequestGet as llms } from "../../functions/llms.txt.js";
 import { onRequestGet as did } from "../../functions/.well-known/did.json.js";
 import { createSiteIdentityStore } from "@portaless/trust-storage-adapters";
 import { generateApwDid } from "@verared/apw/did-apw";
+import { rawEd25519ToDidKey } from "../../src/lib/ed25519-signing-core.mjs";
+import { signProvenanceEvent } from "../../src/lib/provenance-core.mjs";
 
 const runtime = "urn:apw:agent:openai:opencode:model:high";
 const generatedAt = "2026-12-01T12:00:00Z";
 describe("explicit provenance metadata and opt-out", () => {
+  it("withholds legacy internal-account metadata without pretending that a redacted payload is verifiable offline", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "legacy-provenance-"));
+    const env = { PORTALESS_SQLITE_PATH: join(dir, "node.db") };
+    const db = new Database(env.PORTALESS_SQLITE_PATH);
+    try {
+      const pubs = await createPublicationsStore(env);
+      await pubs.create({ slug: "legacy", title: "Legacy", body: "Text", status: "published", lang: "en", pubDate: generatedAt, updatedAt: generatedAt });
+      pubs.db.close();
+      const store = await createProvenanceStore(env);
+      const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+      const signer = { did: rawEd25519ToDidKey(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey))), signBytes: (bytes: Uint8Array) => crypto.subtle.sign("Ed25519", keys.privateKey, bytes) };
+      await store.upsertActor({ did: signer.did, type: "human", displayName: "Node" });
+      const event = await signProvenanceEvent({ targetType: "publication", targetKey: "legacy", actorDid: signer.did, actorType: "human", action: "create", metadata: { by: "PRIVATE_ACCOUNT_ID" } }, signer);
+      // Simulates an existing immutable v0.4 event, before writers stripped IDs.
+      db.prepare("INSERT INTO provenance_events (event_id, target_type, target_key, actor_did, actor_type, action, prev_hash, event_hash, signature, metadata_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(event.event_id, event.target_type, event.target_key, event.actor_did, event.actor_type, event.action, event.prev_hash, event.event_hash, event.signature, JSON.stringify(event.metadata), event.created_at);
+      store.db.close();
+      const response = await api({ env, request: new Request("https://site.test/api/provenance?target=publication:legacy") });
+      const text = await response.text();
+      expect(text).not.toContain("PRIVATE_ACCOUNT_ID");
+      const result = JSON.parse(text);
+      expect(result.chainValid).toBeNull();
+      expect(result.offlineVerifiable).toBe(false);
+      expect(result.events[0].metadataRedacted).toBe(true);
+    } finally { db.close(); rmSync(dir, { recursive: true, force: true }); }
+  });
   it("round-trips runtime, UTC timestamp and display:false without folding them into a DID", () => {
     const provenance = { type: "auto" as const, dids: ["did:key:zExample"], agentName: "Agent", reviewedBy: "Editor", agentRuntime: runtime, generatedAt, display: false };
     const markdown = serializePublicationMarkdown({ slug: "example", title: "Example", body: "Body", status: "published", provenance });
     expect(parsePublicationMarkdown(markdown, "example").provenance).toEqual(provenance);
     for (const bad of ["did:key:zExample:runtime", "urn:BAD:value", "urn:x:<script>", "not-a-urn"]) expect(validateProvenanceFrontmatter({ ...provenance, agentRuntime: bad }).valid).toBe(false);
-    for (const bad of ["yesterday", "2026-12-01", "2026-12-01T12:00:00+01:00"]) expect(validateProvenanceFrontmatter({ ...provenance, generatedAt: bad }).valid).toBe(false);
+    for (const bad of ["yesterday", "2026-12-01", "2026-02-30T12:00:00Z", "2026-12-01T12:00:00+01:00"]) expect(validateProvenanceFrontmatter({ ...provenance, generatedAt: bad }).valid).toBe(false);
+    expect(validateProvenanceFrontmatter({ ...provenance, dids: ["did:key:zExample:urn:apw:agent:provider"] }).valid).toBe(false);
     expect(displayProvenance(provenancePolicy(), provenance)).toBe(false);
     expect(displayProvenance({ enabled: false, displayPublic: true }, {})).toBe(true);
   });
