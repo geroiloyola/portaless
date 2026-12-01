@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   compareSemver,
@@ -135,6 +135,107 @@ describe("core-upgrade pure helpers", () => {
 });
 
 describe("scripts/upgrade-core.mjs integration", () => {
+  it("upgrades an old local trust workspace and resolves every adapter import delivered by corePaths after npm ci", async () => {
+    const { extractSpecifiers } = await import("../../scripts/check-architecture-boundaries.mjs");
+    // Keep the synthetic satellite inside this repo, never touch an operator's site.
+    const tmp = mkdtempSync(join(root, "node_modules/.core-upgrade-workspaces-"));
+    const upstream = join(tmp, "upstream");
+    const site = join(tmp, "site");
+    const adapterDir = "packages/trust-storage-adapters";
+    const migrationsDir = "packages/persistence-migrations";
+    const packageName = "@portaless/trust-storage-adapters";
+    const run = (command: string, args: string[]) => execFileSync(command, args, {
+      cwd: site,
+      encoding: "utf8",
+      env: { ...process.env, npm_config_cache: join(tmp, "npm-cache"), npm_config_update_notifier: "false" },
+    });
+    try {
+      mkdirSync(site, { recursive: true });
+      mkdirSync(upstream, { recursive: true });
+      // Only the manifest's payload is available to the updater, not a complete checkout.
+      for (const corePath of manifest.corePaths) {
+        if (!existsSync(join(root, corePath))) continue;
+        const dest = join(upstream, corePath);
+        mkdirSync(dirname(dest), { recursive: true });
+        cpSync(join(root, corePath), dest, { recursive: true });
+      }
+      const sitePackage = JSON.stringify({ name: "satellite", private: true, type: "module", workspaces: ["packages/*"] });
+      writeFileSync(join(site, "package.json"), sitePackage);
+      writeFileSync(join(site, "core-manifest.json"), JSON.stringify({
+        ...manifest,
+        appliedVersion: "0.2.6",
+        corePaths: manifest.corePaths.filter((p) => !p.startsWith("packages/")),
+      }));
+      // v0.2.6 exposed only '.', with no provenance/certification/reputation subpaths.
+      for (const [dir, name] of [[adapterDir, packageName], [migrationsDir, "@portaless/persistence-migrations"]]) {
+        mkdirSync(join(site, dir, "src"), { recursive: true });
+        writeFileSync(join(site, dir, "package.json"), JSON.stringify({
+          name, version: "0.1.0", type: "module", exports: { ".": "./src/index.ts" }, dependencies: {},
+        }));
+        writeFileSync(join(site, dir, "src/index.ts"), "export {};\n");
+      }
+      // Generate the old site's lock and links entirely offline (no published adapter).
+      run("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"]);
+      const oldLock = readFileSync(join(site, "package-lock.json"), "utf8");
+      const broken = spawnSync(process.execPath, ["--input-type=module", "-e", `import.meta.resolve('${packageName}/provenance-core')`], { cwd: site, encoding: "utf8" });
+      expect(broken.status).not.toBe(0);
+      expect(broken.stderr).toContain("ERR_PACKAGE_PATH_NOT_EXPORTED");
+
+      const result = JSON.parse(run(process.execPath, [join(root, "scripts/upgrade-core.mjs"), "--source", upstream, "--target", site, "--json"]));
+      expect(result.appliedVersion).toBe(manifest.appliedVersion);
+      expect(result.toUpdate).toContain(`${adapterDir}/package.json`);
+      expect(result.toUpdate).toContain(`${migrationsDir}/package.json`);
+      expect(readFileSync(join(site, "package.json"), "utf8")).toBe(sitePackage);
+      expect(readFileSync(join(site, "package-lock.json"), "utf8")).toBe(oldLock);
+      run("npm", ["ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"]);
+
+      const imports = new Set<string>();
+      function inspect(dir: string) {
+        for (const entry of readdirSync(join(upstream, dir), { withFileTypes: true })) {
+          const rel = `${dir}/${entry.name}`;
+          if (entry.isDirectory()) inspect(rel);
+          else if (/\.(?:ts|js|mjs|astro)$/.test(rel)) {
+            for (const { specifier } of extractSpecifiers(readFileSync(join(upstream, rel), "utf8"))) {
+              if (specifier === packageName || specifier.startsWith(`${packageName}/`)) imports.add(specifier);
+            }
+          }
+        }
+      }
+      inspect("src");
+      inspect("functions");
+      expect(imports).toContain(`${packageName}/provenance-core`);
+      expect(imports).toContain(`${packageName}/certification-core`);
+      expect(imports).toContain(`${packageName}/voter-reputation-core`);
+      const adapter = JSON.parse(readFileSync(join(site, adapterDir, "package.json"), "utf8"));
+      // Check every exported condition too: types, import, and any future conditions.
+      for (const [subpath, conditions] of Object.entries(adapter.exports)) {
+        imports.add(packageName + (subpath === "." ? "" : subpath.slice(1)));
+        for (const target of Object.values(conditions as Record<string, string>)) {
+          const rel = `${adapterDir}/${target.replace(/^\.\//, "")}`;
+          expect(isCoreManagedPath(rel, manifest), rel).toBe(true);
+          expect(readFileSync(join(site, rel))).toEqual(readFileSync(join(root, rel)));
+        }
+      }
+      // Node resolves from the satellite, so the host's newer workspace cannot mask failures.
+      const resolved = JSON.parse(run(process.execPath, ["--input-type=module", "-e", `
+        console.log(JSON.stringify(${JSON.stringify([...imports])}.map(spec => import.meta.resolve(spec))));
+      `]));
+      for (const url of resolved) expect(url).toContain(`${site}/${adapterDir}/src/`);
+      // Exercise the wrappers used by Astro, including relative dependencies of certification.
+      run(process.execPath, ["--input-type=module", "-e", `
+        for (const name of ['ed25519-signing', 'provenance', 'actor-verification', 'voter-reputation', 'certification']) {
+          await import('./src/lib/' + name + '-core.mjs');
+        }
+      `]);
+      run(process.execPath, ["--import", join(root, "node_modules/tsx/dist/loader.mjs"), "--input-type=module", "-e", `
+        const ddl = await import('./${migrationsDir}/src/ddl.ts');
+        if (!ddl.PROVENANCE_EVENTS_TABLE_DDL || !ddl.VOTER_REPUTATION_TABLE_DDL) throw new Error('Missing upgraded DDL');
+      `]);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   it("supports --dry-run without touching disk and preserves user files byte-for-byte on apply", () => {
     const tmp = mkdtempSync(join(tmpdir(), "portaless-up-int-"));
     const upstream = join(tmp, "upstream");
