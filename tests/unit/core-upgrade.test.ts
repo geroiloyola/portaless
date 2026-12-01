@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -771,5 +771,53 @@ describe("sign-release-manifest: PORTALESS_RELEASE_SIGNING_KEY normalization (fi
     expect(err!.message).not.toContain(garbage);
     expect(() => loadSigningKeyFromEnv("")).toThrow(/not set/);
     expect(() => loadSigningKeyFromEnv(undefined)).toThrow(/not set/);
+  });
+});
+
+describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifest.yml hace checkout SIN npm ci)", () => {
+  const ZERO_DEPS_FILES = [
+    "scripts/sign-release-manifest.mjs",
+    "scripts/upgrade-core.mjs",
+    "src/lib/core-upgrade-core.mjs",
+    "src/lib/ed25519-signing-core.mjs",
+  ];
+
+  it("los 4 archivos solo importan node:* o rutas relativas (nunca paquetes bare/workspace)", async () => {
+    const { extractSpecifiers } = await import("../../scripts/check-architecture-boundaries.mjs");
+    for (const rel of ZERO_DEPS_FILES) {
+      const specs = extractSpecifiers(readFileSync(join(root, rel), "utf8")).map((s) => s.specifier);
+      for (const spec of specs) {
+        expect(
+          spec.startsWith("node:") || spec.startsWith("./") || spec.startsWith("../"),
+          `${rel} importa un paquete bare (requeriria node_modules): ${spec}`
+        ).toBe(true);
+      }
+    }
+    // sanity: el extractor encontro imports en los scripts (que si los tienen)
+    const scriptSpecs = extractSpecifiers(readFileSync(join(root, "scripts/sign-release-manifest.mjs"), "utf8"));
+    expect(scriptSpecs.length).toBeGreaterThan(0);
+  });
+
+  it("node scripts/*.mjs --help arranca en un checkout temporal SIN node_modules", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "portaless-zero-deps-"));
+    try {
+      mkdirSync(join(tmp, "scripts"), { recursive: true });
+      mkdirSync(join(tmp, "src/lib"), { recursive: true });
+      copyFileSync(join(root, "scripts/sign-release-manifest.mjs"), join(tmp, "scripts/sign-release-manifest.mjs"));
+      copyFileSync(join(root, "scripts/upgrade-core.mjs"), join(tmp, "scripts/upgrade-core.mjs"));
+      copyFileSync(join(root, "src/lib/core-upgrade-core.mjs"), join(tmp, "src/lib/core-upgrade-core.mjs"));
+      copyFileSync(join(root, "src/lib/ed25519-signing-core.mjs"), join(tmp, "src/lib/ed25519-signing-core.mjs"));
+      // sin node_modules: cualquier import bare lanzaria ERR_MODULE_NOT_FOUND
+      expect(existsSync(join(tmp, "node_modules"))).toBe(false);
+      for (const script of ["sign-release-manifest.mjs", "upgrade-core.mjs"]) {
+        const res = spawnSync("node", [join(tmp, "scripts", script), "--help"], { encoding: "utf8" });
+        const errText = `${res.stderr ?? ""}`;
+        expect(errText, `${script} fallo al importar: ${errText}`).not.toContain("ERR_MODULE_NOT_FOUND");
+        expect(errText).not.toContain("Cannot find package");
+        expect(res.status, `${script} --help deberia salir 0: ${errText}`).toBe(0);
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });
