@@ -13,6 +13,7 @@
     "src/pages/explore/",
     "src/pages/search.astro",
     "src/pages/search-index.json.ts",
+    "src/pages/publications.json.ts",
     "src/pages/rss.xml.ts",
     "src/pages/atom.xml.ts",
     "src/pages/ap/",

@@ -1,0 +1,55 @@
+---
+import { getSiteProfileConfig } from "../lib/site-profile.mjs";
+const profile = getSiteProfileConfig(process.env);
+---
+<section id="github-direct-guide" class="github-guide" hidden data-profile={profile.id}>
+  <details open>
+    <summary>Modo GitHub Directo · Conecta tu repositorio en 4 pasos</summary>
+    <ol>
+      <li>Crea un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Fine-Grained Personal Access Token en GitHub</a>.</li>
+      <li>Selecciona <strong>Only select repositories</strong> → el repositorio de tu sitio.</li>
+      <li>En <strong>Repository permissions → Contents: Read and write</strong>. Es el único permiso que requiere GitHub Directo; no necesita acceso a Actions ni a otros repositorios.</li>
+      <li>Pega <code>owner/repo</code>, la rama (<code>main</code>) y el token. Se guarda solo en <code>sessionStorage</code> de este navegador local, nunca se sube al repositorio. Se envía únicamente a la API de GitHub para tus operaciones.</li>
+    </ol>
+    <form id="github-guide-form">
+      <label>Repositorio <input name="repo" placeholder="owner/repo" required autocomplete="off" /></label>
+      <label>Rama <input name="branch" value="main" required autocomplete="off" /></label>
+      <label>Fine-Grained PAT <input name="token" type="password" required autocomplete="off" /></label>
+      <button type="submit">Conectar en este navegador</button>
+      <button type="button" id="github-guide-clear">Borrar token local</button>
+    </form>
+    <p role="status" id="github-guide-status"></p>
+    <p><a href={`${import.meta.env.BASE_URL}admin/publications`}>Editar publicaciones</a> · <a href={`${import.meta.env.BASE_URL}admin/editor`}>Abrir editor visual</a></p>
+  </details>
+</section>
+<script>
+  import { adminRuntime } from "../lib/admin-runtime";
+  import { saveGitHubSession, clearGitHubSession } from "../lib/github-direct-commit";
+  const guide = document.getElementById("github-direct-guide")!;
+  const form = document.getElementById("github-guide-form") as HTMLFormElement;
+  const status = document.getElementById("github-guide-status")!;
+  void adminRuntime().then((data) => { guide.hidden = data?.mode !== "github-direct"; });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    try {
+      saveGitHubSession({ repo: String(data.get("repo")), branch: String(data.get("branch")), token: String(data.get("token")), profile: guide.dataset.profile || "starter" });
+      (form.elements.namedItem("token") as HTMLInputElement).value = "";
+      status.textContent = "Conexión guardada solo en esta pestaña. Abre el editor o Publications para trabajar.";
+    } catch (err) { status.textContent = err instanceof Error ? err.message : "No se pudo guardar la conexión local."; }
+  });
+  document.getElementById("github-guide-clear")!.addEventListener("click", () => {
+    clearGitHubSession();
+    (form.elements.namedItem("token") as HTMLInputElement).value = "";
+    status.textContent = "Token local borrado.";
+  });
+</script>
+<style>
+  .github-guide { margin-block: 2rem; padding: 1.5rem; background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: var(--radius); overflow-wrap: anywhere; }
+  summary { cursor: pointer; min-height: 44px; font-weight: 600; }
+  li { margin-block: 1rem; }
+  form { display: flex; flex-wrap: wrap; gap: 1rem; }
+  label { display: grid; gap: .5rem; flex: 1 1 14rem; min-width: 0; }
+  input { width: 100%; min-width: 0; min-height: 44px; padding: .5rem; border: 1px solid var(--panel-border); border-radius: var(--radius-input); color: var(--text); background: var(--bg); }
+  button { min-height: 44px; padding: .5rem 1rem; border-radius: var(--radius-button); border: 1px solid var(--panel-border); color: var(--text); background: var(--panel-bg); cursor: pointer; }
+</style>
