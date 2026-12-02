@@ -2,7 +2,10 @@
 useDefault = true
 
 [allowlist]
-description = "Public W3C did:key identifiers are public verification keys, not secrets"
+description = "Public W3C did:key identifiers and synthetic temporal JWS test fixtures are public verification material, not secrets"
 regexes = [
   '''did:key:z[1-9A-HJ-NP-Za-km-z]{32,}''',
+]
+paths = [
+  '''^tests/fixtures/temporal/image-bundle\.json$''',
 ]
