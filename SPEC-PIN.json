@@ -11,9 +11,9 @@
   },
   "stack": {
     "repository": "https://github.com/verared/vera-trust-stack",
-    "version": "0.1.0",
-    "tag": "v0.1.0",
-    "commit": "8340fcfeb2d060bcc6e1f18d024eebf0ddf00a78"
+    "version": "0.2.0",
+    "tag": "v0.2.0",
+    "commit": "527e4afb51f14b4c6840c70a16feb5092ef82135"
   },
   "digests": {
     "schemaBundleDigest": "2-OWDPkYHe3A_DYyUbSsE5t1jFRyNxNM6DnVml-Tp7w",

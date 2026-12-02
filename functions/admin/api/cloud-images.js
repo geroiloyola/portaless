@@ -42,6 +42,7 @@ import { createRateLimitStore } from "@portaless/auth/store-factory";
 import { allowActionRequest } from "@portaless/auth/rate-limit";
 import { clientIpFromHeaders } from "@portaless/auth/password-reset-rate-limit";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../_shared/read-body-limited.js";
+import { attachImageTemporalSidecarFromWire } from "../../_shared/temporal.js";
 import { detectImageContentType } from "../../_shared/image-sniff.js";
 import { canManagePagesAndProposals, canUploadImages } from "../../../src/lib/rbac.ts";
 import { withSecurityHeaders } from "../../_shared/security-headers.js";
@@ -168,6 +169,19 @@ export async function onRequestPost(context) {
   const jws = await signCloudImage(payload, { keyId: key.keyId, privateKeyJwk: key.privateKeyJwk });
   const sidecar = { payload, jws };
 
+  // Opt-in temporal v0.2: sidecar temporal EXTERNO sobre los bytes ASCII del
+  // JWS recien firmado. Nunca muta el payload firmado, no se persiste (el
+  // host decide si lo guarda o lo publica aparte) y sin input temporal no
+  // cambia nada del flujo v0.1.
+  let temporalSidecar = null;
+  if (body.temporal !== undefined) {
+    try {
+      temporalSidecar = await attachImageTemporalSidecarFromWire(sidecar, body.temporal);
+    } catch (error) {
+      return json({ error: "invalid_temporal_input", message: error instanceof Error ? error.message : "temporal invalido." }, 400);
+    }
+  }
+
   // PNG embeds the signed sidecar in a pAPW chunk; JPEG and WebP keep raw binary
   // untouched while the signed sidecar is stored and served via /trust/images/:imageId.
   const storedBytes = detectedContentType === "image/png" ? embedPng(bytes, JSON.stringify(sidecar)) : bytes;
@@ -179,7 +193,7 @@ export async function onRequestPost(context) {
     createdBy: user.username ?? user.email ?? null,
   });
 
-  return json({ ok: true, deduplicated: false, image: record }, 201);
+  return json({ ok: true, deduplicated: false, image: record, ...(temporalSidecar ? { temporalSidecar } : {}) }, 201);
 }
 
 export async function onRequestDelete(context) {
