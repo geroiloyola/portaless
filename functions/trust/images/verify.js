@@ -24,6 +24,7 @@ import { resolveApwHistory } from "@verared/apw/did-apw";
 import { resolveApwIdentity } from "@verared/apw/resolver";
 import { readJsonBodyLimited } from "../../_shared/public-body.js";
 import { allowPublicEgress, createBoundedPublicFetch } from "../../_shared/public-egress.js";
+import { verifyImageTemporalBundle } from "../../_shared/temporal.js";
 
 function json(body, status, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
@@ -68,5 +69,25 @@ export async function onRequestPost(context) {
     resolveHistory: (domain, options) => resolveApwHistory(domain, fetchImpl, options),
     resolveDid: (domain, fetch) => resolveApwIdentity(domain, fetch),
   });
+
+  // Opt-in temporal v0.2: si el body trae un bundle temporal, se verifica el
+  // sidecar temporal del JWS SIN alterar el resultado v0.1 (result.valid y
+  // contentHash siguen siendo los de la verificacion APW). bytesVerified
+  // solo puede ser true si contentHash.status === "match".
+  if (body?.temporal !== undefined) {
+    const temporal = await verifyImageTemporalBundle(body.temporal, sidecar.jws, result.contentHash?.status);
+    const temporalView = temporal.ok
+      ? {
+          verdict: temporal.result.verdict,
+          code: temporal.result.code,
+          reason: temporal.result.reason,
+          accepted: temporal.result.accepted,
+          overall_trusted: temporal.result.overall_trusted,
+          clock_state: temporal.result.clock_state,
+          bytesVerified: temporal.bytesVerified,
+        }
+      : { error: temporal.error };
+    return json({ ...result, temporal: temporalView }, 200, CORS);
+  }
   return json(result, 200, CORS);
 }
