@@ -54,11 +54,13 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
   );
 
-  // 1. Clean visit to /admin/ (no cookies, no PAT): dashboard & "Cerrar sesión" MUST NOT be visible.
+  // 1. Clean visit to /admin/ (no cookies, no PAT): dashboard, "Cerrar sesión", and GitHub session bar MUST NOT be visible.
   await page.goto("/admin/");
   await expect(page.locator("[data-ag-gate-panel]")).toBeVisible();
   await expect(page.locator("[data-ag-workspace]")).toBeHidden();
   await expect(page.locator("[data-admin-logout]")).toBeHidden();
+  await expect(page.locator("[data-ag-session-bar]")).toBeHidden();
+  await expect(page.locator("[data-ag-disconnect-btn]")).toBeHidden();
 
   // 3 access modes present
   await expect(page.locator('[data-ag-tab="github"]')).toBeVisible();
@@ -83,6 +85,7 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
   await page.locator("[data-ag-gh-submit]").click();
   await expect(page.locator("[data-ag-error]")).toContainText("401");
   await expect(page.locator("[data-ag-workspace]")).toBeHidden();
+  await expect(page.locator("[data-ag-disconnect-btn]")).toBeHidden();
 
   // Read-only token (permissions.push: false) -> rejected, stays locked
   ghResponseMode = "readonly";
@@ -103,6 +106,24 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
   );
   await expect(page.locator("[data-ag-disconnect-btn]")).toBeVisible();
 
+  // Clean GitHub Direct dashboard: 6 compatible cards in foreground, server-only tools collapsed in details
+  await expect(page.locator("#ai-site-grid > a.ai-nav-card")).toHaveCount(6);
+  await expect(page.locator("#ai-security-section")).toBeHidden();
+  await expect(page.locator("#ai-node-only-details")).toBeVisible();
+  await expect(page.locator("#ai-node-only-details")).not.toHaveAttribute("open", "");
+
+  // /admin/wizard/step-1-intent with active GitHub Direct session shows "Sesión ya vinculada"
+  await page.route("**/admin/wizard/step-1-intent", (route) =>
+    route.fulfill({ contentType: "text/html", body: dist("admin/wizard/step-1-intent/index.html") })
+  );
+  await page.goto("/admin/wizard/step-1-intent");
+  await expect(page.locator("[data-wiz-linked-banner]")).toBeVisible();
+  await expect(page.locator("[data-wiz-linked-banner]")).toContainText("Sesión ya vinculada");
+  await expect(page.locator("[data-wiz-linked-banner]")).toContainText(
+    "GitHub Pages · geroiloyola/geroiloyola.github.io (rama main)"
+  );
+  await expect(page.locator('[data-wiz-linked-banner] a[href="/admin/"]')).toBeVisible();
+
   // Shared connected state on /admin/publications
   await page.goto("/admin/publications");
   await expect(page.locator("[data-ag-workspace]")).toBeVisible();
@@ -110,12 +131,39 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
     "Conectado vía GitHub (geroiloyola/geroiloyola.github.io)"
   );
 
-  // Disconnecting token immediately re-locks /admin/publications
+  // Disconnecting token immediately re-locks /admin/publications and hides session bar
   await page.locator("[data-ag-disconnect-btn]").click();
   await expect(page.locator("[data-ag-workspace]")).toBeHidden();
+  await expect(page.locator("[data-ag-session-bar]")).toBeHidden();
+  await expect(page.locator("[data-ag-disconnect-btn]")).toBeHidden();
   await expect(page.locator("[data-ag-gate-panel]")).toBeVisible();
 
   // CSP A-07 & zero console/page errors
+  expect(await page.locator("script:not([src]), [onclick], [oninput]").count()).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("static /admin/editor is locked in incognito without session and emits zero console errors", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+
+  await page.route("**/admin/editor", (route) =>
+    route.fulfill({ contentType: "text/html", body: dist("admin/editor/index.html") })
+  );
+  await page.route("**/admin/api/me", (route) =>
+    route.fulfill({ contentType: "application/json", body: dist("admin/api/me") })
+  );
+
+  await page.goto("/admin/editor");
+  await expect(page.locator("[data-ag-gate-panel]")).toBeVisible();
+  await expect(page.locator("[data-ag-workspace]")).toBeHidden();
+  await expect(page.locator("[data-ag-session-bar]")).toBeHidden();
+  await expect(page.locator("[data-ag-disconnect-btn]")).toBeHidden();
   expect(await page.locator("script:not([src]), [onclick], [oninput]").count()).toBe(0);
   expect(errors).toEqual([]);
 });
@@ -150,6 +198,7 @@ test("static /admin/wizard/step-2-infrastructure supports GitHub Pages selection
   );
 
   await page.goto("/admin/wizard/step-2-infrastructure");
+  await expect(page.locator("[data-wiz-linked-banner]")).toBeHidden();
   await expect(page.locator("#wiz-gh-select-btn")).toBeVisible();
   await page.locator("#wiz-gh-select-btn").click();
   await expect(page.locator("#wiz-gh-static-panel")).toBeVisible();

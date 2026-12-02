@@ -203,10 +203,11 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       workspace.hidden = false;
       showError("");
 
-      if (session.kind === "github") {
+      if (session.kind === "github" && session.repo.trim()) {
         sessionRepoEl.textContent = session.repo;
         sessionBar.hidden = false;
       } else {
+        sessionRepoEl.textContent = "";
         sessionBar.hidden = true;
       }
     }
@@ -322,6 +323,10 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
   .ag-shell {
     width: 100%;
     min-width: 0;
+  }
+
+  .ag-shell [hidden] {
+    display: none !important;
   }
 
   .ag-checking {
