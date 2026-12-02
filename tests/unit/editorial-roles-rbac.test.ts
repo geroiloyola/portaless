@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { applySchema } from "../../scripts/setup.mjs";
+import { createPublicationsStore } from "../../functions/_shared/publications-store.js";
 import {
   canCreatePublicationDraft,
   canDeletePublication,
@@ -128,7 +129,12 @@ describe("editorial roles & granular RBAC", () => {
       });
       expect(createDraftRes.status).toBe(201);
       const createdJson = await createDraftRes.json();
-      expect(createdJson.publication.authorId).toBe("alice");
+      expect(createdJson.publication).not.toHaveProperty("authorId");
+      expect(createdJson.publication).not.toHaveProperty("updatedBy");
+      expect(createdJson.publication.permissions).toEqual({ edit: true, delete: true });
+      const ownership = await createPublicationsStore(env);
+      expect((await ownership.getBySlug("alice-draft")).authorId).toBe("alice");
+      ownership.db?.close?.();
 
       // 2. Author cannot publish or schedule on POST
       const authorPublishRes = await createPublication({

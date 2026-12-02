@@ -143,6 +143,19 @@ class BaseProvenanceStore {
    * signer: { did, signBytes } con signer.did === actorDid.
    */
   async appendProvenanceEvent({ targetType, targetKey, actorDid, actorType, action, signer, metadata, createdAt }) {
+    // Central enforcement also covers MCP/L4 writers. Missing settings table
+    // means the historical ON default; any other storage error fails closed.
+    try {
+      const policy = await this.one("SELECT value FROM site_settings WHERE key = ?", ["provenance_enabled"]);
+      if (policy?.value === "false") return null;
+    } catch (err) {
+      if (!/no such table.*site_settings/i.test(String(err?.message))) throw err;
+    }
+    // Internal account IDs must never enter a publicly verifiable signed event.
+    if (metadata && typeof metadata === "object") {
+      const { by, author_id, authorId, updatedBy, userId, ...publicMetadata } = metadata;
+      metadata = publicMetadata;
+    }
     if (!signer || signer.did !== actorDid) {
       throw new Error("appendProvenanceEvent: signer.did must equal actorDid");
     }

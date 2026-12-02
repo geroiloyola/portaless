@@ -206,7 +206,7 @@ describe("Publications CRUD API & public privacy (SQLite + D1)", () => {
   it("works with D1 mock and returns empty 200 on unconfigured /publications.json", async () => {
     const emptyJson = await publicJson.onRequestGet(ctx({ customEnv: {} }));
     expect(emptyJson.status).toBe(200);
-    expect(await emptyJson.json()).toEqual({ source: "node", publications: [] });
+    expect(await emptyJson.json()).toEqual({ source: "node", publications: [], provenancePolicy: { enabled: true, displayPublic: true } });
 
     const rows = new Map<string, any>();
     const mockD1 = {

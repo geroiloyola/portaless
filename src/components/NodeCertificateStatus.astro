@@ -1,0 +1,20 @@
+<p class="node-certificate-status" data-node-certificate-status hidden></p>
+<script>
+  import { verifyNodeCertificate } from "../lib/node-certificate-core.mjs";
+  const elements = document.querySelectorAll<HTMLElement>("[data-node-certificate-status]");
+  if (elements.length) void (async () => {
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}api/node-trust.json`);
+      if (!response.ok) return;
+      const { nodeTrust } = await response.json();
+      if (!nodeTrust?.subjectDid || !Array.isArray(nodeTrust.certificates)) return;
+      const results = await Promise.all(nodeTrust.certificates.slice(0, 32).map((cert) => verifyNodeCertificate(cert, { subjectDid: nodeTrust.subjectDid, trustedCertifierDids: nodeTrust.trustedCertifierDids || [] })));
+      const certificates = results.filter((result) => result.valid).map((result) => result.certificate);
+      if (!certificates.length) return;
+      for (const element of elements) {
+        element.textContent = `Node audit · ${certificates.map((cert) => cert.issuerName).join(", ")} · ${certificates[0].auditScopeDisclaimer}`;
+        element.hidden = false;
+      }
+    } catch { /* A pure static site has no certificate to assert. */ }
+  })();
+</script>

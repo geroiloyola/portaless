@@ -29,10 +29,13 @@ export async function isPageTargetLive(env, slug) {
       if (!row) return false;
       let layout = null;
       try { layout = JSON.parse(row.layout_json || "{}"); } catch { layout = {}; }
+      if (!layout || typeof layout !== "object" || Array.isArray(layout)) return false;
+      if (layout?.publishAt && (!Number.isFinite(Date.parse(layout.publishAt)) || Date.parse(layout.publishAt) > Date.now())) return false;
       return isPubliclyPublishable({
+        ...layout,
         slug: row.slug,
         draft: Boolean(layout?.status === "draft" || layout?.draft),
-        visibility: layout?.status === "private" || layout?.private ? "private" : "public",
+        visibility: layout?.status === "private" || layout?.private ? "private" : layout.visibility,
       });
     }
     if (env?.PORTALESS_SQLITE_PATH) {
@@ -42,10 +45,13 @@ export async function isPageTargetLive(env, slug) {
         if (!row) return false;
         let layout = null;
         try { layout = JSON.parse(row.layout_json || "{}"); } catch { layout = {}; }
+        if (!layout || typeof layout !== "object" || Array.isArray(layout)) return false;
+        if (layout?.publishAt && (!Number.isFinite(Date.parse(layout.publishAt)) || Date.parse(layout.publishAt) > Date.now())) return false;
         return isPubliclyPublishable({
+          ...layout,
           slug: row.slug,
           draft: Boolean(layout?.status === "draft" || layout?.draft),
-          visibility: layout?.status === "private" || layout?.private ? "private" : "public",
+          visibility: layout?.status === "private" || layout?.private ? "private" : layout.visibility,
         });
       } finally {
         db?.close?.();

@@ -8,6 +8,7 @@ import { isPublicationLive } from "./_shared/publications.js";
 import { createPublicationsStore } from "./_shared/publications-store.js";
 import { createPosseSyndicationStore } from "./_shared/posse-store.js";
 import { computeCertificationSummaryForTarget } from "./_shared/certification-runtime.js";
+import { readPublicationProvenance, readProvenancePolicy } from "./_shared/provenance-policy.js";
 
 export async function onRequestGet(context) {
   const { env } = context;
@@ -52,6 +53,7 @@ export async function onRequestGet(context) {
             ...(p.repostOf ? { repostOf: p.repostOf } : {}),
             // v21: resumen de provenance declarada (author_id jamas se expone).
             provenance: {
+              ...(await readPublicationProvenance(env, p.slug) ?? {}),
               status: p.provenance ?? "manual",
               ...(p.lastActorDid ? { lastActorDid: p.lastActorDid } : {}),
               ...(p.lastActorType ? { lastActorType: p.lastActorType } : {}),
@@ -80,11 +82,11 @@ export async function onRequestGet(context) {
   }
 
   return withSecurityHeaders(
-    new Response(JSON.stringify({ source: "node", publications }), {
+    new Response(JSON.stringify({ source: "node", provenancePolicy: await readProvenancePolicy(env), publications }), {
       status: 200,
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "cache-control": "public, max-age=60",
+        "cache-control": "no-store",
       },
     })
   );

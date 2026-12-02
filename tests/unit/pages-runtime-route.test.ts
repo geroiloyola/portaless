@@ -85,7 +85,17 @@ describe("GET /pages/:slug (runtime dinamico)", () => {
     expect(html).toContain("Contenido servido desde la tabla pages.");
     expect(html).toContain('class="ae-page"');
     expect(html).toContain('href="/api/site-skin"');
-    expect(html).toMatch(/--accent:\s*#C5D86D/); // global.css o fallback inline
+    expect(html).not.toMatch(/<style\b/i);
+    expect(html).toContain('href="/api/core-styles.css"');
+    const { onRequestGet: stylesGet } = await import("../../functions/api/core-styles.css.js");
+    const stylesheet = await stylesGet();
+    expect(stylesheet.headers.get("content-type")).toContain("text/css");
+    expect(await stylesheet.text()).toMatch(/--accent:\s*#C5D86D/);
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)/i);
+    const { onRequestGet: schemaGet } = await import("../../functions/api/page-schema.json.js");
+    const schema = await schemaGet({ env, request: new Request("http://x.test/api/page-schema.json?slug=desde-la-base") });
+    expect(schema.status).toBe(200);
+    expect((await schema.json()).name).toBe("Pagina Desde La Base");
     expect(html).toContain('rel="canonical" href="http://x.test/pages/desde-la-base"');
     expect(html).toContain("application/ld+json");
   });

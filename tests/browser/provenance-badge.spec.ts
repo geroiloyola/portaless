@@ -31,6 +31,7 @@ test("provenance: crear publicación firma evento, badge visible, history 200 y 
       body: JSON.stringify({
         slug: s, title: "Post provenance e2e", description: "test", body: "Contenido de prueba",
         flairs: [], status: "published", lang: "es", pubDate: new Date().toISOString(),
+        provenance: { type: "auto", dids: [], agentRuntime: "urn:apw:agent:provider:harness:model:high", generatedAt: "2026-12-01T12:00:00Z" },
       }),
     });
     return { status: res.status, body: await res.text() };
@@ -54,6 +55,8 @@ test("provenance: crear publicación firma evento, badge visible, history 200 y 
   const post = await page.goto(`/blog/${slug}/`);
   expect(post?.status()).toBe(200);
   await expect(page.locator(".pub-provenance .badge").first()).toContainText(/Provenance declarada:/i);
+  await expect(page.locator("article > footer.publication-trust-footer .pub-provenance")).toBeVisible();
+  await expect(page.locator(".pub-header .pub-provenance")).toHaveCount(0);
   await expect(page.locator(`.pub-provenance a[href="/blog/${slug}/history"]`)).toHaveCount(1);
 
   // Historial público
@@ -62,6 +65,8 @@ test("provenance: crear publicación firma evento, badge visible, history 200 y 
   await expect(page.locator(".pub-history h1")).toContainText("Post provenance e2e");
   await expect(page.locator(".pub-history")).toContainText("Cadena verificada");
   await expect(page.locator(".prov-timeline .prov-event")).toHaveCount(1);
+  await expect(page.locator(".prov-timeline")).toContainText("urn:apw:agent:provider:harness:model:high");
+  await expect(page.locator(".prov-timeline")).toContainText("2026-12-01T12:00:00Z");
 
   // API pública verificable offline (fetch anónimo, sin sesión)
   const apiBody = await page.evaluate(async (s) => {
@@ -75,6 +80,17 @@ test("provenance: crear publicación firma evento, badge visible, history 200 y 
   expect(api.events.length).toBeGreaterThan(0);
   expect(api.events[0].signature).toBeTruthy();
   expect(api.head).toMatch(/^[0-9a-f]{64}$/);
+  expect(api.events[0].metadata.agentRuntime).toBe("urn:apw:agent:provider:harness:model:high");
+
+  const hiddenBadge = await page.evaluate(async (s) => (await fetch(`/admin/api/publications/${s}`, {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ provenance: { type: "auto", dids: [], display: false } }),
+  })).status, slug);
+  expect(hiddenBadge).toBe(200);
+  await page.goto(`/blog/${slug}/`);
+  await expect(page.locator(".publication-trust-footer")).toHaveCount(0);
+  expect((await page.request.get(`/blog/${slug}/history`)).status()).toBe(200);
+  expect((await page.request.get(`/api/provenance?target=publication:${slug}`)).status()).toBe(200);
 
   // Draft -> 404 fail-closed en API e history. Se chequea con page.request
   // (fuera de la pagina, comparte cookies del contexto): un fetch in-page a

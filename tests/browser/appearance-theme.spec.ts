@@ -34,7 +34,7 @@ function hexToRgb(hex: string): string {
   return `rgb(${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)})`;
 }
 
-test.afterAll(async ({ browser }) => {
+test.afterEach(async ({ browser }) => {
   // Restaurar el skin base sin overrides para no dejar al server de
   // tests con accent rosa en los demas specs.
   const page = await browser.newPage();

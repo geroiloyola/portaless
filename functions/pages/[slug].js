@@ -25,6 +25,13 @@
 //     (el SeoHead/JsonLd completos de Astro quedan para el build).
 
 import { createPageStore } from "@portaless/visual-elements/store-factory";
+import { readProvenancePolicy } from "../_shared/provenance-policy.js";
+import { createProvenanceStore } from "../_shared/provenance-store.js";
+import { deriveProvenanceState } from "../../src/lib/provenance-core.mjs";
+import { renderProvenanceBadgeHtml, renderCertificationBadgeHtml } from "../../src/lib/publications.ts";
+import { computeCertificationForTarget } from "../_shared/certification-runtime.js";
+import { readNodeTrust } from "../_shared/node-certificates.js";
+import { renderNodeTrustHtml } from "../../src/lib/node-trust-render.ts";
 import { publicOriginFromEnv } from "../_shared/public-origin.js";
 import { validatePageLayout } from "@portaless/visual-elements/page-schema";
 import { renderPage } from "@portaless/visual-elements/render";
@@ -154,6 +161,7 @@ function elementsCss() {
 }
 
 const PAGE_CSS = `
+.publication-trust-footer{margin-block-start:2rem;padding-block:1rem;border-top:1px solid var(--panel-border);font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}
 .ae-page{display:flex;flex-direction:column;gap:20px;max-width:900px;margin:0 auto}
 .public-revision-history{max-width:900px;margin:3rem auto 0;padding-top:1.5rem;border-top:1px solid var(--panel-border);overflow-wrap:anywhere}
 .public-revision-history li{margin:1.25rem 0}.public-revision-history code{overflow-wrap:anywhere}
@@ -162,6 +170,11 @@ const PAGE_CSS = `
 .page-context-actions .page-context-action{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;min-width:44px;min-height:44px;padding:.25rem .75rem;border:1px solid var(--panel-border);border-radius:999px;background:transparent;color:var(--text);cursor:pointer}
 .page-context-actions .page-context-action svg{width:18px;height:18px;flex:0 0 auto}
 `.trim();
+
+export async function coreStyles() {
+  await loadNodeFileSystem();
+  return `${globalCss()}\n${elementsCss()}\n${PAGE_CSS}`;
+}
 
 // Boton "Compartir" de las paginas bio (ProfileHeader) -- MISMO cuerpo
 // que el <script is:inline> de src/layouts/BaseLayout.astro (la pagina
@@ -197,7 +210,7 @@ function esc(value) {
   );
 }
 
-export function renderShell(layout, bodyHtml, request, { preview = false, revisionHistory = null, publicOrigin = null, canonicalPath = null } = {}) {
+export function renderShell(layout, bodyHtml, request, { preview = false, revisionHistory = null, publicOrigin = null, canonicalPath = null, provenanceFooter = "", nodeTrust = null } = {}) {
   const title = esc(layout.title || layout.slug);
   const description = esc(layout.description || "");
   const resolvedPath = canonicalPath ?? `/pages/${encodeURIComponent(layout.slug)}`;
@@ -220,17 +233,10 @@ export function renderShell(layout, bodyHtml, request, { preview = false, revisi
     ? `${lightCss ? `\n<meta name="portaless-theme-light" content="${esc(lightCss)}" />` : ""}${darkCss ? `\n<meta name="portaless-theme-dark" content="${esc(darkCss)}" />` : ""}`
     : "";
   const themeStyleAttr = themeCss ? ` style="${esc(themeCss)}"` : "";
-  const jsonLd = esc(JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "WebPage",
-    name: layout.title || layout.slug,
-    description: layout.description || undefined,
-    url: canonical,
-  }));
   const discoveryMeta = preview
     ? '<meta name="robots" content="noindex, nofollow, noarchive" />'
     : canonical ? `<link rel="canonical" href="${esc(canonical)}" />` : "";
-  const jsonLdScript = preview || !canonical ? "" : `<script type="application/ld+json">${jsonLd}</script>`;
+  const jsonLdLink = preview || !canonical ? "" : `<link rel="alternate" type="application/ld+json" href="/api/page-schema.json?slug=${encodeURIComponent(layout.slug)}" />`;
   const altLang = layout.alternateLang && typeof layout.alternateLang.code === "string" && typeof layout.alternateLang.href === "string"
     ? {
         hreflang: layout.alternateLang.code.toLowerCase(),
@@ -265,15 +271,13 @@ ${discoveryMeta}
 <link rel="stylesheet" href="/api/site-skin" />
 <script src="/portaless-theme-init.js"></script>
 <script src="/portaless-shell.js" defer></script>
-${jsonLdScript}
-<style>${globalCss()}
-${elementsCss()}</style>
-<style>${PAGE_CSS}</style>
+${jsonLdLink}
+<link rel="stylesheet" href="/api/core-styles.css" />
 </head>
 <body>
 ${headerHtml}
 <main class="container">
-<article class="ae-page">${bodyHtml}</article>
+<article class="ae-page">${bodyHtml}${preview ? "" : provenanceFooter}</article>
 ${contextHtml}
 ${historyHtml}
 </main>
@@ -289,6 +293,7 @@ ${historyHtml}
     <p class="footer-note">
       ${t(SITE_LANG, "footer.promise")}
     </p>
+    ${preview ? "" : renderNodeTrustHtml(nodeTrust)}
   </div>
 </footer>
 </body>
@@ -329,7 +334,7 @@ export async function renderDynamicPageResponse(
   // precedencia sobre cualquier HTML estatico antiguo. Para la portada "/"
   // (slug "home"), si esta en borrador o privada se delega limpiamente al
   // dist/index.html estatico sin filtrar nunca el contenido del borrador.
-  if (!isPubliclyPublishable(layout)) {
+  if (!isPubliclyPublishable(layout) || (layout.publishAt && (!Number.isFinite(Date.parse(layout.publishAt)) || Date.parse(layout.publishAt) > Date.now()))) {
     if (fallbackOnNonPublic) return next();
     return new Response("Not Found", {
       status: 404,
@@ -361,6 +366,16 @@ export async function renderDynamicPageResponse(
     ? await pageStore.listPublicRevisionsByPublicationId?.(layout.publicationId).catch(() => [])
     : [];
   const revisionHistory = projectPublicRevisionHistory(revisions ?? []);
+  let provenanceFooter = "";
+  if ((await readProvenancePolicy(env)).displayPublic && layout.provenance?.display !== false) {
+    const store = await createProvenanceStore(env);
+    try {
+      const events = store ? await store.listEvents("page", slug, { limit: 200 }) : [];
+      const badge = events.length ? renderProvenanceBadgeHtml(deriveProvenanceState(events), { historyHref: `/api/provenance?target=page:${encodeURIComponent(slug)}`, lang: SITE_LANG }) : "";
+      const cert = renderCertificationBadgeHtml(await computeCertificationForTarget(env, "page", slug), { lang: SITE_LANG });
+      if (badge || cert) provenanceFooter = `<footer class="publication-trust-footer">${badge}${cert}</footer>`;
+    } finally { store?.db?.close?.(); }
+  }
   await loadNodeFileSystem();
   const isHead = String(request?.method || "GET").toUpperCase() === "HEAD";
   const html = isHead
@@ -369,6 +384,8 @@ export async function renderDynamicPageResponse(
         revisionHistory,
         publicOrigin: publicOriginFromEnv(env),
         canonicalPath,
+        provenanceFooter,
+        nodeTrust: await readNodeTrust(env),
       });
   return new Response(html, {
     status: 200,

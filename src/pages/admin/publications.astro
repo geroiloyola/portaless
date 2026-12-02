@@ -200,6 +200,23 @@ const base = import.meta.env.BASE_URL;
           </div>
         </details>
 
+        <details class="gh-direct-panel">
+          <summary>Provenance declarada · metadata de ejecución</summary>
+          <p class="pub-muted">El DID identifica la llave. El runtime URN y la fecha son declaraciones de ejecución, no pruebas de identidad ni detección de IA.</p>
+          <label class="pub-field"><span>agentRuntime (URN opcional)</span><input id="pub-agent-runtime" maxlength="512" placeholder="urn:apw:agent:provider:harness:model:effort" /></label>
+          <label class="pub-field"><span>generatedAt (ISO-8601 UTC opcional)</span><input id="pub-generated-at" placeholder="2026-12-01T12:00:00Z" /></label>
+          <label><input id="pub-provenance-display" type="checkbox" checked /> Mostrar provenance y revisión comunitaria en el footer (el historial permanece accesible)</label>
+        </details>
+
+        <details class="gh-direct-panel" id="provenance-node-policy" hidden>
+          <summary>Política de provenance del nodo (solo Admin)</summary>
+          <p class="pub-muted">Cualquier opt-out se declara públicamente en los claims del nodo. No elimina eventos anteriores.</p>
+          <label><input id="provenance-enabled" type="checkbox" checked /> Registrar nuevos eventos</label>
+          <label><input id="provenance-display-public" type="checkbox" checked /> Mostrar badges públicos</label>
+          <button type="button" class="pub-btn" id="provenance-policy-save">Guardar política pública</button>
+          <p id="provenance-policy-status" role="status"></p>
+        </details>
+
         <div class="pub-image-box">
           <span class="pub-image-box-label">Insertar imagen (PNG, JPEG, WebP · máx. 4 MiB)</span>
           <div class="pub-image-controls">
@@ -242,10 +259,9 @@ const base = import.meta.env.BASE_URL;
 </BaseLayout>
 
 <script>
+  import { adminRuntime } from "../../lib/admin-runtime";
   import {
     canCreatePublicationDraft,
-    canDeletePublication,
-    canEditPublication,
     canManageNodeAdmin,
     canPublishOrSchedule,
     canTriggerPosseSyndication,
@@ -276,6 +292,8 @@ const base = import.meta.env.BASE_URL;
   } from "../../lib/github-direct-commit";
 
   interface PublicationItem {
+    provenance?: import("../../lib/publications").PublicationProvenance | string | null;
+    provenanceMetadata?: import("../../lib/publications").PublicationProvenance | null;
     slug: string;
     title: string;
     description: string;
@@ -285,13 +303,35 @@ const base = import.meta.env.BASE_URL;
     lang: "es" | "en";
     pubDate: string;
     publishAt?: string | null;
-    authorId?: string | null;
+    permissions?: { edit: boolean; delete: boolean };
     updatedAt: string;
   }
 
   const headerEl = document.querySelector<HTMLElement>(".pub-admin-header");
   const rawBase = headerEl?.getAttribute("data-base-path") || "/";
   const basePath = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+  const runtimeInput = document.getElementById("pub-agent-runtime") as HTMLInputElement;
+  const generatedInput = document.getElementById("pub-generated-at") as HTMLInputElement;
+  const displayInput = document.getElementById("pub-provenance-display") as HTMLInputElement;
+  let savedProvenance: import("../../lib/publications").PublicationProvenance | null = null;
+  const enabledInput = document.getElementById("provenance-enabled") as HTMLInputElement;
+  const publicInput = document.getElementById("provenance-display-public") as HTMLInputElement;
+  const policyStatus = document.getElementById("provenance-policy-status")!;
+  void adminRuntime().then(async (identity) => {
+    if (identity?.role !== "admin") return;
+    const response = await fetch(`${basePath}admin/api/provenance-policy`);
+    if (!response.ok) return;
+    const { provenancePolicy } = await response.json();
+    enabledInput.checked = provenancePolicy.enabled;
+    publicInput.checked = provenancePolicy.displayPublic;
+    document.getElementById("provenance-node-policy")!.hidden = false;
+  }).catch(() => {});
+  document.getElementById("provenance-policy-save")!.addEventListener("click", async () => {
+    try {
+      const response = await fetch(`${basePath}admin/api/provenance-policy`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: enabledInput.checked, displayPublic: publicInput.checked }) });
+      policyStatus.textContent = response.ok ? "Política guardada y declarada públicamente en los claims del nodo." : "No se pudo guardar la política.";
+    } catch { policyStatus.textContent = "Nodo no disponible."; }
+  });
 
   const bannerEl = document.getElementById("pub-node-banner") as HTMLElement;
   const listLoadingEl = document.getElementById("pub-list-loading") as HTMLElement;
@@ -348,10 +388,10 @@ const base = import.meta.env.BASE_URL;
     const canNodeAdmin = canManageNodeAdmin(role);
     const canImg = canUploadImages(role);
     const canEditTarget = targetPub
-      ? canEditPublication(role, currentUser.id, targetPub)
+      ? targetPub.permissions?.edit === true
       : canDraft;
     const canDeleteTarget = targetPub
-      ? canDeletePublication(role, currentUser.id, targetPub)
+      ? targetPub.permissions?.delete === true
       : false;
 
     roleNoticeEl.hidden = false;
@@ -470,6 +510,9 @@ const base = import.meta.env.BASE_URL;
   }
 
   function resetForm(): void {
+    savedProvenance = null;
+    runtimeInput.value = generatedInput.value = "";
+    displayInput.checked = true;
     editingSlug = null;
     editingPub = null;
     slugManuallyEdited = false;
@@ -489,7 +532,7 @@ const base = import.meta.env.BASE_URL;
     syndicateBtn.hidden = true;
     webmentionsBtn.hidden = true;
     syndicateResultsEl.hidden = true;
-    syndicateResultsEl.innerHTML = "";
+    syndicateResultsEl.replaceChildren();
     repostKindSelect.value = "";
     repostUrlInput.value = "";
     repostTitleInput.value = "";
@@ -522,6 +565,10 @@ const base = import.meta.env.BASE_URL;
   repostKindSelect?.addEventListener("change", updateRepostUi);
 
   function loadIntoForm(pub: PublicationItem & { repostOf?: PublicationRepostOf | null }): void {
+    savedProvenance = pub.provenanceMetadata ?? (typeof pub.provenance === "object" ? pub.provenance : null) ?? null;
+    runtimeInput.value = savedProvenance?.agentRuntime || "";
+    generatedInput.value = savedProvenance?.generatedAt || "";
+    displayInput.checked = savedProvenance?.display !== false;
     editingSlug = pub.slug;
     editingPub = pub;
     slugManuallyEdited = true;
@@ -570,14 +617,14 @@ const base = import.meta.env.BASE_URL;
       syndicateBtn.hidden = true;
       webmentionsBtn.hidden = true;
       syndicateResultsEl.hidden = true;
-      syndicateResultsEl.innerHTML = "";
+      syndicateResultsEl.replaceChildren();
       togglePublishBtn.textContent = "Pasar a borrador";
     } else {
       viewLink.hidden = true;
       syndicateBtn.hidden = true;
       webmentionsBtn.hidden = true;
       syndicateResultsEl.hidden = true;
-      syndicateResultsEl.innerHTML = "";
+      syndicateResultsEl.replaceChildren();
       togglePublishBtn.textContent = "Publicar";
     }
     updateScheduleUi();
@@ -595,12 +642,13 @@ const base = import.meta.env.BASE_URL;
     tabEditBtn.setAttribute("aria-selected", String(!isPreview));
     tabPreviewBtn.setAttribute("aria-selected", String(isPreview));
     if (isPreview) {
-      previewEl.innerHTML = renderSafeMarkdown(bodyTextarea.value) || "<p><em>Sin contenido aún.</em></p>";
+      const parsed = new DOMParser().parseFromString(renderSafeMarkdown(bodyTextarea.value) || "<p><em>Sin contenido aún.</em></p>", "text/html");
+      previewEl.replaceChildren(...Array.from(parsed.body.childNodes));
     }
   }
 
   function renderList(items: PublicationItem[]): void {
-    listEl.innerHTML = "";
+    listEl.replaceChildren();
     listEmptyEl.hidden = items.length > 0;
     for (const pub of items) {
       const li = document.createElement("li");
@@ -794,6 +842,12 @@ const base = import.meta.env.BASE_URL;
       publishAt,
       repostOf,
       body: bodyTextarea.value,
+      provenance: {
+        ...(savedProvenance ?? { type: "manual" as const, dids: [] }),
+        agentRuntime: runtimeInput.value.trim() || undefined,
+        generatedAt: generatedInput.value.trim() || undefined,
+        display: displayInput.checked,
+      },
     };
 
     if (ghSession) {
@@ -1020,7 +1074,7 @@ const base = import.meta.env.BASE_URL;
   function renderSyndicationMirrors(
     mirrors: Array<{ provider: string; status: string; remoteUri?: string; remoteUrl?: string; errorMessage?: string | null }>
   ): void {
-    syndicateResultsEl.innerHTML = "";
+    syndicateResultsEl.replaceChildren();
     if (!mirrors.length) {
       syndicateResultsEl.hidden = true;
       return;

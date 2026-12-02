@@ -9,14 +9,11 @@
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import { getCollection, render } from "astro:content";
 import { ecosystemPageTheme, ecosystemPageThemeModes } from "../../lib/ecosystem-theme";
+import { publishedPosts } from "../../lib/llms-txt";
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
 
 export async function getStaticPaths() {
-  const posts = await getCollection("posts", ({ id, data }) => isPubliclyPublishable({
-    slug: id,
-    draft: data.draft,
-    visibility: data.private ? "private" : "public",
-  }));
+  const posts = publishedPosts(await getCollection("posts", ({ id, data }) => isPubliclyPublishable({ slug: id, draft: data.draft, visibility: data.private ? "private" : "public" })));
   return posts.map((post) => ({
     params: { slug: post.id },
     props: { post },
@@ -26,7 +23,7 @@ export async function getStaticPaths() {
 import { getSiteProfileConfig } from "../../lib/site-profile.mjs";
 import WebmentionsList from "../../components/WebmentionsList.astro";
 import { getRepostLabel, getRepostMicroformatClass } from "../../lib/publications";
-import { shortenDid } from "../../lib/provenance-core";
+import PublicationTrustFooter from "../../components/PublicationTrustFooter.astro";
 
 const { post } = Astro.props;
 const { Content } = await render(post);
@@ -48,58 +45,11 @@ const provenance = post.data.provenance;
 // (opcional); con nodo (functions/) el badge se calcula en vivo desde la DB.
 const certification = post.data.certification ?? null;
 const certLang = profile.isDemo ? "es" : "en";
-const certScore = certification?.scoreOutOf10 != null ? Number(certification.scoreOutOf10).toFixed(1) : null;
-const certCount = Math.max(0, Math.trunc(Number(certification?.distinctIssuers ?? 0)));
-const certTitle = certLang === "en"
-  ? `Community review level, verifiable offline: ${certCount} distinct DIDs with reputation signed ${certScore}/10. Not a truth guarantee.`
-  : `Nivel de revisión comunitaria verificable offline: ${certCount} DIDs distintos con reputación firmaron ${certScore}/10. No es una garantía de veracidad.`;
-const provenanceDid = provenance?.dids?.[0] ?? null;
-const provenanceLabel = (() => {
-  if (!provenance) return "";
-  const did = provenanceDid ? shortenDid(provenanceDid) : "";
-  switch (provenance.type) {
-    case "auto":
-      return `Provenance declarada: auto${provenance.agentName ? ` · ${provenance.agentName}` : ""}${did ? ` · ${did}` : ""}`;
-    case "revisada":
-      return `Provenance declarada: revisada${provenance.reviewedBy ? ` · ${provenance.reviewedBy}` : ""}${did ? ` · ${did}` : ""}`;
-    case "organizacion":
-      return `Provenance declarada: organización${did ? ` · ${did}` : ""}`;
-    case "comunidad":
-      return `Provenance declarada: comunidad${did ? ` · ${did}` : ""}`;
-    default:
-      return `Provenance declarada: manual${did ? ` · ${did}` : ""}`;
-  }
-})();
 ---
 <BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes}>
   <article class="h-entry">
     <h1 class="p-name">{post.data.title}</h1>
     <p class="badge">{post.data.pubDate.toLocaleDateString(profile.isDemo ? "es-CL" : "en-US")}</p>
-    {provenance && (
-      <p class="pub-provenance">
-        <span class="badge" title={provenanceDid ?? undefined}>{provenanceLabel}</span>
-        {certification?.certified === true && (
-          <span class="badge badge-certified" title={certTitle}>
-            {certLang === "en" ? `Certified · ${certScore}/10 · ${certCount} DIDs` : `Certificada · ${certScore}/10 · ${certCount} DIDs`}
-          </span>
-        )}
-        {certification && certification.certified !== true && certCount > 0 && (
-          <span class="badge">{certLang === "en" ? `${certCount} attestations` : `${certCount} atestaciones`}</span>
-        )}
-      </p>
-    )}
-    {!provenance && certification && (
-      <p class="pub-provenance">
-        {certification.certified === true && (
-          <span class="badge badge-certified" title={certTitle}>
-            {certLang === "en" ? `Certified · ${certScore}/10 · ${certCount} DIDs` : `Certificada · ${certScore}/10 · ${certCount} DIDs`}
-          </span>
-        )}
-        {certification.certified !== true && certCount > 0 && (
-          <span class="badge">{certLang === "en" ? `${certCount} attestations` : `${certCount} atestaciones`}</span>
-        )}
-      </p>
-    )}
     {repostOf && (
       <aside class="pub-repost-card" aria-label={getRepostLabel(repostOf.kind)}>
         <p class="pub-repost-meta">
@@ -119,6 +69,7 @@ const provenanceLabel = (() => {
     <div class="e-content">
       <Content />
     </div>
+    <PublicationTrustFooter provenance={provenance} certification={certification} lang={certLang} />
   </article>
   <WebmentionsList target={`/blog/${post.id}/`} />
   {profile.features.projections && (

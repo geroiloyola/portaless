@@ -14,9 +14,9 @@ const pageThemeModes = ecosystemPageThemeModes();
   pageTheme={pageTheme}
   pageThemeModes={pageThemeModes}
 >
-  <main class="search-page" id="search-root" data-base={base}>
+  <section class="search-page" id="search-root" data-base={base} aria-labelledby="search-heading">
     <header class="search-header">
-      <h1>Buscar</h1>
+      <h1 id="search-heading">Buscar</h1>
       <p class="search-subtitle">
         Encuentra Páginas y Publications al instante, sin servidor ni rastreadores.
       </p>
@@ -59,7 +59,7 @@ const pageThemeModes = ecosystemPageThemeModes();
     </p>
 
     <ul id="search-results" class="search-results" aria-live="polite"></ul>
-  </main>
+  </section>
 </BaseLayout>
 
 <script>
@@ -118,7 +118,7 @@ const pageThemeModes = ecosystemPageThemeModes();
     }
   }
 
-  function renderResultCard(result: SearchResult): HTMLLIElement {
+  function renderResultCard(result: SearchResult, query: string): HTMLLIElement {
     const li = document.createElement("li");
     li.className = "search-result-item";
 
@@ -142,7 +142,11 @@ const pageThemeModes = ecosystemPageThemeModes();
     titleEl.className = "search-result-title";
     const link = document.createElement("a");
     link.href = safeHref(result.entry.url);
-    link.textContent = result.entry.title;
+    const titleRanges = query.trim().split(/\s+/).filter(Boolean).flatMap((term) => {
+      const start = result.entry.title.toLocaleLowerCase().indexOf(term.toLocaleLowerCase());
+      return start < 0 ? [] : [{ start, end: start + term.length }];
+    }).sort((a, b) => a.start - b.start);
+    appendHighlightedText(link, result.entry.title, titleRanges);
     titleEl.appendChild(link);
 
     li.appendChild(meta);
@@ -232,7 +236,7 @@ const pageThemeModes = ecosystemPageThemeModes();
       }
 
       for (const result of results) {
-        resultsEl!.appendChild(renderResultCard(result));
+        resultsEl!.appendChild(renderResultCard(result, query));
       }
     }
 
@@ -306,16 +310,18 @@ const pageThemeModes = ecosystemPageThemeModes();
   initStaticSearch();
 </script>
 
-<style>
+<style is:global>
   .search-page {
-    max-width: 52rem;
+    max-width: 1120px;
     margin: 0 auto;
-    padding: 2.5rem 1.25rem 4rem;
+    padding-block: var(--space-section, 2rem) 4rem;
+    overflow-wrap: anywhere;
   }
 
   .search-header h1 {
     margin: 0 0 0.5rem;
-    font-size: clamp(1.75rem, 3vw, 2.35rem);
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 5vw, 3.5rem);
     line-height: 1.15;
   }
 
@@ -345,10 +351,11 @@ const pageThemeModes = ecosystemPageThemeModes();
 
   .search-input {
     flex: 1 1 16rem;
+    min-width: 0;
     min-height: 44px;
     padding: 0.6rem 0.9rem;
     border: 1px solid var(--panel-border);
-    border-radius: 0.6rem;
+    border-radius: var(--radius-input, 6px);
     background: var(--panel-bg);
     color: var(--text);
     font-size: 1rem;
@@ -358,9 +365,9 @@ const pageThemeModes = ecosystemPageThemeModes();
     min-height: 44px;
     padding: 0.6rem 1.2rem;
     border: 1px solid var(--accent);
-    border-radius: 0.6rem;
+    border-radius: var(--radius-button, 8px);
     background: var(--accent);
-    color: var(--ve-btn-fg, #ffffff);
+    color: var(--ve-btn-fg, var(--text));
     font-weight: 600;
     cursor: pointer;
   }
@@ -405,7 +412,8 @@ const pageThemeModes = ecosystemPageThemeModes();
   .search-result-item {
     padding: 1rem 1.1rem;
     border: 1px solid var(--panel-border);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-card, var(--radius));
+    box-shadow: var(--elevation, none);
     background: var(--panel-bg);
     color: var(--text);
   }
@@ -428,6 +436,7 @@ const pageThemeModes = ecosystemPageThemeModes();
   }
 
   .search-result-title {
+    font-family: var(--font-display);
     margin: 0 0 0.4rem;
     font-size: 1.15rem;
     color: var(--text);

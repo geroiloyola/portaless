@@ -223,7 +223,7 @@ describe("scripts/upgrade-core.mjs integration", () => {
       for (const url of resolved) expect(url).toContain(`${site}/${adapterDir}/src/`);
       // Exercise the wrappers used by Astro, including relative dependencies of certification.
       run(process.execPath, ["--input-type=module", "-e", `
-        for (const name of ['ed25519-signing', 'provenance', 'actor-verification', 'voter-reputation', 'certification']) {
+        for (const name of ['ed25519-signing', 'provenance', 'actor-verification', 'voter-reputation', 'certification', 'node-certificate']) {
           await import('./src/lib/' + name + '-core.mjs');
         }
       `]);
@@ -877,13 +877,33 @@ describe("sign-release-manifest: PORTALESS_RELEASE_SIGNING_KEY normalization (fi
 
 describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifest.yml hace checkout SIN npm ci)", () => {
   const ZERO_DEPS_FILES = [
+    "src/lib/node-certificate-core.mjs",
     "scripts/sign-release-manifest.mjs",
     "scripts/upgrade-core.mjs",
     "src/lib/core-upgrade-core.mjs",
     "src/lib/ed25519-signing-core.mjs",
   ];
 
-  it("los 4 archivos solo importan node:* o rutas relativas (nunca paquetes bare/workspace)", async () => {
+  it("never adds a new trust-adapter subpath in satellite src/functions and delivers every new phase-6 core file", async () => {
+    const { extractSpecifiers } = await import("../../scripts/check-architecture-boundaries.mjs");
+    const existingSubpaths = new Set(["provenance-core", "voter-reputation-core", "certification-core", "trust-policy-core", "provenance-signer", "provenance-store", "provenance-anchor", "ranking-math", "trust-ledger"]);
+    function inspect(dir: string) {
+      for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+        const rel = `${dir}/${entry.name}`;
+        if (entry.isDirectory()) inspect(rel);
+        else if (/\.(?:ts|js|mjs|astro)$/.test(rel)) for (const { specifier } of extractSpecifiers(readFileSync(join(root, rel), "utf8"))) {
+          const prefix = "@portaless/trust-storage-adapters/";
+          if (specifier.startsWith(prefix)) expect(existingSubpaths.has(specifier.slice(prefix.length)), `${rel}: ${specifier}`).toBe(true);
+        }
+      }
+    }
+    inspect("src"); inspect("functions");
+    for (const rel of ["src/lib/node-certificate-core.mjs", "src/lib/node-trust-render.ts", "src/lib/provenance-policy-core.mjs", "src/pages/api/node-trust.json.ts", "functions/_shared/node-certificates.js"]) {
+      expect(isCoreManagedPath(rel, manifest), rel).toBe(true);
+    }
+  });
+
+  it("updater and new certificate core only import node:* or relative paths (never bare/workspace packages)", async () => {
     const { extractSpecifiers } = await import("../../scripts/check-architecture-boundaries.mjs");
     for (const rel of ZERO_DEPS_FILES) {
       const specs = extractSpecifiers(readFileSync(join(root, rel), "utf8")).map((s) => s.specifier);
@@ -908,6 +928,8 @@ describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifes
       copyFileSync(join(root, "scripts/upgrade-core.mjs"), join(tmp, "scripts/upgrade-core.mjs"));
       copyFileSync(join(root, "src/lib/core-upgrade-core.mjs"), join(tmp, "src/lib/core-upgrade-core.mjs"));
       copyFileSync(join(root, "src/lib/ed25519-signing-core.mjs"), join(tmp, "src/lib/ed25519-signing-core.mjs"));
+      copyFileSync(join(root, "src/lib/node-certificate-core.mjs"), join(tmp, "src/lib/node-certificate-core.mjs"));
+      execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(join(tmp, "src/lib/node-certificate-core.mjs"))})`]);
       // sin node_modules: cualquier import bare lanzaria ERR_MODULE_NOT_FOUND
       expect(existsSync(join(tmp, "node_modules"))).toBe(false);
       for (const script of ["sign-release-manifest.mjs", "upgrade-core.mjs"]) {

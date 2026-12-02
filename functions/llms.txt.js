@@ -32,6 +32,9 @@ import {
 } from "../src/lib/llms-txt.ts";
 import { ROUTES } from "../src/lib/routes.ts";
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
+import { readProvenancePolicy } from "./_shared/provenance-policy.js";
+import { provenanceClaimsText } from "../src/lib/provenance-policy-core.mjs";
+import { readNodeTrust } from "./_shared/node-certificates.js";
 
 const MAX_DB_PAGES = 200;
 
@@ -61,12 +64,15 @@ export async function onRequestGet(context) {
     // el build estatico, nunca 500 en un archivo publico de descubrimiento.
     return next();
   }
-  if (pages.length === 0) return next();
 
   const base = await next();
   if (!base.ok) return base;
 
-  const text = await base.text();
+  const original = await base.text();
+  const policy = await readProvenancePolicy(env);
+  const text = original.includes("<!-- portaless:ai-input-blocked -->") && policy.enabled && policy.displayPublic
+    ? original
+    : `${original}\n\n## Node claims\n${provenanceClaimsText(policy)}\nNode certificate: ${JSON.stringify(await readNodeTrust(env))}\n`;
   // El site URL en runtime puede diferir del build (proxy, dominio
   // propio): PORTALESS_SITE_URL manda si esta; si no, el origen pedido.
   const siteUrl = env.PORTALESS_SITE_URL || new URL(request.url).origin;
@@ -78,7 +84,7 @@ export async function onRequestGet(context) {
   return new Response(merged, {
     headers: {
       "content-type": "text/plain; charset=utf-8",
-      "cache-control": "public, max-age=60",
+      "cache-control": "no-store",
     },
   });
 }

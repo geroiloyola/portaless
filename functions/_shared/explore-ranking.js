@@ -247,7 +247,13 @@ export function computeExploreRanking(input = {}) {
         : provStatus === "auto"
           ? 0.7
           : 0.3;
-    const trustScore = round4(0.45 * wilsonRep + 0.35 * certSignal + 0.2 * provSignal);
+    const evidenceScore = 0.45 * wilsonRep + 0.35 * certSignal + 0.2 * provSignal;
+    // Node audits are process/custody evidence, never a substitute for content
+    // review. The maximum bonus is 3% of the existing evidence score, <= .03.
+    const nodeTier = input.nodeTrustByKey?.[key]?.tier ?? "community";
+    const multiplier = nodeTier === "official" ? .03 : nodeTier === "certified" ? .02 : nodeTier === "verified" ? .01 : 0;
+    const nodeTrustBonus = Math.min(.03, evidenceScore * multiplier);
+    const trustScore = round4(evidenceScore + nodeTrustBonus);
 
     items[key] = {
       top: round4(b.topNet),
@@ -262,6 +268,9 @@ export function computeExploreRanking(input = {}) {
         scoreOutOf10: cert?.scoreOutOf10 ?? null,
         distinctIssuers: Number(cert?.distinctIssuers ?? 0),
         trustScore,
+        nodeTrustTier: nodeTier,
+        nodeTrustBonus: round4(nodeTrustBonus),
+        ...(prov ? { provenance: prov } : {}),
       },
     };
   }

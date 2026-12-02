@@ -1,7 +1,7 @@
 {
   "schema": "portaless-core-manifest/v1",
   "upstreamRepo": "geroiloyola/portaless",
-  "appliedVersion": "0.4.1",
+  "appliedVersion": "0.5.0",
   "corePaths": [
     "src/components/",
     "src/content.config.ts",
@@ -13,6 +13,9 @@
     "src/pages/explore/",
     "src/pages/search.astro",
     "src/pages/search-index.json.ts",
+    "src/pages/publications.json.ts",
+    "src/pages/api/node-trust.json.ts",
+    "src/pages/llms.txt.ts",
     "src/pages/rss.xml.ts",
     "src/pages/atom.xml.ts",
     "src/pages/ap/",

@@ -15,6 +15,8 @@ import { isPublicationLive } from "../_shared/publications.js";
 import { parseProvenanceTarget, verifyProvenanceChain } from "../../src/lib/provenance-core.mjs";
 import { isProvenanceTargetLive } from "../_shared/target-liveness.js";
 import { computeCertificationSummaryForTarget } from "../_shared/certification-runtime.js";
+import { readProvenancePolicy, readPublicationProvenance } from "../_shared/provenance-policy.js";
+import { hasPrivateProvenanceMetadata } from "../../src/lib/provenance-policy-core.mjs";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
@@ -25,7 +27,7 @@ function json(body, status = 200, extraHeaders = {}) {
       status,
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "cache-control": "public, max-age=60",
+        "cache-control": "no-store",
         ...extraHeaders,
       },
     })
@@ -81,13 +83,18 @@ export async function onRequestGet(context) {
 
     const head = events.length > 0 ? events[events.length - 1].event_hash : null;
     const certification = await computeCertificationSummaryForTarget(env, parsed.type, parsed.key);
+    const redacted = events.some((event) => hasPrivateProvenanceMetadata(event.metadata));
 
     return json({
+      provenancePolicy: await readProvenancePolicy(env),
+      ...(parsed.type === "publication" ? { provenance: await readPublicationProvenance(env, parsed.key) } : {}),
       ...(certification ? { certification } : {}),
       target: { type: parsed.type, key: parsed.key },
       head,
       total,
-      chainValid: fullChain.valid,
+      chainValid: redacted ? null : fullChain.valid,
+      offlineVerifiable: !redacted,
+      ...(redacted ? { verificationNote: "Historical private account metadata withheld; original signed payloads are not published." } : {}),
       ...(fullChain.valid ? {} : { chainError: { reason: fullChain.reason, brokenAtIndex: fullChain.brokenAtIndex } }),
       actors: actors.map((a) => ({
         did: a.did,
@@ -97,6 +104,8 @@ export async function onRequestGet(context) {
       })),
       events: events.map((e) => ({
         event_id: e.event_id,
+        target_type: e.target_type,
+        target_key: e.target_key,
         prev_hash: e.prev_hash,
         event_hash: e.event_hash,
         signature: e.signature,
@@ -104,7 +113,7 @@ export async function onRequestGet(context) {
         actor_type: e.actor_type,
         action: e.action,
         created_at: e.created_at,
-        ...(e.metadata ? { metadata: e.metadata } : {}),
+        ...(hasPrivateProvenanceMetadata(e.metadata) ? { metadataRedacted: true } : e.metadata ? { metadata: e.metadata } : {}),
       })),
       pagination: { limit, offset, total },
     });

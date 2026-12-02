@@ -6,6 +6,7 @@
 // distingue human/agent y metadata_json enlaza agent_key_id/revision_id.
 import { createProvenanceStore } from "./provenance-store.js";
 import { resolveNodeSigner } from "./provenance-signer.js";
+import { readProvenancePolicy } from "./provenance-policy.js";
 import { anchorProvenanceHead } from "@portaless/trust-storage-adapters/provenance-anchor";
 
 /**
@@ -20,6 +21,7 @@ export async function recordProvenanceEvent(env, {
   metadata = {},
 }) {
   try {
+    if (!(await readProvenancePolicy(env)).enabled) return null;
     const signer = await resolveNodeSigner(env);
     if (!signer) return null;
     const store = await createProvenanceStore(env);
@@ -41,7 +43,7 @@ export async function recordProvenanceEvent(env, {
         metadata: { siteDid: signer.siteDid, kid: signer.kid, ...metadata },
       });
       // Anclaje en site_attestation_log (si está disponible) con el head nuevo.
-      await anchorProvenanceHead(env, targetType, targetKey, event.event_hash);
+      if (event) await anchorProvenanceHead(env, targetType, targetKey, event.event_hash);
       return event;
     } finally {
       store.db?.close?.();

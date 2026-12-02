@@ -23,6 +23,10 @@ import { publicOriginFromEnv } from "../_shared/public-origin.js";
 import { SITE_LANG } from "../../src/lib/site-lang.ts";
 import { t } from "../../src/lib/i18n.ts";
 import { renderPublicHeaderHtml } from "../../src/lib/public-shell.ts";
+import { readProvenancePolicy, readPublicationProvenance } from "../_shared/provenance-policy.js";
+import { displayProvenance } from "../../src/lib/provenance-policy-core.mjs";
+import { readNodeTrust } from "../_shared/node-certificates.js";
+import { renderNodeTrustHtml } from "../../src/lib/node-trust-render.ts";
 
 function renderSyndicationHtml(syndications, lang) {
   const synced = (syndications ?? []).filter(
@@ -69,7 +73,7 @@ function renderWebmentionsHtml(webmentions, lang) {
   return `<section class="pub-webmentions" aria-label="${escapeHtml(heading)}"><h2>${escapeHtml(heading)}</h2><ul class="wm-list">${items}</ul></section>`;
 }
 
-function renderPublicationHtml(pub, request, env, syndications = [], webmentions = [], provenanceState = null, certification = null) {
+function renderPublicationHtml(pub, request, env, syndications = [], webmentions = [], provenanceState = null, certification = null, showProvenance = true, nodeTrust = null) {
   const lang = pub.lang === "en" ? "en" : "es";
   const title = escapeHtml(pub.title);
   const description = escapeHtml(pub.description || "");
@@ -122,6 +126,7 @@ ${description ? `<meta name="description" content="${description}" />` : ""}
 <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
 <link rel="webmention" href="/api/webmention" />
 <link rel="stylesheet" href="/api/site-skin" />
+<link rel="stylesheet" href="/api/core-styles.css" />
 <script src="/portaless-theme-init.js"></script>
 <script src="/portaless-shell.js" defer></script>
 </head>
@@ -139,8 +144,8 @@ ${headerHtml}
       ${flairsHtml}
     </header>
     ${repostHtml}
-    ${provenanceHtml}${certificationHtml ? ` ${certificationHtml}` : ""}
     <div class="pub-body e-content">${renderedBody}</div>
+    ${showProvenance ? `<footer class="publication-trust-footer" aria-label="Provenance / Community review">${provenanceHtml}${certificationHtml}</footer>` : ""}
     ${syndicationHtml}
     ${webmentionsHtml}
   </article>
@@ -155,6 +160,7 @@ ${headerHtml}
       <a href="https://github.com/geroiloyola/portaless" target="_blank" rel="noopener noreferrer">${escapeHtml(t(SITE_LANG, "footer.poweredBy"))}</a>
     </nav>
     <p class="footer-note">${escapeHtml(t(SITE_LANG, "footer.promise"))}</p>
+    ${renderNodeTrustHtml(nodeTrust)}
   </div>
 </footer>
 </body>
@@ -172,6 +178,7 @@ export async function onRequestGet(context) {
   let syndications = [];
   let webmentions = [];
   let provenanceState = null;
+  let showProvenance = false;
   let certification = null;
   let store = null;
   let posseStore = null;
@@ -182,6 +189,7 @@ export async function onRequestGet(context) {
     if (!store) return next();
     pub = await store.getBySlug(rawSlug);
     if (pub && isPublicationLive(pub)) {
+      showProvenance = displayProvenance(await readProvenancePolicy(env), await readPublicationProvenance(env, rawSlug));
       try {
         posseStore = await createPosseSyndicationStore(env);
         if (posseStore) syndications = await posseStore.listBySlug(rawSlug);
@@ -229,13 +237,13 @@ export async function onRequestGet(context) {
     );
   }
 
-  const html = renderPublicationHtml(pub, request, env, syndications, webmentions, provenanceState, certification);
+  const html = renderPublicationHtml(pub, request, env, syndications, webmentions, provenanceState, certification, showProvenance, await readNodeTrust(env));
   return withSecurityHeaders(
     new Response(html, {
       status: 200,
       headers: {
         "content-type": "text/html; charset=utf-8",
-        "cache-control": "public, max-age=60",
+        "cache-control": "no-store",
       },
     })
   );

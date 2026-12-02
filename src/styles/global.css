@@ -103,6 +103,10 @@
   font-family: var(--font-sans);
 }
 
+.publication-trust-footer { margin-block-start: 2rem; padding-block: 1rem; border-top: 1px solid var(--panel-border); color: var(--muted); font-size: .85rem; overflow-wrap: anywhere; }
+.publication-trust-footer .pub-provenance { margin-block: .5rem; }
+.prov-execution { overflow-wrap: anywhere; }
+
 /* Escala tipografica editorial: display serif con tracking ligeramente
    negativo en titulos, sans en cuerpo. Ancho de lectura limitado por
    .container (860px ~ 80ch a 1rem). */

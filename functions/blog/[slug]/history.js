@@ -56,9 +56,11 @@ function renderHistoryHtml({ pub, events, actors, chain, certification, request,
       const action = escapeHtml(labels[ev.action] ?? ev.action);
       const when = escapeHtml(ev.created_at);
       const meta = ev.metadata?.model || ev.metadata?.agentKeyId ? ` <span class="badge">${escapeHtml(String(ev.metadata.model ?? ev.metadata.agentKeyId))}</span>` : "";
+      const execution = [ev.metadata?.agentRuntime, ev.metadata?.generatedAt].filter(Boolean).map((value) => `<p class="prov-execution"><code>${escapeHtml(value)}</code></p>`).join("");
       return `<li class="prov-event">
   <p class="prov-event-meta"><span class="badge">${action}</span> <strong>${name}</strong> <span class="badge" title="${escapeHtml(ev.actor_did)}">${didShort}</span>${meta}</p>
   <p class="prov-event-time"><time datetime="${when}">${when}</time> · <code>${escapeHtml(ev.event_hash.slice(0, 16))}…</code></p>
+  ${execution}
 </li>`;
     })
     .join("\n");
@@ -97,6 +99,7 @@ function renderHistoryHtml({ pub, events, actors, chain, certification, request,
 <title>${title} — ${escapeHtml(heading)}</title>
 <link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
 <link rel="stylesheet" href="/api/site-skin" />
+<link rel="stylesheet" href="/api/core-styles.css" />
 <script src="/portaless-theme-init.js"></script>
 <script src="/portaless-shell.js" defer></script>
 </head>
@@ -172,7 +175,7 @@ export async function onRequestGet(context) {
     return withSecurityHeaders(
       new Response(html, {
         status: 200,
-        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60" },
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
       })
     );
   } finally {

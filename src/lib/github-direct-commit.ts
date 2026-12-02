@@ -612,6 +612,8 @@ export function parsePublicationMarkdown(raw: string, slug: string): ParsedPubli
                 .map((s) => unquoteYaml(s))
                 .filter(Boolean);
             }
+          } else if (key === "display" && /^(true|false)$/.test(rawVal.trim())) {
+            provenanceRaw[key] = rawVal.trim() === "true";
           } else {
             provenanceRaw[key] = unquoteYaml(rawVal);
           }
@@ -784,6 +786,9 @@ export function serializePublicationMarkdown(pub: {
       lines.push(`  dids: [${v.provenance.dids.map(yamlString).join(", ")}]`);
     }
     if (v.provenance.agentName) lines.push(`  agentName: ${yamlString(v.provenance.agentName)}`);
+    if (v.provenance.agentRuntime) lines.push(`  agentRuntime: ${yamlString(v.provenance.agentRuntime)}`);
+    if (v.provenance.generatedAt) lines.push(`  generatedAt: ${yamlString(v.provenance.generatedAt)}`);
+    if (v.provenance.display !== undefined) lines.push(`  display: ${v.provenance.display}`);
     if (v.provenance.reviewedBy) lines.push(`  reviewedBy: ${yamlString(v.provenance.reviewedBy)}`);
     if (v.provenance.head) lines.push(`  head: ${yamlString(v.provenance.head)}`);
   }
@@ -851,4 +856,3 @@ export async function triggerGitHubUpgradeWorkflow(input: {
     pullsUrl: `https://github.com/${fullRepo}/pulls`,
   };
 }
-

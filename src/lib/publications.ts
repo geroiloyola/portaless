@@ -3,6 +3,7 @@
 // including public-export stage) and Functions (functions/_shared/publications.js)
 // share the exact same logic.
 import { shortenDid } from "./provenance-core";
+import { AGENT_RUNTIME_RE, validGeneratedAt } from "./provenance-policy-core.mjs";
 
 export const PUBLICATION_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const MAX_PUBLICATION_SLUG_LEN = 96;
@@ -26,7 +27,7 @@ export interface PublicationRepostOf {
   did?: string;
 }
 
-const DID_RE = /^did:(?:apw|web|key):[A-Za-z0-9._:-]{3,200}$/;
+const DID_RE = /^(?:did:key:[A-Za-z0-9._-]{3,200}|did:(?:apw|web):[A-Za-z0-9._:%-]{3,200})$/;
 
 function isPrivateIpv4Host(host: string): boolean {
   const m = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
@@ -92,6 +93,9 @@ export interface PublicationProvenance {
   type: ProvenanceFrontmatterType;
   dids: string[];
   agentName?: string;
+  agentRuntime?: string;
+  generatedAt?: string;
+  display?: boolean;
   reviewedBy?: string;
   head?: string;
 }
@@ -106,6 +110,11 @@ export function validateProvenanceFrontmatter(
     return { valid: false, error: "provenance debe ser un objeto o null." };
   }
   const obj = raw as Record<string, unknown>;
+  if (obj.agentRuntime !== undefined && (typeof obj.agentRuntime !== "string" || obj.agentRuntime.length > 512 || !AGENT_RUNTIME_RE.test(obj.agentRuntime))) {
+    return { valid: false, error: "provenance.agentRuntime debe ser un URN válido, separado del DID." };
+  }
+  if (obj.generatedAt !== undefined && !validGeneratedAt(obj.generatedAt)) return { valid: false, error: "provenance.generatedAt debe ser ISO-8601 UTC." };
+  if (obj.display !== undefined && typeof obj.display !== "boolean") return { valid: false, error: "provenance.display debe ser boolean." };
   const type = typeof obj.type === "string" ? obj.type.trim().toLowerCase() : "";
   if (!(PROVENANCE_FRONTMATTER_TYPES as readonly string[]).includes(type)) {
     return {
@@ -132,6 +141,9 @@ export function validateProvenanceFrontmatter(
       type: type as ProvenanceFrontmatterType,
       dids,
       ...(agentName ? { agentName } : {}),
+      ...(obj.agentRuntime !== undefined ? { agentRuntime: obj.agentRuntime as string } : {}),
+      ...(obj.generatedAt !== undefined ? { generatedAt: obj.generatedAt as string } : {}),
+      ...(obj.display !== undefined ? { display: obj.display as boolean } : {}),
       ...(reviewedBy ? { reviewedBy } : {}),
       ...(head ? { head: head.toLowerCase() } : {}),
     },

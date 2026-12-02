@@ -45,6 +45,7 @@
 // se comporta igual que antes.
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import AdminLogoutButton from "../../components/AdminLogoutButton.astro";
+import GitHubDirectGuide from "../../components/GitHubDirectGuide.astro";
 import {
   capabilityRegistry,
   listCapabilitiesByRisk,
@@ -71,6 +72,8 @@ const riskIdMapJson = JSON.stringify(riskById);
     <span id="admin-role-badge" class="ai-role-badge" hidden></span>
     <AdminLogoutButton />
   </div>
+
+  <GitHubDirectGuide />
 
   <section class="ai-section" aria-labelledby="ai-section-site">
     <h2 class="ai-section-title" id="ai-section-site">Tu sitio</h2>
@@ -156,6 +159,8 @@ const riskIdMapJson = JSON.stringify(riskById);
         <span class="ai-nav-card-title">Actualizaciones (solo Admin)</span>
         <span class="ai-nav-card-desc">Comprueba la versión del núcleo Portaless, rutas protegidas y actualiza vía PR o terminal.</span>
       </a>
+
+      <a class="ai-nav-card" href="/admin/node-certificates" data-admin-only="true"><span class="ai-nav-card-title">Certificados del nodo</span><span class="ai-nav-card-desc">Configura múltiples certificadores acreditados y verifica certificados Ed25519 de proceso y custodia de llaves.</span></a>
 
       <a class="ai-nav-card" href="/admin/agents">
         <span class="ai-nav-card-title">Acceso de agentes</span>
@@ -327,6 +332,7 @@ const riskIdMapJson = JSON.stringify(riskById);
 </BaseLayout>
 
 <script>
+  import { adminRuntime } from "../../lib/admin-runtime";
   const form = document.getElementById("ai-site-trust-form");
   const input = document.getElementById("ai-site-id-input");
 
@@ -339,8 +345,7 @@ const riskIdMapJson = JSON.stringify(riskById);
 
   const roleBadge = document.getElementById("admin-role-badge");
   if (roleBadge) {
-    fetch("/admin/api/me", { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : null))
+    adminRuntime()
       .then((data) => {
         if (data?.role) {
           const labels: Record<string, string> = {
@@ -358,6 +363,7 @@ const riskIdMapJson = JSON.stringify(riskById);
 </script>
 
 <script>
+  import { adminRuntime } from "../../lib/admin-runtime";
   // Checklist diferido de Protocol APW -- ver comentario de cabecera del
   // archivo. Nunca bloquea: si falla la consulta o el DNS no propago,
   // el resto del dashboard sigue funcionando igual.
@@ -476,6 +482,7 @@ const riskIdMapJson = JSON.stringify(riskById);
   }
 
   async function checkApwStatus() {
+    if (!(await adminRuntime())?.role) return;
     apwBtn.disabled = true;
     apwBtn.textContent = "Verificando…";
     try {
@@ -534,6 +541,7 @@ const riskIdMapJson = JSON.stringify(riskById);
 </script>
 
 <script>
+  import { adminRuntime } from "../../lib/admin-runtime";
   // §13.5: resumen de riesgo. El total por nivel ya viene del build (catalogo);
   // aca se cuentan las capacidades CONCEDIDAS (al menos un grant activo), que
   // solo se conocen en runtime. Si el hosting no tiene functions, el fetch
@@ -543,6 +551,7 @@ const riskIdMapJson = JSON.stringify(riskById);
   const RISK_LEVELS = ["alto", "medio", "bajo"];
 
   async function loadRiskSummary() {
+    if (!(await adminRuntime())?.role) return;
     const desc = document.getElementById("ai-risk-desc");
     try {
       const res = await fetch("/admin/permissions", {
