@@ -1,5 +1,6 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import {
   getTrustBadgeMeta,
   OFFICIAL_PLUGIN_SIGNING_DIDS,
@@ -46,6 +47,7 @@ const KNOWN_PLUGINS = [
   title="Plugins y firmas — Portaless"
   description="Registro de confianza, DIDs oficiales y verificador criptográfico Ed25519 para plugins de Portaless."
 >
+  <AdminAuthGate>
   <main class="plg-admin-page" id="plg-root" data-base={base}>
     <header class="plg-header">
       <div>
@@ -149,6 +151,7 @@ const KNOWN_PLUGINS = [
       </div>
     </section>
   </main>
+  </AdminAuthGate>
 </BaseLayout>
 
 <script>

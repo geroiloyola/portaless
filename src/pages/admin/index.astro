@@ -45,7 +45,7 @@
 // se comporta igual que antes.
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import AdminLogoutButton from "../../components/AdminLogoutButton.astro";
-import GitHubDirectGuide from "../../components/GitHubDirectGuide.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import {
   capabilityRegistry,
   listCapabilitiesByRisk,
@@ -64,6 +64,7 @@ const riskById = Object.fromEntries(
 const riskIdMapJson = JSON.stringify(riskById);
 ---
 <BaseLayout title="Panel de administración — Portaless">
+  <AdminAuthGate>
   <div class="ai-page-header">
     <div>
       <h1 class="ai-page-title">Panel de administración</h1>
@@ -72,8 +73,6 @@ const riskIdMapJson = JSON.stringify(riskById);
     <span id="admin-role-badge" class="ai-role-badge" hidden></span>
     <AdminLogoutButton />
   </div>
-
-  <GitHubDirectGuide />
 
   <section class="ai-section" aria-labelledby="ai-section-site">
     <h2 class="ai-section-title" id="ai-section-site">Tu sitio</h2>
@@ -329,6 +328,7 @@ const riskIdMapJson = JSON.stringify(riskById);
       </nav>
     </div>
   </details>
+  </AdminAuthGate>
 </BaseLayout>
 
 <script>

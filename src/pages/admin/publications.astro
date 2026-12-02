@@ -4,9 +4,11 @@
 // insertar imágenes firmadas vía /admin/api/cloud-images, previsualizar
 // con sanitización anti-XSS y publicar al instante en el nodo (D1 / SQLite).
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
 const base = import.meta.env.BASE_URL;
 ---
 <BaseLayout title="Publications — Portaless Admin">
+  <AdminAuthGate>
   <div class="pub-admin-header" data-base-path={base}>
     <div>
       <p class="pub-breadcrumb"><a href="/admin">← Panel</a> · <a href="/admin/pages">Páginas</a> · <a href="/admin/editor">Editor Visual</a></p>
@@ -256,6 +258,7 @@ const base = import.meta.env.BASE_URL;
       </form>
     </section>
   </div>
+  </AdminAuthGate>
 </BaseLayout>
 
 <script>
@@ -751,6 +754,19 @@ const base = import.meta.env.BASE_URL;
     void refreshList();
   });
 
+  window.addEventListener("portaless:admin-auth-changed", () => {
+    ghSession = readGitHubSession();
+    ghShas.clear();
+    if (ghSession) {
+      bannerEl.hidden = true;
+      applyGitHubUi(ghSession);
+      resetForm();
+      void refreshList();
+    } else {
+      applyGitHubUi(null);
+    }
+  });
+
   async function refreshList(): Promise<void> {
     listLoadingEl.hidden = false;
     if (ghSession) {
@@ -773,6 +789,13 @@ const base = import.meta.env.BASE_URL;
         listLoadingEl.hidden = true;
         setFeedback("error", `No se pudo leer GitHub: ${(err as Error).message}`);
       }
+      return;
+    }
+
+    const runtime = await adminRuntime();
+    if (runtime?.mode === "github-direct") {
+      listLoadingEl.hidden = true;
+      renderList([]);
       return;
     }
 
