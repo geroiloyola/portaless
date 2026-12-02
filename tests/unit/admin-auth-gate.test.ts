@@ -160,8 +160,10 @@ describe("admin-auth-gate pure logic (v0.5.1)", () => {
       join(root, "src/pages/admin/wizard/step-2-infrastructure.astro"),
       "utf8"
     );
-    expect(gateSrc).toContain(".ag-shell [hidden]");
-    expect(gateSrc).toContain("display: none !important;");
+    const gateCss = readFileSync(join(root, "src/styles/admin/gate.css"), "utf8");
+    expect(gateSrc).toContain('import "../styles/admin/gate.css"');
+    expect(gateCss).toContain(".ag-shell [hidden]");
+    expect(gateCss).toContain("display: none !important;");
     expect(wiz1Src).toContain("<WizardSessionBanner />");
     expect(wiz2Src).toContain("<WizardSessionBanner />");
 

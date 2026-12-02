@@ -21,14 +21,14 @@
 // v0.0.9.28: la pagina (Dashboard) inyecta fetchProductPreview al editor. El
 // paquete visual-elements no conoce /admin ni sesiones; la llamada a
 // /admin/api/product-preview con la sesion del admin vive aqui.
-import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import "@portaless/visual-elements/editor-styles.css";
 // El canvas renderiza los elementos con el mismo registry: necesita el layout
 // de las grillas del core (ae-columns / ae-product-grid / ae-gallery).
 import "@portaless/visual-elements/elements.css";
 ---
-<BaseLayout title="Editor Visual — Portaless Admin">
+<AdminShell active="editor" title="Editor Visual — Portaless Admin">
   <AdminAuthGate>
   <div class="pc-page-header">
     <h1 class="pc-page-title">Editor Visual</h1>
@@ -93,11 +93,11 @@ import "@portaless/visual-elements/elements.css";
   </div>
 
   <div id="editor-loading" class="pc-loading">Cargando editor…</div>
-  <div id="editor-load-error" class="pc-load-error" style="display:none;"></div>
-  <div id="editor-save-status" class="editor-save-status" style="display:none;"></div>
-  <div id="editor-root" style="display:none;"></div>
+  <div id="editor-load-error" class="pc-load-error" hidden></div>
+  <div id="editor-save-status" class="editor-save-status" hidden></div>
+  <div id="editor-root" hidden></div>
   </AdminAuthGate>
-</BaseLayout>
+</AdminShell>
 
 <style>
   .gh-direct-panel {
@@ -409,11 +409,11 @@ import "@portaless/visual-elements/elements.css";
   }
 
   function showSaveStatus(kind: "ok" | "error", message: string): void {
-    saveStatusEl.style.display = "";
+    saveStatusEl.hidden = false;
     saveStatusEl.className = `editor-save-status ${kind}`;
     saveStatusEl.textContent = message;
     window.setTimeout(() => {
-      saveStatusEl.style.display = "none";
+      saveStatusEl.hidden = true;
     }, 4000);
   }
 
@@ -575,7 +575,7 @@ import "@portaless/visual-elements/elements.css";
       initialPage = loaded ?? emptyPageLayout(slug);
     } catch (err) {
       const msg = (err as Error).message || "";
-      loadingEl.style.display = "none";
+      loadingEl.hidden = true;
       if (!ghSession && (/HTTP (404|501|503)/.test(msg) || /Failed to fetch/i.test(msg))) {
         ghDetails.open = true;
         applyGitHubUiState(
@@ -583,15 +583,15 @@ import "@portaless/visual-elements/elements.css";
           "Backend del nodo no disponible (sitio estático). Conecta tu Fine-Grained PAT arriba para editar vía GitHub Directo."
         );
       } else {
-        errorEl.style.display = "";
+        errorEl.hidden = false;
         errorEl.textContent = `Error al cargar el editor: ${msg}`;
       }
       return;
     }
 
-    loadingEl.style.display = "none";
-    toolbarEl.style.display = "";
-    rootEl.style.display = "";
+    loadingEl.hidden = true;
+    toolbarEl.hidden = false;
+    rootEl.hidden = false;
     saveBtn.textContent = initialPage.status === "private"
       ? "Guardar privado"
       : initialPage.status === "draft"
@@ -659,7 +659,7 @@ import "@portaless/visual-elements/elements.css";
         await editor.save();
         const savedLayout = JSON.parse(editor.exportJSON()) as PageLayout;
         const isPublic = savedLayout.status === undefined || savedLayout.status === "published";
-        saveStatusEl.style.display = "";
+        saveStatusEl.hidden = false;
         saveStatusEl.className = "editor-save-status ok";
         if (ghStore) {
           saveStatusEl.textContent = "Commit guardado en GitHub. GitHub Actions recompilará tu sitio en unos segundos. ";
@@ -688,7 +688,7 @@ import "@portaless/visual-elements/elements.css";
           saveStatusEl.appendChild(viewLink);
         }
         window.setTimeout(() => {
-          saveStatusEl.style.display = "none";
+          saveStatusEl.hidden = true;
         }, 12000);
       } catch (err) {
         showSaveStatus("error", `Error al guardar: ${(err as Error).message}`);

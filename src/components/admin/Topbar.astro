@@ -1,0 +1,75 @@
+---
+import { ADMIN_COPY } from "../../lib/admin/copy.es";
+import AccountMenu from "./AccountMenu.astro";
+import ConnectionPill from "./ConnectionPill.astro";
+import AdminIcon from "./icons/AdminIcon.astro";
+
+interface Props {
+  activeLabel: string;
+  base: string;
+}
+
+const { activeLabel, base } = Astro.props;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+---
+<header class="ad-topbar">
+  <div class="ad-topbar-left">
+    <button
+      type="button"
+      class="ad-btn ad-btn--ghost ad-btn--icon ad-mobile-menu-btn"
+      data-ad-mobile-menu-open
+      aria-label={ADMIN_COPY.openMenu}
+      aria-expanded="false"
+      aria-controls="ad-mobile-drawer"
+      title={ADMIN_COPY.openMenu}
+    >
+      <AdminIcon name="menu" size={18} />
+    </button>
+
+    <nav class="ad-breadcrumb" aria-label="Ruta actual">
+      <a href={`${cleanBase}/admin/`}>{ADMIN_COPY.brandName}</a>
+      <span aria-hidden="true">/</span>
+      <span class="ad-breadcrumb-current">{activeLabel}</span>
+    </nav>
+  </div>
+
+  <div class="ad-topbar-right">
+    <ConnectionPill />
+
+    <a
+      class="ad-btn ad-btn--ghost"
+      href={base}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-ad-view-site
+      title={ADMIN_COPY.viewSite}
+    >
+      <span class="ad-topbar-view-label">{ADMIN_COPY.viewSite}</span>
+      <AdminIcon name="external" size={16} />
+    </a>
+
+    <button
+      type="button"
+      class="ad-btn ad-btn--ghost"
+      data-ad-cmd-trigger
+      aria-label={ADMIN_COPY.commandPaletteLabel}
+      title={ADMIN_COPY.commandPaletteLabel}
+    >
+      <AdminIcon name="search" size={16} />
+      <kbd class="ad-cmd-kbd">⌘K</kbd>
+    </button>
+
+    <button
+      type="button"
+      class="ad-btn ad-btn--ghost ad-btn--icon"
+      data-ad-theme-toggle
+      aria-label={ADMIN_COPY.themeToggleDark}
+      aria-pressed="false"
+      title={ADMIN_COPY.themeToggleDark}
+    >
+      <AdminIcon name="moon" size={18} />
+    </button>
+
+    <AccountMenu />
+  </div>
+</header>

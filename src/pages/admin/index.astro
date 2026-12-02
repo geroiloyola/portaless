@@ -43,7 +43,7 @@
 // -- y muestra el valor nuevo para reemplazarlo. Antes un TXT v1 daba
 // "Sitio Verificado" y nunca pedia actualizarse. Sin identidad, el banner
 // se comporta igual que antes.
-import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminShell from "../../components/AdminShell.astro";
 import AdminLogoutButton from "../../components/AdminLogoutButton.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import {
@@ -63,7 +63,7 @@ const riskById = Object.fromEntries(
 );
 const riskIdMapJson = JSON.stringify(riskById);
 ---
-<BaseLayout title="Panel de administración — Portaless">
+<AdminShell active="dashboard" title="Panel de administración — Portaless">
   <AdminAuthGate>
   <div class="ai-page-header">
     <div>
@@ -341,7 +341,7 @@ const riskIdMapJson = JSON.stringify(riskById);
     </div>
   </details>
   </AdminAuthGate>
-</BaseLayout>
+</AdminShell>
 
 <script>
   import { adminRuntime } from "../../lib/admin-runtime";

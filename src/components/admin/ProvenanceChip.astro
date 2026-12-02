@@ -1,0 +1,16 @@
+---
+import { ADMIN_COPY } from "../../lib/admin/copy.es";
+import AdminIcon from "./icons/AdminIcon.astro";
+
+interface Props {
+  variant: "manual" | "revisada" | "auto";
+}
+
+const { variant } = Astro.props;
+const iconName = variant === "manual" ? "edit" : variant === "revisada" ? "check" : "sparkle";
+const label = ADMIN_COPY.provenance[variant];
+---
+<span class={`ad-prov-chip ad-prov-chip--${variant}`} data-ad-provenance={variant}>
+  <AdminIcon name={iconName} size={14} />
+  <span>{label}</span>
+</span>

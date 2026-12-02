@@ -18,9 +18,11 @@
 // al instante; en hosting estatico (GitHub Pages) la pagina aparece
 // despues de `npm run publish` -- el link no distingue, el ROADMAP lo
 // documenta como limite honesto.
-import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminShell from "../../components/AdminShell.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
 ---
-<BaseLayout title="Páginas — Portaless Admin">
+<AdminShell active="pages" title="Páginas — Portaless Admin">
+  <AdminAuthGate>
   <div class="pm-page-header">
     <h1 class="pm-page-title">Páginas</h1>
     <p class="pm-page-subtitle">
@@ -37,19 +39,19 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   </form>
 
   <div id="pm-loading" class="pm-loading">Cargando páginas…</div>
-  <div id="pm-load-error" class="pm-load-error" style="display:none;"></div>
-  <p id="pm-empty" class="pm-empty" style="display:none;">
+  <div id="pm-load-error" class="pm-load-error" hidden></div>
+  <p id="pm-empty" class="pm-empty" hidden>
     Aún no hay páginas. Crea una en el Editor Visual y publicala.
   </p>
 
-  <table id="pm-table" class="pm-table" style="display:none;">
+  <table id="pm-table" class="pm-table" hidden>
     <thead>
       <tr><th>Título</th><th>Slug</th><th>Estado</th><th class="pm-actions-col">Acciones</th></tr>
     </thead>
     <tbody id="pm-tbody"></tbody>
   </table>
 
-  <section id="pm-proposals" class="pm-proposals" style="display:none;" aria-labelledby="pm-proposals-title">
+  <section id="pm-proposals" class="pm-proposals" hidden aria-labelledby="pm-proposals-title">
     <h2 id="pm-proposals-title">Propuestas de publicación</h2>
     <div id="pm-proposal-list"></div>
   </section>
@@ -113,10 +115,12 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     .pm-approve-btn { border: 0; background: var(--portaless-accent); color: #261C15; padding: 8px 14px; border-radius: 8px; font-weight: 700; cursor: pointer; }
     .pm-approve-btn:disabled { opacity: .55; cursor: not-allowed; }
   </style>
-</BaseLayout>
+  </AdminAuthGate>
+</AdminShell>
 
 <script>
   import { ROUTES } from "../../lib/routes";
+  import { adminRuntime } from "../../lib/admin-runtime";
   const loadingEl = document.getElementById("pm-loading")!;
   const errorEl = document.getElementById("pm-load-error")!;
   const emptyEl = document.getElementById("pm-empty")!;
@@ -127,14 +131,14 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
   const msgEl = document.createElement("p");
   msgEl.className = "pm-msg";
-  msgEl.style.display = "none";
+  msgEl.hidden = true;
   tableEl.insertAdjacentElement("afterend", msgEl);
 
   function showMsg(text: string) {
     msgEl.textContent = text;
     msgEl.className = "pm-msg pm-err";
-    msgEl.style.display = "block";
-    window.setTimeout(() => { msgEl.style.display = "none"; }, 5000);
+    msgEl.hidden = false;
+    window.setTimeout(() => { msgEl.hidden = true; }, 5000);
   }
 
   async function loadProposals(slug: string) {
@@ -143,7 +147,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
     for (const proposal of payload.proposals ?? []) {
-      proposalsSection.style.display = "";
+      proposalsSection.hidden = false;
       const card = document.createElement("article");
       card.className = "pm-proposal";
       const heading = document.createElement("h3");
@@ -182,7 +186,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
           if (approved.status === 409) throw new Error("La página cambió. Recarga las propuestas.");
           if (!approved.ok) throw new Error(`HTTP ${approved.status}`);
           card.remove();
-          if (!proposalList.children.length) proposalsSection.style.display = "none";
+          if (!proposalList.children.length) proposalsSection.hidden = true;
           showMsg(`Publicada la revisión exacta ${proposal.revisionId}.`);
         })().catch((error) => { approve.disabled = false; showMsg(`No se pudo aprobar la revisión: ${(error as Error).message}`); });
       });
@@ -288,8 +292,8 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
         if (res.status === 404 || res.ok) {
           tr.remove();
           if (!tbodyEl.children.length) {
-            tableEl.style.display = "none";
-            emptyEl.style.display = "";
+            tableEl.hidden = true;
+            emptyEl.hidden = false;
           }
           return;
         }
@@ -305,6 +309,13 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
   async function load() {
     try {
+      const runtime = await adminRuntime();
+      if (runtime.mode === "static") {
+        loadingEl.hidden = true;
+        emptyEl.textContent = "Sitio estático (GitHub Directo): usa el formulario superior o el Editor Visual para abrir y guardar páginas en tu repositorio.";
+        emptyEl.hidden = false;
+        return;
+      }
       const res = await fetch("/admin/api/pages", { credentials: "same-origin" });
       if (res.status === 401) { window.location.href = "/admin/login?error=1"; return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -312,18 +323,18 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       const pages: Array<{ slug: string; title: string; status?: string }> = Array.isArray(data.pages)
         ? data.pages
         : (data.slugs ?? []).map((slug: string) => ({ slug, title: slug }));
-      loadingEl.style.display = "none";
+      loadingEl.hidden = true;
       if (pages.length === 0) {
-        emptyEl.style.display = "";
+        emptyEl.hidden = false;
         return;
       }
       for (const page of pages) tbodyEl.appendChild(row(page));
-      tableEl.style.display = "";
+      tableEl.hidden = false;
       await Promise.all(pages.map((page) => loadProposals(page.slug).catch(() => {})));
     } catch (err) {
-      loadingEl.style.display = "none";
+      loadingEl.hidden = true;
       errorEl.textContent = `No se pudieron cargar las páginas: ${(err as Error).message}`;
-      errorEl.style.display = "block";
+      errorEl.hidden = false;
     }
   }
 

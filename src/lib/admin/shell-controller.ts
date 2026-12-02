@@ -1,0 +1,413 @@
+import {
+  getCapabilities,
+  type AdminCapability,
+  type AdminMode,
+} from "../admin-capabilities";
+import { disconnectGitHubAdminSession } from "../admin-auth-gate";
+import { readGitHubSession } from "../github-direct-commit";
+import { initCommandPalette } from "./command-palette";
+import { ADMIN_COPY } from "./copy.es";
+
+const NAV_STORAGE_KEY = "portaless:admin:nav";
+const ADMIN_THEME_STORAGE_KEY = "portaless:admin:theme";
+const SITE_THEME_STORAGE_KEY = "portaless-theme";
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (target.isContentEditable) return true;
+  return Boolean(target.closest('[contenteditable="true"]'));
+}
+
+function normalizeAuthMode(raw: string | undefined): AdminMode {
+  if (raw === "github" || raw === "cloudflare" || raw === "node") return raw;
+  return "locked";
+}
+
+function readStoredNavState(defaultNav: "expanded" | "rail"): "expanded" | "rail" {
+  try {
+    const val = localStorage.getItem(NAV_STORAGE_KEY);
+    if (val === "rail" || val === "expanded") return val;
+  } catch {
+    // ignore storage errors
+  }
+  return defaultNav;
+}
+
+function writeStoredNavState(state: "expanded" | "rail"): void {
+  try {
+    localStorage.setItem(NAV_STORAGE_KEY, state);
+  } catch {
+    // ignore
+  }
+}
+
+function readPreferredTheme(): "light" | "dark" {
+  try {
+    const adminTheme = localStorage.getItem(ADMIN_THEME_STORAGE_KEY);
+    if (adminTheme === "dark" || adminTheme === "light") return adminTheme;
+    const siteTheme = localStorage.getItem(SITE_THEME_STORAGE_KEY);
+    if (siteTheme === "dark" || siteTheme === "light") return siteTheme;
+  } catch {
+    // ignore
+  }
+  const attr = document.documentElement.getAttribute("data-theme");
+  if (attr === "dark" || attr === "light") return attr;
+  const prefersDark =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches;
+  return prefersDark ? "dark" : "light";
+}
+
+function applyTheme(shell: HTMLElement, theme: "light" | "dark", persist = false): void {
+  shell.setAttribute("data-theme", theme);
+  document.documentElement.setAttribute("data-theme", theme);
+  if (persist) {
+    try {
+      localStorage.setItem(ADMIN_THEME_STORAGE_KEY, theme);
+      localStorage.setItem(SITE_THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore
+    }
+  }
+  const btns = shell.querySelectorAll<HTMLButtonElement>("[data-ad-theme-toggle]");
+  for (const btn of btns) {
+    const label =
+      theme === "dark" ? ADMIN_COPY.themeToggleLight : ADMIN_COPY.themeToggleDark;
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
+    btn.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+  }
+}
+
+export function initAdminShell(): void {
+  const shells = document.querySelectorAll<HTMLElement>("[data-admin-shell]");
+  for (const shell of shells) {
+    if (shell.dataset.adShellBound === "1") continue;
+    shell.dataset.adShellBound = "1";
+
+    const base = shell.dataset.base || "/";
+    const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+    const activePage = shell.dataset.active || "dashboard";
+    const defaultNav: "expanded" | "rail" = activePage === "editor" ? "rail" : "expanded";
+
+    // 1. Apply persisted or default nav density & theme immediately
+    shell.dataset.nav = readStoredNavState(defaultNav);
+    applyTheme(shell, readPreferredTheme(), false);
+
+    // 2. Command palette (<dialog>)
+    const cmdDialog = shell.querySelector<HTMLDialogElement>("[data-ad-cmd-dialog]");
+    const palette = cmdDialog
+      ? initCommandPalette({ dialog: cmdDialog, base, initialMode: "locked" })
+      : null;
+
+    // 3. Mobile drawer (<dialog>)
+    const mobileDrawer = shell.querySelector<HTMLDialogElement>("[data-ad-mobile-drawer]");
+    const mobileOpenBtn = shell.querySelector<HTMLButtonElement>("[data-ad-mobile-menu-open]");
+    const mobileCloseBtn = shell.querySelector<HTMLButtonElement>("[data-ad-mobile-menu-close]");
+
+    function openMobileDrawer() {
+      if (!mobileDrawer || mobileDrawer.open) return;
+      if (typeof mobileDrawer.showModal === "function") {
+        mobileDrawer.showModal();
+      } else {
+        mobileDrawer.setAttribute("open", "");
+      }
+      mobileOpenBtn?.setAttribute("aria-expanded", "true");
+    }
+
+    function closeMobileDrawer() {
+      if (!mobileDrawer || !mobileDrawer.open) return;
+      if (typeof mobileDrawer.close === "function") {
+        mobileDrawer.close();
+      } else {
+        mobileDrawer.removeAttribute("open");
+      }
+      mobileOpenBtn?.setAttribute("aria-expanded", "false");
+      mobileOpenBtn?.focus();
+    }
+
+    mobileOpenBtn?.addEventListener("click", openMobileDrawer);
+    mobileCloseBtn?.addEventListener("click", closeMobileDrawer);
+    mobileDrawer?.addEventListener("click", (event) => {
+      if (event.target === mobileDrawer) closeMobileDrawer();
+    });
+    mobileDrawer?.addEventListener("close", () => {
+      mobileOpenBtn?.setAttribute("aria-expanded", "false");
+      mobileOpenBtn?.focus();
+    });
+
+    // 4. Desktop sidebar collapse (expanded <-> rail)
+    const collapseBtns = shell.querySelectorAll<HTMLButtonElement>("[data-ad-nav-toggle]");
+    function syncCollapseButtons() {
+      const isRail = shell.dataset.nav === "rail";
+      for (const btn of collapseBtns) {
+        const label = isRail ? ADMIN_COPY.expandSidebar : ADMIN_COPY.collapseSidebar;
+        btn.setAttribute("aria-label", label);
+        btn.setAttribute("title", label);
+        btn.setAttribute("aria-expanded", isRail ? "false" : "true");
+      }
+    }
+    syncCollapseButtons();
+    for (const btn of collapseBtns) {
+      btn.addEventListener("click", () => {
+        const next: "expanded" | "rail" = shell.dataset.nav === "rail" ? "expanded" : "rail";
+        shell.dataset.nav = next;
+        writeStoredNavState(next);
+        syncCollapseButtons();
+      });
+    }
+
+    // 5. Theme toggle
+    const themeBtns = shell.querySelectorAll<HTMLButtonElement>("[data-ad-theme-toggle]");
+    for (const btn of themeBtns) {
+      btn.addEventListener("click", () => {
+        const current = shell.getAttribute("data-theme") === "dark" ? "dark" : "light";
+        applyTheme(shell, current === "dark" ? "light" : "dark", true);
+      });
+    }
+
+    // 6. Command palette trigger button
+    const cmdTriggers = shell.querySelectorAll<HTMLButtonElement>("[data-ad-cmd-trigger]");
+    for (const btn of cmdTriggers) {
+      btn.addEventListener("click", () => palette?.open());
+    }
+
+    // 7. Account menu dropdown + actions
+    const accountToggle = shell.querySelector<HTMLButtonElement>("[data-ad-account-toggle]");
+    const accountMenu = shell.querySelector<HTMLElement>("[data-ad-account-menu]");
+    const accountLogoutBtn = shell.querySelector<HTMLButtonElement>("[data-ad-account-logout]");
+    const accountDisconnectBtn = shell.querySelector<HTMLButtonElement>("[data-ad-account-disconnect]");
+    const accountModeLabel = shell.querySelector<HTMLElement>("[data-ad-account-mode-label]");
+
+    function setAccountMenuOpen(open: boolean) {
+      if (!accountToggle || !accountMenu) return;
+      accountToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      accountMenu.hidden = !open;
+    }
+
+    accountToggle?.addEventListener("click", (event) => {
+      event.stopPropagation();
+      setAccountMenuOpen(Boolean(accountMenu?.hidden));
+    });
+    document.addEventListener("click", (event) => {
+      if (!accountMenu || accountMenu.hidden) return;
+      if (event.target instanceof Node && !accountMenu.contains(event.target) && event.target !== accountToggle) {
+        setAccountMenuOpen(false);
+      }
+    });
+
+    accountLogoutBtn?.addEventListener("click", async () => {
+      accountLogoutBtn.disabled = true;
+      try {
+        await fetch(`${cleanBase}/admin/logout`, {
+          method: "POST",
+          credentials: "same-origin",
+        });
+      } catch {
+        // redirect regardless
+      } finally {
+        window.location.href = `${cleanBase}/admin/login`;
+      }
+    });
+
+    accountDisconnectBtn?.addEventListener("click", () => {
+      setAccountMenuOpen(false);
+      const gateDisconnect = shell.querySelector<HTMLButtonElement>("[data-ag-disconnect-btn]");
+      if (gateDisconnect) {
+        gateDisconnect.click();
+      } else {
+        disconnectGitHubAdminSession();
+        window.dispatchEvent(new CustomEvent("portaless:admin-auth-changed", { detail: null }));
+      }
+    });
+
+    // 8. TrustSeal popover + copy DID
+    const sealTriggers = shell.querySelectorAll<HTMLButtonElement>("[data-ad-trust-trigger]");
+    for (const trigger of sealTriggers) {
+      const container = trigger.closest<HTMLElement>("[data-ad-trust-seal]");
+      const popover = container?.querySelector<HTMLElement>("[data-ad-trust-popover]");
+      trigger.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (!popover) return;
+        const willOpen = popover.hidden;
+        popover.hidden = !willOpen;
+        trigger.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      });
+      const copyBtn = container?.querySelector<HTMLButtonElement>("[data-ad-trust-copy]");
+      const didEl = container?.querySelector<HTMLElement>("[data-ad-trust-did]");
+      copyBtn?.addEventListener("click", async () => {
+        const text = didEl?.textContent?.trim();
+        if (!text) return;
+        try {
+          await navigator.clipboard.writeText(text);
+          const prev = copyBtn.textContent;
+          copyBtn.textContent = ADMIN_COPY.trustSeal.copied;
+          window.setTimeout(() => {
+            copyBtn.textContent = prev || ADMIN_COPY.trustSeal.copyDid;
+          }, 1600);
+        } catch {
+          // ignore clipboard errors
+        }
+      });
+    }
+
+    // 9. ConnectionPill + capability filtering + AuthGate sync
+    const connectionTexts = shell.querySelectorAll<HTMLElement>("[data-ad-connection-text]");
+    const connectionPills = shell.querySelectorAll<HTMLElement>("[data-ad-connection-pill]");
+    const navItems = shell.querySelectorAll<HTMLElement>("[data-ad-requires]");
+    const nodeOnlyGroups = shell.querySelectorAll<HTMLElement>("[data-ad-node-only-group]");
+
+    let currentMode: AdminMode = "locked";
+
+    function applyMode(mode: AdminMode) {
+      currentMode = mode;
+      const isReady = mode !== "locked";
+      shell.dataset.shellState = isReady ? "ready" : "locked";
+      shell.dataset.authMode = mode;
+      palette?.setMode(mode);
+
+      const caps = getCapabilities(mode);
+
+      // Update ConnectionPill text
+      let connText: string = ADMIN_COPY.connection.locked;
+      if (mode === "github") {
+        const gh = readGitHubSession();
+        connText = gh
+          ? `${ADMIN_COPY.connection.githubPrefix} · ${gh.repo}@${gh.branch}`
+          : ADMIN_COPY.connection.githubPrefix;
+      } else if (mode === "cloudflare") {
+        connText = ADMIN_COPY.connection.cloudflare;
+      } else if (mode === "node") {
+        connText = ADMIN_COPY.connection.node;
+      }
+
+      for (const el of connectionTexts) el.textContent = connText;
+      for (const pill of connectionPills) pill.dataset.mode = mode;
+
+      // Update AccountMenu actions
+      if (accountLogoutBtn) accountLogoutBtn.hidden = mode !== "node" && mode !== "cloudflare";
+      if (accountDisconnectBtn) accountDisconnectBtn.hidden = mode !== "github";
+      if (accountModeLabel) accountModeLabel.textContent = connText;
+
+      // Filter nav items by capability
+      for (const item of navItems) {
+        const req = item.dataset.adRequires as AdminCapability | undefined;
+        const inNodeOnlyBucket = Boolean(item.closest("[data-ad-node-only-group]"));
+        if (!req) continue;
+        if (inNodeOnlyBucket) {
+          item.hidden = mode !== "github";
+        } else {
+          item.hidden = !caps.has(req);
+        }
+      }
+
+      for (const group of nodeOnlyGroups) {
+        group.hidden = mode !== "github";
+      }
+
+      const navGroups = shell.querySelectorAll<HTMLElement>("[data-ad-nav-group]");
+      for (const groupEl of navGroups) {
+        const itemsInGroup = Array.from(groupEl.querySelectorAll<HTMLElement>("[data-ad-requires]"));
+        groupEl.hidden = itemsInGroup.length > 0 && itemsInGroup.every((el) => el.hidden);
+      }
+
+      if (isReady) {
+        window.dispatchEvent(
+          new CustomEvent("portaless:admin-shell-ready", {
+            detail: { mode, capabilities: Array.from(caps) },
+          })
+        );
+      }
+    }
+
+    const gate = shell.querySelector<HTMLElement>("[data-admin-auth-gate]");
+    if (gate) {
+      applyMode(normalizeAuthMode(gate.dataset.adminAuthMode));
+      const observer = new MutationObserver(() => {
+        applyMode(normalizeAuthMode(gate.dataset.adminAuthMode));
+      });
+      observer.observe(gate, {
+        attributes: true,
+        attributeFilter: ["data-admin-auth-mode"],
+      });
+    } else {
+      applyMode("node");
+    }
+
+    window.addEventListener("portaless:admin-auth-changed", (event) => {
+      const detail = (event as CustomEvent<{ kind?: string } | null>).detail;
+      if (!detail) {
+        applyMode("locked");
+      } else {
+        applyMode(normalizeAuthMode(detail.kind));
+      }
+    });
+
+    // 10. Linear-style keyboard shortcuts + Cmd/Ctrl+K
+    const shortcutsDialog = shell.querySelector<HTMLDialogElement>("[data-ad-shortcuts-dialog]");
+    const shortcutsClose = shell.querySelector<HTMLButtonElement>("[data-ad-shortcuts-close]");
+    shortcutsClose?.addEventListener("click", () => shortcutsDialog?.close());
+
+    let awaitingGo = false;
+    let goTimer: number | undefined;
+
+    function resetGo() {
+      awaitingGo = false;
+      if (goTimer !== undefined) {
+        window.clearTimeout(goTimer);
+        goTimer = undefined;
+      }
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        if (currentMode !== "locked") {
+          event.preventDefault();
+          palette?.open();
+        }
+        return;
+      }
+
+      if (currentMode === "locked" || isEditableElement(event.target)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const key = event.key.toLowerCase();
+      if (key === "?") {
+        if (shortcutsDialog && !shortcutsDialog.open) {
+          event.preventDefault();
+          if (typeof shortcutsDialog.showModal === "function") {
+            shortcutsDialog.showModal();
+          } else {
+            shortcutsDialog.setAttribute("open", "");
+          }
+        }
+        return;
+      }
+
+      if (awaitingGo) {
+        resetGo();
+        const caps = getCapabilities(currentMode);
+        const goMap: Record<string, { href: string; req: AdminCapability }> = {
+          d: { href: "/admin/", req: "dashboard" },
+          p: { href: "/admin/publications", req: "publications" },
+          e: { href: "/admin/editor", req: "editor" },
+          a: { href: "/admin/appearance", req: "appearance" },
+          s: { href: "/admin/security", req: "security" },
+        };
+        const target = goMap[key];
+        if (target && caps.has(target.req)) {
+          event.preventDefault();
+          window.location.href = `${cleanBase}${target.href}`;
+        }
+        return;
+      }
+
+      if (key === "g") {
+        awaitingGo = true;
+        goTimer = window.setTimeout(resetGo, 900);
+      }
+    });
+  }
+}

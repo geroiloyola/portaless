@@ -1,0 +1,44 @@
+---
+import { ADMIN_COPY } from "../../lib/admin/copy.es";
+import AdminIcon from "./icons/AdminIcon.astro";
+
+interface Props {
+  state?: "verified" | "unanchored" | "stale";
+  did?: string;
+}
+
+const { state = "unanchored", did = "" } = Astro.props;
+const label =
+  state === "verified"
+    ? ADMIN_COPY.trustSeal.verified
+    : state === "stale"
+      ? ADMIN_COPY.trustSeal.stale
+      : ADMIN_COPY.trustSeal.unanchored;
+---
+<div class="ad-trust-seal" data-ad-trust-seal data-trust-state={state}>
+  <button
+    type="button"
+    class="ad-trust-trigger"
+    data-ad-trust-trigger
+    aria-expanded="false"
+    title={ADMIN_COPY.trustSeal.popoverTitle}
+  >
+    <span class="ad-trust-dot" aria-hidden="true"></span>
+    <AdminIcon name="shield" size={16} />
+    <span class="ad-trust-label">{label}</span>
+  </button>
+
+  <div class="ad-trust-popover" data-ad-trust-popover hidden>
+    <p class="ad-trust-popover-title">{ADMIN_COPY.trustSeal.popoverTitle}</p>
+    {did ? (
+      <>
+        <code class="ad-trust-did" data-ad-trust-did>{did}</code>
+        <button type="button" class="ad-btn" data-ad-trust-copy>
+          {ADMIN_COPY.trustSeal.copyDid}
+        </button>
+      </>
+    ) : (
+      <p class="ad-trust-popover-desc">{ADMIN_COPY.trustSeal.staticHint}</p>
+    )}
+  </div>
+</div>

@@ -1,0 +1,124 @@
+/* Portaless Admin Design Tokens (v0.6.0-a)
+   Scoped strictly under [data-admin-shell] so public theme packs remain untouched. */
+
+[data-admin-shell] {
+  /* Surfaces */
+  --ad-canvas: var(--portaless-bg, var(--bg, #F7F7F2));
+  --ad-surface: var(--panel-bg, #FFFFFF);
+  --ad-sunken: #EFEFE8;
+  --ad-line: var(--portaless-border, var(--panel-border, #DDD8CE));
+  --ad-line-strong: #BEB7AA;
+
+  /* Ink (WCAG AA >= 4.5:1 on both --ad-canvas and --ad-surface) */
+  --ad-ink: var(--portaless-fg, var(--text, #181410));
+  --ad-ink-2: #4A4239;
+  --ad-ink-3: #5E5449;
+
+  /* Accent & semantic states */
+  --ad-accent: var(--portaless-accent, var(--accent, #C5D86D));
+  --ad-on-accent: var(--ve-btn-fg, #181410);
+  --ad-accent-ink: var(--accent-text, #3B5310);
+  --ad-ok: #166534;
+  --ad-warn: #92400E;
+  --ad-err: #B91C1C;
+  --ad-dirty: #92400E;
+  --ad-saving: #1D4ED8;
+  --ad-trust: #1E40AF;
+  --ad-trust-bg: #EFF6FF;
+
+  /* Editorial typographic scale (system / bundled fonts only, zero remote font requests) */
+  --ad-font-sans: var(--font-sans, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
+  --ad-font-display: var(--font-display, Georgia, "Times New Roman", serif);
+  --ad-font-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  --ad-t-display: clamp(1.5rem, 2.2vw, 2rem);
+  --ad-t-title: 1.25rem;
+  --ad-t-heading: 1.05rem;
+  --ad-t-body: 0.9375rem;
+  --ad-t-sm: 0.84rem;
+  --ad-t-eyebrow: 0.72rem;
+
+  /* Spacing scale (base 4px) */
+  --ad-s-1: 4px;
+  --ad-s-2: 8px;
+  --ad-s-3: 12px;
+  --ad-s-4: 16px;
+  --ad-s-5: 20px;
+  --ad-s-6: 24px;
+  --ad-s-7: 32px;
+  --ad-s-8: 48px;
+
+  /* Radii */
+  --ad-r-sm: 6px;
+  --ad-r-md: 10px;
+  --ad-r-lg: 14px;
+  --ad-r-pill: 999px;
+
+  /* Elevations */
+  --ad-e0: none;
+  --ad-e1: 0 1px 2px rgba(24, 20, 16, 0.06);
+  --ad-e2: 0 6px 20px rgba(24, 20, 16, 0.12);
+  --ad-e3: 0 16px 40px rgba(24, 20, 16, 0.22);
+
+  /* Layout metrics & touch-safe default density */
+  --ad-sidebar-w: 248px;
+  --ad-rail-w: 64px;
+  --ad-topbar-h: 48px;
+  --ad-target-min: 44px;
+  --ad-transition-fast: 0ms;
+  --ad-transition-base: 0ms;
+
+  /* Mode accent strips */
+  --ad-mode-color: var(--ad-line-strong);
+}
+
+[data-admin-shell][data-theme="dark"] {
+  --ad-canvas: #14110E;
+  --ad-surface: #1D1915;
+  --ad-sunken: #0E0B08;
+  --ad-line: #312A23;
+  --ad-line-strong: #4A4036;
+
+  --ad-ink: #F7F7F2;
+  --ad-ink-2: #D4CCC2;
+  --ad-ink-3: #B2A79A;
+
+  --ad-accent: var(--portaless-accent, var(--accent, #C5D86D));
+  --ad-on-accent: var(--ve-btn-fg, #14110E);
+  --ad-accent-ink: #C5D86D;
+  --ad-ok: #86EFAC;
+  --ad-warn: #FCD34D;
+  --ad-err: #FCA5A5;
+  --ad-dirty: #FCD34D;
+  --ad-saving: #93C5FD;
+  --ad-trust: #93C5FD;
+  --ad-trust-bg: #172554;
+
+  --ad-e1: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --ad-e2: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --ad-e3: 0 18px 48px rgba(0, 0, 0, 0.65);
+}
+
+[data-admin-shell][data-auth-mode="github"] {
+  --ad-mode-color: #2563EB;
+}
+
+[data-admin-shell][data-auth-mode="cloudflare"] {
+  --ad-mode-color: #EA580C;
+}
+
+[data-admin-shell][data-auth-mode="node"] {
+  --ad-mode-color: #16A34A;
+}
+
+@media (pointer: fine) {
+  [data-admin-shell][data-density="compact"] {
+    --ad-target-min: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-admin-shell] {
+    --ad-transition-fast: 120ms;
+    --ad-transition-base: 180ms;
+  }
+}
