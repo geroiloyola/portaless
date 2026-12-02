@@ -9,11 +9,12 @@ import Database from "better-sqlite3";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { migrateSqlite } from "../../packages/persistence-migrations/src/runner";
 import { computeExploreRanking, normalizeExploreKey, wilsonLowerBound } from "../../functions/_shared/explore-ranking.js";
 import {
   evaluateLedgerAccess,
+  matchesMcpTokenHash,
   parsePaymentHeader,
   parseBearerToken,
   buildLedgerPayload,
@@ -73,7 +74,7 @@ function addReputation(dbPath: string, did: string, weight: number, type = "huma
       "INSERT INTO voter_reputation (did, actor_type, conduct_score, witness_count, verified_group, reputation_weight, computed_at) VALUES (?, ?, 1, 2, 0, ?, '2026-11-30') ON CONFLICT(did) DO UPDATE SET reputation_weight = excluded.reputation_weight"
     ).run(did, type, weight);
     db.prepare(
-      "INSERT INTO actors (did, type, display_name, created_at, updated_at) VALUES (?, ?, ?, '2026-11-30', '2026-11-30') ON CONFLICT(did) DO NOTHING"
+      "INSERT INTO actors (did, type, display_name, verification, created_at, updated_at) VALUES (?, ?, ?, 'verified', '2026-11-30', '2026-11-30') ON CONFLICT(did) DO NOTHING"
     ).run(did, type, did.slice(0, 12));
   });
 }
@@ -134,16 +135,28 @@ describe("evaluateLedgerAccess (puro)", () => {
     expect(evaluateLedgerAccess({ paywall: { enabled: false } }).allow).toBe(true);
     const pw = { enabled: true, priceSats: 21, scheme: "portaless-pay-per-crawl/v1" };
     expect(evaluateLedgerAccess({ paywall: pw }).allow).toBe(false);
-    expect(evaluateLedgerAccess({ paywall: pw, bearerTokenHash: "abc", mcpTokenHashes: new Set(["abc"]) }).allow).toBe(true);
+    expect(evaluateLedgerAccess({ paywall: pw, bearerTokenHash: "a".repeat(64), mcpTokenHashes: new Set(["a".repeat(64)]) }).allow).toBe(true);
     expect(
       evaluateLedgerAccess({ paywall: pw, paymentHeader: "portaless-pay-per-crawl/v1 dGVzdC1yZWNlaXB0LTEyMzQ1" }).allow
-    ).toBe(true);
+    ).toBe(false); // receipt syntax is not proof of settlement
     expect(evaluateLedgerAccess({ paywall: pw, paymentHeader: "otro-scheme dGVzdC1yZWNlaXB0LTEyMzQ1" }).allow).toBe(false);
     expect(evaluateLedgerAccess({ paywall: pw, paymentHeader: "portaless-pay-per-crawl/v1 short" }).allow).toBe(false);
     expect(parseBearerToken("Bearer tok123")).toBe("tok123");
     expect(parseBearerToken("Basic x")).toBeNull();
     expect(parsePaymentHeader("scheme receipt")).toEqual({ scheme: "scheme", receipt: "receipt" });
     expect(parsePaymentHeader("malformed")).toBeNull();
+  });
+
+  it("compares all SHA-256 hash candidates without short circuit or Set.has", () => {
+    const hashes = new Set(["a".repeat(64), "b".repeat(64)]);
+    hashes.has = () => { throw new Error("content-dependent lookup forbidden"); };
+    const visits: string[] = [];
+    function* candidates() { for (const hash of hashes) { visits.push(hash); yield hash; } }
+    expect(matchesMcpTokenHash("a".repeat(64), candidates())).toBe(true);
+    expect(visits).toHaveLength(2);
+    expect(matchesMcpTokenHash("b".repeat(64), hashes)).toBe(true);
+    expect(matchesMcpTokenHash("c".repeat(64), hashes)).toBe(false);
+    expect(matchesMcpTokenHash("abc", new Set(["abc"]))).toBe(false);
   });
 
   it("buildLedgerPayload pagina catalog/reputation con limit/offset", () => {
@@ -215,14 +228,29 @@ describe("GET /api/trust/ledger.json", () => {
     // el 402 no filtra contenido restringido
     expect(JSON.stringify(deniedBody)).not.toContain("post-good");
 
-    // con X-Payment valido -> 200
-    const paid = await get(env, "", { "x-payment": "portaless-pay-per-crawl/v1 dGVzdC1yZWNlaXB0LTEyMzQ1Njc4" });
+    // Arbitrary receipts, including syntactically valid ones, never authorize.
+    for (const receipt of ["AAAAAAAAAAAAAAAA", "portaless-pay-per-crawl/v1 AAAAAAAAAAAAAAAA", "portaless-pay-per-crawl/v1 dGVzdC1yZWNlaXB0LTEyMzQ1Njc4"]) {
+      expect((await get(env, "", { "x-payment": receipt })).status).toBe(402);
+    }
+    // Host-configured settlement verifier: exercise the success, rejection,
+    // unavailable and non-boolean cases. No request field can configure it.
+    const verify = vi.fn(async () => true);
+    const paidEnv = { ...env, TRUST_LEDGER_PAYMENT_VERIFIER: { verify } };
+    const paid = await get(paidEnv, "", { "x-payment": "portaless-pay-per-crawl/v1 dGVzdC1yZWNlaXB0LTEyMzQ1Njc4" });
     expect(paid.status).toBe(200);
+    expect(paid.headers.get("cache-control")).toBe("private, no-store");
+    expect(verify).toHaveBeenCalledWith(expect.objectContaining({ priceSats: 21, scope: "all", paymentContext: { method: "GET", url: "https://x.test/api/trust/ledger.json" } }));
     expect(JSON.parse(await paid.text()).catalog.items.length).toBeGreaterThan(0);
+    for (const verify of [async () => false, async () => "true", async () => { throw new Error("secret receipt"); }]) {
+      const response = await get({ ...env, TRUST_LEDGER_PAYMENT_VERIFIER: { verify } }, "", { "x-payment": "portaless-pay-per-crawl/v1 AAAAAAAAAAAAAAAA" });
+      expect(response.status).toBe(402);
+      expect(await response.text()).not.toContain("secret receipt");
+    }
 
     // con token MCP autorizado -> 200
     const mcp = await get(env, "", { authorization: "Bearer tok-mcp-valido" });
     expect(mcp.status).toBe(200);
+    expect(mcp.headers.get("cache-control")).toBe("private, no-store");
 
     // X-Payment invalido -> 402
     const badPay = await get(env, "", { "x-payment": "portaless-pay-per-crawl/v1 corto" });

@@ -183,6 +183,25 @@ describe("migraciones: runner SQLite", () => {
 });
 
 describe("upgrade histórico y recuperación", () => {
+  it("v22 preserves preexisting actors byte-for-byte and adds only NULL verification defaults", async () => {
+    const path = tempDb();
+    await makeHistoricalDb(path, 21);
+    const beforeDb = new Database(path);
+    const columns = ["org_handle", "did_doc_url", "verified_at", "verification_proof_json"];
+    for (const column of columns) beforeDb.exec(`ALTER TABLE actors DROP COLUMN ${column}`);
+    beforeDb.prepare("INSERT INTO actors (did,type,display_name,verification,members_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?)")
+      .run("did:key:existing", "human", "Preserved actor", null, null, "2020-01-01", "2020-01-02");
+    const before = beforeDb.prepare("SELECT * FROM actors ORDER BY did").all();
+    beforeDb.close();
+    const result = await migrateSqlite(path);
+    expect(result).toMatchObject({ from: 21, to: 22, applied: ["voter_reputation_groups"] });
+    expect(result.backupPath).toBeTruthy();
+    const db = new Database(path);
+    expect(db.prepare("SELECT did,type,display_name,verification,members_json,created_at,updated_at FROM actors ORDER BY did").all()).toEqual(before);
+    expect(db.prepare("SELECT org_handle,did_doc_url,verified_at,verification_proof_json FROM actors").all()).toEqual(before.map(() => ({ org_handle: null, did_doc_url: null, verified_at: null, verification_proof_json: null })));
+    db.close();
+    expect((await migrateSqlite(path)).applied).toEqual([]);
+  });
   it("migra desde v1 con backup previo y conserva usuarios, páginas y configuración", async () => {
     const path = tempDb();
     await makeHistoricalDb(path, 1);

@@ -59,6 +59,7 @@ export async function onRequestGet(context) {
     offset: Number.isFinite(offset) ? offset : undefined,
     bearerTokenHash,
     paymentHeader,
+    paymentContext: { method: request.method, url: request.url },
   });
   try {
     store?.db?.close?.();
@@ -108,5 +109,6 @@ export async function onRequestGet(context) {
     );
   }
 
-  return json(payload, 200, { "cache-control": "public, max-age=60" });
+  // Paid/token-authorized responses must never be shared with unauthenticated clients.
+  return json(payload, 200, { "cache-control": access.via === "open" ? "public, max-age=60" : "private, no-store" });
 }

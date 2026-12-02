@@ -18,6 +18,7 @@ import { onRequestGet as certificationApiGet } from "../../functions/api/certifi
 import { onRequestGet as provenanceApiGet } from "../../functions/api/provenance.js";
 import { onRequestGet as publicationsJsonGet } from "../../functions/publications.json.js";
 import { onRequestGet as historyGet } from "../../functions/blog/[slug]/history.js";
+import { onRequestGet as exploreGet } from "../../functions/explore.json.js";
 import { generateKeyPairSync, sign as cryptoSign } from "node:crypto";
 import { rawEd25519ToDidKey } from "../../src/lib/ed25519-signing-core";
 
@@ -71,11 +72,12 @@ function insertReputation(dbPath: string, did: string, weight: number, actorType
   db.close();
 }
 
-function insertActor(dbPath: string, did: string, type: string, displayName: string) {
+function insertActor(dbPath: string, did: string, type: string, displayName: string, verification: string | null = null) {
   const db = new Database(dbPath);
   db.prepare(
     "INSERT INTO actors (did, type, display_name, verification, members_json, created_at, updated_at) VALUES (?, ?, ?, NULL, NULL, '2026-11-30', '2026-11-30') ON CONFLICT(did) DO UPDATE SET type = excluded.type, display_name = excluded.display_name"
   ).run(did, type, displayName);
+  db.prepare("UPDATE actors SET verification = ? WHERE did = ?").run(verification, did);
   db.close();
 }
 
@@ -83,6 +85,40 @@ const apiGet = (env: any, target: string) =>
   certificationApiGet({ env, request: new Request(`https://x.test/api/certification?target=${encodeURIComponent(target)}`) } as never);
 
 describe("certification-core (puro)", () => {
+  it.each([21, 100])("caps %i new DIDs in aggregate and never certifies them", (count) => {
+    const attestations = Array.from({ length: count }, (_, i) => ({ iss: `did:key:new-${i}`, jti: `signed-${i}`, category: "content_accuracy", val: 5, iat: 1 }));
+    const weights = Object.fromEntries(attestations.map(a => [a.iss, 0.15]));
+    const result = computeCertification({ attestations, weights });
+    expect(result.certified).toBe(false);
+    expect(result.totalReputationWeight).toBeLessThanOrEqual(0.75);
+    expect(result).toEqual(computeCertification({ attestations: [...attestations].reverse(), weights }));
+    // Raising numeric weights or lowering policy thresholds cannot bypass identity eligibility.
+    expect(computeCertification({ attestations, weights: Object.fromEntries(attestations.map(a => [a.iss, 1])), thresholds: { minReputationWeight: 0, minWilsonScore: 0, minDistinctIssuers: 1 } }).certified).toBe(false);
+  });
+  it("requires two independently verified issuers even with sufficient total weight", () => {
+    const attestations = Array.from({ length: 8 }, (_, i) => ({ iss: `did:key:v-${i}`, jti: `id-${i}`, category: "content_accuracy", val: 5, iat: 1 }));
+    const weights = Object.fromEntries(attestations.map(a => [a.iss, 1]));
+    const actors = Object.fromEntries(attestations.map(a => [a.iss, { verification: "verified" }]));
+    expect(computeCertification({ attestations, weights, actors }).certified).toBe(true);
+    expect(computeCertification({ attestations, weights, actors: { [attestations[0].iss]: actors[attestations[0].iss] }, thresholds: { minReputationWeight: 0, minWilsonScore: 0, minDistinctIssuers: 1 } }).certified).toBe(false);
+  });
+  it("ties use the authenticated jti and conflicting same-ID bodies fail closed", () => {
+    const a = { iss: "did:key:tie", category: "content_accuracy", iat: 10 };
+    for (const attestations of [
+      [{ ...a, jti: "signed-a", val: 1 }, { ...a, jti: "signed-z", val: 5 }],
+      [{ ...a, jti: "signed-a", val: 1 }, { ...a, jti: "signed-a", val: 5 }],
+      [{ ...a, val: 1 }, { ...a, val: 5 }],
+    ]) {
+      const first = computeCertification({ attestations, weights: { [a.iss]: 1 } });
+      expect(first).toEqual(computeCertification({ attestations: [...attestations].reverse(), weights: { [a.iss]: 1 } }));
+    }
+  });
+  it("ignores historical out-of-scale, coerced and fractional values without remapping them", () => {
+    const values = [0, 6, 10, -1, NaN, Infinity, "5", null, 4.5, 1, 5];
+    const result = computeCertification({ attestations: values.map((val, i) => ({ iss: `did:key:old-${i}`, val, category: "content_accuracy", iat: 1 })) });
+    expect(result.distinctIssuers).toBe(2);
+    expect(result.attestations.map(a => a.val).sort()).toEqual([1, 5]);
+  });
   it("targetSubVariants mapea publication -> publication:slug, /blog/slug/, slug", () => {
     expect(targetSubVariants("publication", "mi-post")).toEqual(["publication:mi-post", "/blog/mi-post/", "mi-post"]);
   });
@@ -112,7 +148,7 @@ describe("certification-core (puro)", () => {
     for (let i = 0; i < 4; i++) {
       const iss = `did:apw:verifier${i}.example.com`;
       weights[iss] = 0.9;
-      actors[iss] = { type: "human", displayName: `Verifier ${i}` };
+      actors[iss] = { type: "human", displayName: `Verifier ${i}`, verification: "verified" };
       attestations.push({ iss, sub: "publication:post-live", category: "content_accuracy", val: 5, iat: 1_700_000_000 + i });
     }
     const cert = computeCertification({ attestations, weights, actors, witnessCount: 3 });
@@ -170,7 +206,7 @@ describe("GET /api/certification fail-closed y honesto", () => {
     // ahora 4 emisores con buena reputacion -> certificado
     for (let i = 0; i < 4; i++) {
       const iss = `did:apw:good${i}.example.com`;
-      insertActor(dbPath, iss, i === 3 ? "agent" : "human", i === 3 ? "Agent Verifier" : `Good ${i}`);
+      insertActor(dbPath, iss, i === 3 ? "agent" : "human", i === 3 ? "Agent Verifier" : `Good ${i}`, "verified");
       insertReputation(dbPath, iss, 0.9, i === 3 ? "agent" : "human");
       insertAttestation(dbPath, { iss, jti: `j-good-${i}`, sub: "/blog/post-live/", val: 5 });
     }
@@ -196,6 +232,32 @@ describe("GET /api/certification fail-closed y honesto", () => {
 });
 
 describe("embed de certification en /api/provenance y /publications.json", () => {
+  it("withholds historical signed metadata containing internal author IDs instead of rewriting signed bytes", async () => {
+    const { env } = await envWithDb();
+    const signer = makeSigner();
+    const store = await createProvenanceStore(env);
+    await store!.upsertActor({ did: signer.did, type: "human", displayName: "Public identity", verification: "node_key" });
+    await store!.appendProvenanceEvent({ targetType: "publication", targetKey: "post-live", actorDid: signer.did, actorType: "human", action: "publish", signer, metadata: { nested: { author_id: "SECRET_AUTHOR_ID_9" } } });
+    store!.db?.close?.();
+    const response = await provenanceApiGet({ env, request: new Request("https://x.test/api/provenance?target=publication:post-live") } as never);
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe('{"error":"not_found"}');
+  });
+  it("all four public JSON endpoints omit internal author IDs", async () => {
+    const { env } = await envWithDb();
+    for (const [handler, path] of [
+      [certificationApiGet, "/api/certification?target=publication:post-live"],
+      [provenanceApiGet, "/api/provenance?target=publication:post-live"],
+      [publicationsJsonGet, "/publications.json"], [exploreGet, "/explore.json"],
+    ] as const) {
+      const response = await handler({ env, request: new Request(`https://x.test${path}`) } as never);
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      expect(text).not.toContain("author_id");
+      expect(text).not.toContain("authorId");
+      expect(text).not.toContain("SECRET_AUTHOR_ID_9");
+    }
+  });
   it("/api/provenance incluye certification y jamas author_id; /publications.json incluye certification solo en live", async () => {
     const { env, dbPath } = await envWithDb();
     const signer = makeSigner();
@@ -258,7 +320,7 @@ describe("historial /blog/[slug]/history con ambos bloques", () => {
     expect(html).toContain("Agente Verifier");
     expect(html).toContain(">agent<");
     expect(html).toContain("8.0/10");
-    expect(html).toContain("w=0.9");
+    expect(html).toContain("w=0.15"); // unverified numeric reputation cannot bypass the cap
     expect(html).not.toContain("SECRET_AUTHOR_ID_9");
     expect(html).not.toContain("author_id");
 

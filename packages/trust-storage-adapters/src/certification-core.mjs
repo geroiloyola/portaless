@@ -21,6 +21,8 @@ export const CERTIFICATION_CATEGORY = "content_accuracy";
 export const SCORE_OUT_OF_10_FACTOR = 2;
 /** val >= POSITIVE_VAL_THRESHOLD cuenta como senal positiva para Wilson. */
 export const POSITIVE_VAL_THRESHOLD = 4;
+export const MAX_UNVERIFIED_WEIGHT = 0.75;
+export const MIN_VERIFIED_ISSUERS = 2;
 
 function round4(value) {
   return Math.round(value * 10_000) / 10_000;
@@ -67,11 +69,21 @@ export function computeCertification({
     if (a.category !== CERTIFICATION_CATEGORY) continue;
     const iss = typeof a.iss === "string" ? a.iss.trim() : "";
     if (!iss) continue;
-    const val = Number(a.val);
-    if (!Number.isFinite(val) || val < 1 || val > 5) continue;
-    const iat = Number(a.iat ?? 0);
+    const val = a.val;
+    if (!Number.isInteger(val) || val < 1 || val > 5) continue;
+    const iat = a.iat;
+    if (!Number.isSafeInteger(iat) || iat < 0) continue;
+    // jti is the identifier authenticated by the admitted compact JWS. Never
+    // use input order as a tiebreaker. Legacy rows without an ID cannot win.
+    const id = typeof a.jti === "string" ? a.jti : "";
     const prev = byIssuer.get(iss);
-    if (!prev || iat >= prev.iat) byIssuer.set(iss, { iss, val, iat });
+    if (!prev || iat > prev.iat || (iat === prev.iat && id > prev.id)) {
+      byIssuer.set(iss, { iss, val, iat, id });
+    } else if (iat === prev.iat && id === prev.id && val !== prev.val) {
+      // Conflicting bodies for the same authenticated identity are ambiguous.
+      // Retain a rejection marker, independent of permutation.
+      prev.conflict = true;
+    }
   }
 
   const weightOf = (did) => {
@@ -80,20 +92,31 @@ export function computeCertification({
     return Number.isFinite(n) ? n : 0;
   };
 
-  const entries = [...byIssuer.values()].map((e) => {
-    const weight = weightOf(e.iss);
+  const entries = [...byIssuer.values()].filter(e => !e.conflict)
+    .sort((a, b) => a.iss < b.iss ? -1 : a.iss > b.iss ? 1 : 0).map((e) => {
     const actor = actors instanceof Map ? actors.get(e.iss) : actors?.[e.iss];
+    // Only host-verified identity evidence establishes eligibility. A high
+    // numeric weight, DID syntax or a display name is never identity proof.
+    const verified = actor?.verification === "verified";
+    const weight = Math.max(0, Math.min(verified ? 1 : 0.15, weightOf(e.iss)));
     return {
       iss: e.iss,
       val: e.val,
       scoreOutOf10: e.val * SCORE_OUT_OF_10_FACTOR,
       iat: e.iat,
-      weight: round4(weight),
+      weight,
+      verified,
       actorType: actor?.type ?? "human",
       displayName: actor?.displayName ?? null,
     };
   });
-  entries.sort((a, b) => b.weight - a.weight || a.iss.localeCompare(b.iss));
+  const unverifiedWeight = entries.reduce((sum, e) => sum + (e.verified ? 0 : e.weight), 0);
+  const factor = unverifiedWeight > MAX_UNVERIFIED_WEIGHT ? MAX_UNVERIFIED_WEIGHT / unverifiedWeight : 1;
+  for (const entry of entries) {
+    entry.weight = Math.floor(entry.weight * (entry.verified ? 1 : factor) * 10_000 + 1e-9) / 10_000;
+  }
+  entries.sort((a, b) => b.weight - a.weight || (a.iss < b.iss ? -1 : a.iss > b.iss ? 1 : 0));
+  const verifiedIssuers = entries.filter(e => e.verified && e.weight > 0).length;
 
   const distinctIssuers = entries.length;
   const totalReputationWeight = round4(entries.reduce((acc, e) => acc + e.weight, 0));
@@ -108,6 +131,7 @@ export function computeCertification({
   const wilsonScore = wilsonLowerBound(weightedPositives, weightedTotal);
 
   const certified =
+    verifiedIssuers >= MIN_VERIFIED_ISSUERS &&
     distinctIssuers >= t.minDistinctIssuers &&
     meanVal >= t.minAverageVal &&
     wilsonScore >= t.minWilsonScore &&
