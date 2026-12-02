@@ -1,0 +1,556 @@
+---
+import { getSiteProfileConfig } from "../lib/site-profile.mjs";
+
+const profile = getSiteProfileConfig(process.env);
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+<div
+  class="ag-shell"
+  data-admin-auth-gate
+  data-profile={profile.id}
+  data-base={base}
+>
+  <p class="ag-checking" data-ag-checking role="status">Verificando sesión…</p>
+
+  <div class="ag-session-bar" data-ag-session-bar hidden>
+    <span class="ag-session-badge">
+      Conectado vía GitHub (<code data-ag-gh-repo></code>)
+    </span>
+    <button type="button" class="ag-btn ag-btn-secondary" data-ag-disconnect-btn>
+      Desconectar token
+    </button>
+  </div>
+
+  <section class="ag-panel" data-ag-gate-panel aria-labelledby="ag-heading" hidden>
+    <header class="ag-header">
+      <h2 id="ag-heading" class="ag-title">Acceso al panel de administración</h2>
+      <p class="ag-subtitle">
+        El panel está bloqueado hasta verificar una sesión activa. Elige el modo que corresponde a tu despliegue.
+      </p>
+    </header>
+
+    <div class="ag-tabs" role="tablist" aria-label="Modos de acceso al panel">
+      <button type="button" role="tab" class="ag-tab" id="ag-tab-github" data-ag-tab="github" aria-selected="false" aria-controls="ag-panel-github">
+        <span>GitHub</span>
+        <span class="ag-rec-badge" data-ag-rec="github" hidden>Recomendado</span>
+      </button>
+      <button type="button" role="tab" class="ag-tab" id="ag-tab-cloudflare" data-ag-tab="cloudflare" aria-selected="false" aria-controls="ag-panel-cloudflare">
+        <span>Cloudflare</span>
+        <span class="ag-rec-badge" data-ag-rec="cloudflare" hidden>Recomendado</span>
+      </button>
+      <button type="button" role="tab" class="ag-tab" id="ag-tab-node" data-ag-tab="node" aria-selected="false" aria-controls="ag-panel-node">
+        <span>Nodo Privado</span>
+        <span class="ag-rec-badge" data-ag-rec="node" hidden>Recomendado</span>
+      </button>
+    </div>
+
+    <div class="ag-error" data-ag-error role="alert" hidden></div>
+
+    <div id="ag-panel-github" class="ag-tab-panel" role="tabpanel" aria-labelledby="ag-tab-github" data-ag-panel="github" hidden>
+      <section id="github-direct-guide" class="github-guide">
+        <details open>
+          <summary>Modo GitHub Directo · Conecta tu repositorio en 4 pasos</summary>
+          <ol>
+            <li>Crea un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Fine-Grained Personal Access Token en GitHub</a>.</li>
+            <li>Selecciona <strong>Only select repositories</strong> → el repositorio de tu sitio.</li>
+            <li>En <strong>Repository permissions → Contents: Read and write</strong>. Es el único permiso que requiere GitHub Directo; no necesita acceso a Actions ni a otros repositorios.</li>
+            <li>Pega <code>owner/repo</code>, la rama (<code>main</code>) y el token. Se guarda solo en <code>sessionStorage</code> de este navegador local, nunca se sube al repositorio. Se envía únicamente a la API de GitHub para tus operaciones.</li>
+          </ol>
+        </details>
+        <p class="ag-prefill-note" data-ag-prefill-note hidden></p>
+        <form id="github-guide-form" class="ag-form" data-ag-gh-form>
+          <label class="ag-field">
+            <span>Repositorio (owner/repo)</span>
+            <input type="text" name="repo" data-ag-gh-repo-input placeholder="owner/repo" required autocomplete="off" />
+          </label>
+          <label class="ag-field">
+            <span>Rama</span>
+            <input type="text" name="branch" data-ag-gh-branch-input value="main" required autocomplete="off" />
+          </label>
+          <label class="ag-field">
+            <span>Fine-Grained PAT</span>
+            <input type="password" name="token" data-ag-gh-token-input placeholder="github_pat_..." required autocomplete="off" />
+          </label>
+          <div class="ag-actions">
+            <button type="submit" class="ag-btn ag-btn-primary" data-ag-gh-submit>
+              Validar y conectar con GitHub
+            </button>
+          </div>
+        </form>
+        <p role="status" id="github-guide-status" class="ag-status" data-ag-gh-status></p>
+      </section>
+    </div>
+
+    <div id="ag-panel-cloudflare" class="ag-tab-panel" role="tabpanel" aria-labelledby="ag-tab-cloudflare" data-ag-panel="cloudflare" hidden>
+      <div class="ag-backend-card">
+        <h2>Cloudflare Pages + D1 / Cloudflare Access</h2>
+        <p>
+          Usa este modo si tu sitio corre en Cloudflare Pages con Functions y base D1 o protegido por Cloudflare Access.
+          Verificaremos tu sesión real contra <code>/admin/api/me</code>.
+        </p>
+        <div class="ag-actions">
+          <button type="button" class="ag-btn ag-btn-primary" data-ag-probe="cloudflare">
+            Verificar sesión en Cloudflare
+          </button>
+          <a class="ag-btn ag-btn-secondary" href={`${base}admin/login`}>
+            Iniciar sesión en /admin/login
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div id="ag-panel-node" class="ag-tab-panel" role="tabpanel" aria-labelledby="ag-tab-node" data-ag-panel="node" hidden>
+      <div class="ag-backend-card">
+        <h2>Nodo Privado (Node / Docker / SQLite)</h2>
+        <p>
+          Usa este modo si administras una instancia self-hosted de Portaless con servidor Node y SQLite.
+          Verificaremos tu sesión real contra <code>/admin/api/me</code>.
+        </p>
+        <div class="ag-actions">
+          <button type="button" class="ag-btn ag-btn-primary" data-ag-probe="node">
+            Verificar sesión en nodo privado
+          </button>
+          <a class="ag-btn ag-btn-secondary" href={`${base}admin/login`}>
+            Iniciar sesión en /admin/login
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="ag-workspace" data-ag-workspace hidden>
+    <slot />
+  </div>
+</div>
+
+<script>
+  import { adminRuntime } from "../lib/admin-runtime";
+  import {
+    connectVerifiedGitHubSession,
+    detectRecommendedAccessMode,
+    disconnectGitHubAdminSession,
+    inferGitHubPagesRepo,
+    probeBackendSession,
+    resolveVerifiedAdminSession,
+    type AdminAccessMode,
+    type VerifiedAdminSession,
+  } from "../lib/admin-auth-gate";
+
+  const gates = document.querySelectorAll<HTMLElement>("[data-admin-auth-gate]");
+
+  for (const gate of gates) {
+    if (gate.dataset.agBound === "1") continue;
+    gate.dataset.agBound = "1";
+
+    const profile = gate.dataset.profile || "starter";
+    const base = gate.dataset.base || "/";
+    const checkingEl = gate.querySelector<HTMLElement>("[data-ag-checking]")!;
+    const sessionBar = gate.querySelector<HTMLElement>("[data-ag-session-bar]")!;
+    const sessionRepoEl = gate.querySelector<HTMLElement>("[data-ag-gh-repo]")!;
+    const disconnectBtn = gate.querySelector<HTMLButtonElement>("[data-ag-disconnect-btn]")!;
+    const gatePanel = gate.querySelector<HTMLElement>("[data-ag-gate-panel]")!;
+    const workspace = gate.querySelector<HTMLElement>("[data-ag-workspace]")!;
+    const errorEl = gate.querySelector<HTMLElement>("[data-ag-error]")!;
+
+    const tabs = Array.from(gate.querySelectorAll<HTMLButtonElement>("[data-ag-tab]"));
+    const panels = Array.from(gate.querySelectorAll<HTMLElement>("[data-ag-panel]"));
+    const recBadges = Array.from(gate.querySelectorAll<HTMLElement>("[data-ag-rec]"));
+
+    const ghForm = gate.querySelector<HTMLFormElement>("[data-ag-gh-form]")!;
+    const ghRepoInput = gate.querySelector<HTMLInputElement>("[data-ag-gh-repo-input]")!;
+    const ghBranchInput = gate.querySelector<HTMLInputElement>("[data-ag-gh-branch-input]")!;
+    const ghTokenInput = gate.querySelector<HTMLInputElement>("[data-ag-gh-token-input]")!;
+    const ghSubmitBtn = gate.querySelector<HTMLButtonElement>("[data-ag-gh-submit]")!;
+    const ghStatusEl = gate.querySelector<HTMLElement>("[data-ag-gh-status]")!;
+    const prefillNote = gate.querySelector<HTMLElement>("[data-ag-prefill-note]")!;
+    const probeBtns = Array.from(gate.querySelectorAll<HTMLButtonElement>("[data-ag-probe]"));
+
+    function showError(msg: string) {
+      if (!msg) {
+        errorEl.textContent = "";
+        errorEl.hidden = true;
+        return;
+      }
+      errorEl.textContent = msg;
+      errorEl.hidden = false;
+    }
+
+    function selectMode(mode: AdminAccessMode) {
+      showError("");
+      for (const tab of tabs) {
+        const active = tab.dataset.agTab === mode;
+        tab.setAttribute("aria-selected", active ? "true" : "false");
+        tab.classList.toggle("ag-tab--active", active);
+      }
+      for (const panel of panels) {
+        panel.hidden = panel.dataset.agPanel !== mode;
+      }
+    }
+
+    function applySessionState(session: VerifiedAdminSession | null) {
+      checkingEl.hidden = true;
+      if (!session) {
+        gate.dataset.adminAuthMode = "locked";
+        workspace.hidden = true;
+        sessionBar.hidden = true;
+        gatePanel.hidden = false;
+        return;
+      }
+
+      gate.dataset.adminAuthMode = session.kind;
+      gatePanel.hidden = true;
+      workspace.hidden = false;
+      showError("");
+
+      if (session.kind === "github") {
+        sessionRepoEl.textContent = session.repo;
+        sessionBar.hidden = false;
+      } else {
+        sessionBar.hidden = true;
+      }
+    }
+
+    for (const tab of tabs) {
+      tab.addEventListener("click", () => {
+        const mode = tab.dataset.agTab as AdminAccessMode | undefined;
+        if (mode) selectMode(mode);
+      });
+    }
+
+    // Auto-prefill owner/repo/branch on *.github.io deployments
+    const inferred = inferGitHubPagesRepo(window.location.hostname);
+    if (inferred) {
+      if (!ghRepoInput.value.trim()) ghRepoInput.value = inferred.fullRepo;
+      if (!ghBranchInput.value.trim()) ghBranchInput.value = inferred.branch;
+      prefillNote.textContent = `Sitio GitHub Pages detectado (${window.location.hostname}): repositorio prellenado como ${inferred.fullRepo} (rama ${inferred.branch}).`;
+      prefillNote.hidden = false;
+    }
+
+    ghForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      showError("");
+      ghStatusEl.textContent = "Verificando permisos de escritura en GitHub…";
+      ghSubmitBtn.disabled = true;
+      try {
+        const result = await connectVerifiedGitHubSession({
+          repo: ghRepoInput.value,
+          branch: ghBranchInput.value || "main",
+          profile,
+          token: ghTokenInput.value,
+        });
+        if (!result.ok) {
+          ghStatusEl.textContent = "";
+          showError(result.message);
+          applySessionState(null);
+          return;
+        }
+        ghTokenInput.value = "";
+        ghStatusEl.textContent = "";
+        const verifiedSession: VerifiedAdminSession = {
+          kind: "github",
+          repo: result.session.repo,
+          branch: result.session.branch,
+          profile: result.session.profile,
+        };
+        applySessionState(verifiedSession);
+        window.dispatchEvent(
+          new CustomEvent("portaless:admin-auth-changed", { detail: verifiedSession })
+        );
+      } finally {
+        ghSubmitBtn.disabled = false;
+      }
+    });
+
+    for (const btn of probeBtns) {
+      btn.addEventListener("click", async () => {
+        const mode = btn.dataset.agProbe === "cloudflare" ? "cloudflare" : "node";
+        showError("");
+        btn.disabled = true;
+        try {
+          const result = await probeBackendSession({ baseUrl: base, mode });
+          if (!result.ok) {
+            showError(result.message);
+            applySessionState(null);
+            return;
+          }
+          const verifiedSession: VerifiedAdminSession = {
+            kind: mode,
+            id: result.id,
+            role: result.role,
+          };
+          applySessionState(verifiedSession);
+          window.dispatchEvent(
+            new CustomEvent("portaless:admin-auth-changed", { detail: verifiedSession })
+          );
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    }
+
+    disconnectBtn.addEventListener("click", () => {
+      disconnectGitHubAdminSession();
+      ghTokenInput.value = "";
+      ghStatusEl.textContent = "Token desconectado de esta pestaña.";
+      applySessionState(null);
+      window.dispatchEvent(
+        new CustomEvent("portaless:admin-auth-changed", { detail: null })
+      );
+    });
+
+    void adminRuntime().then(async (runtimeData) => {
+      const recommended = detectRecommendedAccessMode({
+        hostname: window.location.hostname,
+        runtimeData,
+      });
+      for (const badge of recBadges) {
+        badge.hidden = badge.dataset.agRec !== recommended;
+      }
+      selectMode(recommended);
+
+      const verified = await resolveVerifiedAdminSession({
+        runtimeData,
+        hostname: window.location.hostname,
+      });
+      applySessionState(verified);
+    });
+  }
+</script>
+
+<style>
+  .ag-shell {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .ag-checking {
+    padding: 1.5rem 0;
+    color: var(--portaless-muted, var(--muted));
+    font-size: 0.92rem;
+  }
+
+  .ag-session-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1.25rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--portaless-border, var(--panel-border));
+    border-radius: var(--radius, 12px);
+    background: var(--panel-bg);
+  }
+
+  .ag-session-badge {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--portaless-fg, var(--text));
+    overflow-wrap: anywhere;
+  }
+
+  .ag-shell[data-admin-auth-mode="github"] :global([data-admin-logout]) {
+    display: none;
+  }
+
+  .ag-panel {
+    max-width: 720px;
+    margin: 1rem auto 2.5rem;
+    padding: 1.5rem;
+    border: 1px solid var(--portaless-border, var(--panel-border));
+    border-radius: var(--radius, 16px);
+    background: var(--panel-bg);
+    overflow-wrap: anywhere;
+  }
+
+  .ag-header {
+    margin-bottom: 1.25rem;
+  }
+
+  .ag-title {
+    margin: 0 0 0.4rem;
+    font-size: 1.45rem;
+    color: var(--portaless-fg, var(--text));
+  }
+
+  .ag-subtitle {
+    margin: 0;
+    color: var(--portaless-muted, var(--muted));
+    font-size: 0.92rem;
+    line-height: 1.5;
+  }
+
+  .ag-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+  }
+
+  .ag-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 44px;
+    padding: 0.5rem 0.95rem;
+    border: 1px solid var(--portaless-border, var(--panel-border));
+    border-radius: var(--radius-button, 10px);
+    background: var(--bg);
+    color: var(--portaless-fg, var(--text));
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .ag-tab--active {
+    border-color: var(--portaless-accent, var(--accent));
+    background: color-mix(in srgb, var(--portaless-accent, var(--accent)) 18%, var(--panel-bg));
+  }
+
+  .ag-rec-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    background: var(--portaless-accent, var(--accent));
+    color: #261C15;
+  }
+
+  .ag-error {
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 10px;
+    border: 1px solid var(--danger-fg, #b3372c);
+    background: var(--danger-bg, rgba(179, 55, 44, 0.12));
+    color: var(--danger-fg, #b3372c);
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  .github-guide {
+    padding: 1rem;
+    background: var(--bg);
+    border: 1px solid var(--portaless-border, var(--panel-border));
+    border-radius: var(--radius, 12px);
+    overflow-wrap: anywhere;
+  }
+
+  .github-guide summary {
+    cursor: pointer;
+    min-height: 44px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+  }
+
+  .github-guide ol {
+    margin: 0.75rem 0 1rem;
+    padding-left: 1.25rem;
+  }
+
+  .github-guide li {
+    margin-block: 0.55rem;
+    line-height: 1.5;
+  }
+
+  .ag-prefill-note {
+    margin: 0.75rem 0;
+    padding: 0.6rem 0.85rem;
+    border-radius: 8px;
+    border: 1px solid var(--portaless-border, var(--panel-border));
+    background: var(--panel-bg);
+    font-size: 0.85rem;
+    color: var(--portaless-muted, var(--muted));
+  }
+
+  .ag-form {
+    display: grid;
+    gap: 0.85rem;
+    margin-top: 0.85rem;
+  }
+
+  .ag-field {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+
+  .ag-field input {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--portaless-border, var(--panel-border));
+    border-radius: var(--radius-input, 8px);
+    background: var(--panel-bg);
+    color: var(--portaless-fg, var(--text));
+    font: inherit;
+  }
+
+  .ag-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-top: 0.25rem;
+  }
+
+  .ag-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.55rem 1.1rem;
+    border-radius: var(--radius-button, 10px);
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid var(--portaless-border, var(--panel-border));
+  }
+
+  .ag-btn-primary {
+    background: var(--portaless-accent, var(--accent));
+    color: #261C15;
+    border-color: transparent;
+  }
+
+  .ag-btn-secondary {
+    background: var(--panel-bg);
+    color: var(--portaless-fg, var(--text));
+  }
+
+  .ag-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .ag-status {
+    margin: 0.75rem 0 0;
+    font-size: 0.86rem;
+    color: var(--portaless-muted, var(--muted));
+  }
+
+  .ag-backend-card {
+    padding: 1rem;
+    border: 1px solid var(--portaless-border, var(--panel-border));
+    border-radius: 12px;
+    background: var(--bg);
+  }
+
+  .ag-backend-card h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.05rem;
+  }
+
+  .ag-backend-card p {
+    margin: 0 0 1rem;
+    font-size: 0.9rem;
+    color: var(--portaless-muted, var(--muted));
+    line-height: 1.5;
+  }
+</style>

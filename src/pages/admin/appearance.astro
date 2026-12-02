@@ -14,9 +14,11 @@
 // + data-theme en <html>), no una fila del sitio: cada quien ve su
 // tema; el skin define la paleta de ambos.
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
 ---
 <BaseLayout title="Apariencia — Portaless Admin">
+  <AdminAuthGate>
   <div class="ap-page-header">
     <h1 class="ap-page-title">Apariencia</h1>
     <p class="ap-page-subtitle">
@@ -270,6 +272,7 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
     .ap-msg.ap-ok { color: var(--success-fg, #4A6B1F); }
     .ap-msg.ap-err { color: var(--danger-fg, #B3372C); }
   </style>
+  </AdminAuthGate>
 </BaseLayout>
 
 <script>
@@ -620,6 +623,15 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
 
   async function load() {
     try {
+      const { adminRuntime } = await import("../../lib/admin-runtime");
+      const runtime = await adminRuntime();
+      if (runtime?.mode === "github-direct") {
+        loading.style.display = "none";
+        root.style.display = "block";
+        headerSaveMode = "github";
+        await loadGitHubHeaderConfig();
+        return;
+      }
       const res = await fetch("/admin/api/skin");
       if (res.status === 401) { location.href = "/admin/login?error=1"; return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -640,6 +652,15 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
       loadError.style.display = "block";
     }
   }
+
+  window.addEventListener("portaless:admin-auth-changed", () => {
+    if (headerSaveMode === "github" || readGitHubSession()) {
+      headerSaveMode = "github";
+      root.style.display = "block";
+      loading.style.display = "none";
+      void loadGitHubHeaderConfig();
+    }
+  });
 
   document.getElementById("ap-form")!.addEventListener("submit", async (e) => {
     e.preventDefault();

@@ -46,17 +46,26 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
 </BaseLayout>
 
 <script>
+  import { adminRuntime } from "../../../lib/admin-runtime";
+  import { inferGitHubPagesRepo } from "../../../lib/admin-auth-gate";
+
   const form = document.getElementById("wiz-intent-form") as HTMLFormElement;
   const formError = document.getElementById("wiz-form-error")!;
   const submitBtn = document.getElementById("wiz-submit-btn") as HTMLButtonElement;
+  const domainInput = document.getElementById("wiz-site-domain") as HTMLInputElement;
+
+  const inferred = inferGitHubPagesRepo(window.location.hostname);
+  if (inferred && !domainInput.value.trim()) {
+    domainInput.value = window.location.hostname;
+  }
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     formError.style.display = "none";
 
     const siteName = (document.getElementById("wiz-site-name") as HTMLInputElement).value.trim();
-    const siteDomain = (document.getElementById("wiz-site-domain") as HTMLInputElement)
-      .value.trim()
+    const siteDomain = domainInput.value
+      .trim()
       .replace(/^https?:\/\//, "")
       .replace(/^www\./, "")
       .replace(/\/$/, "");
@@ -70,24 +79,27 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
 
     sessionStorage.setItem("portaless_wizard_intent", JSON.stringify({ siteName, siteDomain, siteIntent }));
 
-    submitBtn.disabled = true;
-    submitBtn.textContent = "Preparando tu primera página…";
-    try {
-      const res = await fetch("/admin/api/wizard/generate-page", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ siteName, siteIntent, siteDomain }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || data?.error || `HTTP ${res.status}`);
-      sessionStorage.setItem(
-        "portaless_wizard_page",
-        JSON.stringify({ slug: data.slug, editorUrl: data.editorUrl, templateId: data.templateId })
-      );
-    } catch (err) {
-      // No bloqueante: el borrador se puede crear despues desde el editor.
-      sessionStorage.setItem("portaless_wizard_page", JSON.stringify({ error: (err as Error).message }));
+    const runtime = await adminRuntime();
+    if (runtime && runtime.mode !== "github-direct" && typeof runtime.role === "string") {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Preparando tu primera página…";
+      try {
+        const res = await fetch("/admin/api/wizard/generate-page", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ siteName, siteIntent, siteDomain }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data?.message || data?.error || `HTTP ${res.status}`);
+        sessionStorage.setItem(
+          "portaless_wizard_page",
+          JSON.stringify({ slug: data.slug, editorUrl: data.editorUrl, templateId: data.templateId })
+        );
+      } catch (err) {
+        // No bloqueante: el borrador se puede crear despues desde el editor.
+        sessionStorage.setItem("portaless_wizard_page", JSON.stringify({ error: (err as Error).message }));
+      }
     }
 
     window.location.href = "/admin/wizard/step-2-infrastructure";
