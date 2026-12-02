@@ -33,7 +33,7 @@ class BaseCertificationStore {
   async listAttestationsForTarget(type, key) {
     const variants = new Set(targetSubVariants(type, key));
     const rows = await this.all(
-      `SELECT iss, sub, category, val, iat, received_at FROM community_attestations WHERE category = ? ORDER BY iat DESC LIMIT ?`,
+      `SELECT iss, jti, sub, category, val, iat, received_at FROM community_attestations WHERE category = ? ORDER BY iat DESC, jti DESC, iss ASC LIMIT ?`,
       [CERTIFICATION_CATEGORY, MAX_ATTESTATION_ROWS]
     );
     return rows.filter((r) => r && variants.has(String(r.sub ?? "")));
@@ -45,8 +45,8 @@ class BaseCertificationStore {
     for (const did of Array.isArray(dids) ? dids : []) {
       if (!did) continue;
       try {
-        const row = await this.one("SELECT did, type, display_name FROM actors WHERE did = ? LIMIT 1", [did]);
-        if (row) out[row.did] = { type: row.type, displayName: row.display_name };
+        const row = await this.one("SELECT did, type, display_name, verification FROM actors WHERE did = ? LIMIT 1", [did]);
+        if (row) out[row.did] = { type: row.type, displayName: row.display_name, verification: row.verification };
       } catch {
         // tabla ausente (DB minima): se omite el nombre
       }

@@ -43,6 +43,14 @@ function notFound() {
   );
 }
 
+// Historical signed metadata must not be rewritten (it participates in the
+// event hash). Withhold the response if it contains internal author fields.
+function hasPrivateAuthorMetadata(value) {
+  if (!value || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, child]) =>
+    /^(?:author_?id|updated_?by)$/i.test(key) || hasPrivateAuthorMetadata(child));
+}
+
 export async function onRequestGet(context) {
   const { env = {}, request } = context;
   const url = new URL(request.url);
@@ -66,6 +74,7 @@ export async function onRequestGet(context) {
   try {
     const total = await store.countEvents(parsed.type, parsed.key);
     const events = await store.listEvents(parsed.type, parsed.key, { limit, offset });
+    if (events.some(event => hasPrivateAuthorMetadata(event.metadata))) return notFound();
     const actors = await store.listActorsForEvents(events);
     const chain = await verifyProvenanceChain(events);
     // chainValid se calcula sobre la cadena COMPLETA, no solo la pagina.
