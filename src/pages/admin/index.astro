@@ -87,63 +87,63 @@ const riskIdMapJson = JSON.stringify(riskById);
       <span class="ai-wizard-banner-cta">Abrir asistente →</span>
     </a>
 
-    <nav class="ai-nav-grid" aria-label="Herramientas principales del sitio">
-      <a class="ai-nav-card" href="/admin/editor?slug=home">
+    <nav class="ai-nav-grid" id="ai-site-grid" aria-label="Herramientas principales del sitio">
+      <a class="ai-nav-card" href="/admin/editor?slug=home" data-gh-compatible="true">
         <span class="ai-nav-card-title">Editar portada (<code>/</code>)</span>
         <span class="ai-nav-card-desc">Personaliza la página principal del sitio en el Editor Visual. Al publicarla se sirve al instante en <code>/</code> (en borrador se mantiene la portada estática).</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/editor">
+      <a class="ai-nav-card" href="/admin/editor" data-gh-compatible="true">
         <span class="ai-nav-card-title">Editor Visual</span>
         <span class="ai-nav-card-desc">Crea y edita páginas con Visual Elements. «Publicar» guarda y deja visible la página al instante en <code>/pages/&lt;slug&gt;</code> en este nodo.</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/pages">
+      <a class="ai-nav-card" href="/admin/pages" data-node-only="true">
         <span class="ai-nav-card-title">Páginas</span>
         <span class="ai-nav-card-desc">Lista, abre en el editor, revisa propuestas y borra las páginas publicadas con Visual Elements.</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/publications">
+      <a class="ai-nav-card" href="/admin/publications" data-gh-compatible="true">
         <span class="ai-nav-card-title">Publications</span>
         <span class="ai-nav-card-desc">Redacta artículos en Markdown, guarda borradores, asigna flairs, inserta imágenes firmadas y publica al instante en el nodo.</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/newsletter">
+      <a class="ai-nav-card" href="/admin/newsletter" data-node-only="true">
         <span class="ai-nav-card-title">Newsletter</span>
         <span class="ai-nav-card-desc">Suscriptores con doble opt-in, configuración de proveedor HTTP (Resend, Postmark o webhook) y envío de boletines.</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/webmentions">
+      <a class="ai-nav-card" href="/admin/webmentions" data-node-only="true">
         <span class="ai-nav-card-title">Webmentions</span>
         <span class="ai-nav-card-desc">Modera menciones, respuestas, likes y reposts entrantes (W3C Webmention) antes de publicarlos en tu sitio.</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/federation">
+      <a class="ai-nav-card" href="/admin/federation" data-node-only="true">
         <span class="ai-nav-card-title">Federación (<code>did:apw</code>)</span>
         <span class="ai-nav-card-desc">Sigue otros nodos Portaless verificados por <code>did:apw</code> y proyecta sus publicaciones en <code>/explore/</code>.</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/plugins">
+      <a class="ai-nav-card" href="/admin/plugins" data-gh-compatible="true">
         <span class="ai-nav-card-title">Plugins y firmas</span>
         <span class="ai-nav-card-desc">Verifica firmas Ed25519 (<code>portaless-plugin-signature/v1</code>) y consulta badges de confianza de plugins.</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/appearance">
+      <a class="ai-nav-card" href="/admin/appearance" data-gh-compatible="true">
         <span class="ai-nav-card-title">Apariencia</span>
         <span class="ai-nav-card-desc">Elige el skin activo y la paleta del sitio: el cambio se refleja en el panel, el editor y las páginas publicadas.</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/publish">
+      <a class="ai-nav-card" href="/admin/publish" data-node-only="true">
         <span class="ai-nav-card-title">Publicar a GitHub Pages</span>
         <span class="ai-nav-card-desc">Opcional (solo self-host con GitHub App): exporta y sube una copia estática aprobada a GitHub Pages.</span>
       </a>
     </nav>
   </section>
 
-  <section class="ai-section" aria-labelledby="ai-section-security">
+  <section class="ai-section" id="ai-security-section" aria-labelledby="ai-section-security">
     <h2 class="ai-section-title" id="ai-section-security">Cuenta y seguridad</h2>
 
-    <nav class="ai-nav-grid" aria-label="Cuenta, seguridad y operación">
+    <nav class="ai-nav-grid" id="ai-security-grid" aria-label="Cuenta, seguridad y operación">
       <a class="ai-nav-card" href="/admin/security">
         <span class="ai-nav-card-title">Seguridad y Gatekeeper</span>
         <span class="ai-nav-card-desc">Contraseña, 2FA (TOTP), verificación por correo y estado de solo lectura del Gatekeeper de Local Trust Protocol.</span>
@@ -154,7 +154,7 @@ const riskIdMapJson = JSON.stringify(riskById);
         <span class="ai-nav-card-desc">Alta de cuentas, asignación de roles (<code>viewer</code>, <code>author</code>, <code>editor</code>, <code>admin</code>) y revocación de sesiones.</span>
       </a>
 
-      <a class="ai-nav-card" href="/admin/updates" data-admin-only="true">
+      <a class="ai-nav-card" id="ai-card-updates" href="/admin/updates" data-admin-only="true" data-gh-compatible="true">
         <span class="ai-nav-card-title">Actualizaciones (solo Admin)</span>
         <span class="ai-nav-card-desc">Comprueba la versión del núcleo Portaless, rutas protegidas y actualiza vía PR o terminal.</span>
       </a>
@@ -328,6 +328,18 @@ const riskIdMapJson = JSON.stringify(riskById);
       </nav>
     </div>
   </details>
+
+  <details class="ai-advanced" id="ai-node-only-details" hidden>
+    <summary class="ai-advanced-summary">
+      <span class="ai-advanced-summary-title">Herramientas solo para Nodo con servidor (Cloudflare / Self-host)</span>
+      <span class="ai-advanced-summary-desc">
+        Funciones que requieren base de datos D1/SQLite o backend activo: Backups, SVRI, Settlement, Usuarios y roles, Newsletter, Webmentions, Federación y Seguridad.
+      </span>
+    </summary>
+    <div class="ai-advanced-body" id="ai-node-only-body">
+      <nav class="ai-nav-grid" id="ai-node-only-grid" aria-label="Herramientas solo para nodo con servidor"></nav>
+    </div>
+  </details>
   </AdminAuthGate>
 </BaseLayout>
 
@@ -343,23 +355,64 @@ const riskIdMapJson = JSON.stringify(riskById);
     window.location.href = `/admin/site-trust/${encodeURIComponent(siteId)}/self`;
   });
 
-  const roleBadge = document.getElementById("admin-role-badge");
-  if (roleBadge) {
-    adminRuntime()
-      .then((data) => {
-        if (data?.role) {
-          const labels: Record<string, string> = {
-            admin: "Rol: Admin",
-            editor: "Rol: Editor",
-            author: "Rol: Autor",
-            viewer: "Rol: Lector",
-          };
-          roleBadge.textContent = labels[data.role] || `Rol: ${data.role}`;
-          roleBadge.hidden = false;
-        }
-      })
-      .catch(() => {});
+  function applyGitHubDirectDashboardLayout(isGitHubMode: boolean) {
+    const siteGrid = document.getElementById("ai-site-grid");
+    const securitySection = document.getElementById("ai-security-section");
+    const securityGrid = document.getElementById("ai-security-grid");
+    const advancedSection = document.getElementById("ai-advanced-section");
+    const updatesCard = document.getElementById("ai-card-updates");
+    const nodeDetails = document.getElementById("ai-node-only-details") as HTMLDetailsElement | null;
+    const nodeBody = document.getElementById("ai-node-only-body");
+    const nodeGrid = document.getElementById("ai-node-only-grid");
+    if (!siteGrid || !securitySection || !securityGrid || !nodeDetails || !nodeBody || !nodeGrid) return;
+
+    if (isGitHubMode) {
+      if (updatesCard && updatesCard.parentElement !== siteGrid) {
+        siteGrid.appendChild(updatesCard);
+      }
+      for (const card of Array.from(siteGrid.querySelectorAll<HTMLElement>('[data-node-only="true"]'))) {
+        nodeGrid.appendChild(card);
+      }
+      for (const card of Array.from(securityGrid.querySelectorAll<HTMLElement>(".ai-nav-card"))) {
+        if (card.id !== "ai-card-updates") nodeGrid.appendChild(card);
+      }
+      securitySection.hidden = true;
+      if (advancedSection) {
+        nodeBody.appendChild(advancedSection);
+      }
+      nodeDetails.open = false;
+      nodeDetails.hidden = false;
+    } else {
+      nodeDetails.hidden = true;
+      securitySection.hidden = false;
+    }
   }
+
+  const roleBadge = document.getElementById("admin-role-badge");
+  adminRuntime()
+    .then((data) => {
+      if (data?.mode === "github-direct") {
+        applyGitHubDirectDashboardLayout(true);
+      }
+      if (roleBadge && data?.role) {
+        const labels: Record<string, string> = {
+          admin: "Rol: Admin",
+          editor: "Rol: Editor",
+          author: "Rol: Autor",
+          viewer: "Rol: Lector",
+        };
+        roleBadge.textContent = labels[data.role] || `Rol: ${data.role}`;
+        roleBadge.hidden = false;
+      }
+    })
+    .catch(() => {});
+
+  window.addEventListener("portaless:admin-auth-changed", (event) => {
+    const detail = (event as CustomEvent<{ kind?: string } | null>).detail;
+    if (detail?.kind === "github") {
+      applyGitHubDirectDashboardLayout(true);
+    }
+  });
 </script>
 
 <script>

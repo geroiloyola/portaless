@@ -22,12 +22,14 @@
 // paquete visual-elements no conoce /admin ni sesiones; la llamada a
 // /admin/api/product-preview con la sesion del admin vive aqui.
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import "@portaless/visual-elements/editor-styles.css";
 // El canvas renderiza los elementos con el mismo registry: necesita el layout
 // de las grillas del core (ae-columns / ae-product-grid / ae-gallery).
 import "@portaless/visual-elements/elements.css";
 ---
 <BaseLayout title="Editor Visual — Portaless Admin">
+  <AdminAuthGate>
   <div class="pc-page-header">
     <h1 class="pc-page-title">Editor Visual</h1>
     <p class="pc-page-subtitle">
@@ -94,6 +96,7 @@ import "@portaless/visual-elements/elements.css";
   <div id="editor-load-error" class="pc-load-error" style="display:none;"></div>
   <div id="editor-save-status" class="editor-save-status" style="display:none;"></div>
   <div id="editor-root" style="display:none;"></div>
+  </AdminAuthGate>
 </BaseLayout>
 
 <style>
@@ -244,6 +247,9 @@ import "@portaless/visual-elements/elements.css";
     private revisions = new Map<string, string>();
 
     async load(pageSlug: string): Promise<PageLayout | null> {
+      const { adminRuntime } = await import("../../lib/admin-runtime");
+      const runtime = await adminRuntime();
+      if (runtime?.mode === "github-direct") return null;
       const res = await fetch(`/admin/pages/${encodeURIComponent(pageSlug)}`);
 
       if (res.status === 401) {
@@ -387,10 +393,14 @@ import "@portaless/visual-elements/elements.css";
   async function fetchElementCatalog(): Promise<ResolvedCatalog> {
     let packs: unknown[] = [];
     try {
-      const res = await fetch(`/admin/api/element-packs`, { credentials: "same-origin" });
-      if (res.ok) {
-        const body = (await res.json()) as { packs?: unknown[] };
-        packs = Array.isArray(body?.packs) ? body.packs : [];
+      const { adminRuntime } = await import("../../lib/admin-runtime");
+      const runtime = await adminRuntime();
+      if (runtime?.mode !== "github-direct") {
+        const res = await fetch(`/admin/api/element-packs`, { credentials: "same-origin" });
+        if (res.ok) {
+          const body = (await res.json()) as { packs?: unknown[] };
+          packs = Array.isArray(body?.packs) ? body.packs : [];
+        }
       }
     } catch {
       packs = [];

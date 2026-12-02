@@ -22,8 +22,11 @@
 // misma pagina. El admin lo corre a mano desde su terminal self-hosted,
 // mismo principio que npm run setup.
 import BaseLayout from "../../../layouts/BaseLayout.astro";
+import WizardSessionBanner from "../../../components/WizardSessionBanner.astro";
 ---
 <BaseLayout title="Conecta tu infraestructura — Portaless Wizard">
+  <WizardSessionBanner />
+  <div data-wiz-flow-body>
   <div class="wiz-page-header">
     <p class="wiz-step-indicator">Paso 2 de 4</p>
     <h1 class="wiz-page-title">¿Dónde vive tu sitio?</h1>
@@ -119,6 +122,7 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
   <div class="wiz-nav-row">
     <a href="/admin/wizard/step-1-intent" class="wiz-back-link">← Volver</a>
     <a href="/admin/wizard/step-4-backup-key" class="wiz-back-link">Continuar sin conectar GitHub →</a>
+  </div>
   </div>
 </BaseLayout>
 

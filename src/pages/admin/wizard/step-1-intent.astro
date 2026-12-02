@@ -11,8 +11,11 @@
 // al final del Wizard. Si la generacion falla, el Wizard NO se bloquea:
 // el borrador se puede crear despues desde el editor.
 import BaseLayout from "../../../layouts/BaseLayout.astro";
+import WizardSessionBanner from "../../../components/WizardSessionBanner.astro";
 ---
 <BaseLayout title="Cuéntanos de tu sitio — Portaless Wizard">
+  <WizardSessionBanner />
+  <div data-wiz-flow-body>
   <div class="wiz-page-header">
     <p class="wiz-step-indicator">Paso 1 de 4</p>
     <h1 class="wiz-page-title">¿De qué trata tu sitio?</h1>
@@ -41,8 +44,9 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
     </label>
 
     <button type="submit" id="wiz-submit-btn" class="wiz-submit-btn">Continuar</button>
-    <p id="wiz-form-error" class="wiz-form-error" style="display:none;"></p>
+    <p id="wiz-form-error" class="wiz-form-error" hidden></p>
   </form>
+  </div>
 </BaseLayout>
 
 <script>

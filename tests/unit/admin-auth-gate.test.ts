@@ -149,19 +149,30 @@ describe("admin-auth-gate pure logic (v0.5.1)", () => {
     expect(cfSession).toEqual({ kind: "cloudflare", id: "u1", role: "editor" });
   });
 
-  it("AdminAuthGate.astro and wizard step-2 follow CSP A-07 and gate all 5 admin surfaces", () => {
+  it("AdminAuthGate.astro, WizardSessionBanner.astro, and wizard step-2 follow CSP A-07 and gate all 6 admin surfaces", () => {
     const gateSrc = readFileSync(join(root, "src/components/AdminAuthGate.astro"), "utf8");
+    const wizBannerSrc = readFileSync(join(root, "src/components/WizardSessionBanner.astro"), "utf8");
+    const wiz1Src = readFileSync(
+      join(root, "src/pages/admin/wizard/step-1-intent.astro"),
+      "utf8"
+    );
     const wiz2Src = readFileSync(
       join(root, "src/pages/admin/wizard/step-2-infrastructure.astro"),
       "utf8"
     );
-    for (const src of [gateSrc, wiz2Src]) {
+    expect(gateSrc).toContain(".ag-shell [hidden]");
+    expect(gateSrc).toContain("display: none !important;");
+    expect(wiz1Src).toContain("<WizardSessionBanner />");
+    expect(wiz2Src).toContain("<WizardSessionBanner />");
+
+    for (const src of [gateSrc, wizBannerSrc, wiz1Src, wiz2Src]) {
       expect(src).not.toContain("innerHTML");
       expect(src).not.toMatch(/\son[a-z]+\s*=/i);
     }
 
     for (const rel of [
       "src/pages/admin/index.astro",
+      "src/pages/admin/editor.astro",
       "src/pages/admin/publications.astro",
       "src/pages/admin/appearance.astro",
       "src/pages/admin/plugins.astro",
