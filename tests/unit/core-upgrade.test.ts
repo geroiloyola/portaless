@@ -166,11 +166,15 @@ describe("scripts/upgrade-core.mjs integration", () => {
         appliedVersion: "0.2.6",
         corePaths: manifest.corePaths.filter((p) => !p.startsWith("packages/")),
       }));
-      // v0.2.6 exposed only '.', with no provenance/certification/reputation subpaths.
-      for (const [dir, name] of [[adapterDir, packageName], [migrationsDir, "@portaless/persistence-migrations"]]) {
+      // v0.2.6 exposed only '.', with no provenance/certification/reputation/studio subpaths.
+      for (const [dir, name, ver] of [
+        [adapterDir, packageName, "0.1.0"],
+        [migrationsDir, "@portaless/persistence-migrations", "0.1.0"],
+        ["packages/visual-elements", "@portaless/visual-elements", "0.0.4"],
+      ]) {
         mkdirSync(join(site, dir, "src"), { recursive: true });
         writeFileSync(join(site, dir, "package.json"), JSON.stringify({
-          name, version: "0.1.0", type: "module", exports: { ".": "./src/index.ts" }, dependencies: {},
+          name, version: ver, type: "module", exports: { ".": "./src/index.ts" }, dependencies: {},
         }));
         writeFileSync(join(site, dir, "src/index.ts"), "export {};\n");
       }
