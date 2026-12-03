@@ -31,7 +31,10 @@ export async function onRequest(context) {
   const { request, next, env } = context;
   const url = new URL(request.url);
 
-  if (isPublicAdminPath(url.pathname)) {
+  if (
+    isPublicAdminPath(url.pathname) ||
+    (request.method.toUpperCase() === "GET" && url.pathname === "/admin/theme-canvas.css")
+  ) {
     return next();
   }
 

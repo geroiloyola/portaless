@@ -1,265 +1,141 @@
 ---
-// Editor visual de Visual Elements, integrado al panel de administracion.
-// Requiere sesion valida -- protegido por functions/admin/_middleware.js,
-// que corre para toda ruta bajo /admin/* excepto /admin/login.
-//
-// HALLAZGO que esta pagina resuelve (ver ROADMAP.md, "Funcionalidades
-// Internas en Desarrollo"): public/editor/index.html es una demo standalone
-// con un elementRegistry duplicado y reducido (6 elementos, sin ProductGrid
-// ni los 4 tipos de link-en-bio), sin capa de sesion, sin persistencia real
-// -- solo localStorage. Esta pagina reemplaza esa demo para uso en
-// produccion: hereda BaseLayout (mismo layout del dashboard), usa la
-// validacion de sesion nativa de Astro/Cloudflare Pages, y monta la clase
-// real AtomicElementsEditor (packages/visual-elements/src/editor/editor-app.ts)
-// con el elementRegistry completo de 12 elementos
-// (packages/visual-elements/src/elements/registry.ts), no una copia.
-//
-// El slug de la pagina a editar viene por query string (?slug=mi-pagina).
-// Sin slug, se asume "nueva-pagina" como borrador nuevo -- mismo valor por
-// defecto que ya usaba la demo de public/editor/index.html.
-//
-// v0.0.9.28: la pagina (Dashboard) inyecta fetchProductPreview al editor. El
-// paquete visual-elements no conoce /admin ni sesiones; la llamada a
-// /admin/api/product-preview con la sesion del admin vive aqui.
+import "../../styles/admin/studio.css";
+import "@portaless/visual-elements/elements.css";
 import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
-import "@portaless/visual-elements/editor-styles.css";
-// El canvas renderiza los elementos con el mismo registry: necesita el layout
-// de las grillas del core (ae-columns / ae-product-grid / ae-gallery).
-import "@portaless/visual-elements/elements.css";
+import { ECOSYSTEM_THEME } from "../../lib/ecosystem-theme";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
 ---
 <AdminShell active="editor" title="Editor Visual — Portaless Admin">
+  <link rel="stylesheet" href={`${base}admin/theme-canvas.css`} />
   <AdminAuthGate>
-  <div class="pc-page-header">
-    <h1 class="pc-page-title">Editor Visual</h1>
-    <p class="pc-page-subtitle">
-      Arrastra elementos desde la paleta para armar tu página. «Publicar»
-      guarda la página y la deja visible al instante en
-      <code>/pages/&lt;slug&gt;</code> en este nodo (sin rebuild). Para exportar
-      una copia estática a GitHub Pages usa <a href="/admin/publish">Publicar a GitHub Pages</a>.
-    </p>
-  </div>
+    <div
+      class="ad-studio-shell"
+      data-studio-root
+      data-base={base}
+      data-ecosystem-theme={ECOSYSTEM_THEME}
+    >
+      <div class="ad-studio-toolbar" id="editor-toolbar">
+        <div class="ad-studio-toolbar__left">
+          <h1 class="sr-only">Editor Visual</h1>
+          <span id="editor-slug-label" class="ad-chip"></span>
+          <span class="ad-chip">
+            Publica en <code>/pages/&lt;slug&gt;</code> · <a href="/admin/publish">GitHub Pages</a>
+          </span>
+        </div>
 
-  <details id="gh-direct-details" class="gh-direct-panel">
-    <summary>Modo GitHub Directo (sin servidor)</summary>
-    <p class="gh-direct-note">
-      Para sitios 100 % estáticos en GitHub Pages. Crea un <strong>Fine-Grained PAT</strong> limitado
-      únicamente a este repositorio con permiso <code>Contents: Read and write</code>. El token vive
-      solo en <code>sessionStorage</code> de esta pestaña.
-    </p>
-    <div class="gh-direct-grid">
-      <label class="gh-field">
-        <span>Repositorio (owner/repo)</span>
-        <input type="text" id="gh-repo" placeholder="usuario/usuario.github.io" autocomplete="off" />
-      </label>
-      <label class="gh-field">
-        <span>Rama</span>
-        <input type="text" id="gh-branch" value="main" autocomplete="off" />
-      </label>
-      <label class="gh-field">
-        <span>Perfil</span>
-        <input type="text" id="gh-profile" value="starter" autocomplete="off" />
-      </label>
-      <label class="gh-field">
-        <span>Fine-Grained PAT</span>
-        <input type="password" id="gh-token" placeholder="github_pat_..." autocomplete="off" />
-      </label>
-    </div>
-    <div class="gh-direct-actions">
-      <button type="button" id="gh-connect-btn" class="btn primary">Conectar</button>
-      <button type="button" id="gh-disconnect-btn" class="btn" hidden>Desconectar / Borrar token</button>
-      <div id="gh-page-picker" class="gh-page-picker" hidden>
-        <select id="gh-page-select" aria-label="Seleccionar página del repositorio"></select>
-        <button type="button" id="gh-load-page-btn" class="btn">Cargar página</button>
+        <div class="ad-studio-toolbar__center">
+          <div
+            class="ad-segmented"
+            role="radiogroup"
+            aria-label="Ancho del lienzo"
+            data-studio-viewport-group
+          >
+            <button
+              type="button"
+              role="radio"
+              class="ad-segmented__btn"
+              data-viewport-choice="desktop"
+              aria-checked="true"
+            >
+              Desktop
+            </button>
+            <button
+              type="button"
+              role="radio"
+              class="ad-segmented__btn"
+              data-viewport-choice="tablet"
+              aria-checked="false"
+            >
+              Tablet
+            </button>
+            <button
+              type="button"
+              role="radio"
+              class="ad-segmented__btn"
+              data-viewport-choice="mobile"
+              aria-checked="false"
+            >
+              Móvil
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="ad-btn ad-btn--ghost"
+            data-canvas-theme-toggle
+            aria-pressed="false"
+          >
+            Lienzo: Claro
+          </button>
+        </div>
+
+        <div class="ad-studio-toolbar__right">
+          <button type="button" id="btn-export" class="ad-btn ad-btn--ghost">Exportar JSON</button>
+          <button type="button" id="btn-save" class="ad-btn ad-btn--primary">Publicar</button>
+        </div>
       </div>
-    </div>
-    <p id="gh-direct-status" class="gh-direct-status" role="status" aria-live="polite"></p>
-  </details>
 
-  <div id="editor-toolbar" class="editor-toolbar">
-    <span id="editor-slug-label" class="editor-slug-label"></span>
-    <div class="editor-toolbar-actions">
-      <label class="editor-canvas-width">
-        <span>Vista</span>
-        <select id="editor-canvas-width" aria-label="Ancho de la vista previa">
-          <option value="desktop">Escritorio</option>
-          <option value="tablet">Tablet</option>
-          <option value="mobile">Móvil</option>
-        </select>
-      </label>
-      <button id="btn-export" class="btn">Exportar JSON</button>
-      <button id="btn-save" class="btn primary">Publicar</button>
+      <div id="editor-loading" class="ag-checking">Cargando Estudio Visual…</div>
+      <div id="editor-load-error" class="ag-error" role="alert" hidden></div>
+      <div id="editor-save-status" class="ag-status editor-save-status" role="status" hidden></div>
+      <div id="editor-root" hidden></div>
     </div>
-  </div>
-
-  <div id="editor-loading" class="pc-loading">Cargando editor…</div>
-  <div id="editor-load-error" class="pc-load-error" hidden></div>
-  <div id="editor-save-status" class="editor-save-status" hidden></div>
-  <div id="editor-root" hidden></div>
   </AdminAuthGate>
 </AdminShell>
 
-<style>
-  .gh-direct-panel {
-    margin-bottom: 14px;
-    padding: 10px 14px;
-    border: 1px solid var(--panel-border, #E4E6C3);
-    border-radius: var(--radius-card, 10px);
-    background: var(--panel-bg, #fff);
-    font-size: 13px;
-  }
-  .gh-direct-panel summary {
-    cursor: pointer;
-    font-weight: 600;
-  }
-  .gh-direct-note {
-    margin: 8px 0 10px;
-    color: var(--portaless-muted, #6E6653);
-    line-height: 1.45;
-  }
-  .gh-direct-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-    gap: 10px;
-    margin-bottom: 10px;
-  }
-  .gh-field {
-    display: grid;
-    gap: 4px;
-    font-size: 12px;
-  }
-  .gh-field input, .gh-page-picker select {
-    padding: 6px 8px;
-    border: 1px solid var(--panel-border, #E4E6C3);
-    border-radius: 6px;
-    background: var(--bg, #fff);
-    color: inherit;
-    font-size: 12.5px;
-  }
-  .gh-direct-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-  }
-  .gh-page-picker {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
-  .gh-direct-status {
-    margin: 8px 0 0;
-    font-size: 12px;
-    color: var(--portaless-muted, #6E6653);
-  }
-  .editor-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 12px;
-  }
-  .editor-slug-label {
-    font-size: 12.5px;
-    color: var(--portaless-muted);
-  }
-  .editor-toolbar-actions {
-    display: flex;
-    gap: 8px;
-  }
-  /* Step 6 (una sola momento de movimiento): publicar es el unico estado
-     del sistema que el usuario esta ESPERANDO ver confirmado, asi que
-     ese recibe la entrada; nada mas en la pagina se anima. 200ms fade +
-     scale sutil, y se apaga con prefers-reduced-motion. */
-  @keyframes editor-status-in {
-    from { opacity: 0; transform: scale(0.98); }
-    to { opacity: 1; transform: scale(1); }
-  }
-  .editor-save-status {
-    font-size: 12.5px;
-    padding: 8px 12px;
-    border-radius: var(--radius-button, 8px);
-    margin-bottom: 12px;
-    animation: editor-status-in 200ms ease both;
-  }
-  .editor-save-status.ok {
-    background: var(--success-bg, #EAF3D4);
-    color: var(--success-fg, #4A6B1F);
-    border: 1px solid var(--panel-border, #E4E6C3);
-  }
-  .editor-save-status.error {
-    background: var(--danger-bg, #FBE5E3);
-    color: var(--danger-fg, #B3372C);
-    border: 1px solid var(--panel-border, #E4E6C3);
-  }
-  .editor-save-status a {
-    color: inherit;
-    font-weight: 700;
-    text-decoration: underline;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .editor-save-status { animation: none; }
-  }
-</style>
-
 <script>
-  import { mountAtomicElementsEditor } from "@portaless/visual-elements/editor";
-  import type { ProductPreviewQuery } from "@portaless/visual-elements/product-preview-loader";
-  import type { PageStore } from "@portaless/visual-elements/page-store";
+  import { mountVisualStudio, type VisualStudioHandle } from "@portaless/visual-elements/studio";
   import type { PageLayout } from "@portaless/visual-elements/types";
-  import type { ResolvedCatalog } from "@portaless/visual-elements/element-pack";
-  import { resolveCatalog } from "@portaless/visual-elements/element-pack";
-  import { elementRegistry, elementPalette } from "@portaless/visual-elements/registry";
-  import { validatePageLayout } from "@portaless/visual-elements/page-schema";
+  import type { PageStore } from "@portaless/visual-elements/page-store";
   import { ROUTES } from "../../lib/routes";
+  import { adminRuntime } from "../../lib/admin-runtime";
   import {
-    base64ToBytes,
-    clearGitHubSession,
-    commitBinaryFile,
     commitTextFile,
     deleteFile,
-    detectClientImageFormat,
     listDirectory,
-    MAX_DIRECT_IMAGE_BYTES,
     readGitHubSession,
     readTextFile,
-    sanitizeImageFilename,
-    saveGitHubSession,
-    verifyRepoAccess,
     type GitHubSessionConfig,
   } from "../../lib/github-direct-commit";
 
+  const studioShell = document.querySelector<HTMLElement>("[data-studio-root]")!;
   const loadingEl = document.getElementById("editor-loading")!;
   const errorEl = document.getElementById("editor-load-error")!;
   const rootEl = document.getElementById("editor-root")!;
   const toolbarEl = document.getElementById("editor-toolbar")!;
   const slugLabelEl = document.getElementById("editor-slug-label")!;
   const saveStatusEl = document.getElementById("editor-save-status")!;
-  const exportBtn = document.getElementById("btn-export")!;
-  const saveBtn = document.getElementById("btn-save")!;
+  const exportBtn = document.getElementById("btn-export") as HTMLButtonElement;
+  const saveBtn = document.getElementById("btn-save") as HTMLButtonElement;
+  const canvasThemeBtn = document.querySelector<HTMLButtonElement>("[data-canvas-theme-toggle]")!;
+  const viewportBtns = Array.from(
+    document.querySelectorAll<HTMLButtonElement>("[data-viewport-choice]")
+  );
 
   const params = new URLSearchParams(window.location.search);
   const slug = params.get("slug") || "nueva-pagina";
+  const isHome = slug === "home";
+  const themePackParam = params.get("theme")?.replace(/[^a-z0-9-]/gi, "");
+  const activeThemePack = themePackParam || studioShell.dataset.ecosystemTheme || "portaless-nocturno";
 
-  // Implementa la interfaz PageStore real (load/save/list/remove) contra
-  // los endpoints existentes functions/admin/pages/[slug].js e index.js
-  // -- NO contra una ruta /api/ nueva.
   class HttpPageStore implements PageStore {
     private revisions = new Map<string, string>();
 
     async load(pageSlug: string): Promise<PageLayout | null> {
-      const { adminRuntime } = await import("../../lib/admin-runtime");
       const runtime = await adminRuntime();
       if (runtime?.mode === "github-direct") return null;
-      const res = await fetch(`/admin/pages/${encodeURIComponent(pageSlug)}`);
-
+      const res = await fetch(`/admin/pages/${encodeURIComponent(pageSlug)}`, {
+        credentials: "same-origin",
+      });
       if (res.status === 401) {
         window.location.href = "/admin/login?error=1";
         throw new Error("No autenticado.");
       }
       if (res.status === 404) return null;
-      if (!res.ok) {
-        throw new Error(`No se pudo cargar la página (HTTP ${res.status}).`);
-      }
+      if (!res.ok) throw new Error(`No se pudo cargar la página (HTTP ${res.status}).`);
       const revision = res.headers.get("etag")?.replace(/^W\//, "").replace(/^"|"$/g, "");
       if (revision) this.revisions.set(pageSlug, revision);
       return res.json();
@@ -268,6 +144,7 @@ import "@portaless/visual-elements/elements.css";
     async save(layout: PageLayout) {
       const res = await fetch(`/admin/pages/${encodeURIComponent(layout.slug)}`, {
         method: "PUT",
+        credentials: "same-origin",
         headers: {
           "content-type": "application/json",
           ...(this.revisions.has(layout.slug)
@@ -276,7 +153,6 @@ import "@portaless/visual-elements/elements.css";
         },
         body: JSON.stringify(layout),
       });
-
       if (res.status === 401) {
         window.location.href = "/admin/login?error=1";
         throw new Error("No autenticado.");
@@ -288,7 +164,7 @@ import "@portaless/visual-elements/elements.css";
           if (body?.message) message = body.message;
           else if (body?.error) message = body.error;
         } catch {
-          // Respuesta sin body JSON -- se usa el mensaje generico de arriba.
+          // fallback HTTP status
         }
         throw new Error(message);
       }
@@ -303,38 +179,73 @@ import "@portaless/visual-elements/elements.css";
         const data = await res.json();
         if (Array.isArray(data.slugs)) return data.slugs;
       }
-      // El listado es opcional para el editor (no hay UI de selector de
-      // paginas dentro del editor); el page manager vive en /admin/pages.
       return [];
     }
 
     async remove(pageSlug: string): Promise<boolean> {
-      const res = await fetch(`/admin/pages/${encodeURIComponent(pageSlug)}`, { method: "DELETE" });
+      const res = await fetch(`/admin/pages/${encodeURIComponent(pageSlug)}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
       if (res.status === 404) return false;
       if (!res.ok) throw new Error(`No se pudo eliminar la página (HTTP ${res.status}).`);
       return true;
     }
   }
 
-  // v0.0.9.28: vista previa real del ProductGrid. Ante 401 NO redirige (se
-  // perderian cambios sin guardar a mitad de la edicion): el bloque muestra
-  // el aviso y el admin decide cuando recargar.
-  async function fetchProductPreview({ columns, limit }: ProductPreviewQuery): Promise<string> {
-    const res = await fetch(`/admin/api/product-preview?columns=${columns}&limit=${limit}`, {
-      credentials: "same-origin",
-    });
-    if (res.status === 401) {
-      throw new Error("tu sesión venció. Guarda y recarga la página para volver a iniciar sesión.");
+  class GitHubPageStore implements PageStore {
+    private shas = new Map<string, string>();
+    public lastCommitUrl = "";
+
+    constructor(private readonly cfg: GitHubSessionConfig) {}
+
+    private pathFor(pageSlug: string): string {
+      return pageSlug === "home"
+        ? `site-profiles/${this.cfg.profile}/home.json`
+        : `site-profiles/${this.cfg.profile}/pages/${pageSlug}.json`;
     }
-    let body: any = {};
-    try {
-      body = await res.json();
-    } catch {
-      // Respuesta sin body JSON.
+
+    async load(pageSlug: string): Promise<PageLayout | null> {
+      const file = await readTextFile(this.cfg, this.pathFor(pageSlug));
+      if (!file) return null;
+      this.shas.set(pageSlug, file.sha);
+      return JSON.parse(file.content) as PageLayout;
     }
-    if (!res.ok) throw new Error(body?.message || body?.error || `HTTP ${res.status}`);
-    if (typeof body?.html !== "string") throw new Error("respuesta inválida del servidor.");
-    return body.html;
+
+    async save(layout: PageLayout) {
+      const filePath = this.pathFor(layout.slug);
+      let sha = this.shas.get(layout.slug);
+      if (!sha) {
+        const existing = await readTextFile(this.cfg, filePath);
+        if (existing) sha = existing.sha;
+      }
+      const res = await commitTextFile(
+        this.cfg,
+        filePath,
+        `${JSON.stringify(layout, null, 2)}\n`,
+        `docs(page): update ${layout.slug} via Portaless Studio`,
+        sha
+      );
+      this.shas.set(layout.slug, res.sha);
+      this.lastCommitUrl = res.commitUrl;
+      return layout;
+    }
+
+    async list(): Promise<string[]> {
+      const entries = await listDirectory(this.cfg, `site-profiles/${this.cfg.profile}/pages`);
+      return entries
+        .filter((e) => e.name.endsWith(".json"))
+        .map((e) => e.name.replace(/\.json$/, ""));
+    }
+
+    async remove(pageSlug: string): Promise<boolean> {
+      const filePath = this.pathFor(pageSlug);
+      const existing = await readTextFile(this.cfg, filePath);
+      if (!existing) return false;
+      await deleteFile(this.cfg, filePath, `chore(page): delete ${pageSlug}`, existing.sha);
+      this.shas.delete(pageSlug);
+      return true;
+    }
   }
 
   function defaultHomeLayout(): PageLayout {
@@ -350,8 +261,8 @@ import "@portaless/visual-elements/elements.css";
           type: "Hero",
           props: {
             title: "Bienvenido a tu sitio",
-            subtitle: "Edita este titular, agrega tus bloques y publica para actualizar la portada principal (/).",
-            bgColor: "#111827",
+            subtitle:
+              "Edita este titular, agrega tus bloques y publica para actualizar la portada principal (/).",
           },
         },
         {
@@ -359,15 +270,6 @@ import "@portaless/visual-elements/elements.css";
           type: "Paragraph",
           props: {
             text: "Cuenta en pocas líneas quién eres, qué haces y qué encontrará quien visite tu página.",
-          },
-        },
-        {
-          id: "home-cta",
-          type: "Button",
-          props: {
-            label: "Conocer más",
-            href: "/explore/",
-            variant: "solid",
           },
         },
       ],
@@ -386,321 +288,175 @@ import "@portaless/visual-elements/elements.css";
     };
   }
 
-  // v0.0.9.11: fusiona los element packs instalados (DB, via el endpoint
-  // autenticado) con el core que ya viaja en el bundle. Si el fetch falla
-  // (sin packs, sesión vencida, backend roto), el editor cae al core cerrado
-  // -- nunca se bloquea el editor por esto.
-  async function fetchElementCatalog(): Promise<ResolvedCatalog> {
-    let packs: unknown[] = [];
-    try {
-      const { adminRuntime } = await import("../../lib/admin-runtime");
-      const runtime = await adminRuntime();
-      if (runtime?.mode !== "github-direct") {
-        const res = await fetch(`/admin/api/element-packs`, { credentials: "same-origin" });
-        if (res.ok) {
-          const body = (await res.json()) as { packs?: unknown[] };
-          packs = Array.isArray(body?.packs) ? body.packs : [];
-        }
-      }
-    } catch {
-      packs = [];
-    }
-    return resolveCatalog(elementRegistry, elementPalette, packs as never);
-  }
-
   function showSaveStatus(kind: "ok" | "error", message: string): void {
     saveStatusEl.hidden = false;
-    saveStatusEl.className = `editor-save-status ${kind}`;
+    saveStatusEl.className = `ag-status editor-save-status ${kind}`;
     saveStatusEl.textContent = message;
     window.setTimeout(() => {
       saveStatusEl.hidden = true;
-    }, 4000);
+    }, 5000);
   }
 
-  const ghDetails = document.getElementById("gh-direct-details") as HTMLDetailsElement;
-  const ghRepoInput = document.getElementById("gh-repo") as HTMLInputElement;
-  const ghBranchInput = document.getElementById("gh-branch") as HTMLInputElement;
-  const ghProfileInput = document.getElementById("gh-profile") as HTMLInputElement;
-  const ghTokenInput = document.getElementById("gh-token") as HTMLInputElement;
-  const ghConnectBtn = document.getElementById("gh-connect-btn") as HTMLButtonElement;
-  const ghDisconnectBtn = document.getElementById("gh-disconnect-btn") as HTMLButtonElement;
-  const ghPagePicker = document.getElementById("gh-page-picker") as HTMLElement;
-  const ghPageSelect = document.getElementById("gh-page-select") as HTMLSelectElement;
-  const ghLoadPageBtn = document.getElementById("gh-load-page-btn") as HTMLButtonElement;
-  const ghStatusEl = document.getElementById("gh-direct-status") as HTMLElement;
+  let studioHandle: VisualStudioHandle | null = null;
+  let activeGitHubStore: GitHubPageStore | null = null;
+  let canvasTheme: "light" | "dark" = "light";
 
-  class GitHubPageStore implements PageStore {
-    private shas = new Map<string, string>();
-    public lastCommitUrl: string | null = null;
-
-    constructor(private cfg: GitHubSessionConfig) {}
-
-    private pathFor(pageSlug: string): string {
-      return pageSlug === "home"
-        ? `site-profiles/${this.cfg.profile}/home.json`
-        : `site-profiles/${this.cfg.profile}/pages/${pageSlug}.json`;
-    }
-
-    async load(pageSlug: string): Promise<PageLayout | null> {
-      const file = await readTextFile(this.cfg, this.pathFor(pageSlug));
-      if (!file) return null;
-      this.shas.set(pageSlug, file.sha);
-      return JSON.parse(file.content) as PageLayout;
-    }
-
-    async save(layout: PageLayout) {
-      const check = validatePageLayout(layout);
-      if (!check.valid) {
-        throw new Error(`PageLayout inválido: ${check.errors.join("; ")}`);
+  for (const btn of viewportBtns) {
+    btn.addEventListener("click", () => {
+      const choice = btn.dataset.viewportChoice as "desktop" | "tablet" | "mobile";
+      for (const other of viewportBtns) {
+        other.setAttribute("aria-checked", other === btn ? "true" : "false");
       }
-      const filePath = this.pathFor(layout.slug);
-      const currentSha = this.shas.get(layout.slug);
-      const result = await commitTextFile(
-        this.cfg,
-        filePath,
-        JSON.stringify(layout, null, 2) + "\n",
-        `chore(editor): update ${filePath}`,
-        currentSha
-      );
-      if (result.sha) this.shas.set(layout.slug, result.sha);
-      this.lastCommitUrl = result.commitUrl;
-      return undefined as never;
-    }
-
-    async list(): Promise<string[]> {
-      const entries = await listDirectory(this.cfg, `site-profiles/${this.cfg.profile}/pages`);
-      return entries
-        .filter((e) => e.name.endsWith(".json"))
-        .map((e) => e.name.slice(0, -".json".length));
-    }
-
-    async remove(pageSlug: string): Promise<boolean> {
-      const filePath = this.pathFor(pageSlug);
-      const sha = this.shas.get(pageSlug) || (await readTextFile(this.cfg, filePath))?.sha;
-      if (!sha) return false;
-      await deleteFile(this.cfg, filePath, `chore(editor): delete ${filePath}`, sha);
-      this.shas.delete(pageSlug);
-      return true;
-    }
+      studioHandle?.setViewport(choice);
+    });
   }
 
-  async function refreshGitHubPagePicker(cfg: GitHubSessionConfig): Promise<void> {
-    try {
-      const entries = await listDirectory(cfg, `site-profiles/${cfg.profile}/pages`);
-      ghPageSelect.innerHTML = "";
-      const homeOpt = document.createElement("option");
-      homeOpt.value = "home";
-      homeOpt.textContent = "home (Portada /)";
-      ghPageSelect.appendChild(homeOpt);
-      for (const entry of entries) {
-        if (!entry.name.endsWith(".json")) continue;
-        const pageSlug = entry.name.slice(0, -".json".length);
-        const opt = document.createElement("option");
-        opt.value = pageSlug;
-        opt.textContent = pageSlug;
-        if (pageSlug === slug) opt.selected = true;
-        ghPageSelect.appendChild(opt);
-      }
-      if (slug === "home") homeOpt.selected = true;
-      ghPagePicker.hidden = false;
-    } catch {
-      ghPagePicker.hidden = true;
-    }
-  }
-
-  function applyGitHubUiState(cfg: GitHubSessionConfig | null, message = ""): void {
-    if (cfg) {
-      ghRepoInput.value = cfg.repo;
-      ghBranchInput.value = cfg.branch;
-      ghProfileInput.value = cfg.profile;
-      ghTokenInput.value = "";
-      ghDisconnectBtn.hidden = false;
-      ghStatusEl.textContent = message || `Conectado a ${cfg.repo} (${cfg.branch}, perfil ${cfg.profile}).`;
-    } else {
-      ghDisconnectBtn.hidden = true;
-      ghPagePicker.hidden = true;
-      ghStatusEl.textContent = message;
-    }
-  }
-
-  ghConnectBtn.addEventListener("click", async () => {
-    ghStatusEl.textContent = "Verificando acceso en GitHub…";
-    try {
-      const saved = saveGitHubSession({
-        repo: ghRepoInput.value,
-        branch: ghBranchInput.value || "main",
-        profile: ghProfileInput.value || "starter",
-        token: ghTokenInput.value,
-      });
-      await verifyRepoAccess(saved);
-      applyGitHubUiState(saved, `Conectado a ${saved.repo} (${saved.branch}). Recargando editor…`);
-      window.location.reload();
-    } catch (err) {
-      clearGitHubSession();
-      applyGitHubUiState(null, `No se pudo conectar: ${(err as Error).message}`);
-    }
+  canvasThemeBtn.addEventListener("click", () => {
+    canvasTheme = canvasTheme === "dark" ? "light" : "dark";
+    canvasThemeBtn.setAttribute("aria-pressed", canvasTheme === "dark" ? "true" : "false");
+    canvasThemeBtn.textContent = canvasTheme === "dark" ? "Lienzo: Oscuro" : "Lienzo: Claro";
+    studioHandle?.setCanvasTheme(canvasTheme);
   });
 
-  ghDisconnectBtn.addEventListener("click", () => {
-    clearGitHubSession();
-    applyGitHubUiState(null, "Token borrado de sessionStorage.");
-    window.location.reload();
-  });
-
-  ghLoadPageBtn.addEventListener("click", () => {
-    const selected = ghPageSelect.value;
-    if (selected) {
-      window.location.href = `${window.location.pathname}?slug=${encodeURIComponent(selected)}`;
+  async function bootStudio(): Promise<void> {
+    if (studioHandle) {
+      studioHandle.destroy();
+      studioHandle = null;
     }
-  });
 
-  async function init(): Promise<void> {
     const ghSession = readGitHubSession();
-    const ghStore = ghSession ? new GitHubPageStore(ghSession) : null;
-    const store: PageStore = ghStore ?? new HttpPageStore();
-    const isHome = slug === "home";
-    slugLabelEl.textContent = isHome
-      ? "Editando portada principal (/) — publicar actualizará la raíz / en vivo"
-      : `Editando: ${slug}`;
-
-    if (ghSession) {
-      ghDetails.open = true;
-      applyGitHubUiState(ghSession);
-      void refreshGitHubPagePicker(ghSession);
-    }
+    const store: PageStore = ghSession ? new GitHubPageStore(ghSession) : new HttpPageStore();
+    activeGitHubStore = ghSession ? (store as GitHubPageStore) : null;
 
     let initialPage: PageLayout;
     try {
       const loaded = await store.load(slug);
       initialPage = loaded ?? emptyPageLayout(slug);
     } catch (err) {
-      const msg = (err as Error).message || "";
+      const msg = (err as Error).message || "Error al cargar";
       loadingEl.hidden = true;
-      if (!ghSession && (/HTTP (404|501|503)/.test(msg) || /Failed to fetch/i.test(msg))) {
-        ghDetails.open = true;
-        applyGitHubUiState(
-          null,
-          "Backend del nodo no disponible (sitio estático). Conecta tu Fine-Grained PAT arriba para editar vía GitHub Directo."
-        );
-      } else {
-        errorEl.hidden = false;
-        errorEl.textContent = `Error al cargar el editor: ${msg}`;
-      }
+      errorEl.hidden = false;
+      errorEl.textContent = `Error al cargar el editor: ${msg}`;
       return;
     }
 
     loadingEl.hidden = true;
+    errorEl.hidden = true;
     toolbarEl.hidden = false;
     rootEl.hidden = false;
-    saveBtn.textContent = initialPage.status === "private"
-      ? "Guardar privado"
-      : initialPage.status === "draft"
-        ? "Guardar borrador"
-        : isHome ? "Publicar portada (/)" : "Guardar y publicar";
 
-    // v0.0.9.11: el catalogo (core ∪ packs) se resuelve ANTES de montar, para
-    // que la paleta ya muestre los elementos de pack instalados.
-    const elementCatalog = ghStore
-      ? resolveCatalog(elementRegistry, elementPalette, [])
-      : await fetchElementCatalog();
+    slugLabelEl.textContent = isHome
+      ? `Portada (/) — ${initialPage.title}`
+      : `/${initialPage.slug} — ${initialPage.title}`;
 
-    const basePath = import.meta.env.BASE_URL || "/";
-    const normalizedBase = basePath.endsWith("/") ? basePath : `${basePath}/`;
-
-    const directImageUploader = ghSession
-      ? async (input: { imageBase64: string; declaredOrigin: "human" | "ai" | "mixed"; contentType?: string }) => {
-          try {
-            const bytes = base64ToBytes(input.imageBase64);
-            if (bytes.length === 0 || bytes.length > MAX_DIRECT_IMAGE_BYTES) {
-              return { ok: false as const, status: 413, error: "image_too_large", message: "La imagen supera el límite de 4 MiB." };
-            }
-            const fmt = detectClientImageFormat(bytes);
-            if (!fmt) {
-              return { ok: false as const, status: 415, error: "unsupported_content_type", message: "Solo se aceptan PNG, JPEG o WebP válidos." };
-            }
-            const filename = sanitizeImageFilename("upload", fmt.ext);
-            const filePath = `public/images/${filename}`;
-            await commitBinaryFile(ghSession, filePath, bytes, `chore(media): upload ${filename}`);
-            return { ok: true as const, url: `${normalizedBase}images/${filename}` };
-          } catch (err) {
-            return {
-              ok: false as const,
-              status: 500,
-              error: "github_upload_error",
-              message: (err as Error).message || "No se pudo subir la imagen a GitHub.",
-            };
-          }
-        }
-      : undefined;
-
-    const editor = mountAtomicElementsEditor({
-      container: rootEl,
-      store,
-      initialPage,
-      fetchProductPreview,
-      elementCatalog,
-      basePath,
-      uploadImage: directImageUploader,
-    });
-
-    // Selector de ancho de la vista previa: fija data-canvas-width en el canvas
-    // y las grillas del core (intrinsecas) responden al ancho real. Editar
-    // movil como ciudadano de primera, sin adivinar.
-    const canvasWidthEl = document.getElementById("editor-canvas-width") as HTMLSelectElement | null;
-    const applyCanvasWidth = () => {
-      const canvas = rootEl.querySelector(".ae-canvas");
-      if (canvas && canvasWidthEl) canvas.setAttribute("data-canvas-width", canvasWidthEl.value);
+    const syncSaveLabel = (status: PageLayout["status"]) => {
+      saveBtn.textContent =
+        status === "private"
+          ? "Guardar privado"
+          : status === "draft"
+            ? "Guardar borrador"
+            : isHome
+              ? "Publicar portada (/)"
+              : "Guardar y publicar";
     };
-    applyCanvasWidth();
-    canvasWidthEl?.addEventListener("change", applyCanvasWidth);
+    syncSaveLabel(initialPage.status);
 
-    saveBtn.addEventListener("click", async () => {
-      try {
-        await editor.save();
-        const savedLayout = JSON.parse(editor.exportJSON()) as PageLayout;
-        const isPublic = savedLayout.status === undefined || savedLayout.status === "published";
-        saveStatusEl.hidden = false;
-        saveStatusEl.className = "editor-save-status ok";
-        if (ghStore) {
-          saveStatusEl.textContent = "Commit guardado en GitHub. GitHub Actions recompilará tu sitio en unos segundos. ";
-          if (ghStore.lastCommitUrl) {
-            const commitLink = document.createElement("a");
-            commitLink.href = ghStore.lastCommitUrl;
-            commitLink.target = "_blank";
-            commitLink.rel = "noopener noreferrer";
-            commitLink.textContent = "Ver commit en GitHub ↗";
-            saveStatusEl.appendChild(commitLink);
-          }
-        } else {
-          saveStatusEl.textContent = isPublic
-            ? (isHome ? "Portada principal (/) guardada y publicada. " : "Página guardada y publicada. ")
-            : savedLayout.status === "private" ? "Contenido privado guardado. " : "Borrador guardado. ";
-          const viewLink = document.createElement("a");
-          viewLink.id = isPublic ? "editor-view-public" : "editor-preview-private";
-          viewLink.href = isPublic
-            ? (isHome ? "/" : `${ROUTES.PAGES}/${encodeURIComponent(slug)}`)
-            : `/admin/preview/pages/${encodeURIComponent(slug)}`;
-          viewLink.target = "_blank";
-          viewLink.rel = "noopener noreferrer";
-          viewLink.textContent = isPublic
-            ? (isHome ? "Ver portada pública (/) ↗" : "Ver página pública ↗")
-            : "Vista previa privada ↗";
-          saveStatusEl.appendChild(viewLink);
-        }
-        window.setTimeout(() => {
-          saveStatusEl.hidden = true;
-        }, 12000);
-      } catch (err) {
-        showSaveStatus("error", `Error al guardar: ${(err as Error).message}`);
-      }
-    });
-
-    exportBtn.addEventListener("click", async () => {
-      const json = editor.exportJSON();
-      await navigator.clipboard?.writeText(json);
-      showSaveStatus("ok", "JSON copiado al portapapeles.");
+    studioHandle = mountVisualStudio(rootEl, {
+      initialPage,
+      store,
+      themePack: activeThemePack,
+      initialCanvasTheme: canvasTheme,
+      onChange: (layout) => {
+        slugLabelEl.textContent = isHome
+          ? `Portada (/) — ${layout.title}`
+          : `/${layout.slug} — ${layout.title}`;
+      },
+      onStatusChange: syncSaveLabel,
     });
   }
 
-  init();
+  saveBtn.addEventListener("click", async () => {
+    if (!studioHandle) return;
+    saveBtn.disabled = true;
+    try {
+      await studioHandle.save();
+      const savedLayout = JSON.parse(studioHandle.exportJSON()) as PageLayout;
+      const isPublic = savedLayout.status === undefined || savedLayout.status === "published";
+      saveStatusEl.hidden = false;
+      saveStatusEl.className = "ag-status editor-save-status ok";
+      if (activeGitHubStore) {
+        saveStatusEl.textContent =
+          "Commit guardado en GitHub. GitHub Actions recompilará tu sitio en unos segundos. ";
+        if (activeGitHubStore.lastCommitUrl) {
+          const link = document.createElement("a");
+          link.href = activeGitHubStore.lastCommitUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Ver commit en GitHub ↗";
+          saveStatusEl.appendChild(link);
+        }
+      } else {
+        saveStatusEl.textContent = isPublic
+          ? isHome
+            ? "Portada principal (/) guardada y publicada. "
+            : "Página guardada y publicada. "
+          : savedLayout.status === "private"
+            ? "Contenido privado guardado. "
+            : "Borrador guardado. ";
+        const viewLink = document.createElement("a");
+        viewLink.id = isPublic ? "editor-view-public" : "editor-preview-private";
+        viewLink.href = isPublic
+          ? isHome
+            ? "/"
+            : `${ROUTES.PAGES}/${encodeURIComponent(slug)}`
+          : `/admin/preview/pages/${encodeURIComponent(slug)}`;
+        viewLink.target = "_blank";
+        viewLink.rel = "noopener noreferrer";
+        viewLink.textContent = isPublic
+          ? isHome
+            ? "Ver portada pública (/) ↗"
+            : "Ver página pública ↗"
+          : "Vista previa privada ↗";
+        saveStatusEl.appendChild(viewLink);
+      }
+      window.setTimeout(() => {
+        saveStatusEl.hidden = true;
+      }, 12000);
+    } catch (err) {
+      showSaveStatus("error", `Error al guardar: ${(err as Error).message}`);
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
+
+  exportBtn.addEventListener("click", () => {
+    if (!studioHandle) return;
+    const blob = new Blob([studioHandle.exportJSON()], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${slug}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  let booted = false;
+  function bootOnce() {
+    if (booted) return;
+    booted = true;
+    void bootStudio();
+  }
+
+  const shell = studioShell.closest<HTMLElement>("[data-admin-shell]");
+  if (shell?.dataset.shellState === "ready") {
+    bootOnce();
+  }
+  window.addEventListener("portaless:admin-shell-ready", bootOnce);
+  window.addEventListener("portaless:admin-auth-changed", (event) => {
+    const detail = (event as CustomEvent<{ kind?: string } | null>).detail;
+    if (detail) {
+      booted = false;
+      bootOnce();
+    }
+  });
 </script>

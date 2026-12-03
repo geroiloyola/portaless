@@ -19,6 +19,13 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
     const files = [
       ...walkFiles(join(process.cwd(), "src/lib/admin")),
       ...walkFiles(join(process.cwd(), "src/components/admin")),
+      ...walkFiles(join(process.cwd(), "packages/visual-elements/src/blocks")),
+      join(process.cwd(), "packages/visual-elements/src/editor/canvas-controller.ts"),
+      join(process.cwd(), "packages/visual-elements/src/editor/tree-controller.ts"),
+      join(process.cwd(), "packages/visual-elements/src/editor/inspector-controller.ts"),
+      join(process.cwd(), "packages/visual-elements/src/editor/block-keyboard.ts"),
+      join(process.cwd(), "packages/visual-elements/src/editor/pointer-drag.ts"),
+      join(process.cwd(), "packages/visual-elements/src/editor/studio.ts"),
       join(process.cwd(), "src/components/AdminShell.astro"),
       join(process.cwd(), "src/components/AdminAuthGate.astro"),
       join(process.cwd(), "src/lib/admin-capabilities.ts"),

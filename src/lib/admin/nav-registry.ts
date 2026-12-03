@@ -356,6 +356,7 @@ export const ADMIN_EXTRA_COMMANDS: readonly AdminCommand[] = [
  */
 export const ADMIN_NON_NAV_ROUTES: readonly string[] = [
   "/admin/api/me",
+  "/admin/theme-canvas.css",
   "/admin/login",
   "/admin/login-mfa",
   "/admin/password-reset",
