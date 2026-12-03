@@ -318,7 +318,9 @@ main.container:has([data-admin-shell]) {
 
 /* Mobile: < 640px */
 @media (max-width: 639px) {
-  [data-admin-shell] {
+  [data-admin-shell],
+  [data-admin-shell][data-nav="rail"],
+  [data-admin-shell][data-nav="expanded"] {
     grid-template-columns: minmax(0, 1fr);
     --ad-topbar-h: 56px;
     overflow-x: clip;
