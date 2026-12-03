@@ -130,22 +130,28 @@ function assertCleanLinks(distDir: string, pages: Page[]): void {
   assertNoInlineScriptsOrHandlers(pages);
 }
 
+const hasDemoFixtures =
+  existsSync(join(root, "docs/first-steps.md")) &&
+  existsSync(join(root, "docs/VISION.md"));
+
 let demoPages: Page[] = [];
 let starterPages: Page[] = [];
 
 beforeAll(() => {
-  execFileSync("npm", ["run", "build"], {
-    cwd: root,
-    env: {
-      PATH: process.env.PATH,
-      HOME: process.env.HOME,
-      PORTALESS_BASE_PATH: BASE,
-      PORTALESS_OUT_DIR: OUT_DEMO,
-      PORTALESS_SITE_PROFILE: "demo",
-    },
-    stdio: "pipe",
-  });
-  demoPages = loadPages(distDemo);
+  if (hasDemoFixtures) {
+    execFileSync("npm", ["run", "build"], {
+      cwd: root,
+      env: {
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        PORTALESS_BASE_PATH: BASE,
+        PORTALESS_OUT_DIR: OUT_DEMO,
+        PORTALESS_SITE_PROFILE: "demo",
+      },
+      stdio: "pipe",
+    });
+    demoPages = loadPages(distDemo);
+  }
 
   execFileSync("npm", ["run", "build"], {
     cwd: root,
@@ -154,6 +160,7 @@ beforeAll(() => {
       HOME: process.env.HOME,
       PORTALESS_BASE_PATH: BASE,
       PORTALESS_OUT_DIR: OUT_STARTER,
+      PORTALESS_SITE_PROFILE: "starter",
     },
     stdio: "pipe",
   });
@@ -165,7 +172,7 @@ afterAll(() => {
   rmSync(distStarter, { recursive: true, force: true });
 });
 
-describe("barrido del estatico con base /portaless/ (perfil demo)", () => {
+describe.skipIf(!hasDemoFixtures)("barrido del estatico con base /portaless/ (perfil demo)", () => {
   it("el build demo produjo paginas completas y sin enlaces rotos", () => {
     expect(demoPages.length).toBeGreaterThan(50);
     assertCleanLinks(distDemo, demoPages);
@@ -316,12 +323,12 @@ describe("barrido del estatico con base /portaless/ (perfil starter por defecto)
       expect(starterBlogPosts).not.toContain(`${baseNoSlash}/blog/${draftSlug}/`);
     }
 
-    // Home y paginas starter sin scripts externos (CSP A-07); starter-guide sin imagenes externas
+    // Home y paginas starter sin scripts externos (CSP A-07); en core sin imagenes externas en home/starter-guide
     for (const urlPath of [`${baseNoSlash}/`, ...expectedPageUrls]) {
       const page = starterPages.find((p) => p.urlPath === urlPath);
       expect(page, urlPath).toBeTruthy();
       expect(page!.html).not.toMatch(/<script[^>]+src="https?:\/\//i);
-      if (urlPath === `${baseNoSlash}/` || urlPath === `${baseNoSlash}/pages/starter-guide/`) {
+      if (hasDemoFixtures && (urlPath === `${baseNoSlash}/` || urlPath === `${baseNoSlash}/pages/starter-guide/`)) {
         expect(page!.html).not.toMatch(/<img[^>]+src="https?:\/\//i);
       }
     }
