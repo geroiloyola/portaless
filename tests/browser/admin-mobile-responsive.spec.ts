@@ -93,11 +93,15 @@ test.describe("Admin Mobile Quick Editor & Responsive Audit (v0.6.2)", () => {
     );
     await expect(page.locator("body")).toHaveAttribute("data-editor-state", "dirty", { timeout: 8_000 });
 
-    // 3. Click Vista previa -> opens live preview <dialog> with theme canvas & no overflow
+    // 3. Click Vista previa -> opens live preview <dialog> with device frame, theme canvas & no overflow
     await page.locator("#btn-mobile-preview").click({ timeout: 8_000 });
     const previewDialog = page.locator("[data-mobile-preview-dialog]");
     await expect(previewDialog).toBeVisible({ timeout: 8_000 });
+    await expect(previewDialog.locator("[data-device-frame='mobile']")).toBeVisible({ timeout: 8_000 });
     await expect(previewDialog.locator(".ad-canvas[data-viewport='mobile']")).toBeVisible({ timeout: 8_000 });
+    await previewDialog.locator("[data-preview-device='tablet']").click({ timeout: 8_000 });
+    await expect(previewDialog.locator("[data-device-frame='tablet']")).toBeVisible({ timeout: 8_000 });
+    await previewDialog.locator("[data-preview-device='mobile']").click({ timeout: 8_000 });
     const previewOverflow = await previewDialog.evaluate((el) => ({
       scrollWidth: el.scrollWidth,
       clientWidth: el.clientWidth,

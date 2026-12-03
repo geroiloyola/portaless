@@ -128,4 +128,39 @@ describe("frontmatter round-trip (v0.5.0 nested provenance + unknown fields)", (
     const stripped = updateFrontmatterFields(serialized, { extra: null });
     expect(parseFrontmatterDocument(stripped).fields.extra).toBeUndefined();
   });
+
+  it("round-trips nested apwc lineage alongside v0.5.0 provenance without losing unknown keys", () => {
+    const updated = updateFrontmatterFields(
+      samplePost,
+      {
+        apwc: {
+          code: "AW1111111113GHPBESGD1",
+          subjectDid: "did:apw:example.org:publications:nota:v2",
+          version: 2,
+          parentApwc: "AW1111111112GHPBESGD1",
+          contentHash: "sha256:0000000000000000",
+        },
+      },
+      "Cuerpo actualizado v2."
+    );
+
+    const reparsed = parseFrontmatterDocument(updated);
+    expect(reparsed.fields.customOrderKey).toBe("conservame");
+    expect(reparsed.fields.provenance).toEqual({
+      type: "revisada",
+      dids: ["did:apw:example.org"],
+      agentName: "Claude",
+      agentRuntime: "urn:apw:agent:anthropic:claude-code:opus:high",
+      generatedAt: "2026-12-01T10:00:00Z",
+      display: true,
+    });
+    expect(reparsed.fields.apwc).toEqual({
+      code: "AW1111111113GHPBESGD1",
+      subjectDid: "did:apw:example.org:publications:nota:v2",
+      version: 2,
+      parentApwc: "AW1111111112GHPBESGD1",
+      contentHash: "sha256:0000000000000000",
+    });
+    expect(reparsed.body).toBe("Cuerpo actualizado v2.");
+  });
 });

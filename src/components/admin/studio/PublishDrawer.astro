@@ -123,6 +123,39 @@ const { idPrefix = "drawer", scope = "publication" } = Astro.props;
       </details>
     )}
 
+    <details class="ad-drawer-section" open data-drawer-apwc-section>
+      <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionApwc}</summary>
+      <div class="ad-drawer-section__content">
+        <div class="ad-apwc-card">
+          <div class="ad-apwc-row">
+            <code class="ad-apwc-code" data-drawer-apwc-code>{ADMIN_COPY.studio.apwcPending}</code>
+            <button
+              type="button"
+              class="ad-btn ad-btn--ghost ad-apwc-copy-btn"
+              data-drawer-apwc-copy
+              disabled
+            >
+              {ADMIN_COPY.studio.apwcCopy}
+            </button>
+          </div>
+          <dl class="ad-apwc-meta">
+            <div class="ad-apwc-meta__row">
+              <dt>Linaje</dt>
+              <dd data-drawer-apwc-lineage>v0 (sin guardar)</dd>
+            </div>
+            <div class="ad-apwc-meta__row">
+              <dt>subjectDid</dt>
+              <dd><code data-drawer-apwc-subject-did>—</code></dd>
+            </div>
+            <div class="ad-apwc-meta__row">
+              <dt>contentHash</dt>
+              <dd><code data-drawer-apwc-hash>—</code></dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </details>
+
     <details class="ad-drawer-section" open>
       <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionProvenance}</summary>
       <div class="ad-drawer-section__content">

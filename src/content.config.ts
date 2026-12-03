@@ -53,6 +53,18 @@ const posts = defineCollection({
         distinctIssuers: z.number().int().min(0).default(0),
       })
       .optional(),
+    // v0.7.0: APWC 1.0 (Air Portaless Websites Code) + linaje versionado v1 -> v2.
+    // Opcional para retrocompatibilidad con publicaciones existentes.
+    apwc: z
+      .object({
+        code: z.string().length(21),
+        subjectDid: z.string().min(8),
+        version: z.number().int().min(1).max(3363),
+        parentApwc: z.string().length(21).optional(),
+        previousHash: z.string().optional(),
+        contentHash: z.string().min(8),
+      })
+      .optional(),
   }),
 });
 

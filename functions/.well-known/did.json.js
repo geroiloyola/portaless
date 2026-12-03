@@ -26,6 +26,7 @@ import { buildDidDocument } from "@verared/apw/did-apw";
 import { publicJwkMembers } from "@verared/apw/did-apw";
 import { readProvenancePolicy } from "../_shared/provenance-policy.js";
 import { readNodeTrust } from "../_shared/node-certificates.js";
+import { APWC_EPOCH_SECONDS, generateApwc } from "../../src/lib/apwc.ts";
 
 const SITE_ID = "default";
 
@@ -65,6 +66,23 @@ export async function onRequestGet(context) {
   const alsoKnownAs = await loadAlsoKnownAs(env);
   const didDocument = buildDidDocument(identity.did, publicKeyJwk, { alsoKnownAs });
   const nodeTrust = await readNodeTrust(env);
+  const createdSec = identity.createdAt
+    ? Math.floor(Date.parse(identity.createdAt) / 1000)
+    : APWC_EPOCH_SECONDS;
+  const siteApwcCode = await generateApwc({
+    host: env?.DB ? "cloudflare" : "node",
+    entity: "site",
+    scope: "GL",
+    channel: "web_studio",
+    version: 1,
+    customTimestamp: Number.isFinite(createdSec) ? createdSec : APWC_EPOCH_SECONDS,
+  });
+  didDocument.apwc = {
+    code: siteApwcCode,
+    entity: "site",
+    subjectDid: identity.did,
+    version: 1,
+  };
   didDocument.portalessClaims = { provenancePolicy: await readProvenancePolicy(env), nodeTrust };
   didDocument.nodeCertificates = nodeTrust.certificates;
   return new Response(JSON.stringify(didDocument), {
