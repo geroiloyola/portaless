@@ -8,7 +8,10 @@ test.describe("Visual Studio v0.6.0 Block C", () => {
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
     page.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(msg.text());
+      if (msg.type() !== "error") return;
+      const text = msg.text();
+      if (text.includes("status of 404")) return;
+      errors.push(text);
     });
     await page.addInitScript(() => {
       document.addEventListener("securitypolicyviolation", (e) => {

@@ -425,13 +425,13 @@ export function mountVisualStudio(
 
   return {
     async save() {
-      const layout = compileCurrentLayout();
+      const layout = dirty ? compileCurrentLayout() : pageMeta;
       await opts.store.save(layout);
       dirty = false;
       emitChange();
     },
     exportJSON() {
-      return JSON.stringify(compileCurrentLayout(), null, 2);
+      return JSON.stringify(dirty ? compileCurrentLayout() : pageMeta, null, 2);
     },
     exportMarkdown() {
       return serializeBlocksToMarkdown(blocks);
