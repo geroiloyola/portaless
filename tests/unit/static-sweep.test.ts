@@ -300,7 +300,9 @@ describe("barrido del estatico con base /portaless/ (perfil starter por defecto)
     // Paginas dinamicas bajo /pages/ derivadas de site-profiles/starter/pages/*.json
     const { publishedSlugs: expectedPageSlugs, excludedSlugs: excludedPageSlugs } =
       listExpectedStarterPages(nowMs);
-    const expectedPageUrls = expectedPageSlugs.map((slug) => `${baseNoSlash}/pages/${slug}/`);
+    const expectedPageUrls = expectedPageSlugs
+      .map((slug) => `${baseNoSlash}/pages/${slug}/`)
+      .sort();
     const starterContentPages = starterPages
       .filter((p) => p.urlPath.startsWith(`${baseNoSlash}/pages/`))
       .map((p) => p.urlPath)
@@ -313,7 +315,9 @@ describe("barrido del estatico con base /portaless/ (perfil starter por defecto)
     // Posts dinamicos bajo /blog/ derivados de site-profiles/starter/posts/*.{md,mdx}
     const { publishedSlugs: expectedPostSlugs, excludedSlugs: excludedPostSlugs } =
       listExpectedStarterPosts(nowMs);
-    const expectedPostUrls = expectedPostSlugs.map((slug) => `${baseNoSlash}/blog/${slug}/`);
+    const expectedPostUrls = expectedPostSlugs
+      .map((slug) => `${baseNoSlash}/blog/${slug}/`)
+      .sort();
     const starterBlogPosts = starterPages
       .filter((p) => p.urlPath.startsWith(`${baseNoSlash}/blog/`) && p.urlPath !== `${baseNoSlash}/blog/`)
       .map((p) => p.urlPath)
