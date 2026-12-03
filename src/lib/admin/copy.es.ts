@@ -161,4 +161,20 @@ export const ADMIN_COPY = {
       error: "Error al guardar",
     },
   },
+  agentPolicy: {
+    title: "Límites de agentes IA",
+    subtitle:
+      "Define de forma explícita qué pueden y qué NO pueden modificar los agentes IA al editar tu sitio.",
+    securityNotice:
+      "En GitHub Pages este manifiesto (/.well-known/portaless-agent-policy.json) y AGENTS.md son archivos públicos y verificables para agentes. No son un .env privado: nunca pegues tokens, claves ni contraseñas aquí.",
+    writeModeTitle: "Modo de escritura permitido",
+    allowedPathsTitle: "Rutas permitidas",
+    forbiddenPathsTitle: "Rutas prohibidas (NO tocar)",
+    provenanceTitle: "Reglas de procedencia y trazabilidad",
+    agentsListsTitle: "Agentes permitidos y bloqueados",
+    customInstructionsTitle: "Reglas adicionales para agentes",
+    previewTitle: "Vista previa en vivo",
+    saveGithubLabel: "Guardar en GitHub",
+    downloadLocalLabel: "Descargar archivos (.json y AGENTS.md)",
+  },
 } as const;

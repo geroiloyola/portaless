@@ -32,7 +32,7 @@ function listAdminPageRoutes(dir: string, rootDir: string): string[] {
 describe("admin nav-registry", () => {
   it("separates primary and node-only items in github mode", () => {
     const { primary, nodeOnly } = filterNavItemsByMode("github");
-    expect(primary.length).toBe(8);
+    expect(primary.length).toBe(9);
     expect(nodeOnly.length).toBeGreaterThan(10);
     expect(primary.every((item) => item.githubDirect)).toBe(true);
     expect(nodeOnly.every((item) => !item.githubDirect)).toBe(true);
@@ -49,6 +49,7 @@ describe("admin nav-registry", () => {
   it("filters commands by mode, substring, accents, and initials", () => {
     const cmds = getAdminCommands();
     expect(filterAdminCommands(cmds, "pub", "github").some((c) => c.id === "publications")).toBe(true);
+    expect(filterAdminCommands(cmds, "agentes", "github").some((c) => c.id === "agent-policy")).toBe(true);
     expect(filterAdminCommands(cmds, "seguridad", "github")).toHaveLength(0);
     expect(filterAdminCommands(cmds, "seguridad", "node").some((c) => c.id === "security")).toBe(true);
     expect(filterAdminCommands(cmds, "paginas", "github").some((c) => c.id === "pages")).toBe(true);
