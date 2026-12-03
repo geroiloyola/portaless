@@ -116,7 +116,23 @@ test.describe("Visual Studio v0.6.0 Block C", () => {
     await expect(page.locator(".pl-prose").first()).toContainText("<img src=x onerror=alert(1)>");
     await expect(page.locator(".pl-prose img")).toHaveCount(0);
 
-    // 8. Strict CSP assertion: zero [style] attributes anywhere inside #editor-root, zero CSP/console errors
+    // 8. VA6: Desktop Vista previa opens cleanly, closes via "Volver a editar" & Escape, and keeps editor interactive
+    await page.locator("#btn-mobile-preview").click();
+    const desktopPreview = page.locator("[data-mobile-preview-dialog]");
+    await expect(desktopPreview).toBeVisible();
+    await expect(desktopPreview.locator("[data-mobile-preview-close]")).toContainText("Volver a editar");
+    await desktopPreview.locator("[data-mobile-preview-close]").click();
+    await expect(desktopPreview).toBeHidden();
+
+    await page.locator("#btn-mobile-preview").click();
+    await expect(desktopPreview).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(desktopPreview).toBeHidden();
+    // Editor remains immediately interactive after closing preview (no freeze)
+    await proseInput.fill("Editable tras cerrar vista previa");
+    await expect(page.locator(".pl-prose").first()).toContainText("Editable tras cerrar vista previa");
+
+    // 9. Strict CSP assertion: zero [style] attributes anywhere inside #editor-root, zero CSP/console errors
     const inlineStyleCount = await page.evaluate(
       () => document.querySelectorAll("#editor-root [style]").length
     );

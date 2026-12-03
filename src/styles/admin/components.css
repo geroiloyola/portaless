@@ -223,6 +223,19 @@
   gap: var(--ad-s-1);
 }
 
+.ad-sidebar-footer .ad-account-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: auto;
+}
+
+.ad-sidebar-footer-right .ad-connection-pill {
+  max-width: 120px;
+  padding: 3px 8px;
+  font-size: 0.74rem;
+}
+
 .ad-account-meta {
   padding: var(--ad-s-2);
   font-size: 0.78rem;

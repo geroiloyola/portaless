@@ -25,7 +25,7 @@ const activeNav = ADMIN_NAV_ITEMS.find((item) => item.id === active);
 const activeLabel = activeNav ? activeNav.label : title;
 const initialNav = active === "editor" ? "rail" : "expanded";
 ---
-<BaseLayout title={title} description={description}>
+<BaseLayout title={title} description={description} chrome="admin">
   <div
     data-admin-shell
     data-shell-state="locked"

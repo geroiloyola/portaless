@@ -174,54 +174,67 @@ export function initAdminShell(): void {
       btn.addEventListener("click", () => palette?.open());
     }
 
-    // 7. Account menu dropdown + actions
-    const accountToggle = shell.querySelector<HTMLButtonElement>("[data-ad-account-toggle]");
-    const accountMenu = shell.querySelector<HTMLElement>("[data-ad-account-menu]");
-    const accountLogoutBtn = shell.querySelector<HTMLButtonElement>("[data-ad-account-logout]");
-    const accountDisconnectBtn = shell.querySelector<HTMLButtonElement>("[data-ad-account-disconnect]");
-    const accountModeLabel = shell.querySelector<HTMLElement>("[data-ad-account-mode-label]");
+    // 7. Account menu dropdown + actions (bind all instances: desktop sidebar + mobile drawer)
+    const accountContainers = Array.from(shell.querySelectorAll<HTMLElement>("[data-ad-account]"));
+    const accountLogoutBtns = Array.from(shell.querySelectorAll<HTMLButtonElement>("[data-ad-account-logout]"));
+    const accountDisconnectBtns = Array.from(shell.querySelectorAll<HTMLButtonElement>("[data-ad-account-disconnect]"));
+    const accountModeLabels = Array.from(shell.querySelectorAll<HTMLElement>("[data-ad-account-mode-label]"));
 
-    function setAccountMenuOpen(open: boolean) {
-      if (!accountToggle || !accountMenu) return;
-      accountToggle.setAttribute("aria-expanded", open ? "true" : "false");
-      accountMenu.hidden = !open;
+    function closeAllAccountMenus() {
+      for (const container of accountContainers) {
+        const toggle = container.querySelector<HTMLButtonElement>("[data-ad-account-toggle]");
+        const menu = container.querySelector<HTMLElement>("[data-ad-account-menu]");
+        if (toggle) toggle.setAttribute("aria-expanded", "false");
+        if (menu) menu.hidden = true;
+      }
     }
 
-    accountToggle?.addEventListener("click", (event) => {
-      event.stopPropagation();
-      setAccountMenuOpen(Boolean(accountMenu?.hidden));
-    });
+    for (const container of accountContainers) {
+      const toggle = container.querySelector<HTMLButtonElement>("[data-ad-account-toggle]");
+      const menu = container.querySelector<HTMLElement>("[data-ad-account-menu]");
+      toggle?.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const willOpen = Boolean(menu?.hidden);
+        closeAllAccountMenus();
+        if (toggle) toggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        if (menu) menu.hidden = !willOpen;
+      });
+    }
+
     document.addEventListener("click", (event) => {
-      if (!accountMenu || accountMenu.hidden) return;
-      if (event.target instanceof Node && !accountMenu.contains(event.target) && event.target !== accountToggle) {
-        setAccountMenuOpen(false);
-      }
+      if (!(event.target instanceof Node)) return;
+      const clickedInside = accountContainers.some((c) => c.contains(event.target as Node));
+      if (!clickedInside) closeAllAccountMenus();
     });
 
-    accountLogoutBtn?.addEventListener("click", async () => {
-      accountLogoutBtn.disabled = true;
-      try {
-        await fetch(`${cleanBase}/admin/logout`, {
-          method: "POST",
-          credentials: "same-origin",
-        });
-      } catch {
-        // redirect regardless
-      } finally {
-        window.location.href = `${cleanBase}/admin/login`;
-      }
-    });
+    for (const btn of accountLogoutBtns) {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await fetch(`${cleanBase}/admin/logout`, {
+            method: "POST",
+            credentials: "same-origin",
+          });
+        } catch {
+          // redirect regardless
+        } finally {
+          window.location.href = `${cleanBase}/admin/login`;
+        }
+      });
+    }
 
-    accountDisconnectBtn?.addEventListener("click", () => {
-      setAccountMenuOpen(false);
-      const gateDisconnect = shell.querySelector<HTMLButtonElement>("[data-ag-disconnect-btn]");
-      if (gateDisconnect) {
-        gateDisconnect.click();
-      } else {
-        disconnectGitHubAdminSession();
-        window.dispatchEvent(new CustomEvent("portaless:admin-auth-changed", { detail: null }));
-      }
-    });
+    for (const btn of accountDisconnectBtns) {
+      btn.addEventListener("click", () => {
+        closeAllAccountMenus();
+        const gateDisconnect = shell.querySelector<HTMLButtonElement>("[data-ag-disconnect-btn]");
+        if (gateDisconnect) {
+          gateDisconnect.click();
+        } else {
+          disconnectGitHubAdminSession();
+          window.dispatchEvent(new CustomEvent("portaless:admin-auth-changed", { detail: null }));
+        }
+      });
+    }
 
     // 8. TrustSeal popover + copy DID
     const sealTriggers = shell.querySelectorAll<HTMLButtonElement>("[data-ad-trust-trigger]");
@@ -284,12 +297,15 @@ export function initAdminShell(): void {
       }
 
       for (const el of connectionTexts) el.textContent = connText;
-      for (const pill of connectionPills) pill.dataset.mode = mode;
+      for (const pill of connectionPills) {
+        pill.dataset.mode = mode;
+        pill.title = connText;
+      }
 
       // Update AccountMenu actions
-      if (accountLogoutBtn) accountLogoutBtn.hidden = mode !== "node" && mode !== "cloudflare";
-      if (accountDisconnectBtn) accountDisconnectBtn.hidden = mode !== "github";
-      if (accountModeLabel) accountModeLabel.textContent = connText;
+      for (const btn of accountLogoutBtns) btn.hidden = mode !== "node" && mode !== "cloudflare";
+      for (const btn of accountDisconnectBtns) btn.hidden = mode !== "github";
+      for (const label of accountModeLabels) label.textContent = connText;
 
       // Filter nav items by capability
       for (const item of navItems) {

@@ -61,8 +61,13 @@ export interface Props {
    * deriveHeaderContext() desde el arbol de elementos de la pagina.
    */
   headerContext?: import("../lib/atomic-responsive-icons").HeaderContext;
+  /**
+   * Chrome del layout: "public" (default, renderiza Header + Footer públicos)
+   * o "admin" (oculta Header y Footer públicos para AdminShell estilo Ghost).
+   */
+  chrome?: "public" | "admin";
 }
-const { title = "Portaless", description = "Sitio construido con Portaless", markdownUrl, lang = SITE_LANG, alternates = [], alternatePath, languageAlternate, pageTheme, pageThemeModes, headerContext = null } = Astro.props;
+const { title = "Portaless", description = "Sitio construido con Portaless", markdownUrl, lang = SITE_LANG, alternates = [], alternatePath, languageAlternate, pageTheme, pageThemeModes, headerContext = null, chrome = "public" } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const llmsTxtUrl = `${base}/llms.txt`;
 // Phase 6: el feed de los posts publicados se anuncia desde TODAS las
@@ -128,10 +133,14 @@ import Footer from "../components/Footer.astro";
     </slot>
   </head>
   <body>
-    <Header context={headerContext} locale={isLocale(lang) ? lang : SITE_LANG} alternatePath={alternatePath} languageAlternate={languageAlternate} />
+    {chrome !== "admin" && (
+      <Header context={headerContext} locale={isLocale(lang) ? lang : SITE_LANG} alternatePath={alternatePath} languageAlternate={languageAlternate} />
+    )}
     <main class="container">
       <slot />
     </main>
-    <Footer locale={isLocale(lang) ? lang : SITE_LANG} />
+    {chrome !== "admin" && (
+      <Footer locale={isLocale(lang) ? lang : SITE_LANG} />
+    )}
   </body>
 </html>

@@ -541,6 +541,9 @@
 }
 
 .ad-mobile-dialog__head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -549,6 +552,19 @@
   padding: var(--ad-s-3);
   border-bottom: 1px solid var(--ad-line);
   background: var(--ad-surface);
+}
+
+@media (min-width: 768px) {
+  .ad-mobile-dialog--preview {
+    width: min(94vw, 960px);
+    max-width: min(94vw, 960px);
+    height: min(90dvh, 840px);
+    max-height: min(90dvh, 840px);
+    margin: auto;
+    border: 1px solid var(--ad-line);
+    border-radius: var(--ad-r-lg);
+    box-shadow: var(--ad-e3);
+  }
 }
 
 .ad-mobile-dialog__title {

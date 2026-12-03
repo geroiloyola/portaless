@@ -50,13 +50,15 @@ test.describe("AdminShell v0.6.0 Block A", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
     );
 
-    // 1. Locked state hides sidebar & topbar completely
+    // 1. Locked state hides sidebar & topbar completely; public Header/Footer are NOT rendered (VA1)
     await page.goto("/admin/");
+    await expect(page.locator("header.site-header")).toHaveCount(0);
+    await expect(page.locator("footer.site-footer")).toHaveCount(0);
     await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "locked");
     await expect(page.locator(".ad-sidebar")).toBeHidden();
     await expect(page.locator(".ad-topbar")).toBeHidden();
 
-    // 2. Connect GitHub Direct -> unlocks shell, updates ConnectionPill, shows node-only details
+    // 2. Connect GitHub Direct -> unlocks shell, updates ConnectionPill in sidebar footer (VA3)
     await page.locator('[data-ag-tab="github"]').click();
     await page.locator("[data-ag-gh-repo-input]").fill("demo/demo.github.io");
     await page.locator("[data-ag-gh-token-input]").fill("ghp_shell_test_write");
@@ -65,25 +67,41 @@ test.describe("AdminShell v0.6.0 Block A", () => {
     await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "ready");
     await expect(page.locator(".ad-sidebar")).toBeVisible();
     await expect(page.locator(".ad-topbar")).toBeVisible();
-    await expect(page.locator("[data-ad-connection-pill]")).toContainText("GitHub · demo/demo.github.io@main");
+    await expect(page.locator(".ad-sidebar .ad-sidebar-footer [data-ad-account]")).toBeVisible();
+    await expect(page.locator(".ad-sidebar .ad-sidebar-footer [data-ad-connection-pill]")).toContainText(
+      "GitHub · demo/demo.github.io@main"
+    );
+    await expect(page.locator(".ad-sidebar .ad-sidebar-footer [data-ad-theme-toggle]")).toBeVisible();
+    await expect(page.locator(".ad-topbar [data-ad-connection-pill]")).toHaveCount(0);
     await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).toBeVisible();
     await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).not.toHaveAttribute("open", "");
 
-    // Ver sitio link has target="_blank" and rel containing noopener
+    // VA4: Prominent centered search bar in topbar
+    await expect(page.locator(".ad-topbar [data-ad-cmd-trigger]")).toContainText(
+      "Buscar publicaciones, páginas y más por DID, Agentes o #"
+    );
+
+    // VA5: "Ir a portal en vivo" link has target="_blank" and rel containing noopener
     const viewSite = page.locator("[data-ad-view-site]");
+    await expect(viewSite).toContainText("Ir a portal en vivo");
     await expect(viewSite).toHaveAttribute("target", "_blank");
     const rel = await viewSite.getAttribute("rel");
     expect(rel).toContain("noopener");
 
-    // 3. Desktop rail toggle persists across reload
+    // VA2: Mobile hamburger button is strictly hidden on desktop (>=1024px)
+    await expect(page.locator("[data-ad-mobile-menu-open]")).toBeHidden();
+
+    // 3. Desktop rail toggle persists across reload and keeps icons centered with zero overflow
     await page.locator("[data-ad-nav-toggle]").click();
     await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-nav", "rail");
+    const railOverflow = await page.locator(".ad-sidebar").evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(railOverflow).toBeLessThanOrEqual(1);
     await page.reload();
     await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-nav", "rail");
 
-    // 4. Theme toggle persists across reload
+    // 4. Theme toggle in sidebar footer persists across reload
     const beforeTheme = await page.locator("[data-admin-shell]").getAttribute("data-theme");
-    await page.locator("[data-ad-theme-toggle]").click();
+    await page.locator(".ad-sidebar [data-ad-theme-toggle]").click();
     const afterTheme = await page.locator("[data-admin-shell]").getAttribute("data-theme");
     expect(afterTheme).not.toBe(beforeTheme);
     await page.reload();
@@ -104,17 +122,22 @@ test.describe("AdminShell v0.6.0 Block A", () => {
     expect(errors).toEqual([]);
   });
 
-  test("Node mode unlocks full nav and Mobile 390px drawer opens/closes with focus restore and 0 horizontal overflow", async ({
+  test("Node mode unlocks full nav and Mobile 390px drawer opens/closes cleanly even if rail was stored (VA2/VA3)", async ({
     page,
   }) => {
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
 
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem("portaless:admin:nav", "rail");
+      } catch {}
+    });
     await login(page);
 
+    await expect(page.locator("header.site-header")).toHaveCount(0);
     await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "ready");
-    await expect(page.locator("[data-ad-connection-pill]")).toContainText("Nodo privado");
     await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).toBeHidden();
 
     // Zero horizontal overflow at 390px
@@ -131,10 +154,14 @@ test.describe("AdminShell v0.6.0 Block A", () => {
     expect(box!.width).toBeGreaterThanOrEqual(44);
     expect(box!.height).toBeGreaterThanOrEqual(44);
 
-    // Open drawer, verify visible, press Escape, verify closed & focus restored
+    // Open drawer, verify nav labels & footer controls are visible even when data-nav="rail" (VA2/VA3)
     await menuBtn.click();
     const drawer = page.locator("[data-ad-mobile-drawer]");
     await expect(drawer).toBeVisible();
+    await expect(drawer.locator(".ad-nav-label").first()).toBeVisible();
+    await expect(drawer.locator("[data-ad-connection-pill]")).toContainText("Nodo privado");
+    await expect(drawer.locator("[data-ad-account]")).toBeVisible();
+    await expect(drawer.locator("[data-ad-theme-toggle]")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
     await expect(menuBtn).toBeFocused();
