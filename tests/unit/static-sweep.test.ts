@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
+import { parseFrontmatterDocument } from "../../src/lib/admin/frontmatter";
 
 const root = resolve(__dirname, "../..");
 const BASE = "/portaless/";
@@ -204,8 +205,84 @@ describe("barrido del estatico con base /portaless/ (perfil demo)", () => {
   });
 });
 
+function listExpectedStarterPosts(nowMs = Date.now()): {
+  publishedSlugs: string[];
+  excludedSlugs: string[];
+} {
+  const postsDir = join(root, "site-profiles/starter/posts");
+  if (!existsSync(postsDir)) return { publishedSlugs: [], excludedSlugs: [] };
+
+  const publishedSlugs: string[] = [];
+  const excludedSlugs: string[] = [];
+  for (const file of walk(postsDir)) {
+    const name = relative(postsDir, file).split("\\").join("/");
+    const baseName = name.split("/").pop() ?? "";
+    if (baseName.startsWith("_") || !/\.(md|mdx)$/i.test(baseName)) continue;
+    const slug = name.replace(/\.(md|mdx)$/i, "").toLowerCase();
+    const { fields } = parseFrontmatterDocument(readFileSync(file, "utf8"));
+    const isDraft = fields.draft === true || fields.status === "draft";
+    const isPrivate = fields.private === true;
+    let isFutureScheduled = false;
+    if (fields.publishAt !== undefined && fields.publishAt !== null && String(fields.publishAt).trim() !== "") {
+      const ts = Date.parse(String(fields.publishAt));
+      isFutureScheduled = !Number.isFinite(ts) || ts > nowMs;
+    }
+    if (isDraft || isPrivate || isFutureScheduled) {
+      excludedSlugs.push(slug);
+    } else {
+      publishedSlugs.push(slug);
+    }
+  }
+  return {
+    publishedSlugs: publishedSlugs.sort(),
+    excludedSlugs: excludedSlugs.sort(),
+  };
+}
+
+function listExpectedStarterPages(nowMs = Date.now()): {
+  publishedSlugs: string[];
+  excludedSlugs: string[];
+} {
+  const pagesDir = join(root, "site-profiles/starter/pages");
+  if (!existsSync(pagesDir)) return { publishedSlugs: [], excludedSlugs: [] };
+
+  const publishedSlugs: string[] = [];
+  const excludedSlugs: string[] = [];
+  for (const entry of readdirSync(pagesDir)) {
+    if (entry.startsWith("_") || !entry.endsWith(".json")) continue;
+    const full = join(pagesDir, entry);
+    if (!statSync(full).isFile()) continue;
+    const fallbackSlug = entry.slice(0, -".json".length);
+    let data: Record<string, unknown> = {};
+    try {
+      data = JSON.parse(readFileSync(full, "utf8")) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const slug = typeof data.slug === "string" && data.slug.trim() ? data.slug.trim() : fallbackSlug;
+    const isDraftOrPrivate =
+      data.status === "draft" || data.status === "private" || data.private === true;
+    let isFutureScheduled = false;
+    if (typeof data.publishAt === "string" && data.publishAt.trim()) {
+      const ts = Date.parse(data.publishAt);
+      isFutureScheduled = !Number.isFinite(ts) || ts > nowMs;
+    }
+    if (isDraftOrPrivate || isFutureScheduled) {
+      excludedSlugs.push(slug);
+    } else {
+      publishedSlugs.push(slug);
+    }
+  }
+  return {
+    publishedSlugs: publishedSlugs.sort(),
+    excludedSlugs: excludedSlugs.sort(),
+  };
+}
+
 describe("barrido del estatico con base /portaless/ (perfil starter por defecto)", () => {
-  it("el build starter emite /, exactamente 1 pagina (/pages/starter-guide/), 1 post (/blog/welcome/), 0 rutas demo y 0 assets externos", () => {
+  it("el build starter emite exactamente los posts y paginas publicados del perfil (fail-closed en borradores), 0 rutas demo y 0 scripts externos", () => {
+    const baseNoSlash = BASE.replace(/\/$/, "");
+    const nowMs = Date.now();
     expect(starterPages.length).toBeGreaterThan(20);
     assertCleanLinks(distStarter, starterPages);
 
@@ -213,33 +290,60 @@ describe("barrido del estatico con base /portaless/ (perfil starter por defecto)
       expect(existsSync(join(distStarter, forbidden)), `starter no debe emitir ${forbidden}`).toBe(false);
     }
 
-    // Exactamente 1 pagina bajo /pages/ => /portaless/pages/starter-guide/
-    const starterContentPages = starterPages.filter((p) => p.urlPath.startsWith("/portaless/pages/"));
-    expect(starterContentPages.map((p) => p.urlPath)).toEqual(["/portaless/pages/starter-guide/"]);
-
-    // Exactamente 1 post bajo /blog/ (ademas del indice /blog/)
-    const starterBlogPosts = starterPages.filter(
-      (p) => p.urlPath.startsWith("/portaless/blog/") && p.urlPath !== "/portaless/blog/"
-    );
-    expect(starterBlogPosts.map((p) => p.urlPath)).toEqual(["/portaless/blog/welcome/"]);
-
-    // Home y starter-guide sin imagenes/scripts externos
-    for (const urlPath of ["/portaless/", "/portaless/pages/starter-guide/"]) {
-      const page = starterPages.find((p) => p.urlPath === urlPath);
-      expect(page, urlPath).toBeTruthy();
-      expect(page!.html).not.toMatch(/<img[^>]+src="https?:\/\//i);
-      expect(page!.html).not.toMatch(/<script[^>]+src="https?:\/\//i);
+    // Paginas dinamicas bajo /pages/ derivadas de site-profiles/starter/pages/*.json
+    const { publishedSlugs: expectedPageSlugs, excludedSlugs: excludedPageSlugs } =
+      listExpectedStarterPages(nowMs);
+    const expectedPageUrls = expectedPageSlugs.map((slug) => `${baseNoSlash}/pages/${slug}/`);
+    const starterContentPages = starterPages
+      .filter((p) => p.urlPath.startsWith(`${baseNoSlash}/pages/`))
+      .map((p) => p.urlPath)
+      .sort();
+    expect(starterContentPages).toEqual(expectedPageUrls);
+    for (const draftSlug of excludedPageSlugs) {
+      expect(starterContentPages).not.toContain(`${baseNoSlash}/pages/${draftSlug}/`);
     }
 
-    // /explore/ en starter usa "Pages" (no "Demo Pages") y enlaza a /portaless/pages/starter-guide/
-    const explore = starterPages.find((p) => p.urlPath === "/portaless/explore/");
+    // Posts dinamicos bajo /blog/ derivados de site-profiles/starter/posts/*.{md,mdx}
+    const { publishedSlugs: expectedPostSlugs, excludedSlugs: excludedPostSlugs } =
+      listExpectedStarterPosts(nowMs);
+    const expectedPostUrls = expectedPostSlugs.map((slug) => `${baseNoSlash}/blog/${slug}/`);
+    const starterBlogPosts = starterPages
+      .filter((p) => p.urlPath.startsWith(`${baseNoSlash}/blog/`) && p.urlPath !== `${baseNoSlash}/blog/`)
+      .map((p) => p.urlPath)
+      .sort();
+    expect(starterBlogPosts).toEqual(expectedPostUrls);
+    for (const draftSlug of excludedPostSlugs) {
+      expect(starterBlogPosts).not.toContain(`${baseNoSlash}/blog/${draftSlug}/`);
+    }
+
+    // Home y paginas starter sin scripts externos (CSP A-07); starter-guide sin imagenes externas
+    for (const urlPath of [`${baseNoSlash}/`, ...expectedPageUrls]) {
+      const page = starterPages.find((p) => p.urlPath === urlPath);
+      expect(page, urlPath).toBeTruthy();
+      expect(page!.html).not.toMatch(/<script[^>]+src="https?:\/\//i);
+      if (urlPath === `${baseNoSlash}/` || urlPath === `${baseNoSlash}/pages/starter-guide/`) {
+        expect(page!.html).not.toMatch(/<img[^>]+src="https?:\/\//i);
+      }
+    }
+
+    // /explore/ en starter usa "Pages" (no "Demo Pages") y enlaza a las paginas publicadas
+    const explore = starterPages.find((p) => p.urlPath === `${baseNoSlash}/explore/`);
     expect(explore).toBeTruthy();
-    expect(explore!.html).toContain("/portaless/pages/starter-guide/");
+    for (const pageUrl of expectedPageUrls) {
+      expect(explore!.html).toContain(pageUrl);
+    }
     expect(explore!.html).not.toContain("Demo Pages");
 
     const sitemap = readFileSync(join(distStarter, "sitemap.xml"), "utf8");
-    expect(sitemap).toContain("/portaless/blog/welcome/");
-    expect(sitemap).toContain("/portaless/pages/starter-guide/");
+    for (const postUrl of expectedPostUrls) {
+      expect(sitemap).toContain(postUrl);
+    }
+    for (const pageUrl of expectedPageUrls) {
+      expect(sitemap).toContain(pageUrl);
+    }
+    for (const draftSlug of excludedPostSlugs) {
+      expect(sitemap).not.toContain(`${baseNoSlash}/blog/${draftSlug}/`);
+    }
     expect(sitemap).not.toContain("/docs/");
     expect(sitemap).not.toContain("/es/");
     expect(sitemap).not.toContain("/beta/");
@@ -247,7 +351,12 @@ describe("barrido del estatico con base /portaless/ (perfil starter por defecto)
     expect(sitemap).not.toContain("/shop/");
 
     const llms = readFileSync(join(distStarter, "llms.txt"), "utf8");
-    expect(llms).toContain("/portaless/blog/welcome.md");
+    for (const postSlug of expectedPostSlugs) {
+      expect(llms).toContain(`${baseNoSlash}/blog/${postSlug}.md`);
+    }
+    for (const draftSlug of excludedPostSlugs) {
+      expect(llms).not.toContain(`${baseNoSlash}/blog/${draftSlug}.md`);
+    }
     expect(llms).not.toContain("/docs/");
   });
 });
