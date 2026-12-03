@@ -75,16 +75,23 @@ describe("el Centro de Permisos usa la agrupacion por riesgo", () => {
 });
 
 describe("el dashboard muestra el resumen de riesgo", () => {
-  const dash = readFileSync(join(root, "src/pages/admin/index.astro"), "utf8");
+  const nodeDetails = readFileSync(
+    join(root, "src/components/admin/desk/NodeDetails.astro"),
+    "utf8"
+  );
+  const deskNode = readFileSync(
+    join(root, "src/lib/admin/desk-node.ts"),
+    "utf8"
+  );
 
   it("renderiza las tres celdas de nivel desde RISK_ORDER", () => {
-    expect(dash).toContain("listCapabilitiesByRisk");
-    expect(dash).toContain("ai-risk-summary");
-    expect(dash).toContain("RISK_ORDER.map");
+    expect(nodeDetails).toContain("listCapabilitiesByRisk");
+    expect(nodeDetails).toContain("ai-risk-summary");
+    expect(nodeDetails).toContain("RISK_ORDER.map");
   });
 
   it("cuenta las concedidas en runtime y degrada sin functions", () => {
-    expect(dash).toContain('fetch("/admin/permissions"');
-    expect(dash).toContain("requiere un nodo con functions");
+    expect(deskNode).toContain('fetchImpl("/admin/permissions"');
+    expect(deskNode).toContain("requiere un nodo con functions");
   });
 });

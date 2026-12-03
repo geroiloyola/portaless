@@ -1,0 +1,30 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+
+interface Props {
+  base: string;
+}
+
+const { base } = Astro.props;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+---
+<section class="ad-continue" aria-labelledby="ad-continue-heading">
+  <h2 id="ad-continue-heading" class="ad-section-eyebrow">
+    {ADMIN_COPY.desk.continueHeading}
+  </h2>
+
+  <div class="ad-continue-list" data-desk-recent-list hidden></div>
+
+  <div class="ad-desk-state-box" data-desk-empty hidden>
+    <p class="ad-desk-state-title">{ADMIN_COPY.desk.emptyPublications.title}</p>
+    <p class="ad-desk-state-body">{ADMIN_COPY.desk.emptyPublications.body}</p>
+    <a class="ad-btn ad-btn--primary" href={`${cleanBase}/admin/publications`}>
+      {ADMIN_COPY.desk.emptyPublications.action}
+    </a>
+  </div>
+
+  <div class="ad-desk-state-box" data-desk-error role="alert" hidden>
+    <p class="ad-desk-state-title">{ADMIN_COPY.desk.loadError.title}</p>
+    <p class="ad-desk-state-body">{ADMIN_COPY.desk.loadError.body}</p>
+  </div>
+</section>

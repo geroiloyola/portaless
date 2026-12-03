@@ -15,16 +15,17 @@ import Topbar from "./admin/Topbar.astro";
 interface Props {
   title: string;
   active: string;
+  description?: string;
 }
 
-const { title, active } = Astro.props;
+const { title, active, description } = Astro.props;
 const rawBase = import.meta.env.BASE_URL ?? "/";
 const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
 const activeNav = ADMIN_NAV_ITEMS.find((item) => item.id === active);
 const activeLabel = activeNav ? activeNav.label : title;
 const initialNav = active === "editor" ? "rail" : "expanded";
 ---
-<BaseLayout title={title}>
+<BaseLayout title={title} description={description}>
   <div
     data-admin-shell
     data-shell-state="locked"

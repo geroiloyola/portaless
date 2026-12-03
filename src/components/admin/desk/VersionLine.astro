@@ -1,0 +1,19 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+
+interface Props {
+  base: string;
+  version: string;
+}
+
+const { base, version } = Astro.props;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+---
+<div class="ad-version-line" data-desk-version-line data-version={version}>
+  <span data-desk-version-text>
+    Portaless v{version} · {ADMIN_COPY.desk.versionUpToDate}
+  </span>
+  <a href={`${cleanBase}/admin/updates`} data-desk-version-link>
+    Actualizaciones
+  </a>
+</div>

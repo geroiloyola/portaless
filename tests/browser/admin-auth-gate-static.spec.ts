@@ -106,11 +106,11 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
   );
   await expect(page.locator("[data-ag-disconnect-btn]")).toBeVisible();
 
-  // Clean GitHub Direct dashboard: 6 compatible cards in foreground, server-only tools collapsed in details
-  await expect(page.locator("#ai-site-grid > a.ai-nav-card")).toHaveCount(6);
-  await expect(page.locator("#ai-security-section")).toBeHidden();
-  await expect(page.locator("#ai-node-only-details")).toBeVisible();
-  await expect(page.locator("#ai-node-only-details")).not.toHaveAttribute("open", "");
+  // Clean GitHub Direct Editorial Desk: desk root visible, sidebar node-only tools collapsed in details
+  await expect(page.locator("[data-desk-root]")).toBeVisible();
+  await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).toBeVisible();
+  await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).not.toHaveAttribute("open", "");
+  await expect(page.locator("#ai-risk-summary")).toBeHidden();
 
   // /admin/wizard/step-1-intent with active GitHub Direct session shows "Sesión ya vinculada"
   await page.route("**/admin/wizard/step-1-intent", (route) =>

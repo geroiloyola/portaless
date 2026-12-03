@@ -6,37 +6,39 @@ const root = join(__dirname, "../..");
 const read = (rel: string) => readFileSync(join(root, rel), "utf8");
 
 describe("PR A — /admin UX hierarchy, wizard rescue & publish clarity", () => {
-  it("/admin/index.astro exposes direct links to /admin/wizard, /admin/security and /admin/settlement", () => {
-    const html = read("src/pages/admin/index.astro");
-    expect(html).toContain('href="/admin/wizard"');
-    expect(html).toContain('href="/admin/security"');
-    expect(html).toContain('href="/admin/settlement"');
-    expect(html).toContain("AdminLogoutButton");
+  it("AdminShell nav-registry exposes direct links to /admin/wizard, /admin/security, /admin/settlement and logout action", () => {
+    const nav = read("src/lib/admin/nav-registry.ts");
+    const accountMenu = read("src/components/admin/AccountMenu.astro");
+    expect(nav).toContain('href: "/admin/wizard"');
+    expect(nav).toContain('href: "/admin/security"');
+    expect(nav).toContain('href: "/admin/settlement"');
+    expect(accountMenu).toContain("data-ad-account-logout");
   });
 
-  it("/admin/index.astro collapses advanced protocol tools inside native <details> by default", () => {
-    const html = read("src/pages/admin/index.astro");
-    const detailsStart = html.indexOf('<details class="ai-advanced" id="ai-advanced-section">');
-    const detailsEnd = html.indexOf("</details>", detailsStart);
+  it("Editorial Desk collapses advanced node/protocol details inside native <details> by default", () => {
+    const desk = read("src/pages/admin/index.astro");
+    const nodeDetails = read("src/components/admin/desk/NodeDetails.astro");
+    const nav = read("src/lib/admin/nav-registry.ts");
+    expect(desk).toContain("<NodeDetails");
+
+    const detailsStart = nodeDetails.indexOf('<details class="ad-node" id="ai-advanced-section">');
+    const detailsEnd = nodeDetails.indexOf("</details>", detailsStart);
     expect(detailsStart).toBeGreaterThan(-1);
     expect(detailsEnd).toBeGreaterThan(detailsStart);
 
-    const detailsBlock = html.slice(detailsStart, detailsEnd);
+    const detailsBlock = nodeDetails.slice(detailsStart, detailsEnd);
     expect(detailsBlock).not.toMatch(/<details[^>]*\bopen\b/);
     expect(detailsBlock).toContain('id="ai-apw-checklist"');
     expect(detailsBlock).toContain('id="ai-risk-summary"');
-    expect(detailsBlock).toContain('href="/admin/witness-index"');
-    expect(detailsBlock).toContain('href="/admin/trust-svri"');
-    expect(detailsBlock).toContain('href="/admin/authorized-escrow-providers"');
 
-    // Primary site tools remain outside (before) the collapsed advanced section.
-    const beforeDetails = html.slice(0, detailsStart);
-    expect(beforeDetails).toContain('href="/admin/wizard"');
-    expect(beforeDetails).toContain('href="/admin/editor"');
-    expect(beforeDetails).toContain('href="/admin/pages"');
-    expect(beforeDetails).toContain('href="/admin/appearance"');
-    expect(beforeDetails).toContain('href="/admin/publish"');
-    expect(beforeDetails).toContain('href="/admin/security"');
+    // Protocol tools remain reachable in unified sidebar/command-palette nav registry
+    expect(nav).toContain('href: "/admin/witness-index"');
+    expect(nav).toContain('href: "/admin/trust-svri"');
+    expect(nav).toContain('href: "/admin/authorized-escrow-providers"');
+    expect(nav).toContain('href: "/admin/editor"');
+    expect(nav).toContain('href: "/admin/pages"');
+    expect(nav).toContain('href: "/admin/appearance"');
+    expect(nav).toContain('href: "/admin/publish"');
   });
 
   it("wizard progress indicators are sequential 1..4 of 4 and step-2 has no broken /docs/DEPLOY_GITHUB_PAGES.md link", () => {
@@ -61,7 +63,8 @@ describe("PR A — /admin UX hierarchy, wizard rescue & publish clarity", () => 
   });
 
   it("admin/index.astro, admin/pages.astro and admin/editor.astro expose the editable home (/) flow", () => {
-    expect(read("src/pages/admin/index.astro")).toContain('href="/admin/editor?slug=home"');
+    expect(read("src/pages/admin/index.astro")).toContain("/admin/editor?slug=home");
+    expect(read("src/components/admin/desk/Greeting.astro")).toContain("/admin/editor?slug=home");
     const pages = read("src/pages/admin/pages.astro");
     expect(pages).toContain('href="/admin/editor?slug=home"');
     expect(pages).toContain('page.slug === "home"');
