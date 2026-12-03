@@ -91,6 +91,14 @@
       "types": "./src/editor/editor-app.ts",
       "import": "./src/editor/editor-app.ts"
     },
+    "./blocks": {
+      "types": "./src/blocks/index.ts",
+      "import": "./src/blocks/index.ts"
+    },
+    "./studio": {
+      "types": "./src/editor/studio.ts",
+      "import": "./src/editor/studio.ts"
+    },
     "./editor-styles.css": "./src/editor/editor-styles.css",
     "./product-preview-loader": {
       "types": "./src/editor/product-preview-loader.ts",

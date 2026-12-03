@@ -1,0 +1,128 @@
+import { test, expect } from "@playwright/test";
+import { login } from "./helpers";
+
+test.describe("Visual Studio v0.6.0 Block C", () => {
+  test("inherits theme pack tokens, switches viewports/canvas theme independently, adds 7 blocks, reorders via keyboard & pointer, blocks XSS, and has 0 inline styles/CSP violations", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (e) => {
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations =
+          (window as unknown as { __cspViolations?: string[] }).__cspViolations || [];
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations!.push(
+          `${e.violatedDirective}: ${e.blockedURI}`
+        );
+      });
+    });
+
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await login(page);
+    await page.goto("/admin/editor?slug=studio-test-c&theme=portaless-editorial");
+
+    await expect(page.locator("#editor-root .ad-studio")).toBeVisible({ timeout: 10_000 });
+
+    // 1. Real theme pack token inheritance in light & dark modes
+    const canvas = page.locator("[data-ad-canvas]");
+    await expect(canvas).toHaveAttribute("data-theme-pack", "portaless-editorial");
+    const fontDisplayLight = await canvas.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("--font-display").trim()
+    );
+    expect(fontDisplayLight).toContain("Fraunces");
+
+    // 2. Independent canvas theme toggle does NOT alter shell data-theme
+    const shellThemeBefore = await page.locator("[data-admin-shell]").getAttribute("data-theme");
+    await page.locator("[data-canvas-theme-toggle]").click();
+    await expect(canvas).toHaveAttribute("data-theme", "dark");
+    const fontDisplayDark = await canvas.evaluate((el) =>
+      getComputedStyle(el).getPropertyValue("--font-display").trim()
+    );
+    expect(fontDisplayDark).toContain("Fraunces");
+    await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-theme", shellThemeBefore!);
+
+    // 3. Add all 7 semantic blocks from catalog
+    const blockTypes = ["hero", "prose", "cards", "feed", "profile", "cta", "divider"] as const;
+    for (const type of blockTypes) {
+      await page.locator(`[data-add-block="${type}"]`).click();
+    }
+    await expect(page.locator('.ad-tree-list [role="option"]')).toHaveCount(7);
+    await expect(page.locator(".ad-canvas-block")).toHaveCount(7);
+
+    // 4. Viewport switcher Desktop -> Tablet -> Mobile shrinks canvas & collapses cards to 1 column
+    const canvasPage = page.locator(".ad-canvas__page");
+    const desktopWidth = (await canvasPage.boundingBox())!.width;
+
+    await page.locator('[data-viewport-choice="tablet"]').click();
+    await expect(canvas).toHaveAttribute("data-viewport", "tablet");
+
+    await page.locator('[data-viewport-choice="mobile"]').click();
+    await expect(canvas).toHaveAttribute("data-viewport", "mobile");
+    // Wait briefly for CSS width transition
+    await page.waitForTimeout(260);
+    const mobileWidth = (await canvasPage.boundingBox())!.width;
+    expect(mobileWidth).toBeLessThan(desktopWidth);
+    expect(mobileWidth).toBeLessThanOrEqual(410);
+
+    // Cards block collapses to 1 column in mobile canvas via @container
+    const cardsColCount = await page.locator(".pl-cards").first().evaluate((el) => {
+      const cols = getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).filter(Boolean);
+      return cols.length;
+    });
+    expect(cardsColCount).toBe(1);
+
+    const overflow = await canvasPage.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    await page.locator('[data-viewport-choice="desktop"]').click();
+
+    // 5. Keyboard reordering (Alt+ArrowDown) moves first block to position 2 and announces via aria-live
+    const firstOption = page.locator('.ad-tree-list [role="option"]').first();
+    const firstIdBefore = await firstOption.getAttribute("data-block-id");
+    await firstOption.click();
+    await firstOption.focus();
+    await page.keyboard.press("Alt+ArrowDown");
+
+    const secondOptionAfter = page.locator('.ad-tree-list [role="option"]').nth(1);
+    await expect(secondOptionAfter).toHaveAttribute("data-block-id", firstIdBefore!);
+    await expect(page.locator(".ad-canvas-block").nth(1)).toHaveAttribute("data-block-id", firstIdBefore!);
+    await expect(page.locator("[data-studio-live]")).toContainText("posición 2 de 7");
+
+    // 6. Pointer drag on .ad-handle moves block back to position 1
+    const secondHandle = page.locator('.ad-tree-list [role="option"]').nth(1).locator(".ad-handle");
+    const firstTarget = page.locator('.ad-tree-list [role="option"]').first();
+    const handleBox = (await secondHandle.boundingBox())!;
+    const targetBox = (await firstTarget.boundingBox())!;
+    await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + 4, { steps: 6 });
+    await page.mouse.up();
+
+    await expect(page.locator('.ad-tree-list [role="option"]').first()).toHaveAttribute(
+      "data-block-id",
+      firstIdBefore!
+    );
+
+    // 7. Paste XSS payload into prose block: renders as plain text, zero execution
+    await page.locator('.ad-canvas-block[data-block-type="prose"]').first().click();
+    const proseInput = page.locator('[data-insp-prose-input="true"]');
+    await proseInput.fill("<img src=x onerror=alert(1)>");
+    await expect(page.locator(".pl-prose").first()).toContainText("<img src=x onerror=alert(1)>");
+    await expect(page.locator(".pl-prose img")).toHaveCount(0);
+
+    // 8. Strict CSP assertion: zero [style] attributes anywhere inside #editor-root, zero CSP/console errors
+    const inlineStyleCount = await page.evaluate(
+      () => document.querySelectorAll("#editor-root [style]").length
+    );
+    expect(inlineStyleCount).toBe(0);
+
+    const violations = await page.evaluate(
+      () => (window as unknown as { __cspViolations?: string[] }).__cspViolations || []
+    );
+    expect(violations).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+});
