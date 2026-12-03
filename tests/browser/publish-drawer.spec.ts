@@ -1,4 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { login } from "./helpers";
+
+const dist = (rel: string) => readFileSync(join(process.cwd(), "dist", rel));
 
 const FAKE_PAT = "github_pat_11TESTBLOCKD0000000000_FAKE_FOR_PLAYWRIGHT";
 const REPO = "owner/demo-site";
@@ -29,15 +34,37 @@ const INITIAL_POST_MD = [
   "Contenido original de la nota.",
 ].join("\n");
 
-async function setupGitHubSession(page: Page) {
+async function setupStaticGitHubHost(page: Page) {
   await page.addInitScript(
     ({ repo, branch, profile, token }) => {
       sessionStorage.setItem(
         "portaless.github_direct_session",
         JSON.stringify({ repo, branch, profile, token })
       );
+      document.addEventListener("securitypolicyviolation", (e) => {
+        const w = window as unknown as { __cspViolations?: string[] };
+        w.__cspViolations = w.__cspViolations || [];
+        w.__cspViolations.push(`${e.violatedDirective}: ${e.blockedURI}`);
+      });
     },
     { repo: REPO, branch: BRANCH, profile: PROFILE, token: FAKE_PAT }
+  );
+
+  await page.route("**/admin/publications", (route) =>
+    route.fulfill({ contentType: "text/html", body: dist("admin/publications/index.html") })
+  );
+  await page.route("**/admin/api/me", (route) =>
+    route.fulfill({ contentType: "application/json", body: dist("admin/api/me") })
+  );
+  await page.route(`https://api.github.com/repos/${REPO}`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        full_name: REPO,
+        permissions: { pull: true, push: true, admin: true },
+      }),
+    })
   );
 }
 
@@ -46,22 +73,9 @@ test.describe("Block D — Publish Drawer, State Machine, Diff, Conflict & Offli
     page,
   }) => {
     const pageErrors: string[] = [];
-    const cspViolations: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
-    page.on("console", (msg) => {
-      if (msg.type() === "error") {
-        const text = msg.text();
-        // Ignore expected mocked 409/404 network resource logs from Chromium
-        if (/Failed to load resource: the server responded with a status of (404|409)/i.test(text)) {
-          return;
-        }
-        if (/securitypolicyviolation|content security policy/i.test(text)) {
-          cspViolations.push(text);
-        }
-      }
-    });
 
-    await setupGitHubSession(page);
+    await setupStaticGitHubHost(page);
 
     const commits: Array<{ path: string; message: string; content: string; sha?: string }> = [];
     let simulateConflictOnce = true;
@@ -70,6 +84,18 @@ test.describe("Block D — Publish Drawer, State Machine, Diff, Conflict & Offli
       const req = route.request();
       const url = new URL(req.url());
       const method = req.method();
+
+      if (url.pathname === `/repos/${REPO}`) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            full_name: REPO,
+            permissions: { pull: true, push: true, admin: true },
+          }),
+        });
+        return;
+      }
 
       if (url.pathname === `/repos/${REPO}/branches/${BRANCH}`) {
         await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ name: BRANCH }) });
@@ -240,30 +266,43 @@ test.describe("Block D — Publish Drawer, State Machine, Diff, Conflict & Offli
         .map((k) => `${k}=${localStorage.getItem(k)}`)
         .join("\n");
       const domText = document.documentElement.innerHTML;
+      const w = window as unknown as { __cspViolations?: string[] };
       return {
         hasPatInLocalStorage: lsDump.includes("github_pat_"),
         hasPatInDom: domText.includes("github_pat_"),
         inlineStyleCount: document.querySelectorAll("[style]").length,
         inlineOnclickCount: document.querySelectorAll("[onclick]").length,
+        cspViolations: w.__cspViolations || [],
       };
     });
     expect(audit.hasPatInLocalStorage).toBe(false);
     expect(audit.hasPatInDom).toBe(false);
     expect(audit.inlineStyleCount).toBe(0);
     expect(audit.inlineOnclickCount).toBe(0);
+    expect(audit.cspViolations).toEqual([]);
     expect(pageErrors).toEqual([]);
-    expect(cspViolations).toEqual([]);
   });
 
-  test("offline banner, local draft recovery on reload, save button width stability & online auto-retry", async ({
+  test("offline banner, local draft recovery on reload, save button width stability & honest Node publishAt copy", async ({
     page,
     context,
   }) => {
-    await setupGitHubSession(page);
+    await setupStaticGitHubHost(page);
 
     await page.route("https://api.github.com/**", async (route) => {
       const url = new URL(route.request().url());
       const method = route.request().method();
+      if (url.pathname === `/repos/${REPO}`) {
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            full_name: REPO,
+            permissions: { pull: true, push: true, admin: true },
+          }),
+        });
+        return;
+      }
       if (url.pathname === `/repos/${REPO}/branches/${BRANCH}`) {
         await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ name: BRANCH }) });
         return;
@@ -336,5 +375,14 @@ test.describe("Block D — Publish Drawer, State Machine, Diff, Conflict & Offli
     await recoveryBanner.locator("[data-draft-recover]").click();
     await expect(page.locator("#pub-body")).toHaveValue("Trabajo guardado sin conexión.");
     await expect(recoveryBanner).toBeHidden();
+  });
+
+  test("Node mode shows honest publishAt server copy in PublishDrawer", async ({ page }) => {
+    await login(page);
+    await page.goto("/admin/publications");
+    await page.locator("#pub-drawer-toggle").click();
+    const drawer = page.locator("[data-publish-drawer]");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator("[data-drawer-schedule-note]")).toContainText("Nodo activo");
   });
 });
