@@ -1,6 +1,8 @@
 ---
 import { ADMIN_COPY } from "../../lib/admin/copy.es";
 import { ADMIN_NAV_ITEMS, type AdminNavGroup } from "../../lib/admin/nav-registry";
+import AccountMenu from "./AccountMenu.astro";
+import ConnectionPill from "./ConnectionPill.astro";
 import AdminIcon from "./icons/AdminIcon.astro";
 import TrustSeal from "./TrustSeal.astro";
 
@@ -76,6 +78,22 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
 
     <div class="ad-sidebar-footer">
       <TrustSeal />
+      <div class="ad-sidebar-footer-bar">
+        <AccountMenu />
+        <div class="ad-sidebar-footer-right">
+          <ConnectionPill />
+          <button
+            type="button"
+            class="ad-btn ad-btn--ghost ad-btn--icon"
+            data-ad-theme-toggle
+            aria-label={ADMIN_COPY.themeToggleDark}
+            aria-pressed="false"
+            title={ADMIN_COPY.themeToggleDark}
+          >
+            <AdminIcon name="moon" size={18} />
+          </button>
+        </div>
+      </div>
     </div>
   </aside>
 ) : (
@@ -129,6 +147,22 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
 
     <div class="ad-sidebar-footer">
       <TrustSeal />
+      <div class="ad-sidebar-footer-bar">
+        <AccountMenu />
+        <div class="ad-sidebar-footer-right">
+          <ConnectionPill />
+          <button
+            type="button"
+            class="ad-btn ad-btn--ghost ad-btn--icon"
+            data-ad-theme-toggle
+            aria-label={ADMIN_COPY.themeToggleDark}
+            aria-pressed="false"
+            title={ADMIN_COPY.themeToggleDark}
+          >
+            <AdminIcon name="moon" size={18} />
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 )}

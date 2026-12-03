@@ -105,7 +105,14 @@ test.describe("Admin Mobile Quick Editor & Responsive Audit (v0.6.2)", () => {
     expect(previewOverflow.scrollWidth).toBeLessThanOrEqual(previewOverflow.clientWidth + 1);
     await previewDialog.locator("[data-mobile-preview-theme]").click({ timeout: 8_000 });
     await expect(previewDialog.locator(".ad-canvas")).toHaveAttribute("data-theme", "dark", { timeout: 8_000 });
+    await expect(previewDialog.locator("[data-mobile-preview-close]")).toContainText("Volver a editar");
     await previewDialog.locator("[data-mobile-preview-close]").click({ timeout: 8_000 });
+    await expect(previewDialog).toBeHidden({ timeout: 8_000 });
+
+    // Re-open and close with Escape -> editor remains immediately interactive
+    await page.locator("#btn-mobile-preview").click({ timeout: 8_000 });
+    await expect(previewDialog).toBeVisible({ timeout: 8_000 });
+    await page.keyboard.press("Escape");
     await expect(previewDialog).toBeHidden({ timeout: 8_000 });
 
     // 4. Click + Añadir bloque -> add CTA block -> close edit dialog -> reorder with Subir/Bajar

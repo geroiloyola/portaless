@@ -213,7 +213,8 @@ export function createMobileQuickEditor(
   editBody.className = "ad-mobile-dialog__body";
   editDialog.appendChild(editHead);
   editDialog.appendChild(editBody);
-  root.appendChild(editDialog);
+  const dialogHost = doc.body ?? opts.containerEl;
+  dialogHost.appendChild(editDialog);
 
   const mobileInspector = createInspectorController({
     containerEl: editBody,
@@ -281,9 +282,15 @@ export function createMobileQuickEditor(
   }
   catalogDialog.appendChild(catalogHead);
   catalogDialog.appendChild(catalogBody);
-  root.appendChild(catalogDialog);
+  catalogDialog.addEventListener("click", (event) => {
+    if (event.target === catalogDialog) closeDialogModal(catalogDialog);
+  });
+  dialogHost.appendChild(catalogDialog);
 
   // 7. Live Preview <dialog> (ecosystemTheme + data-viewport="mobile" + Light/Dark toggle)
+  // Mounted on document.body (outside .ad-mobile-quick) so it is NEVER trapped inside
+  // display:none on desktop >=768px or orientation changes (VA6).
+  let lastPreviewTrigger: HTMLElement | null = null;
   const previewDialog = doc.createElement("dialog");
   previewDialog.className = "ad-mobile-dialog ad-mobile-dialog--preview";
   previewDialog.dataset.mobilePreviewDialog = "true";
@@ -312,7 +319,7 @@ export function createMobileQuickEditor(
   previewCloseBtn.type = "button";
   previewCloseBtn.className = "ad-btn ad-btn--primary";
   previewCloseBtn.dataset.mobilePreviewClose = "true";
-  previewCloseBtn.textContent = "Cerrar";
+  previewCloseBtn.textContent = "Volver a editar";
   previewCloseBtn.addEventListener("click", () => closeDialogModal(previewDialog));
 
   previewActions.appendChild(previewThemeBtn);
@@ -335,11 +342,22 @@ export function createMobileQuickEditor(
 
   previewDialog.appendChild(previewHead);
   previewDialog.appendChild(previewBody);
-  root.appendChild(previewDialog);
+  dialogHost.appendChild(previewDialog);
+
+  previewDialog.addEventListener("click", (event) => {
+    if (event.target === previewDialog) closeDialogModal(previewDialog);
+  });
+
+  previewDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeDialogModal(previewDialog);
+  });
 
   previewDialog.addEventListener("close", () => {
     previewCanvasEl.removeAttribute("data-ad-canvas");
     previewBody.replaceChildren();
+    lastPreviewTrigger?.focus();
+    lastPreviewTrigger = null;
   });
 
   const previewCanvasCtrl = createCanvasController({
@@ -347,7 +365,7 @@ export function createMobileQuickEditor(
     pageEl: previewPageEl,
     feedItems: opts.feedItems,
     onSelect: () => {
-      // Read-only live preview inside mobile preview dialog
+      // Read-only live preview inside preview dialog
     },
   });
 
@@ -371,6 +389,7 @@ export function createMobileQuickEditor(
   }
 
   function openPreviewDialog(): void {
+    lastPreviewTrigger = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
     previewCanvasEl.setAttribute("data-ad-canvas", "");
     if (!previewCanvasEl.isConnected) {
       previewBody.replaceChildren(previewCanvasEl);
@@ -378,6 +397,7 @@ export function createMobileQuickEditor(
     previewCanvasCtrl.setTheme(previewTheme);
     previewCanvasCtrl.renderAll(opts.getBlocks(), null);
     showDialogModal(previewDialog);
+    previewCloseBtn.focus();
   }
 
   function openCatalogDialog(): void {
@@ -494,6 +514,9 @@ export function createMobileQuickEditor(
       closeDialogModal(editDialog);
       closeDialogModal(catalogDialog);
       closeDialogModal(previewDialog);
+      editDialog.remove();
+      catalogDialog.remove();
+      previewDialog.remove();
       root.remove();
     },
   };
