@@ -166,4 +166,14 @@ describe("Agent Policy engine (VA7) & APWC entity 'agent_policy'", () => {
     expect(JSON.parse(json).apwc.parentApwc).toBe(v1.apwc!.code);
     expect(validateAgentPolicy(JSON.parse(json)).ok).toBe(true);
   });
+
+  it("allows policy manifest and AGENTS.md in GitHub Direct allowlist while rejecting sensitive files", async () => {
+    const { validateAllowedRepoPath } = await import("../../src/lib/github-direct-commit");
+    expect(validateAllowedRepoPath("public/.well-known/portaless-agent-policy.json", "starter")).toBe(
+      "public/.well-known/portaless-agent-policy.json"
+    );
+    expect(validateAllowedRepoPath("AGENTS.md", "starter")).toBe("AGENTS.md");
+    expect(validateAllowedRepoPath(".github/workflows/ci.yml", "starter")).toBeNull();
+    expect(validateAllowedRepoPath("package.json", "starter")).toBeNull();
+  });
 });
