@@ -163,4 +163,64 @@ describe("frontmatter round-trip (v0.5.0 nested provenance + unknown fields)", (
     });
     expect(reparsed.body).toBe("Cuerpo actualizado v2.");
   });
+
+  it("enforces canonical status <-> draft synchronization (v0.7.1 regression)", () => {
+    const draftDoc = [
+      "---",
+      'title: "Borrador en produccion"',
+      "pubDate: 2026-12-01",
+      "draft: true",
+      "---",
+      "",
+      "Contenido del borrador.",
+    ].join("\n");
+
+    const published = updateFrontmatterFields(draftDoc, { status: "published" });
+    expect(published).toMatch(/^draft:\s*false$/m);
+    expect(published).not.toMatch(/^draft:\s*true$/m);
+    expect(parseFrontmatterDocument(published).fields.draft).toBe(false);
+
+    const backToDraft = updateFrontmatterFields(published, { status: "draft" });
+    expect(backToDraft).toMatch(/^draft:\s*true$/m);
+    expect(backToDraft).not.toMatch(/^draft:\s*false$/m);
+    expect(parseFrontmatterDocument(backToDraft).fields.draft).toBe(true);
+
+    const scheduled = updateFrontmatterFields(backToDraft, {
+      status: "scheduled",
+      publishAt: "2026-12-31T10:00:00.000Z",
+    });
+    expect(scheduled).toMatch(/^draft:\s*false$/m);
+    expect(parseFrontmatterDocument(scheduled).fields.publishAt).toBe("2026-12-31T10:00:00.000Z");
+  });
+
+  it("strips residual agentRuntime, agentName, and generatedAt when provenance.type becomes manual", async () => {
+    const { toFrontmatterProvenance, normalizeProvenanceUiState } = await import(
+      "../../src/lib/admin/provenance-ui"
+    );
+
+    const manualFromUi = toFrontmatterProvenance(
+      normalizeProvenanceUiState({
+        type: "manual",
+        agentName: "Claude",
+        agentRuntime: "urn:apw:agent:anthropic:claude-code:opus:high",
+        generatedAt: "2026-12-01T10:00:00Z",
+        display: true,
+      })
+    );
+    expect(manualFromUi.agentName).toBeUndefined();
+    expect(manualFromUi.agentRuntime).toBeUndefined();
+    expect(manualFromUi.generatedAt).toBeUndefined();
+
+    const switched = updateFrontmatterFields(samplePost, {
+      provenance: { type: "manual", display: true },
+    });
+    const reparsed = parseFrontmatterDocument(switched);
+    expect(reparsed.fields.provenance).toEqual({
+      type: "manual",
+      dids: ["did:apw:example.org"],
+      display: true,
+    });
+    expect(switched).not.toContain("agentRuntime");
+    expect(switched).not.toContain("generatedAt");
+  });
 });

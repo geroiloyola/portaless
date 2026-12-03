@@ -1103,10 +1103,26 @@ const base = import.meta.env.BASE_URL;
 
   // Provenance control events
   pubProvType.addEventListener("change", () => {
-    pubProvState = {
-      ...pubProvState,
-      type: pubProvType.value as ProvenanceUiState["type"],
-    };
+    const nextType = pubProvType.value as ProvenanceUiState["type"];
+    if (nextType === "manual") {
+      runtimeInput.value = "";
+      generatedInput.value = "";
+      pubProvAgentName.value = "";
+      pubProvAgentRuntime.value = "";
+      pubProvGeneratedAt.value = "";
+      pubProvState = {
+        ...pubProvState,
+        type: "manual",
+        agentName: undefined,
+        agentRuntime: undefined,
+        generatedAt: undefined,
+      };
+    } else {
+      pubProvState = {
+        ...pubProvState,
+        type: nextType,
+      };
+    }
     savedProvenance = toFrontmatterProvenance(pubProvState);
     pubProvAutoConfirm.checked = false;
     onPubFormMutated();
@@ -1633,10 +1649,27 @@ const base = import.meta.env.BASE_URL;
   tabEditBtn.addEventListener("click", () => switchTab("edit"));
   tabPreviewBtn.addEventListener("click", () => switchTab("preview"));
 
-  saveDraftBtn.addEventListener("click", () => savePublication("draft"));
+  saveDraftBtn.addEventListener("click", () => {
+    statusSelect.value = "draft";
+    pubDrawerStatus.value = "draft";
+    updateScheduleUi();
+    void savePublication("draft");
+  });
   togglePublishBtn.addEventListener("click", () => {
-    const nextStatus = statusSelect.value === "published" ? "draft" : "published";
-    savePublication(nextStatus);
+    const savedStatus = editingPub?.status === "published" ? "published" : "draft";
+    const selectedStatus = statusSelect.value === "published" ? "published" : "draft";
+    // If the user already changed the status dropdown (form or PublishDrawer),
+    // honor the selected status instead of inverting it back to draft.
+    const nextStatus: "draft" | "published" =
+      selectedStatus !== savedStatus
+        ? selectedStatus
+        : savedStatus === "published"
+          ? "draft"
+          : "published";
+    statusSelect.value = nextStatus;
+    pubDrawerStatus.value = nextStatus;
+    updateScheduleUi();
+    void savePublication(nextStatus);
   });
 
   deleteBtn.addEventListener("click", async () => {
