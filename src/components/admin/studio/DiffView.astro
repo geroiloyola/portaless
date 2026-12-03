@@ -1,0 +1,8 @@
+---
+interface Props {
+  label?: string;
+}
+
+const { label = "Diferencias línea por línea" } = Astro.props;
+---
+<div class="ad-diff" role="region" aria-label={label} data-diff-view></div>

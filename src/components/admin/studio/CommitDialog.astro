@@ -1,0 +1,50 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+import DiffView from "./DiffView.astro";
+---
+<dialog
+  class="ad-studio-dialog ad-commit-dialog"
+  data-commit-dialog
+  aria-labelledby="ad-commit-dialog-title"
+>
+  <header class="ad-studio-dialog__head">
+    <div>
+      <h2 id="ad-commit-dialog-title" class="ad-studio-dialog__title">
+        {ADMIN_COPY.studio.commitTitle}
+      </h2>
+      <p class="ad-studio-dialog__meta" data-commit-meta></p>
+    </div>
+    <span class="ad-chip" data-commit-stats></span>
+  </header>
+
+  <div class="ad-studio-dialog__body">
+    <p class="ad-studio-dialog__path">
+      <code data-commit-path></code>
+    </p>
+
+    <label class="ad-drawer-field">
+      <span>{ADMIN_COPY.studio.commitMessageLabel}</span>
+      <textarea
+        rows="3"
+        class="ad-commit-dialog__message"
+        data-commit-message
+      ></textarea>
+    </label>
+
+    <DiffView label="Diferencias del commit" />
+  </div>
+
+  <footer class="ad-studio-dialog__foot">
+    <button type="button" class="ad-btn ad-btn--ghost" data-commit-patch>
+      {ADMIN_COPY.studio.commitDownloadPatch}
+    </button>
+    <div class="ad-studio-dialog__actions">
+      <button type="button" class="ad-btn ad-btn--ghost" data-commit-cancel>
+        {ADMIN_COPY.studio.commitKeepEditing}
+      </button>
+      <button type="button" class="ad-btn ad-btn--primary" data-commit-confirm>
+        {ADMIN_COPY.studio.commitConfirmGithub}
+      </button>
+    </div>
+  </footer>
+</dialog>

@@ -16,6 +16,10 @@ function walkFiles(dir: string): string[] {
 
 describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
   it("contains zero unsafe DOM HTML sinks in new admin shell code", () => {
+    const studioDir = join(process.cwd(), "src/components/admin/studio");
+    const studioFiles = walkFiles(studioDir);
+    expect(studioFiles.length).toBeGreaterThanOrEqual(7);
+
     const files = [
       ...walkFiles(join(process.cwd(), "src/lib/admin")),
       ...walkFiles(join(process.cwd(), "src/components/admin")),
@@ -35,6 +39,12 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
     for (const file of files) {
       const content = readFileSync(file, "utf8");
       expect(content, `Unsafe DOM sink in ${file}`).not.toMatch(unsafeSinkRe);
+    }
+
+    for (const file of studioFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(content, `Inline style="" in ${file}`).not.toMatch(/\sstyle\s*=\s*["']/i);
+      expect(content, `Inline on*= handler in ${file}`).not.toMatch(/\son[a-z]+\s*=/i);
     }
   });
 

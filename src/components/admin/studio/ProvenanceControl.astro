@@ -1,0 +1,81 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+import ProvenanceChip from "../ProvenanceChip.astro";
+
+interface Props {
+  idPrefix?: string;
+}
+
+const { idPrefix = "drawer" } = Astro.props;
+---
+<div class="ad-prov-control" data-prov-control>
+  <div class="ad-prov-control__preview" data-prov-chip-host>
+    <span data-prov-chip-slot="manual"><ProvenanceChip variant="manual" /></span>
+    <span data-prov-chip-slot="revisada" hidden><ProvenanceChip variant="revisada" /></span>
+    <span data-prov-chip-slot="auto" hidden><ProvenanceChip variant="auto" /></span>
+  </div>
+
+  <div class="ad-prov-control__field">
+    <label for={`${idPrefix}-prov-type`}>Tipo de procedencia</label>
+    <select id={`${idPrefix}-prov-type`} data-prov-type>
+      <option value="manual">{ADMIN_COPY.provenance.manual} (manual)</option>
+      <option value="revisada">{ADMIN_COPY.provenance.revisada} (revisada)</option>
+      <option value="auto">{ADMIN_COPY.provenance.auto} (auto)</option>
+    </select>
+  </div>
+
+  <div class="ad-prov-control__actions">
+    <button
+      type="button"
+      class="ad-btn ad-btn--ghost"
+      data-prov-mark-reviewed
+    >
+      {ADMIN_COPY.studio.provenanceMarkReviewed}
+    </button>
+    <span class="ad-prov-control__reviewed-at" data-prov-reviewed-at hidden></span>
+  </div>
+
+  <div class="ad-prov-control__field">
+    <label for={`${idPrefix}-prov-agent-name`}>Agente (agentName, opcional)</label>
+    <input
+      id={`${idPrefix}-prov-agent-name`}
+      type="text"
+      maxlength="120"
+      placeholder="Claude / GPT / Mistral"
+      data-prov-agent-name
+    />
+  </div>
+
+  <div class="ad-prov-control__field">
+    <label for={`${idPrefix}-prov-agent-runtime`}>Runtime URN (agentRuntime, opcional)</label>
+    <input
+      id={`${idPrefix}-prov-agent-runtime`}
+      type="text"
+      maxlength="512"
+      placeholder="urn:apw:agent:provider:harness:model:effort"
+      data-prov-agent-runtime
+    />
+  </div>
+
+  <div class="ad-prov-control__field">
+    <label for={`${idPrefix}-prov-generated-at`}>Fecha de generación (generatedAt, ISO-8601 UTC)</label>
+    <input
+      id={`${idPrefix}-prov-generated-at`}
+      type="text"
+      placeholder="2026-12-01T12:00:00Z"
+      data-prov-generated-at
+    />
+  </div>
+
+  <label class="ad-prov-control__check">
+    <input type="checkbox" checked data-prov-display />
+    <span>{ADMIN_COPY.studio.provenanceDisplayLabel}</span>
+  </label>
+
+  <div class="ad-prov-control__auto-confirm" data-prov-auto-confirm-box hidden>
+    <label class="ad-prov-control__check">
+      <input type="checkbox" data-prov-auto-confirm />
+      <span>{ADMIN_COPY.studio.provenanceAutoConfirm}</span>
+    </label>
+  </div>
+</div>

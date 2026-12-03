@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import {
+  parseFrontmatterDocument,
+  serializeFrontmatterDocument,
+  updateFrontmatterFields,
+} from "../../src/lib/admin/frontmatter";
+
+describe("frontmatter round-trip (v0.5.0 nested provenance + unknown fields)", () => {
+  const samplePost = [
+    "---",
+    'title: "Nota con procedencia"',
+    "pubDate: 2026-12-01",
+    'customOrderKey: "conservame"',
+    "draft: false",
+    "flairs:",
+    '  - "apw"',
+    '  - "editorial"',
+    "provenance:",
+    '  type: "revisada"',
+    "  dids:",
+    '    - "did:apw:example.org"',
+    '  agentName: "Claude"',
+    '  agentRuntime: "urn:apw:agent:anthropic:claude-code:opus:high"',
+    '  generatedAt: "2026-12-01T10:00:00Z"',
+    "  display: true",
+    "certification:",
+    "  certified: true",
+    "  scoreOutOf10: 9.4",
+    "  distinctIssuers: 4",
+    "---",
+    "",
+    "Cuerpo original en Markdown.",
+  ].join("\n");
+
+  it("parses nested provenance, multiline arrays, unknown fields, and preserves key order", () => {
+    const doc = parseFrontmatterDocument(samplePost);
+    expect(doc.hasFrontmatter).toBe(true);
+    expect(doc.order).toEqual([
+      "title",
+      "pubDate",
+      "customOrderKey",
+      "draft",
+      "flairs",
+      "provenance",
+      "certification",
+    ]);
+    expect(doc.fields.customOrderKey).toBe("conservame");
+    expect(doc.fields.flairs).toEqual(["apw", "editorial"]);
+    expect(doc.fields.provenance).toEqual({
+      type: "revisada",
+      dids: ["did:apw:example.org"],
+      agentName: "Claude",
+      agentRuntime: "urn:apw:agent:anthropic:claude-code:opus:high",
+      generatedAt: "2026-12-01T10:00:00Z",
+      display: true,
+    });
+    expect(doc.fields.certification).toEqual({
+      certified: true,
+      scoreOutOf10: 9.4,
+      distinctIssuers: 4,
+    });
+    expect(doc.body).toBe("Cuerpo original en Markdown.");
+  });
+
+  it("updates nested provenance without flat keys and without losing unknown fields or key order", () => {
+    const updated = updateFrontmatterFields(
+      samplePost,
+      {
+        title: "Nota revisada",
+        provenance: {
+          type: "revisada",
+          display: false,
+          reviewedAt: "2026-12-02T12:00:00.000Z",
+        },
+        publishAt: "2026-12-10T09:00:00.000Z",
+      },
+      "Nuevo cuerpo."
+    );
+
+    // Must NOT contain flat parallel provenance keys
+    expect(updated).not.toMatch(/^provenanceDisplay:/m);
+    expect(updated).not.toMatch(/^provenance:\s*revisada/m);
+
+    const reparsed = parseFrontmatterDocument(updated);
+    expect(reparsed.order.slice(0, 7)).toEqual([
+      "title",
+      "pubDate",
+      "customOrderKey",
+      "draft",
+      "flairs",
+      "provenance",
+      "certification",
+    ]);
+    expect(reparsed.fields.customOrderKey).toBe("conservame");
+    expect(reparsed.fields.certification).toEqual({
+      certified: true,
+      scoreOutOf10: 9.4,
+      distinctIssuers: 4,
+    });
+    expect(reparsed.fields.provenance).toEqual({
+      type: "revisada",
+      dids: ["did:apw:example.org"],
+      agentName: "Claude",
+      agentRuntime: "urn:apw:agent:anthropic:claude-code:opus:high",
+      generatedAt: "2026-12-01T10:00:00Z",
+      display: false,
+      reviewedAt: "2026-12-02T12:00:00.000Z",
+    });
+    expect(reparsed.fields.publishAt).toBe("2026-12-10T09:00:00.000Z");
+    expect(reparsed.body).toBe("Nuevo cuerpo.");
+  });
+
+  it("handles documents without frontmatter and removes null/undefined patched keys", () => {
+    const plain = parseFrontmatterDocument("Solo texto plano.");
+    expect(plain.hasFrontmatter).toBe(false);
+    expect(plain.body).toBe("Solo texto plano.");
+
+    const serialized = serializeFrontmatterDocument({
+      hasFrontmatter: true,
+      order: ["title", "lang"],
+      fields: { title: 'Con "comillas"', lang: "es", extra: ["a, b", "c"] },
+      body: "Hola",
+    });
+    const back = parseFrontmatterDocument(serialized);
+    expect(back.fields.title).toBe('Con "comillas"');
+    expect(back.fields.extra).toEqual(["a, b", "c"]);
+
+    const stripped = updateFrontmatterFields(serialized, { extra: null });
+    expect(parseFrontmatterDocument(stripped).fields.extra).toBeUndefined();
+  });
+});

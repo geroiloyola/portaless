@@ -3,13 +3,20 @@
 // Permite redactar en Markdown, guardar borradores, asignar flairs,
 // insertar imágenes firmadas vía /admin/api/cloud-images, previsualizar
 // con sanitización anti-XSS y publicar al instante en el nodo (D1 / SQLite).
+import "../../styles/admin/studio-drawer.css";
 import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
+import PublishDrawer from "../../components/admin/studio/PublishDrawer.astro";
+import CommitDialog from "../../components/admin/studio/CommitDialog.astro";
+import ConflictDialog from "../../components/admin/studio/ConflictDialog.astro";
+import RecoveryBanner from "../../components/admin/studio/RecoveryBanner.astro";
+import SaveStatus from "../../components/admin/studio/SaveStatus.astro";
+import { ADMIN_COPY } from "../../lib/admin/copy.es";
 const base = import.meta.env.BASE_URL;
 ---
 <AdminShell active="publications" title="Publications — Portaless Admin">
   <AdminAuthGate>
-  <div class="pub-admin-header" data-base-path={base}>
+  <div class="pub-admin-header" data-base-path={base} data-pub-studio-root>
     <div>
       <p class="pub-breadcrumb"><a href="/admin">← Panel</a> · <a href="/admin/pages">Páginas</a> · <a href="/admin/editor">Editor Visual</a></p>
       <h1 class="pub-admin-title">Publications</h1>
@@ -17,8 +24,21 @@ const base = import.meta.env.BASE_URL;
         Redacta artículos en Markdown, gestiona borradores y publica directo en este nodo sin tocar Git.
       </p>
     </div>
-    <button type="button" id="pub-new-btn" class="pub-btn pub-btn-primary">+ Nueva publicación</button>
+    <div class="ad-studio-toolbar__right">
+      <button
+        type="button"
+        id="pub-drawer-toggle"
+        class="ad-btn ad-btn--ghost"
+        aria-expanded="false"
+      >
+        {ADMIN_COPY.studio.drawerToggle}
+      </button>
+      <SaveStatus buttonId="pub-save-primary" statusId="pub-save-status" initialLabel="Guardar" />
+      <button type="button" id="pub-new-btn" class="pub-btn pub-btn-primary">+ Nueva publicación</button>
+    </div>
   </div>
+
+  <RecoveryBanner />
 
   <div id="pub-node-banner" class="pub-banner pub-banner-error" role="alert" hidden></div>
   <div id="pub-role-notice" class="pub-banner" role="status" hidden></div>
@@ -258,11 +278,42 @@ const base = import.meta.env.BASE_URL;
       </form>
     </section>
   </div>
+  <PublishDrawer idPrefix="pub-drawer" scope="publication" />
+  <CommitDialog />
+  <ConflictDialog />
   </AdminAuthGate>
 </AdminShell>
 
 <script>
   import { adminRuntime } from "../../lib/admin-runtime";
+  import { getCapabilities, type AdminMode } from "../../lib/admin-capabilities";
+  import { ADMIN_COPY } from "../../lib/admin/copy.es";
+  import { EditorStateMachine, type EditorState } from "../../lib/admin/editor-state";
+  import {
+    buildDraftKey,
+    createDebouncedDraftSaver,
+    loadDraft,
+    removeDraft,
+    saveDraft,
+  } from "../../lib/admin/draft-store";
+  import { buildCommitMessage, ensureProvenanceTrailer } from "../../lib/admin/commit-message";
+  import { updateFrontmatterFields } from "../../lib/admin/frontmatter";
+  import { computeLineDiff } from "../../lib/admin/line-diff";
+  import {
+    markAsReviewed,
+    normalizeProvenanceUiState,
+    requiresAutoPublishConfirmation,
+    setProvenanceDisplay,
+    toFrontmatterProvenance,
+    type ProvenanceUiState,
+  } from "../../lib/admin/provenance-ui";
+  import {
+    installSidebarNavGuard,
+    openCommitDialog,
+    openConflictDialog,
+    openUnsavedNavDialog,
+    renderDiffInto,
+  } from "../../lib/admin/studio-dialogs";
   import {
     canCreatePublicationDraft,
     canManageNodeAdmin,
@@ -283,6 +334,7 @@ const base = import.meta.env.BASE_URL;
     commitTextFile,
     deleteFile,
     detectClientImageFormat,
+    GitHubConflictError,
     listDirectory,
     parsePublicationMarkdown,
     readGitHubSession,
@@ -549,6 +601,10 @@ const base = import.meta.env.BASE_URL;
     setFeedback("ok", "");
     applyRoleUi(null);
     switchTab("edit");
+    syncDrawerFromForm();
+    lastSavedMarkdown = buildCurrentMarkdown();
+    pubEditorState.setBaseline(lastSavedMarkdown, "empty");
+    checkPubLocalDraft();
   }
 
   const repostDetailsEl = document.getElementById("pub-repost-details") as HTMLDetailsElement;
@@ -634,6 +690,10 @@ const base = import.meta.env.BASE_URL;
     setFeedback("ok", "");
     applyRoleUi(pub);
     switchTab("edit");
+    syncDrawerFromForm();
+    lastSavedMarkdown = ghRawContents.get(pub.slug) ?? buildCurrentMarkdown();
+    pubEditorState.setBaseline(lastSavedMarkdown, "clean");
+    checkPubLocalDraft();
   }
 
   function switchTab(mode: "edit" | "preview"): void {
@@ -705,6 +765,442 @@ const base = import.meta.env.BASE_URL;
 
   let ghSession: GitHubSessionConfig | null = readGitHubSession();
   const ghShas = new Map<string, string>();
+  const ghRawContents = new Map<string, string>();
+
+  // --- Block D Studio Drawer, State Machine, Draft Store & Dialogs ---
+  const pubEditorState = new EditorStateMachine({ initialState: "clean" });
+  const pubDraftSaver = createDebouncedDraftSaver(2000);
+  const pubSavePrimaryBtn = document.getElementById("pub-save-primary") as HTMLButtonElement;
+  const pubSavePrimaryLabel = pubSavePrimaryBtn?.querySelector<HTMLElement>("[data-save-btn-label]");
+  const pubStatePill = document.querySelector<HTMLElement>("[data-editor-state-pill]");
+  const pubDrawerToggleBtn = document.getElementById("pub-drawer-toggle") as HTMLButtonElement;
+  const pubDrawerEl = document.querySelector<HTMLElement>("[data-publish-drawer]")!;
+  const pubDrawerCloseBtn = pubDrawerEl.querySelector<HTMLButtonElement>("[data-drawer-close]")!;
+  const pubDrawerSlug = pubDrawerEl.querySelector<HTMLInputElement>("[data-drawer-slug]")!;
+  const pubDrawerDesc = pubDrawerEl.querySelector<HTMLTextAreaElement>("[data-drawer-description]")!;
+  const pubDrawerStatus = pubDrawerEl.querySelector<HTMLSelectElement>("[data-drawer-status]")!;
+  const pubDrawerFlairs = pubDrawerEl.querySelector<HTMLInputElement>("[data-drawer-flairs]");
+  const pubDrawerPublishAt = pubDrawerEl.querySelector<HTMLInputElement>("[data-drawer-publish-at]")!;
+  const pubDrawerClearSchedule = pubDrawerEl.querySelector<HTMLButtonElement>("[data-drawer-clear-schedule]")!;
+  const pubDrawerScheduleNote = pubDrawerEl.querySelector<HTMLElement>("[data-drawer-schedule-note]")!;
+  const pubDrawerRepostKind = pubDrawerEl.querySelector<HTMLSelectElement>("[data-drawer-repost-kind]");
+  const pubDrawerRepostUrl = pubDrawerEl.querySelector<HTMLInputElement>("[data-drawer-repost-url]");
+  const pubDrawerRepostAuthor = pubDrawerEl.querySelector<HTMLInputElement>("[data-drawer-repost-author]");
+  const pubDrawerFmPreview = pubDrawerEl.querySelector<HTMLElement>("[data-drawer-frontmatter-preview]")!;
+
+  const pubProvType = pubDrawerEl.querySelector<HTMLSelectElement>("[data-prov-type]")!;
+  const pubProvMarkReviewed = pubDrawerEl.querySelector<HTMLButtonElement>("[data-prov-mark-reviewed]")!;
+  const pubProvReviewedAt = pubDrawerEl.querySelector<HTMLElement>("[data-prov-reviewed-at]")!;
+  const pubProvAgentName = pubDrawerEl.querySelector<HTMLInputElement>("[data-prov-agent-name]")!;
+  const pubProvAgentRuntime = pubDrawerEl.querySelector<HTMLInputElement>("[data-prov-agent-runtime]")!;
+  const pubProvGeneratedAt = pubDrawerEl.querySelector<HTMLInputElement>("[data-prov-generated-at]")!;
+  const pubProvDisplay = pubDrawerEl.querySelector<HTMLInputElement>("[data-prov-display]")!;
+  const pubProvAutoBox = pubDrawerEl.querySelector<HTMLElement>("[data-prov-auto-confirm-box]")!;
+  const pubProvAutoConfirm = pubDrawerEl.querySelector<HTMLInputElement>("[data-prov-auto-confirm]")!;
+
+  const pubOfflineBanner = document.querySelector<HTMLElement>("[data-offline-banner]")!;
+  const pubOfflineRetryBtn = document.querySelector<HTMLButtonElement>("[data-offline-retry]")!;
+  const pubDraftBanner = document.querySelector<HTMLElement>("[data-draft-recovery-banner]")!;
+  const pubDraftRecoverBtn = document.querySelector<HTMLButtonElement>("[data-draft-recover]")!;
+  const pubDraftCompareBtn = document.querySelector<HTMLButtonElement>("[data-draft-compare]")!;
+  const pubDraftDiscardBtn = document.querySelector<HTMLButtonElement>("[data-draft-discard]")!;
+  const pubDraftComparePanel = document.querySelector<HTMLElement>("[data-draft-compare-panel]")!;
+  const pubDraftDiffHost = pubDraftComparePanel.querySelector<HTMLElement>("[data-diff-view]")!;
+
+  const pubCommitDialog = document.querySelector<HTMLDialogElement>("[data-commit-dialog]")!;
+  const pubConflictDialog = document.querySelector<HTMLDialogElement>("[data-conflict-dialog]")!;
+  const pubUnsavedDialog = document.querySelector<HTMLDialogElement>("[data-unsaved-dialog]")!;
+
+  let pubProvState: ProvenanceUiState = normalizeProvenanceUiState(null);
+  let lastSavedMarkdown = "";
+  let pendingOfflineTargetStatus: "draft" | "published" | null = null;
+  let pendingRecoveredMarkdown: string | null = null;
+
+  function activePubMode(): AdminMode {
+    return ghSession ? "github" : "node";
+  }
+
+  function currentPubDraftKey(): string {
+    const activeSlug = slugInput.value.trim().toLowerCase() || editingSlug || "nueva";
+    return buildDraftKey(activePubMode(), "post", activeSlug);
+  }
+
+  function buildCurrentMarkdown(targetStatus?: "draft" | "published"): string {
+    const slugVal = slugInput.value.trim().toLowerCase() || "borrador";
+    const statusVal = targetStatus ?? ((statusSelect.value === "published" ? "published" : "draft") as "draft" | "published");
+    const publishAt = localDatetimeInputToIso(publishAtInput.value);
+    const flairs = parseFlairsInput(flairsInput.value);
+    const provObj = toFrontmatterProvenance(pubProvState);
+    const baseRaw = editingSlug ? ghRawContents.get(editingSlug) : undefined;
+    const repostVal = repostKindSelect?.value && repostUrlInput.value.trim()
+      ? {
+          kind: repostKindSelect.value,
+          url: repostUrlInput.value.trim(),
+          ...(repostTitleInput.value.trim() ? { title: repostTitleInput.value.trim() } : {}),
+          ...(repostAuthorInput.value.trim() ? { author: repostAuthorInput.value.trim() } : {}),
+          ...(repostExcerptInput.value.trim() ? { excerpt: repostExcerptInput.value.trim() } : {}),
+          ...(repostDidInput.value.trim() ? { did: repostDidInput.value.trim() } : {}),
+        }
+      : null;
+
+    if (baseRaw) {
+      return updateFrontmatterFields(
+        baseRaw,
+        {
+          title: titleInput.value.trim() || slugVal,
+          description: descInput.value.trim() || undefined,
+          publishAt: publishAt ?? undefined,
+          draft: statusVal === "draft",
+          flairs: flairs.length ? flairs : undefined,
+          lang: langSelect.value === "en" ? "en" : "es",
+          repostOf: repostVal ?? undefined,
+          provenance: provObj,
+        },
+        bodyTextarea.value
+      );
+    }
+
+    const lines: string[] = [
+      "---",
+      `title: ${JSON.stringify(titleInput.value.trim() || slugVal)}`,
+    ];
+    if (descInput.value.trim()) lines.push(`description: ${JSON.stringify(descInput.value.trim())}`);
+    lines.push(`pubDate: ${editingPub?.pubDate?.slice(0, 10) || new Date().toISOString().slice(0, 10)}`);
+    if (publishAt) lines.push(`publishAt: ${JSON.stringify(publishAt)}`);
+    lines.push(`draft: ${statusVal === "draft" ? "true" : "false"}`);
+    if (flairs.length) lines.push(`flairs: [${flairs.map((f) => JSON.stringify(f)).join(", ")}]`);
+    lines.push(`lang: ${langSelect.value === "en" ? "en" : "es"}`);
+    if (repostVal) {
+      lines.push("repostOf:");
+      for (const [k, v] of Object.entries(repostVal)) {
+        lines.push(`  ${k}: ${JSON.stringify(v)}`);
+      }
+    }
+    lines.push("provenance:");
+    lines.push(`  type: ${JSON.stringify(provObj.type)}`);
+    if (provObj.dids.length) lines.push(`  dids: [${provObj.dids.map((d) => JSON.stringify(d)).join(", ")}]`);
+    if (provObj.agentName) lines.push(`  agentName: ${JSON.stringify(provObj.agentName)}`);
+    if (provObj.agentRuntime) lines.push(`  agentRuntime: ${JSON.stringify(provObj.agentRuntime)}`);
+    if (provObj.generatedAt) lines.push(`  generatedAt: ${JSON.stringify(provObj.generatedAt)}`);
+    if (provObj.reviewedBy) lines.push(`  reviewedBy: ${JSON.stringify(provObj.reviewedBy)}`);
+    if (provObj.reviewedAt) lines.push(`  reviewedAt: ${JSON.stringify(provObj.reviewedAt)}`);
+    lines.push(`  display: ${provObj.display !== false}`);
+    if (provObj.head) lines.push(`  head: ${JSON.stringify(provObj.head)}`);
+    lines.push("---", "", bodyTextarea.value.replace(/^\n+/, ""));
+    return lines.join("\n");
+  }
+
+  function syncPubProvenanceUi(): void {
+    for (const slot of pubDrawerEl.querySelectorAll<HTMLElement>("[data-prov-chip-slot]")) {
+      slot.hidden = slot.dataset.provChipSlot !== pubProvState.type;
+    }
+    const targetStatus = (statusSelect.value === "published" ? "published" : "draft") as "draft" | "published";
+    pubProvAutoBox.hidden = !requiresAutoPublishConfirmation(pubProvState, targetStatus);
+    if (pubProvState.reviewedAt) {
+      pubProvReviewedAt.hidden = false;
+      pubProvReviewedAt.textContent = `Revisada: ${pubProvState.reviewedAt.slice(0, 19).replace("T", " ")} UTC`;
+    } else {
+      pubProvReviewedAt.hidden = true;
+    }
+    const md = buildCurrentMarkdown();
+    const fmOnly = md.match(/^---\n[\s\S]*?\n---/)?.[0] ?? md;
+    pubDrawerFmPreview.textContent = fmOnly;
+  }
+
+  function syncDrawerFromForm(): void {
+    pubDrawerSlug.value = slugInput.value;
+    pubDrawerDesc.value = descInput.value;
+    pubDrawerStatus.value = statusSelect.value;
+    if (pubDrawerFlairs) pubDrawerFlairs.value = flairsInput.value;
+    pubDrawerPublishAt.value = publishAtInput.value;
+    if (pubDrawerRepostKind) pubDrawerRepostKind.value = repostKindSelect.value;
+    if (pubDrawerRepostUrl) pubDrawerRepostUrl.value = repostUrlInput.value;
+    if (pubDrawerRepostAuthor) pubDrawerRepostAuthor.value = repostAuthorInput.value;
+
+    const caps = getCapabilities(activePubMode());
+    pubDrawerScheduleNote.textContent = caps.has("publish-node")
+      ? ADMIN_COPY.studio.scheduleNodeNote
+      : ADMIN_COPY.studio.scheduleGithubNote;
+
+    pubProvState = normalizeProvenanceUiState({
+      ...(savedProvenance ?? {}),
+      agentRuntime: runtimeInput.value.trim() || savedProvenance?.agentRuntime,
+      generatedAt: generatedInput.value.trim() || savedProvenance?.generatedAt,
+      display: displayInput.checked,
+    });
+    pubProvType.value = pubProvState.type;
+    pubProvAgentName.value = pubProvState.agentName ?? "";
+    pubProvAgentRuntime.value = pubProvState.agentRuntime ?? "";
+    pubProvGeneratedAt.value = pubProvState.generatedAt ?? "";
+    pubProvDisplay.checked = pubProvState.display;
+    pubProvAutoConfirm.checked = false;
+    syncPubProvenanceUi();
+  }
+
+  function togglePubDrawer(force?: boolean): void {
+    const nextOpen = force !== undefined ? force : pubDrawerEl.hidden;
+    pubDrawerEl.hidden = !nextOpen;
+    pubDrawerToggleBtn.setAttribute("aria-expanded", String(nextOpen));
+    pubDrawerToggleBtn.textContent = nextOpen
+      ? ADMIN_COPY.studio.drawerToggleClose
+      : ADMIN_COPY.studio.drawerToggle;
+    if (nextOpen) syncPubProvenanceUi();
+  }
+
+  pubDrawerToggleBtn.addEventListener("click", () => togglePubDrawer());
+  pubDrawerCloseBtn.addEventListener("click", () => togglePubDrawer(false));
+
+  window.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      togglePubDrawer();
+    } else if (event.key === "Escape" && !pubDrawerEl.hidden) {
+      togglePubDrawer(false);
+    }
+  });
+
+  pubEditorState.subscribe((state: EditorState) => {
+    if (pubStatePill) {
+      pubStatePill.dataset.state = state;
+      pubStatePill.textContent = ADMIN_COPY.studio.stateLabels[state];
+    }
+    if (pubSavePrimaryBtn) {
+      pubSavePrimaryBtn.dataset.state = state === "saving" ? "saving" : "idle";
+      if (pubSavePrimaryLabel) {
+        pubSavePrimaryLabel.textContent =
+          statusSelect.value === "published" ? "Publicar" : "Guardar";
+      }
+    }
+  });
+
+  function onPubFormMutated(): void {
+    const md = buildCurrentMarkdown();
+    pubEditorState.updateContent(md);
+    syncPubProvenanceUi();
+    if (pubEditorState.isDirty()) {
+      pubDraftSaver.schedule(currentPubDraftKey(), {
+        markdown: md,
+        baseShaOrEtag: editingSlug ? (ghShas.get(editingSlug) ?? null) : null,
+      });
+    } else {
+      pubDraftSaver.cancel();
+      removeDraft(currentPubDraftKey());
+    }
+  }
+
+  function checkPubLocalDraft(): void {
+    const draft = loadDraft(currentPubDraftKey());
+    if (draft?.markdown && draft.markdown !== lastSavedMarkdown) {
+      pendingRecoveredMarkdown = draft.markdown;
+      pubDraftBanner.hidden = false;
+    } else {
+      pendingRecoveredMarkdown = null;
+      pubDraftBanner.hidden = true;
+      pubDraftComparePanel.hidden = true;
+    }
+  }
+
+  pubDraftRecoverBtn.addEventListener("click", () => {
+    if (!pendingRecoveredMarkdown) return;
+    const recoveredSlug = slugInput.value.trim().toLowerCase() || editingSlug || "borrador";
+    const parsed = parsePublicationMarkdown(pendingRecoveredMarkdown, recoveredSlug);
+    titleInput.value = parsed.title;
+    descInput.value = parsed.description;
+    flairsInput.value = parsed.flairs.join(", ");
+    statusSelect.value = parsed.status;
+    langSelect.value = parsed.lang;
+    publishAtInput.value = isoToLocalDatetimeInput(parsed.publishAt);
+    bodyTextarea.value = parsed.body;
+    savedProvenance = parsed.provenance ?? null;
+    syncDrawerFromForm();
+    pubDraftBanner.hidden = true;
+    pubDraftComparePanel.hidden = true;
+    onPubFormMutated();
+  });
+
+  pubDraftCompareBtn.addEventListener("click", () => {
+    if (!pendingRecoveredMarkdown) return;
+    renderDiffInto(pubDraftDiffHost, computeLineDiff(lastSavedMarkdown, pendingRecoveredMarkdown));
+    pubDraftComparePanel.hidden = !pubDraftComparePanel.hidden;
+  });
+
+  pubDraftDiscardBtn.addEventListener("click", () => {
+    pendingRecoveredMarkdown = null;
+    removeDraft(currentPubDraftKey());
+    pubDraftBanner.hidden = true;
+    pubDraftComparePanel.hidden = true;
+  });
+
+  // Sync drawer inputs back to main form
+  pubDrawerDesc.addEventListener("input", () => {
+    descInput.value = pubDrawerDesc.value;
+    onPubFormMutated();
+  });
+  pubDrawerStatus.addEventListener("change", () => {
+    statusSelect.value = pubDrawerStatus.value;
+    updateScheduleUi();
+    onPubFormMutated();
+  });
+  pubDrawerFlairs?.addEventListener("input", () => {
+    flairsInput.value = pubDrawerFlairs.value;
+    onPubFormMutated();
+  });
+  pubDrawerPublishAt.addEventListener("change", () => {
+    publishAtInput.value = pubDrawerPublishAt.value;
+    updateScheduleUi();
+    onPubFormMutated();
+  });
+  pubDrawerClearSchedule.addEventListener("click", () => {
+    pubDrawerPublishAt.value = "";
+    publishAtInput.value = "";
+    updateScheduleUi();
+    onPubFormMutated();
+  });
+  pubDrawerRepostKind?.addEventListener("change", () => {
+    repostKindSelect.value = pubDrawerRepostKind.value;
+    updateRepostUi();
+    onPubFormMutated();
+  });
+  pubDrawerRepostUrl?.addEventListener("input", () => {
+    repostUrlInput.value = pubDrawerRepostUrl.value;
+    onPubFormMutated();
+  });
+  pubDrawerRepostAuthor?.addEventListener("input", () => {
+    repostAuthorInput.value = pubDrawerRepostAuthor.value;
+    onPubFormMutated();
+  });
+
+  // Provenance control events
+  pubProvType.addEventListener("change", () => {
+    pubProvState = {
+      ...pubProvState,
+      type: pubProvType.value as ProvenanceUiState["type"],
+    };
+    savedProvenance = toFrontmatterProvenance(pubProvState);
+    pubProvAutoConfirm.checked = false;
+    onPubFormMutated();
+  });
+  pubProvMarkReviewed.addEventListener("click", () => {
+    pubProvState = markAsReviewed(pubProvState);
+    savedProvenance = toFrontmatterProvenance(pubProvState);
+    pubProvType.value = pubProvState.type;
+    pubProvAutoConfirm.checked = false;
+    onPubFormMutated();
+  });
+  pubProvAgentName.addEventListener("input", () => {
+    pubProvState = { ...pubProvState, agentName: pubProvAgentName.value.trim() || undefined };
+    savedProvenance = toFrontmatterProvenance(pubProvState);
+    onPubFormMutated();
+  });
+  pubProvAgentRuntime.addEventListener("input", () => {
+    const val = pubProvAgentRuntime.value.trim();
+    runtimeInput.value = val;
+    pubProvState = { ...pubProvState, agentRuntime: val || undefined };
+    savedProvenance = toFrontmatterProvenance(pubProvState);
+    onPubFormMutated();
+  });
+  pubProvGeneratedAt.addEventListener("input", () => {
+    const val = pubProvGeneratedAt.value.trim();
+    generatedInput.value = val;
+    pubProvState = { ...pubProvState, generatedAt: val || undefined };
+    savedProvenance = toFrontmatterProvenance(pubProvState);
+    onPubFormMutated();
+  });
+  pubProvDisplay.addEventListener("change", () => {
+    displayInput.checked = pubProvDisplay.checked;
+    pubProvState = setProvenanceDisplay(pubProvState, pubProvDisplay.checked);
+    savedProvenance = toFrontmatterProvenance(pubProvState);
+    onPubFormMutated();
+  });
+
+  // Track main form mutations
+  for (const el of [
+    titleInput,
+    slugInput,
+    descInput,
+    flairsInput,
+    bodyTextarea,
+    runtimeInput,
+    generatedInput,
+    repostUrlInput,
+    repostTitleInput,
+    repostAuthorInput,
+    repostExcerptInput,
+    repostDidInput,
+  ]) {
+    el.addEventListener("input", () => {
+      if (el === descInput) pubDrawerDesc.value = descInput.value;
+      if (el === flairsInput && pubDrawerFlairs) pubDrawerFlairs.value = flairsInput.value;
+      if (el === slugInput) pubDrawerSlug.value = slugInput.value;
+      if (el === runtimeInput) {
+        pubProvAgentRuntime.value = runtimeInput.value;
+        pubProvState = { ...pubProvState, agentRuntime: runtimeInput.value.trim() || undefined };
+      }
+      if (el === generatedInput) {
+        pubProvGeneratedAt.value = generatedInput.value;
+        pubProvState = { ...pubProvState, generatedAt: generatedInput.value.trim() || undefined };
+      }
+      onPubFormMutated();
+    });
+  }
+  displayInput.addEventListener("change", () => {
+    pubProvDisplay.checked = displayInput.checked;
+    pubProvState = setProvenanceDisplay(pubProvState, displayInput.checked);
+    onPubFormMutated();
+  });
+  statusSelect.addEventListener("change", () => {
+    pubDrawerStatus.value = statusSelect.value;
+    onPubFormMutated();
+  });
+  publishAtInput.addEventListener("change", () => {
+    pubDrawerPublishAt.value = publishAtInput.value;
+    onPubFormMutated();
+  });
+
+  pubSavePrimaryBtn?.addEventListener("click", () => {
+    const target = (statusSelect.value === "published" ? "published" : "draft") as "draft" | "published";
+    void savePublication(target);
+  });
+
+  window.addEventListener("offline", () => {
+    pubOfflineBanner.hidden = false;
+    pubEditorState.markOffline();
+  });
+  window.addEventListener("online", () => {
+    pubOfflineBanner.hidden = true;
+    if (pendingOfflineTargetStatus) {
+      const nextStatus = pendingOfflineTargetStatus;
+      pendingOfflineTargetStatus = null;
+      void savePublication(nextStatus);
+    } else if (pubEditorState.getState() === "offline") {
+      pubEditorState.setState(pubEditorState.isDirty() ? "dirty" : "clean");
+    }
+  });
+  pubOfflineRetryBtn.addEventListener("click", () => {
+    if (navigator.onLine) {
+      pubOfflineBanner.hidden = true;
+      const target = pendingOfflineTargetStatus ?? (statusSelect.value === "published" ? "published" : "draft");
+      pendingOfflineTargetStatus = null;
+      void savePublication(target);
+    }
+  });
+
+  installSidebarNavGuard(
+    () => pubEditorState.isDirty(),
+    async (href) => {
+      const choice = await openUnsavedNavDialog(pubUnsavedDialog);
+      if (choice === "stay") return;
+      if (choice === "save") {
+        const target = (statusSelect.value === "published" ? "published" : "draft") as "draft" | "published";
+        const ok = await savePublication(target);
+        if (!ok) return;
+      } else if (choice === "discard") {
+        removeDraft(currentPubDraftKey());
+        pubEditorState.setBaseline(buildCurrentMarkdown(), "clean");
+      }
+      window.location.href = href;
+    }
+  );
 
   function applyGitHubUi(cfg: GitHubSessionConfig | null, message = ""): void {
     if (cfg) {
@@ -719,6 +1215,7 @@ const base = import.meta.env.BASE_URL;
       ghDisconnectBtn.hidden = true;
       ghStatusEl.textContent = message;
     }
+    syncDrawerFromForm();
   }
 
   if (ghSession) applyGitHubUi(ghSession);
@@ -749,6 +1246,7 @@ const base = import.meta.env.BASE_URL;
     clearGitHubSession();
     ghSession = null;
     ghShas.clear();
+    ghRawContents.clear();
     applyGitHubUi(null, "Token borrado de sessionStorage.");
     resetForm();
     void refreshList();
@@ -757,6 +1255,7 @@ const base = import.meta.env.BASE_URL;
   window.addEventListener("portaless:admin-auth-changed", () => {
     ghSession = readGitHubSession();
     ghShas.clear();
+    ghRawContents.clear();
     if (ghSession) {
       bannerEl.hidden = true;
       applyGitHubUi(ghSession);
@@ -779,6 +1278,7 @@ const base = import.meta.env.BASE_URL;
           const file = await readTextFile(ghSession, entry.path);
           if (!file) continue;
           ghShas.set(postSlug, file.sha);
+          ghRawContents.set(postSlug, file.content);
           const parsed = parsePublicationMarkdown(file.content, postSlug);
           items.push({ ...parsed, updatedAt: parsed.pubDate });
         }
@@ -826,17 +1326,28 @@ const base = import.meta.env.BASE_URL;
     }
   }
 
-  async function savePublication(targetStatus: "draft" | "published"): Promise<void> {
+  async function savePublication(
+    targetStatus: "draft" | "published",
+    skipCommitConfirm = false
+  ): Promise<boolean> {
     const title = titleInput.value.trim();
     const slug = slugInput.value.trim().toLowerCase();
     if (!title || !slug) {
       setFeedback("error", "Título y slug son obligatorios.");
-      return;
+      return false;
     }
     if (publishAtInput.value.trim() && !localDatetimeInputToIso(publishAtInput.value)) {
       setFeedback("error", "La fecha de programación no es válida.");
-      return;
+      return false;
     }
+    if (requiresAutoPublishConfirmation(pubProvState, targetStatus) && !pubProvAutoConfirm.checked) {
+      togglePubDrawer(true);
+      pubProvAutoBox.hidden = false;
+      pubProvAutoConfirm.focus();
+      setFeedback("error", ADMIN_COPY.studio.provenanceAutoConfirm);
+      return false;
+    }
+
     const publishAt = localDatetimeInputToIso(publishAtInput.value);
     let repostOf: PublicationRepostOf | null = null;
     if (repostKindSelect?.value) {
@@ -850,11 +1361,12 @@ const base = import.meta.env.BASE_URL;
       });
       if (!repostCheck.valid) {
         setFeedback("error", repostCheck.error);
-        return;
+        return false;
       }
       repostOf = repostCheck.value;
     }
 
+    const provPayload = toFrontmatterProvenance(pubProvState);
     const payload = {
       title,
       slug,
@@ -865,39 +1377,145 @@ const base = import.meta.env.BASE_URL;
       publishAt,
       repostOf,
       body: bodyTextarea.value,
-      provenance: {
-        ...(savedProvenance ?? { type: "manual" as const, dids: [] }),
-        agentRuntime: runtimeInput.value.trim() || undefined,
-        generatedAt: generatedInput.value.trim() || undefined,
-        display: displayInput.checked,
-      },
+      provenance: provPayload,
     };
 
+    const md = ghRawContents.has(slug)
+      ? buildCurrentMarkdown(targetStatus)
+      : serializePublicationMarkdown(payload);
+
+    if (!navigator.onLine) {
+      pendingOfflineTargetStatus = targetStatus;
+      saveDraft(currentPubDraftKey(), {
+        markdown: md,
+        baseShaOrEtag: ghShas.get(slug) ?? null,
+      });
+      pubOfflineBanner.hidden = false;
+      pubEditorState.markOffline();
+      return false;
+    }
+
     if (ghSession) {
+      const filePath = `site-profiles/${ghSession.profile}/posts/${slug}.md`;
+      let commitMsg = buildCommitMessage({
+        scope: "publications",
+        action: editingSlug ? "update" : "create",
+        title,
+        slug,
+        provenanceType: pubProvState.type,
+      });
+
+      if (!skipCommitConfirm) {
+        const result = await openCommitDialog(pubCommitDialog, {
+          repo: ghSession.repo,
+          branch: ghSession.branch,
+          filePath,
+          beforeText: ghRawContents.get(slug) ?? lastSavedMarkdown,
+          afterText: md,
+          initialMessage: commitMsg,
+          confirmLabel: ADMIN_COPY.studio.commitConfirmGithub,
+        });
+        if (!result.confirmed) return false;
+        commitMsg = ensureProvenanceTrailer(result.message, pubProvState.type);
+      }
+
+      pubEditorState.startSaving();
       try {
-        const md = serializePublicationMarkdown(payload);
-        const filePath = `site-profiles/${ghSession.profile}/posts/${slug}.md`;
         const res = await commitTextFile(
           ghSession,
           filePath,
           md,
-          `chore(publications): ${editingSlug ? "update" : "create"} ${slug}`,
+          commitMsg,
           ghShas.get(slug)
         );
         if (res.sha) ghShas.set(slug, res.sha);
+        ghRawContents.set(slug, md);
+        lastSavedMarkdown = md;
+        removeDraft(currentPubDraftKey());
+        pubDraftBanner.hidden = true;
+        pubOfflineBanner.hidden = true;
+        pendingOfflineTargetStatus = null;
         loadIntoForm({
           ...payload,
-          pubDate: new Date().toISOString().slice(0, 10),
+          pubDate: editingPub?.pubDate || new Date().toISOString().slice(0, 10),
           updatedAt: new Date().toISOString(),
+        });
+        pubEditorState.markSaved(md, {
+          slug,
+          mode: "github",
+          shaOrEtag: res.sha,
+          provenance: provPayload,
         });
         await refreshList();
         setFeedback("ok", `Guardado en GitHub (${res.commitSha.slice(0, 7)}). GitHub Actions recompilará el sitio en unos segundos.`);
+        return true;
       } catch (err) {
+        if (err instanceof GitHubConflictError) {
+          pubEditorState.markConflict();
+          const copySlug = `${slug}-copia`;
+          const choice = await openConflictDialog(pubConflictDialog, {
+            filePath,
+            localText: md,
+            remoteText: err.remoteText ?? lastSavedMarkdown,
+            copySlug,
+          });
+          if (choice === "copy") {
+            const copyPath = `site-profiles/${ghSession.profile}/posts/${copySlug}.md`;
+            const copyRes = await commitTextFile(
+              ghSession,
+              copyPath,
+              md,
+              buildCommitMessage({
+                scope: "publications",
+                action: "create",
+                title: `${title} (copia)`,
+                slug: copySlug,
+                provenanceType: pubProvState.type,
+              })
+            );
+            if (copyRes.sha) ghShas.set(copySlug, copyRes.sha);
+            ghRawContents.set(copySlug, md);
+            removeDraft(currentPubDraftKey());
+            pubEditorState.markSaved(md, {
+              slug: copySlug,
+              mode: "github",
+              shaOrEtag: copyRes.sha,
+              provenance: provPayload,
+            });
+            setFeedback("ok", `Copia guardada en GitHub como «${copySlug}».`);
+            await refreshList();
+            return true;
+          }
+          if (choice === "overwrite" && err.remoteSha) {
+            ghShas.set(slug, err.remoteSha);
+            return savePublication(targetStatus, true);
+          }
+          if (choice === "remote" && err.remoteText !== null) {
+            if (err.remoteSha) ghShas.set(slug, err.remoteSha);
+            ghRawContents.set(slug, err.remoteText);
+            const parsed = parsePublicationMarkdown(err.remoteText, slug);
+            loadIntoForm({ ...parsed, updatedAt: parsed.pubDate });
+            lastSavedMarkdown = err.remoteText;
+            removeDraft(currentPubDraftKey());
+            pubEditorState.setBaseline(err.remoteText, "clean");
+            setFeedback("ok", "Versión remota cargada.");
+          }
+          return false;
+        }
+        if (!navigator.onLine || (err instanceof TypeError && /fetch|network/i.test(err.message))) {
+          pendingOfflineTargetStatus = targetStatus;
+          saveDraft(currentPubDraftKey(), { markdown: md, baseShaOrEtag: ghShas.get(slug) ?? null });
+          pubOfflineBanner.hidden = false;
+          pubEditorState.markOffline();
+          return false;
+        }
+        pubEditorState.markError((err as Error).message);
         setFeedback("error", `Error al guardar en GitHub: ${(err as Error).message}`);
+        return false;
       }
-      return;
     }
 
+    pubEditorState.startSaving();
     try {
       const isUpdate = editingSlug !== null;
       const url = isUpdate
@@ -911,10 +1529,20 @@ const base = import.meta.env.BASE_URL;
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string; publication?: PublicationItem };
       if (!res.ok || !data.publication) {
+        pubEditorState.markError(data.message || `HTTP ${res.status}`);
         setFeedback("error", data.message || `No se pudo guardar (HTTP ${res.status}).`);
-        return;
+        return false;
       }
       loadIntoForm(data.publication);
+      lastSavedMarkdown = buildCurrentMarkdown(data.publication.status);
+      removeDraft(currentPubDraftKey());
+      pubDraftBanner.hidden = true;
+      pubOfflineBanner.hidden = true;
+      pubEditorState.markSaved(lastSavedMarkdown, {
+        slug: data.publication.slug,
+        mode: "node",
+        provenance: provPayload,
+      });
       await refreshList();
       const savedStatus = getPublicationDisplayStatus(data.publication);
       setFeedback(
@@ -925,8 +1553,14 @@ const base = import.meta.env.BASE_URL;
             ? "Publicación guardada y publicada en vivo."
             : "Borrador guardado."
       );
+      return true;
     } catch {
+      pendingOfflineTargetStatus = targetStatus;
+      saveDraft(currentPubDraftKey(), { markdown: md, baseShaOrEtag: null });
+      pubOfflineBanner.hidden = false;
+      pubEditorState.markOffline();
       setFeedback("error", "Error de red al guardar la publicación.");
+      return false;
     }
   }
 
@@ -1300,6 +1934,10 @@ const base = import.meta.env.BASE_URL;
     }
   }
 
+  syncDrawerFromForm();
+  lastSavedMarkdown = buildCurrentMarkdown();
+  pubEditorState.setBaseline(lastSavedMarkdown, "empty");
+  checkPubLocalDraft();
   void loadCurrentUser();
   refreshList();
   void refreshPosseConfig();

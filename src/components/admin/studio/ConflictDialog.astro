@@ -1,0 +1,41 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+import DiffView from "./DiffView.astro";
+---
+<dialog
+  class="ad-studio-dialog ad-conflict-dialog"
+  data-conflict-dialog
+  aria-labelledby="ad-conflict-dialog-title"
+>
+  <header class="ad-studio-dialog__head">
+    <div>
+      <h2 id="ad-conflict-dialog-title" class="ad-studio-dialog__title">
+        {ADMIN_COPY.studio.conflictTitle}
+      </h2>
+      <p class="ad-studio-dialog__meta">{ADMIN_COPY.studio.conflictBody}</p>
+    </div>
+  </header>
+
+  <div class="ad-studio-dialog__body">
+    <p class="ad-studio-dialog__path">
+      <code data-conflict-path></code>
+    </p>
+
+    <DiffView label="Diferencias entre versión remota y local" />
+  </div>
+
+  <footer class="ad-studio-dialog__foot ad-conflict-dialog__foot">
+    <button type="button" class="ad-btn ad-btn--primary" data-conflict-copy>
+      {ADMIN_COPY.studio.conflictSaveCopy}
+    </button>
+    <button type="button" class="ad-btn ad-btn--ghost" data-conflict-overwrite>
+      {ADMIN_COPY.studio.conflictOverwrite}
+    </button>
+    <button type="button" class="ad-btn ad-btn--ghost" data-conflict-remote>
+      {ADMIN_COPY.studio.conflictUseRemote}
+    </button>
+    <button type="button" class="ad-btn ad-btn--ghost" data-conflict-cancel>
+      Cancelar
+    </button>
+  </footer>
+</dialog>
