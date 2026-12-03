@@ -385,4 +385,149 @@ test.describe("Block D — Publish Drawer, State Machine, Diff, Conflict & Offli
     await expect(drawer).toBeVisible();
     await expect(drawer.locator("[data-drawer-schedule-note]")).toContainText("Nodo activo");
   });
+
+  test("v0.7.1 regression: changing draft:true post to Publicada via PublishDrawer + clicking Publicar commits draft:false (and reverse cycle commits draft:true)", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() !== "error") return;
+      const text = msg.text();
+      if (/status of 404/i.test(text)) return;
+      errors.push(text);
+    });
+
+    await setupStaticGitHubHost(page);
+
+    let remoteMd = [
+      "---",
+      'title: "Post borrador real"',
+      'description: "Resumen"',
+      "pubDate: 2026-12-01",
+      "draft: true",
+      'flairs: ["apw"]',
+      "lang: es",
+      "provenance:",
+      '  type: "revisada"',
+      '  agentRuntime: "urn:apw:agent:anthropic:claude-code:opus:high"',
+      '  generatedAt: "2026-12-01T10:00:00Z"',
+      "  display: true",
+      "---",
+      "",
+      "Cuerpo inicial del borrador.",
+    ].join("\n");
+    let remoteSha = "sha-draft-1";
+    const committedBodies: string[] = [];
+
+    await page.route("https://api.github.com/**", async (route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      const method = req.method();
+
+      if (url.pathname === `/repos/${REPO}`) {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ full_name: REPO, permissions: { pull: true, push: true, admin: true } }),
+        });
+      }
+      if (url.pathname === `/repos/${REPO}/contents/site-profiles/${PROFILE}/posts` && method === "GET") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify([
+            {
+              type: "file",
+              name: "post-borrador-real.md",
+              path: `site-profiles/${PROFILE}/posts/post-borrador-real.md`,
+              sha: remoteSha,
+            },
+          ]),
+        });
+      }
+      if (
+        url.pathname === `/repos/${REPO}/contents/site-profiles/${PROFILE}/posts/post-borrador-real.md` &&
+        method === "GET"
+      ) {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ sha: remoteSha, content: toB64(remoteMd), encoding: "base64" }),
+        });
+      }
+      if (
+        url.pathname === `/repos/${REPO}/contents/site-profiles/${PROFILE}/posts/post-borrador-real.md` &&
+        method === "PUT"
+      ) {
+        const body = JSON.parse(req.postData() || "{}") as { content: string };
+        const decoded = fromB64(body.content);
+        committedBodies.push(decoded);
+        remoteMd = decoded;
+        remoteSha = `sha-saved-${committedBodies.length}`;
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            content: { sha: remoteSha },
+            commit: { sha: `commit000${committedBodies.length}`, html_url: "https://github.com/owner/demo-site/commit/1" },
+          }),
+        });
+      }
+      return route.fulfill({ status: 404, contentType: "application/json", body: "{}" });
+    });
+
+    await page.goto("/admin/publications");
+    const postBtn = page.locator("#pub-list button", { hasText: "Post borrador real" });
+    await expect(postBtn).toBeVisible({ timeout: 10_000 });
+    await postBtn.click();
+
+    // 1. Both main form and PublishDrawer initialize to draft
+    await expect(page.locator("#pub-status")).toHaveValue("draft");
+    await page.locator("#pub-drawer-toggle").click();
+    const drawer = page.locator("[data-publish-drawer]");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator("[data-drawer-status]")).toHaveValue("draft");
+
+    // 2. Switch status to Publicada via PublishDrawer + switch provenance to manual
+    await drawer.locator("[data-drawer-status]").selectOption("published");
+    await expect(page.locator("#pub-status")).toHaveValue("published");
+    await drawer.locator("[data-prov-type]").selectOption("manual");
+    await expect(drawer.locator("[data-drawer-frontmatter-preview]")).toContainText("draft: false");
+    await drawer.locator("[data-drawer-close]").click();
+
+    // 3. Click #pub-toggle-publish ("Publicar") -> confirm CommitDialog -> MUST write draft: false (NEVER draft: true)
+    await page.locator("#pub-toggle-publish").click();
+    const commitDialog = page.locator("[data-commit-dialog]");
+    await expect(commitDialog).toBeVisible();
+    await commitDialog.locator("[data-commit-confirm]").click();
+    await expect(commitDialog).toBeHidden();
+    await expect(page.locator("#pub-feedback")).toContainText("Guardado en GitHub", { timeout: 10_000 });
+
+    expect(committedBodies).toHaveLength(1);
+    expect(committedBodies[0]).toMatch(/^draft:\s*false$/m);
+    expect(committedBodies[0]).not.toMatch(/^draft:\s*true$/m);
+    expect(committedBodies[0]).not.toContain("agentRuntime");
+    expect(committedBodies[0]).toMatch(/code:\s*"AW[1-9A-HJ-NP-Za-km-z]{19}"/);
+
+    // 4. Reverse cycle: Publicada -> Borrador via #pub-status -> click #pub-toggle-publish -> commits draft: true
+    await page.locator("#pub-status").selectOption("draft");
+    await expect(drawer.locator("[data-drawer-status]")).toHaveValue("draft");
+    await page.locator("#pub-toggle-publish").click();
+    await expect(commitDialog).toBeVisible();
+    await commitDialog.locator("[data-commit-confirm]").click();
+    await expect(commitDialog).toBeHidden();
+    await expect(page.locator("#pub-feedback")).toContainText("Guardado en GitHub", { timeout: 10_000 });
+
+    expect(committedBodies).toHaveLength(2);
+    expect(committedBodies[1]).toMatch(/^draft:\s*true$/m);
+    expect(committedBodies[1]).not.toMatch(/^draft:\s*false$/m);
+
+    // 5. Strict CSP & zero console/page errors
+    const cspViolations = await page.evaluate(
+      () => (window as unknown as { __cspViolations?: string[] }).__cspViolations || []
+    );
+    expect(cspViolations).toEqual([]);
+    expect(errors).toEqual([]);
+  });
 });

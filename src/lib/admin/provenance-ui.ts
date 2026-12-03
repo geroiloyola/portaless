@@ -75,9 +75,11 @@ export function toFrontmatterProvenance(
     dids: [...state.dids],
     display: state.display,
   };
-  if (state.agentName) out.agentName = state.agentName;
-  if (state.agentRuntime) out.agentRuntime = state.agentRuntime;
-  if (state.generatedAt) out.generatedAt = state.generatedAt;
+  if (state.type !== "manual") {
+    if (state.agentName) out.agentName = state.agentName;
+    if (state.agentRuntime) out.agentRuntime = state.agentRuntime;
+    if (state.generatedAt) out.generatedAt = state.generatedAt;
+  }
   if (state.reviewedBy) out.reviewedBy = state.reviewedBy;
   if (state.reviewedAt) out.reviewedAt = state.reviewedAt;
   if (state.head) out.head = state.head;

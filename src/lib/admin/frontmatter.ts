@@ -286,6 +286,40 @@ export function updateFrontmatterFields(
     if (!nextOrder.includes(key)) nextOrder.push(key);
   }
 
+  // Canonical status <-> draft synchronization (single source of truth for Astro/content.config.ts)
+  const patchedStatus = patch.status;
+  if (patchedStatus === "published") {
+    nextFields.draft = false;
+    if (!nextOrder.includes("draft")) nextOrder.push("draft");
+  } else if (patchedStatus === "draft") {
+    nextFields.draft = true;
+    if (!nextOrder.includes("draft")) nextOrder.push("draft");
+  } else if (patchedStatus === "scheduled") {
+    // Scheduled posts stay fail-closed via publishAt in content.config.ts / publishedPosts()
+    nextFields.draft = false;
+    if (!nextOrder.includes("draft")) nextOrder.push("draft");
+  } else if (typeof patch.draft === "boolean" && typeof nextFields.status === "string") {
+    if (patch.draft === false && nextFields.status === "draft") {
+      nextFields.status = "published";
+    } else if (patch.draft === true && nextFields.status === "published") {
+      nextFields.status = "draft";
+    }
+  }
+
+  // Strip residual AI execution metadata if provenance is switched to "manual"
+  if (
+    nextFields.provenance &&
+    typeof nextFields.provenance === "object" &&
+    !Array.isArray(nextFields.provenance)
+  ) {
+    const prov = nextFields.provenance as Record<string, unknown>;
+    if (prov.type === "manual") {
+      delete prov.agentName;
+      delete prov.agentRuntime;
+      delete prov.generatedAt;
+    }
+  }
+
   return serializeFrontmatterDocument({
     hasFrontmatter: true,
     order: nextOrder,
