@@ -318,9 +318,16 @@ main.container:has([data-admin-shell]) {
 
 /* Mobile: < 640px */
 @media (max-width: 639px) {
-  [data-admin-shell] {
+  [data-admin-shell],
+  [data-admin-shell][data-nav="rail"],
+  [data-admin-shell][data-nav="expanded"] {
     grid-template-columns: minmax(0, 1fr);
     --ad-topbar-h: 56px;
+    overflow-x: clip;
+  }
+  .ad-content-col,
+  .ad-main {
+    overflow-x: clip;
   }
   .ad-sidebar {
     display: none;
@@ -329,13 +336,35 @@ main.container:has([data-admin-shell]) {
     display: inline-flex;
   }
   .ad-topbar {
-    padding: 0 var(--ad-s-3);
+    padding: 0 var(--ad-s-2);
+    gap: var(--ad-s-1);
+  }
+  .ad-topbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    gap: var(--ad-s-1);
+  }
+  .ad-topbar-right {
+    flex: 0 0 auto;
+    gap: 4px;
+  }
+  .ad-connection-pill {
+    max-width: 108px;
+    padding: 3px 8px;
+    font-size: 0.72rem;
   }
   .ad-topbar-view-label,
   .ad-cmd-kbd {
     display: none;
   }
   .ad-main {
-    padding: var(--ad-s-4) var(--ad-s-3);
+    padding: var(--ad-s-3) var(--ad-s-3);
+  }
+}
+
+@media (max-width: 420px) {
+  .ad-connection-pill {
+    max-width: 88px;
   }
 }

@@ -403,8 +403,38 @@
   cursor: pointer;
 }
 
-@media (max-width: 720px) {
+.ad-publish-drawer,
+.ad-studio-dialog {
+  max-height: 100dvh;
+  overscroll-behavior: contain;
+}
+
+.ad-diff,
+.ad-drawer-fm-pre {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 767px) {
   .ad-publish-drawer {
     width: 100vw;
+    max-width: 100vw;
+  }
+  .ad-studio-dialog {
+    width: calc(100vw - 16px);
+    max-inline-size: calc(100vw - 16px);
+    max-height: calc(100dvh - 24px);
+  }
+  .ad-drawer-field input,
+  .ad-drawer-field select,
+  .ad-drawer-field textarea,
+  .ad-prov-control__field input,
+  .ad-prov-control__field select,
+  .ad-commit-dialog__message {
+    font-size: max(1rem, 16px);
+    min-height: 44px;
+  }
+  .ad-studio-dialog__foot {
+    padding: var(--ad-s-2) var(--ad-s-3);
   }
 }

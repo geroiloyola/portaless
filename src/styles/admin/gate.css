@@ -238,3 +238,31 @@
   color: var(--ad-ink-2, var(--portaless-muted, #4A4239));
   line-height: 1.5;
 }
+
+.ag-panel .github-guide code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+@media (max-width: 639px) {
+  .ag-panel {
+    margin: 0.5rem auto 1.5rem;
+    padding: 1rem;
+    border-radius: var(--ad-r-md, 12px);
+  }
+  .ag-tabs {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+  .ag-tab {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ag-field input {
+    font-size: max(1rem, 16px);
+  }
+  .ag-actions .ag-btn {
+    flex: 1 1 100%;
+  }
+}

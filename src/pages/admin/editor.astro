@@ -28,12 +28,12 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
         <div class="ad-studio-toolbar__left">
           <h1 class="sr-only">Editor Visual</h1>
           <span id="editor-slug-label" class="ad-chip"></span>
-          <span class="ad-chip">
+          <span class="ad-chip ad-desktop-only">
             Publica en <code>/pages/&lt;slug&gt;</code> · <a href="/admin/publish">GitHub Pages</a>
           </span>
         </div>
 
-        <div class="ad-studio-toolbar__center">
+        <div class="ad-studio-toolbar__center ad-desktop-only">
           <div
             class="ad-segmented"
             role="radiogroup"
@@ -82,13 +82,20 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
         <div class="ad-studio-toolbar__right">
           <button
             type="button"
+            id="btn-mobile-preview"
+            class="ad-btn ad-btn--ghost ad-mobile-only"
+          >
+            {ADMIN_COPY.studio.mobilePreviewLabel}
+          </button>
+          <button
+            type="button"
             id="btn-publish-drawer"
             class="ad-btn ad-btn--ghost"
             aria-expanded="false"
           >
             {ADMIN_COPY.studio.drawerToggle}
           </button>
-          <button type="button" id="btn-export" class="ad-btn ad-btn--ghost">Exportar JSON</button>
+          <button type="button" id="btn-export" class="ad-btn ad-btn--ghost ad-desktop-only">Exportar JSON</button>
           <SaveStatus buttonId="btn-save" statusId="editor-save-status" initialLabel="Publicar" />
         </div>
       </div>
@@ -161,6 +168,10 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
   const saveBtnLabel = saveBtn.querySelector<HTMLElement>("[data-save-btn-label]");
   const statePillEl = document.querySelector<HTMLElement>("[data-editor-state-pill]");
   const drawerToggleBtn = document.getElementById("btn-publish-drawer") as HTMLButtonElement;
+  const mobilePreviewBtn = document.getElementById("btn-mobile-preview") as HTMLButtonElement | null;
+  mobilePreviewBtn?.addEventListener("click", () => {
+    studioHandle?.openMobilePreview();
+  });
   const drawerEl = studioShell.querySelector<HTMLElement>("[data-publish-drawer]")!;
   const drawerCloseBtn = drawerEl.querySelector<HTMLButtonElement>("[data-drawer-close]")!;
   const drawerSlugInput = drawerEl.querySelector<HTMLInputElement>("[data-drawer-slug]")!;

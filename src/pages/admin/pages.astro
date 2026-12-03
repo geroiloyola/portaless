@@ -44,12 +44,14 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
     Aún no hay páginas. Crea una en el Editor Visual y publicala.
   </p>
 
-  <table id="pm-table" class="pm-table" hidden>
-    <thead>
-      <tr><th>Título</th><th>Slug</th><th>Estado</th><th class="pm-actions-col">Acciones</th></tr>
-    </thead>
-    <tbody id="pm-tbody"></tbody>
-  </table>
+  <div class="pm-table-wrap">
+    <table id="pm-table" class="pm-table" hidden>
+      <thead>
+        <tr><th>Título</th><th>Slug</th><th>Estado</th><th class="pm-actions-col">Acciones</th></tr>
+      </thead>
+      <tbody id="pm-tbody"></tbody>
+    </table>
+  </div>
 
   <section id="pm-proposals" class="pm-proposals" hidden aria-labelledby="pm-proposals-title">
     <h2 id="pm-proposals-title">Propuestas de publicación</h2>
@@ -63,19 +65,22 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
     .pm-open-form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
     .pm-open-form input {
       padding: 8px 10px; border: 1px solid var(--portaless-border); border-radius: 8px;
-      background: var(--portaless-bg); color: var(--portaless-fg); font-size: 0.9rem; font-family: inherit;
-      min-width: 200px;
+      background: var(--portaless-bg); color: var(--portaless-fg); font-size: max(1rem, 16px); font-family: inherit;
+      flex: 1 1 200px; min-width: 0; min-height: 44px;
     }
     .pm-primary-btn {
-      border: none; background: var(--portaless-accent); color: #261C15;
+      border: none; background: var(--portaless-accent); color: #261C15; min-height: 44px;
       padding: 8px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.9rem;
+      display: inline-flex; align-items: center; justify-content: center;
     }
     .pm-secondary-btn {
-      padding: 8px 16px; border: 1px solid var(--portaless-border); border-radius: 8px;
+      padding: 8px 16px; border: 1px solid var(--portaless-border); border-radius: 8px; min-height: 44px;
       color: var(--portaless-fg); font-size: 0.9rem; text-decoration: none;
+      display: inline-flex; align-items: center; justify-content: center;
     }
     .pm-loading, .pm-empty { color: var(--portaless-muted); font-size: 0.9rem; }
     .pm-load-error { color: var(--danger-fg, #B3372C); font-size: 0.9rem; }
+    .pm-table-wrap { max-inline-size: 100%; overflow-x: auto; }
     .pm-table {
       width: 100%; max-width: 760px; border-collapse: collapse;
       border: 1px solid var(--portaless-border); border-radius: 12px; overflow: hidden;
