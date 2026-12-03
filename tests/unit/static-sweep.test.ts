@@ -132,7 +132,7 @@ function assertCleanLinks(distDir: string, pages: Page[]): void {
 
 const hasDemoFixtures =
   existsSync(join(root, "docs/first-steps.md")) &&
-  existsSync(join(root, "site-profiles/demo"));
+  existsSync(join(root, "docs/VISION.md"));
 
 let demoPages: Page[] = [];
 let starterPages: Page[] = [];
