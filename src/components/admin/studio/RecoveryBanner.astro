@@ -1,0 +1,72 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+import DiffView from "./DiffView.astro";
+---
+<div class="ad-recovery-stack">
+  <div
+    class="ad-recovery-banner ad-recovery-banner--offline"
+    role="status"
+    aria-live="polite"
+    data-offline-banner
+    hidden
+  >
+    <span class="ad-recovery-banner__text">{ADMIN_COPY.studio.offlineBanner}</span>
+    <button type="button" class="ad-btn ad-btn--ghost" data-offline-retry>
+      {ADMIN_COPY.studio.retryLabel}
+    </button>
+  </div>
+
+  <div
+    class="ad-recovery-banner ad-recovery-banner--draft"
+    role="status"
+    aria-live="polite"
+    data-draft-recovery-banner
+    hidden
+  >
+    <span class="ad-recovery-banner__text" data-draft-recovery-text>
+      {ADMIN_COPY.studio.draftRecoveryTitle}
+    </span>
+    <div class="ad-recovery-banner__actions">
+      <button type="button" class="ad-btn ad-btn--primary" data-draft-recover>
+        {ADMIN_COPY.studio.draftRecover}
+      </button>
+      <button type="button" class="ad-btn ad-btn--ghost" data-draft-compare>
+        {ADMIN_COPY.studio.draftCompare}
+      </button>
+      <button type="button" class="ad-btn ad-btn--ghost" data-draft-discard>
+        {ADMIN_COPY.studio.draftDiscard}
+      </button>
+    </div>
+    <div class="ad-recovery-banner__diff" data-draft-compare-panel hidden>
+      <DiffView label="Diferencias del borrador local" />
+    </div>
+  </div>
+</div>
+
+<dialog
+  class="ad-studio-dialog ad-unsaved-dialog"
+  data-unsaved-dialog
+  aria-labelledby="ad-unsaved-dialog-title"
+>
+  <header class="ad-studio-dialog__head">
+    <h2 id="ad-unsaved-dialog-title" class="ad-studio-dialog__title">
+      {ADMIN_COPY.studio.unsavedTitle}
+    </h2>
+  </header>
+  <div class="ad-studio-dialog__body">
+    <p class="ad-studio-dialog__meta">{ADMIN_COPY.studio.unsavedBody}</p>
+  </div>
+  <footer class="ad-studio-dialog__foot">
+    <button type="button" class="ad-btn ad-btn--ghost" data-unsaved-stay>
+      {ADMIN_COPY.studio.unsavedStay}
+    </button>
+    <div class="ad-studio-dialog__actions">
+      <button type="button" class="ad-btn ad-btn--ghost" data-unsaved-discard>
+        {ADMIN_COPY.studio.unsavedDiscard}
+      </button>
+      <button type="button" class="ad-btn ad-btn--primary" data-unsaved-save>
+        {ADMIN_COPY.studio.unsavedSaveAndLeave}
+      </button>
+    </div>
+  </footer>
+</dialog>

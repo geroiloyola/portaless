@@ -1,8 +1,15 @@
 ---
 import "../../styles/admin/studio.css";
+import "../../styles/admin/studio-drawer.css";
 import "@portaless/visual-elements/elements.css";
 import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
+import PublishDrawer from "../../components/admin/studio/PublishDrawer.astro";
+import CommitDialog from "../../components/admin/studio/CommitDialog.astro";
+import ConflictDialog from "../../components/admin/studio/ConflictDialog.astro";
+import RecoveryBanner from "../../components/admin/studio/RecoveryBanner.astro";
+import SaveStatus from "../../components/admin/studio/SaveStatus.astro";
+import { ADMIN_COPY } from "../../lib/admin/copy.es";
 import { ECOSYSTEM_THEME } from "../../lib/ecosystem-theme";
 
 const rawBase = import.meta.env.BASE_URL ?? "/";
@@ -73,15 +80,28 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
         </div>
 
         <div class="ad-studio-toolbar__right">
+          <button
+            type="button"
+            id="btn-publish-drawer"
+            class="ad-btn ad-btn--ghost"
+            aria-expanded="false"
+          >
+            {ADMIN_COPY.studio.drawerToggle}
+          </button>
           <button type="button" id="btn-export" class="ad-btn ad-btn--ghost">Exportar JSON</button>
-          <button type="button" id="btn-save" class="ad-btn ad-btn--primary">Publicar</button>
+          <SaveStatus buttonId="btn-save" statusId="editor-save-status" initialLabel="Publicar" />
         </div>
       </div>
 
+      <RecoveryBanner />
+
       <div id="editor-loading" class="ag-checking">Cargando Estudio Visual…</div>
       <div id="editor-load-error" class="ag-error" role="alert" hidden></div>
-      <div id="editor-save-status" class="ag-status editor-save-status" role="status" hidden></div>
       <div id="editor-root" hidden></div>
+
+      <PublishDrawer idPrefix="editor-drawer" scope="page" />
+      <CommitDialog />
+      <ConflictDialog />
     </div>
   </AdminAuthGate>
 </AdminShell>
@@ -92,9 +112,37 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
   import type { PageStore } from "@portaless/visual-elements/page-store";
   import { ROUTES } from "../../lib/routes";
   import { adminRuntime } from "../../lib/admin-runtime";
+  import { getCapabilities, type AdminMode } from "../../lib/admin-capabilities";
+  import { ADMIN_COPY } from "../../lib/admin/copy.es";
+  import { EditorStateMachine, type EditorState } from "../../lib/admin/editor-state";
+  import {
+    buildDraftKey,
+    createDebouncedDraftSaver,
+    loadDraft,
+    removeDraft,
+    saveDraft,
+  } from "../../lib/admin/draft-store";
+  import { buildCommitMessage, ensureProvenanceTrailer } from "../../lib/admin/commit-message";
+  import { computeLineDiff } from "../../lib/admin/line-diff";
+  import {
+    markAsReviewed,
+    normalizeProvenanceUiState,
+    requiresAutoPublishConfirmation,
+    setProvenanceDisplay,
+    toFrontmatterProvenance,
+    type ProvenanceUiState,
+  } from "../../lib/admin/provenance-ui";
+  import {
+    installSidebarNavGuard,
+    openCommitDialog,
+    openConflictDialog,
+    openUnsavedNavDialog,
+    renderDiffInto,
+  } from "../../lib/admin/studio-dialogs";
   import {
     commitTextFile,
     deleteFile,
+    GitHubConflictError,
     listDirectory,
     readGitHubSession,
     readTextFile,
@@ -110,6 +158,41 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
   const saveStatusEl = document.getElementById("editor-save-status")!;
   const exportBtn = document.getElementById("btn-export") as HTMLButtonElement;
   const saveBtn = document.getElementById("btn-save") as HTMLButtonElement;
+  const saveBtnLabel = saveBtn.querySelector<HTMLElement>("[data-save-btn-label]");
+  const statePillEl = document.querySelector<HTMLElement>("[data-editor-state-pill]");
+  const drawerToggleBtn = document.getElementById("btn-publish-drawer") as HTMLButtonElement;
+  const drawerEl = studioShell.querySelector<HTMLElement>("[data-publish-drawer]")!;
+  const drawerCloseBtn = drawerEl.querySelector<HTMLButtonElement>("[data-drawer-close]")!;
+  const drawerSlugInput = drawerEl.querySelector<HTMLInputElement>("[data-drawer-slug]")!;
+  const drawerDescInput = drawerEl.querySelector<HTMLTextAreaElement>("[data-drawer-description]")!;
+  const drawerStatusSelect = drawerEl.querySelector<HTMLSelectElement>("[data-drawer-status]")!;
+  const drawerPublishAtInput = drawerEl.querySelector<HTMLInputElement>("[data-drawer-publish-at]")!;
+  const drawerClearScheduleBtn = drawerEl.querySelector<HTMLButtonElement>("[data-drawer-clear-schedule]")!;
+  const drawerScheduleNote = drawerEl.querySelector<HTMLElement>("[data-drawer-schedule-note]")!;
+  const drawerFmPreview = drawerEl.querySelector<HTMLElement>("[data-drawer-frontmatter-preview]")!;
+  const provTypeSelect = drawerEl.querySelector<HTMLSelectElement>("[data-prov-type]")!;
+  const provMarkReviewedBtn = drawerEl.querySelector<HTMLButtonElement>("[data-prov-mark-reviewed]")!;
+  const provReviewedAtEl = drawerEl.querySelector<HTMLElement>("[data-prov-reviewed-at]")!;
+  const provAgentNameInput = drawerEl.querySelector<HTMLInputElement>("[data-prov-agent-name]")!;
+  const provAgentRuntimeInput = drawerEl.querySelector<HTMLInputElement>("[data-prov-agent-runtime]")!;
+  const provGeneratedAtInput = drawerEl.querySelector<HTMLInputElement>("[data-prov-generated-at]")!;
+  const provDisplayInput = drawerEl.querySelector<HTMLInputElement>("[data-prov-display]")!;
+  const provAutoBox = drawerEl.querySelector<HTMLElement>("[data-prov-auto-confirm-box]")!;
+  const provAutoConfirmInput = drawerEl.querySelector<HTMLInputElement>("[data-prov-auto-confirm]")!;
+
+  const offlineBannerEl = studioShell.querySelector<HTMLElement>("[data-offline-banner]")!;
+  const offlineRetryBtn = studioShell.querySelector<HTMLButtonElement>("[data-offline-retry]")!;
+  const draftBannerEl = studioShell.querySelector<HTMLElement>("[data-draft-recovery-banner]")!;
+  const draftRecoverBtn = studioShell.querySelector<HTMLButtonElement>("[data-draft-recover]")!;
+  const draftCompareBtn = studioShell.querySelector<HTMLButtonElement>("[data-draft-compare]")!;
+  const draftDiscardBtn = studioShell.querySelector<HTMLButtonElement>("[data-draft-discard]")!;
+  const draftComparePanel = studioShell.querySelector<HTMLElement>("[data-draft-compare-panel]")!;
+  const draftDiffHost = draftComparePanel.querySelector<HTMLElement>("[data-diff-view]")!;
+
+  const commitDialogEl = studioShell.querySelector<HTMLDialogElement>("[data-commit-dialog]")!;
+  const conflictDialogEl = studioShell.querySelector<HTMLDialogElement>("[data-conflict-dialog]")!;
+  const unsavedDialogEl = studioShell.querySelector<HTMLDialogElement>("[data-unsaved-dialog]")!;
+
   const canvasThemeBtn = document.querySelector<HTMLButtonElement>("[data-canvas-theme-toggle]")!;
   const viewportBtns = Array.from(
     document.querySelectorAll<HTMLButtonElement>("[data-viewport-choice]")
@@ -121,8 +204,29 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
   const themePackParam = params.get("theme")?.replace(/[^a-z0-9-]/gi, "");
   const activeThemePack = themePackParam || studioShell.dataset.ecosystemTheme || "portaless-nocturno";
 
+  class NodeConflictError extends Error {
+    constructor(
+      public readonly status: number,
+      public readonly remoteText: string | null,
+      public readonly remoteEtag: string | null,
+      message: string
+    ) {
+      super(message);
+      this.name = "NodeConflictError";
+    }
+  }
+
   class HttpPageStore implements PageStore {
     private revisions = new Map<string, string>();
+
+    getRevision(pageSlug: string): string | null {
+      return this.revisions.get(pageSlug) ?? null;
+    }
+
+    setRevision(pageSlug: string, rev: string | null): void {
+      if (rev) this.revisions.set(pageSlug, rev);
+      else this.revisions.delete(pageSlug);
+    }
 
     async load(pageSlug: string): Promise<PageLayout | null> {
       const runtime = await adminRuntime();
@@ -156,6 +260,28 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       if (res.status === 401) {
         window.location.href = "/admin/login?error=1";
         throw new Error("No autenticado.");
+      }
+      if (res.status === 409 || res.status === 412) {
+        let remoteText: string | null = null;
+        let remoteEtag: string | null = null;
+        try {
+          const remoteRes = await fetch(`/admin/pages/${encodeURIComponent(layout.slug)}`, {
+            credentials: "same-origin",
+          });
+          if (remoteRes.ok) {
+            remoteEtag = remoteRes.headers.get("etag")?.replace(/^W\//, "").replace(/^"|"$/g, "") ?? null;
+            const remoteJson = await remoteRes.json();
+            remoteText = `${JSON.stringify(remoteJson, null, 2)}\n`;
+          }
+        } catch {
+          // ignore secondary fetch error
+        }
+        throw new NodeConflictError(
+          res.status,
+          remoteText,
+          remoteEtag,
+          "La página cambió en el servidor desde tu última lectura."
+        );
       }
       if (!res.ok) {
         let message = `HTTP ${res.status}`;
@@ -196,13 +322,23 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
   class GitHubPageStore implements PageStore {
     private shas = new Map<string, string>();
     public lastCommitUrl = "";
+    public pendingCommitMessage = "";
 
-    constructor(private readonly cfg: GitHubSessionConfig) {}
+    constructor(public readonly cfg: GitHubSessionConfig) {}
 
-    private pathFor(pageSlug: string): string {
+    pathFor(pageSlug: string): string {
       return pageSlug === "home"
         ? `site-profiles/${this.cfg.profile}/home.json`
         : `site-profiles/${this.cfg.profile}/pages/${pageSlug}.json`;
+    }
+
+    getSha(pageSlug: string): string | null {
+      return this.shas.get(pageSlug) ?? null;
+    }
+
+    setSha(pageSlug: string, sha: string | null): void {
+      if (sha) this.shas.set(pageSlug, sha);
+      else this.shas.delete(pageSlug);
     }
 
     async load(pageSlug: string): Promise<PageLayout | null> {
@@ -219,15 +355,18 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
         const existing = await readTextFile(this.cfg, filePath);
         if (existing) sha = existing.sha;
       }
+      const message =
+        this.pendingCommitMessage || `docs(page): update ${layout.slug} via Portaless Studio`;
       const res = await commitTextFile(
         this.cfg,
         filePath,
         `${JSON.stringify(layout, null, 2)}\n`,
-        `docs(page): update ${layout.slug} via Portaless Studio`,
+        message,
         sha
       );
       this.shas.set(layout.slug, res.sha);
       this.lastCommitUrl = res.commitUrl;
+      this.pendingCommitMessage = "";
       return layout;
     }
 
@@ -288,18 +427,217 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     };
   }
 
+  const editorState = new EditorStateMachine({ initialState: "loading" });
+  const draftSaver = createDebouncedDraftSaver(2000);
+
+  let studioHandle: VisualStudioHandle | null = null;
+  let activeGitHubStore: GitHubPageStore | null = null;
+  let activeHttpStore: HttpPageStore | null = null;
+  let activeMode: AdminMode = "node";
+  let canvasTheme: "light" | "dark" = "light";
+  let lastSavedText = "";
+  let pendingOfflineSave = false;
+  let provState: ProvenanceUiState = normalizeProvenanceUiState(null);
+  let drawerPublishAt = "";
+  let currentLayoutSnapshot: PageLayout | null = null;
+  let pendingRecoveredLayout: PageLayout | null = null;
+
+  function currentDraftKey(): string {
+    return buildDraftKey(activeGitHubStore ? "github" : "node", "page", slug);
+  }
+
+  function getBaseShaOrEtag(): string | null {
+    if (activeGitHubStore) return activeGitHubStore.getSha(slug);
+    if (activeHttpStore) return activeHttpStore.getRevision(slug);
+    return null;
+  }
+
+  function renderStatePill(state: EditorState): void {
+    if (!statePillEl) return;
+    statePillEl.dataset.state = state;
+    statePillEl.textContent = ADMIN_COPY.studio.stateLabels[state];
+  }
+
+  editorState.subscribe((state) => {
+    renderStatePill(state);
+    saveBtn.dataset.state = state === "saving" ? "saving" : "idle";
+  });
+
+  function setSaveButtonLabel(text: string): void {
+    if (saveBtnLabel) saveBtnLabel.textContent = text;
+    else saveBtn.textContent = text;
+  }
+
+  function syncProvenanceChips(): void {
+    for (const slot of drawerEl.querySelectorAll<HTMLElement>("[data-prov-chip-slot]")) {
+      slot.hidden = slot.dataset.provChipSlot !== provState.type;
+    }
+    const targetStatus = (drawerStatusSelect.value || "draft") as "draft" | "published" | "private";
+    provAutoBox.hidden = !requiresAutoPublishConfirmation(provState, targetStatus);
+    if (provState.reviewedAt) {
+      provReviewedAtEl.hidden = false;
+      provReviewedAtEl.textContent = `Revisada: ${provState.reviewedAt.slice(0, 19).replace("T", " ")} UTC`;
+    } else {
+      provReviewedAtEl.hidden = true;
+    }
+  }
+
+  function buildSerializedPage(): string {
+    const base = studioHandle
+      ? (JSON.parse(studioHandle.exportJSON()) as PageLayout & Record<string, unknown>)
+      : ({ ...(currentLayoutSnapshot ?? emptyPageLayout(slug)) } as PageLayout & Record<string, unknown>);
+    if (drawerDescInput.value !== (base.description ?? "")) {
+      base.description = drawerDescInput.value;
+    }
+    if (drawerStatusSelect.value) {
+      base.status = drawerStatusSelect.value as PageLayout["status"];
+    }
+    if (drawerPublishAt) {
+      base.publishAt = drawerPublishAt;
+    } else {
+      delete base.publishAt;
+    }
+    base.provenance = toFrontmatterProvenance(provState);
+    return `${JSON.stringify(base, null, 2)}\n`;
+  }
+
+  function updateFrontmatterPreview(): void {
+    const prov = toFrontmatterProvenance(provState);
+    const previewLines = [
+      `slug: "${slug}"`,
+      `status: "${drawerStatusSelect.value || "draft"}"`,
+      ...(drawerPublishAt ? [`publishAt: "${drawerPublishAt}"`] : []),
+      "provenance:",
+      `  type: "${prov.type}"`,
+      ...(prov.agentName ? [`  agentName: "${prov.agentName}"`] : []),
+      ...(prov.agentRuntime ? [`  agentRuntime: "${prov.agentRuntime}"`] : []),
+      ...(prov.generatedAt ? [`  generatedAt: "${prov.generatedAt}"`] : []),
+      ...(prov.reviewedAt ? [`  reviewedAt: "${prov.reviewedAt}"`] : []),
+      `  display: ${prov.display !== false}`,
+    ];
+    drawerFmPreview.textContent = previewLines.join("\n");
+  }
+
+  function syncDrawerFromLayout(layout: PageLayout): void {
+    const extended = layout as PageLayout & {
+      publishAt?: string;
+      provenance?: import("../../lib/publications").PublicationProvenance & { reviewedAt?: string };
+    };
+    currentLayoutSnapshot = layout;
+    drawerSlugInput.value = layout.slug;
+    drawerDescInput.value = layout.description ?? "";
+    drawerStatusSelect.value = layout.status ?? "published";
+    drawerPublishAt = extended.publishAt ?? "";
+    drawerPublishAtInput.value = drawerPublishAt ? drawerPublishAt.slice(0, 16) : "";
+    provState = normalizeProvenanceUiState(extended.provenance ?? null);
+    provTypeSelect.value = provState.type;
+    provAgentNameInput.value = provState.agentName ?? "";
+    provAgentRuntimeInput.value = provState.agentRuntime ?? "";
+    provGeneratedAtInput.value = provState.generatedAt ?? "";
+    provDisplayInput.checked = provState.display;
+    provAutoConfirmInput.checked = false;
+
+    const caps = getCapabilities(activeMode);
+    drawerScheduleNote.textContent = caps.has("publish-node")
+      ? ADMIN_COPY.studio.scheduleNodeNote
+      : ADMIN_COPY.studio.scheduleGithubNote;
+
+    syncProvenanceChips();
+    updateFrontmatterPreview();
+  }
+
+  function toggleDrawer(force?: boolean): void {
+    const nextOpen = force !== undefined ? force : drawerEl.hidden;
+    drawerEl.hidden = !nextOpen;
+    drawerToggleBtn.setAttribute("aria-expanded", String(nextOpen));
+    drawerToggleBtn.textContent = nextOpen
+      ? ADMIN_COPY.studio.drawerToggleClose
+      : ADMIN_COPY.studio.drawerToggle;
+  }
+
+  drawerToggleBtn.addEventListener("click", () => toggleDrawer());
+  drawerCloseBtn.addEventListener("click", () => toggleDrawer(false));
+
+  window.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      toggleDrawer();
+    } else if (event.key === "Escape" && !drawerEl.hidden) {
+      toggleDrawer(false);
+    }
+  });
+
+  function onContentMutated(): void {
+    const serialized = buildSerializedPage();
+    editorState.updateContent(serialized);
+    updateFrontmatterPreview();
+    if (editorState.isDirty()) {
+      draftSaver.schedule(currentDraftKey(), {
+        pageLayout: JSON.parse(serialized),
+        baseShaOrEtag: getBaseShaOrEtag(),
+      });
+    } else {
+      draftSaver.cancel();
+      removeDraft(currentDraftKey());
+    }
+  }
+
+  drawerDescInput.addEventListener("input", onContentMutated);
+  drawerStatusSelect.addEventListener("change", () => {
+    syncProvenanceChips();
+    onContentMutated();
+  });
+  drawerPublishAtInput.addEventListener("change", () => {
+    const raw = drawerPublishAtInput.value.trim();
+    drawerPublishAt = raw ? new Date(raw).toISOString() : "";
+    onContentMutated();
+  });
+  drawerClearScheduleBtn.addEventListener("click", () => {
+    drawerPublishAtInput.value = "";
+    drawerPublishAt = "";
+    onContentMutated();
+  });
+  provTypeSelect.addEventListener("change", () => {
+    provState = {
+      ...provState,
+      type: provTypeSelect.value as ProvenanceUiState["type"],
+    };
+    provAutoConfirmInput.checked = false;
+    syncProvenanceChips();
+    onContentMutated();
+  });
+  provMarkReviewedBtn.addEventListener("click", () => {
+    provState = markAsReviewed(provState);
+    provTypeSelect.value = provState.type;
+    provAutoConfirmInput.checked = false;
+    syncProvenanceChips();
+    onContentMutated();
+  });
+  provAgentNameInput.addEventListener("input", () => {
+    provState = { ...provState, agentName: provAgentNameInput.value.trim() || undefined };
+    onContentMutated();
+  });
+  provAgentRuntimeInput.addEventListener("input", () => {
+    provState = { ...provState, agentRuntime: provAgentRuntimeInput.value.trim() || undefined };
+    onContentMutated();
+  });
+  provGeneratedAtInput.addEventListener("input", () => {
+    provState = { ...provState, generatedAt: provGeneratedAtInput.value.trim() || undefined };
+    onContentMutated();
+  });
+  provDisplayInput.addEventListener("change", () => {
+    provState = setProvenanceDisplay(provState, provDisplayInput.checked);
+    onContentMutated();
+  });
+
   function showSaveStatus(kind: "ok" | "error", message: string): void {
     saveStatusEl.hidden = false;
     saveStatusEl.className = `ag-status editor-save-status ${kind}`;
     saveStatusEl.textContent = message;
     window.setTimeout(() => {
       saveStatusEl.hidden = true;
-    }, 5000);
+    }, 6000);
   }
-
-  let studioHandle: VisualStudioHandle | null = null;
-  let activeGitHubStore: GitHubPageStore | null = null;
-  let canvasTheme: "light" | "dark" = "light";
 
   for (const btn of viewportBtns) {
     btn.addEventListener("click", () => {
@@ -318,15 +656,57 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     studioHandle?.setCanvasTheme(canvasTheme);
   });
 
-  async function bootStudio(): Promise<void> {
+  function mountEditorWithLayout(layout: PageLayout, store: PageStore): void {
     if (studioHandle) {
       studioHandle.destroy();
       studioHandle = null;
     }
 
+    slugLabelEl.textContent = isHome
+      ? `Portada (/) — ${layout.title}`
+      : `/${layout.slug} — ${layout.title}`;
+
+    const syncSaveLabel = (status: PageLayout["status"]) => {
+      setSaveButtonLabel(
+        status === "private"
+          ? "Guardar privado"
+          : status === "draft"
+            ? "Guardar borrador"
+            : isHome
+              ? "Publicar portada (/)"
+              : "Guardar y publicar"
+      );
+      if (status && drawerStatusSelect.value !== status) {
+        drawerStatusSelect.value = status;
+        syncProvenanceChips();
+      }
+    };
+    syncSaveLabel(layout.status);
+    syncDrawerFromLayout(layout);
+
+    studioHandle = mountVisualStudio(rootEl, {
+      initialPage: layout,
+      store,
+      themePack: activeThemePack,
+      initialCanvasTheme: canvasTheme,
+      onChange: (nextLayout) => {
+        currentLayoutSnapshot = nextLayout;
+        slugLabelEl.textContent = isHome
+          ? `Portada (/) — ${nextLayout.title}`
+          : `/${nextLayout.slug} — ${nextLayout.title}`;
+        onContentMutated();
+      },
+      onStatusChange: syncSaveLabel,
+    });
+  }
+
+  async function bootStudio(): Promise<void> {
+    editorState.setState("loading");
     const ghSession = readGitHubSession();
     const store: PageStore = ghSession ? new GitHubPageStore(ghSession) : new HttpPageStore();
     activeGitHubStore = ghSession ? (store as GitHubPageStore) : null;
+    activeHttpStore = ghSession ? null : (store as HttpPageStore);
+    activeMode = ghSession ? "github" : "node";
 
     let initialPage: PageLayout;
     try {
@@ -337,6 +717,7 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       loadingEl.hidden = true;
       errorEl.hidden = false;
       errorEl.textContent = `Error al cargar el editor: ${msg}`;
+      editorState.markError(msg);
       return;
     }
 
@@ -345,43 +726,144 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     toolbarEl.hidden = false;
     rootEl.hidden = false;
 
-    slugLabelEl.textContent = isHome
-      ? `Portada (/) — ${initialPage.title}`
-      : `/${initialPage.slug} — ${initialPage.title}`;
+    mountEditorWithLayout(initialPage, store);
+    lastSavedText = buildSerializedPage();
+    editorState.setBaseline(
+      lastSavedText,
+      initialPage.root.length === 0 ? "empty" : "clean"
+    );
 
-    const syncSaveLabel = (status: PageLayout["status"]) => {
-      saveBtn.textContent =
-        status === "private"
-          ? "Guardar privado"
-          : status === "draft"
-            ? "Guardar borrador"
-            : isHome
-              ? "Publicar portada (/)"
-              : "Guardar y publicar";
-    };
-    syncSaveLabel(initialPage.status);
-
-    studioHandle = mountVisualStudio(rootEl, {
-      initialPage,
-      store,
-      themePack: activeThemePack,
-      initialCanvasTheme: canvasTheme,
-      onChange: (layout) => {
-        slugLabelEl.textContent = isHome
-          ? `Portada (/) — ${layout.title}`
-          : `/${layout.slug} — ${layout.title}`;
-      },
-      onStatusChange: syncSaveLabel,
-    });
+    // Check for unsynced local draft
+    const draft = loadDraft(currentDraftKey());
+    if (draft?.pageLayout && typeof draft.pageLayout === "object") {
+      const draftText = `${JSON.stringify(draft.pageLayout, null, 2)}\n`;
+      if (draftText !== lastSavedText) {
+        pendingRecoveredLayout = draft.pageLayout as PageLayout;
+        draftBannerEl.hidden = false;
+      }
+    }
   }
 
-  saveBtn.addEventListener("click", async () => {
-    if (!studioHandle) return;
+  draftRecoverBtn.addEventListener("click", () => {
+    if (!pendingRecoveredLayout) return;
+    const store: PageStore = activeGitHubStore ?? activeHttpStore!;
+    mountEditorWithLayout(pendingRecoveredLayout, store);
+    draftBannerEl.hidden = true;
+    draftComparePanel.hidden = true;
+    onContentMutated();
+  });
+
+  draftCompareBtn.addEventListener("click", () => {
+    if (!pendingRecoveredLayout) return;
+    const draftText = `${JSON.stringify(pendingRecoveredLayout, null, 2)}\n`;
+    renderDiffInto(draftDiffHost, computeLineDiff(lastSavedText, draftText));
+    draftComparePanel.hidden = !draftComparePanel.hidden;
+  });
+
+  draftDiscardBtn.addEventListener("click", () => {
+    pendingRecoveredLayout = null;
+    removeDraft(currentDraftKey());
+    draftBannerEl.hidden = true;
+    draftComparePanel.hidden = true;
+  });
+
+  window.addEventListener("offline", () => {
+    offlineBannerEl.hidden = false;
+    editorState.markOffline();
+  });
+
+  window.addEventListener("online", () => {
+    offlineBannerEl.hidden = true;
+    if (pendingOfflineSave) {
+      pendingOfflineSave = false;
+      void executeSave();
+    } else if (editorState.getState() === "offline") {
+      editorState.setState(editorState.isDirty() ? "dirty" : "clean");
+    }
+  });
+
+  offlineRetryBtn.addEventListener("click", () => {
+    if (navigator.onLine) {
+      offlineBannerEl.hidden = true;
+      void executeSave();
+    }
+  });
+
+  async function executeSave(skipCommitConfirm = false): Promise<boolean> {
+    if (!studioHandle) return false;
+
+    const targetStatus = (drawerStatusSelect.value || "published") as "draft" | "published" | "private";
+    if (requiresAutoPublishConfirmation(provState, targetStatus) && !provAutoConfirmInput.checked) {
+      toggleDrawer(true);
+      provAutoBox.hidden = false;
+      provAutoConfirmInput.focus();
+      showSaveStatus("error", ADMIN_COPY.studio.provenanceAutoConfirm);
+      return false;
+    }
+
+    const nextText = buildSerializedPage();
+    const nextLayout = JSON.parse(nextText) as PageLayout;
+
+    if (!navigator.onLine) {
+      pendingOfflineSave = true;
+      saveDraft(currentDraftKey(), {
+        pageLayout: nextLayout,
+        baseShaOrEtag: getBaseShaOrEtag(),
+      });
+      offlineBannerEl.hidden = false;
+      editorState.markOffline();
+      return false;
+    }
+
+    if (activeGitHubStore && !skipCommitConfirm) {
+      const initialMsg = buildCommitMessage({
+        scope: "page",
+        action: activeGitHubStore.getSha(slug) ? "update" : "create",
+        title: nextLayout.title || slug,
+        slug,
+        provenanceType: provState.type,
+      });
+      const result = await openCommitDialog(commitDialogEl, {
+        repo: activeGitHubStore.cfg.repo,
+        branch: activeGitHubStore.cfg.branch,
+        filePath: activeGitHubStore.pathFor(slug),
+        beforeText: lastSavedText,
+        afterText: nextText,
+        initialMessage,
+        confirmLabel: ADMIN_COPY.studio.commitConfirmGithub,
+      });
+      if (!result.confirmed) return false;
+      activeGitHubStore.pendingCommitMessage = ensureProvenanceTrailer(
+        result.message,
+        provState.type
+      );
+    }
+
     saveBtn.disabled = true;
+    editorState.startSaving();
+
     try {
-      await studioHandle.save();
-      const savedLayout = JSON.parse(studioHandle.exportJSON()) as PageLayout;
-      const isPublic = savedLayout.status === undefined || savedLayout.status === "published";
+      const store: PageStore = activeGitHubStore ?? activeHttpStore!;
+      if (activeGitHubStore) {
+        await activeGitHubStore.save(nextLayout);
+      } else {
+        await studioHandle.save();
+      }
+
+      lastSavedText = nextText;
+      removeDraft(currentDraftKey());
+      draftBannerEl.hidden = true;
+      offlineBannerEl.hidden = true;
+      pendingOfflineSave = false;
+
+      editorState.markSaved(lastSavedText, {
+        slug,
+        mode: activeMode,
+        shaOrEtag: getBaseShaOrEtag(),
+        provenance: toFrontmatterProvenance(provState),
+      });
+
+      const isPublic = nextLayout.status === undefined || nextLayout.status === "published";
       saveStatusEl.hidden = false;
       saveStatusEl.className = "ag-status editor-save-status ok";
       if (activeGitHubStore) {
@@ -400,7 +882,7 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
           ? isHome
             ? "Portada principal (/) guardada y publicada. "
             : "Página guardada y publicada. "
-          : savedLayout.status === "private"
+          : nextLayout.status === "private"
             ? "Contenido privado guardado. "
             : "Borrador guardado. ";
         const viewLink = document.createElement("a");
@@ -422,16 +904,92 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       window.setTimeout(() => {
         saveStatusEl.hidden = true;
       }, 12000);
+      return true;
     } catch (err) {
-      showSaveStatus("error", `Error al guardar: ${(err as Error).message}`);
+      if (err instanceof GitHubConflictError || err instanceof NodeConflictError) {
+        editorState.markConflict();
+        const remoteText = err.remoteText ?? lastSavedText;
+        const copySlug = `${slug}-copia`;
+        const filePath = activeGitHubStore ? activeGitHubStore.pathFor(slug) : `/admin/pages/${slug}`;
+        const choice = await openConflictDialog(conflictDialogEl, {
+          filePath,
+          localText: nextText,
+          remoteText,
+          copySlug,
+        });
+
+        if (choice === "copy") {
+          const copyLayout: PageLayout = { ...nextLayout, slug: copySlug };
+          if (activeGitHubStore) {
+            await activeGitHubStore.save(copyLayout);
+          } else if (activeHttpStore) {
+            await activeHttpStore.save(copyLayout);
+          }
+          showSaveStatus("ok", `Copia guardada como «${copySlug}».`);
+          editorState.markSaved(nextText, {
+            slug: copySlug,
+            mode: activeMode,
+            shaOrEtag: getBaseShaOrEtag(),
+            provenance: toFrontmatterProvenance(provState),
+          });
+          return true;
+        }
+        if (choice === "overwrite") {
+          if (err instanceof GitHubConflictError && activeGitHubStore) {
+            activeGitHubStore.setSha(slug, err.remoteSha);
+          } else if (err instanceof NodeConflictError && activeHttpStore) {
+            activeHttpStore.setRevision(slug, err.remoteEtag);
+          }
+          return executeSave(true);
+        }
+        if (choice === "remote" && err.remoteText) {
+          try {
+            const remoteLayout = JSON.parse(err.remoteText) as PageLayout;
+            const store: PageStore = activeGitHubStore ?? activeHttpStore!;
+            if (err instanceof GitHubConflictError && activeGitHubStore) {
+              activeGitHubStore.setSha(slug, err.remoteSha);
+            } else if (err instanceof NodeConflictError && activeHttpStore) {
+              activeHttpStore.setRevision(slug, err.remoteEtag);
+            }
+            mountEditorWithLayout(remoteLayout, store);
+            lastSavedText = buildSerializedPage();
+            removeDraft(currentDraftKey());
+            editorState.setBaseline(lastSavedText, "clean");
+            showSaveStatus("ok", "Versión remota cargada.");
+          } catch {
+            showSaveStatus("error", "No se pudo interpretar la versión remota.");
+          }
+        }
+        return false;
+      }
+
+      if (!navigator.onLine || (err instanceof TypeError && /fetch|network/i.test(err.message))) {
+        pendingOfflineSave = true;
+        saveDraft(currentDraftKey(), {
+          pageLayout: nextLayout,
+          baseShaOrEtag: getBaseShaOrEtag(),
+        });
+        offlineBannerEl.hidden = false;
+        editorState.markOffline();
+        return false;
+      }
+
+      const msg = (err as Error).message || "Error desconocido";
+      editorState.markError(msg);
+      showSaveStatus("error", `Error al guardar: ${msg}`);
+      return false;
     } finally {
       saveBtn.disabled = false;
     }
+  }
+
+  saveBtn.addEventListener("click", () => {
+    void executeSave();
   });
 
   exportBtn.addEventListener("click", () => {
     if (!studioHandle) return;
-    const blob = new Blob([studioHandle.exportJSON()], { type: "application/json" });
+    const blob = new Blob([buildSerializedPage()], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -439,6 +997,22 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     a.click();
     URL.revokeObjectURL(url);
   });
+
+  installSidebarNavGuard(
+    () => editorState.isDirty(),
+    async (href) => {
+      const choice = await openUnsavedNavDialog(unsavedDialogEl);
+      if (choice === "stay") return;
+      if (choice === "save") {
+        const ok = await executeSave();
+        if (!ok) return;
+      } else if (choice === "discard") {
+        removeDraft(currentDraftKey());
+        editorState.setBaseline(buildSerializedPage(), "clean");
+      }
+      window.location.href = href;
+    }
+  );
 
   let booted = false;
   function bootOnce() {

@@ -68,6 +68,19 @@ export class GitHubDirectError extends Error {
   }
 }
 
+export class GitHubConflictError extends GitHubDirectError {
+  constructor(
+    status: number,
+    public readonly path: string,
+    public readonly remoteSha: string | null,
+    public readonly remoteText: string | null,
+    message = "El archivo cambió en GitHub desde tu última lectura."
+  ) {
+    super(status, "conflict", message);
+    this.name = "GitHubConflictError";
+  }
+}
+
 export function validateGitHubRepo(repo: string): string | null {
   if (typeof repo !== "string") return null;
   const trimmed = repo.trim();
@@ -452,7 +465,43 @@ export async function commitTextFile(
     },
     fetchImpl
   );
-  if (!res.ok) await mapGitHubFailure(res, `No se pudo guardar ${safePath}`);
+  if (!res.ok) {
+    if (res.status === 409 || res.status === 422) {
+      let bodyMsg = "";
+      try {
+        const body = (await res.clone().json()) as { message?: string };
+        bodyMsg = String(body?.message || "");
+      } catch {
+        bodyMsg = "";
+      }
+      const isStaleSha =
+        res.status === 409 ||
+        /\bsha\b|does not match|wasn't supplied|already exists/i.test(bodyMsg);
+      if (isStaleSha) {
+        let remoteSha: string | null = null;
+        let remoteText: string | null = null;
+        try {
+          const remote = await readTextFile(clean, safePath, fetchImpl);
+          if (remote) {
+            remoteSha = remote.sha;
+            remoteText = remote.content;
+          }
+        } catch {
+          // Keep null remoteSha/remoteText if secondary read fails
+        }
+        throw new GitHubConflictError(
+          res.status,
+          safePath,
+          remoteSha,
+          remoteText,
+          bodyMsg
+            ? `El archivo cambió en GitHub desde tu última lectura (${bodyMsg}).`
+            : "El archivo cambió en GitHub desde tu última lectura."
+        );
+      }
+    }
+    await mapGitHubFailure(res, `No se pudo guardar ${safePath}`);
+  }
 
   const data = (await res.json()) as {
     content?: { sha?: string };

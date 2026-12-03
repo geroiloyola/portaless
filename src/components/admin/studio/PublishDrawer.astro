@@ -1,0 +1,137 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+import AdminIcon from "../icons/AdminIcon.astro";
+import ProvenanceControl from "./ProvenanceControl.astro";
+
+interface Props {
+  idPrefix?: string;
+  scope?: "page" | "publication";
+}
+
+const { idPrefix = "drawer", scope = "publication" } = Astro.props;
+---
+<aside
+  class="ad-publish-drawer"
+  role="dialog"
+  aria-modal="false"
+  aria-label={ADMIN_COPY.studio.drawerTitle}
+  data-publish-drawer
+  data-scope={scope}
+  hidden
+>
+  <header class="ad-publish-drawer__head">
+    <h2 class="ad-publish-drawer__title">{ADMIN_COPY.studio.drawerTitle}</h2>
+    <button
+      type="button"
+      class="ad-btn ad-btn--ghost ad-btn--icon"
+      data-drawer-close
+      aria-label="Cerrar panel de publicación"
+    >
+      <AdminIcon name="close" size={16} />
+    </button>
+  </header>
+
+  <div class="ad-publish-drawer__body">
+    <details class="ad-drawer-section" open>
+      <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionSummary}</summary>
+      <div class="ad-drawer-section__content">
+        <div class="ad-drawer-field">
+          <label for={`${idPrefix}-slug`}>Slug</label>
+          <input id={`${idPrefix}-slug`} type="text" data-drawer-slug readonly />
+        </div>
+        <div class="ad-drawer-field">
+          <label for={`${idPrefix}-description`}>Descripción</label>
+          <textarea
+            id={`${idPrefix}-description`}
+            rows="2"
+            maxlength="320"
+            placeholder="Breve resumen para listados y SEO"
+            data-drawer-description
+          ></textarea>
+        </div>
+        <div class="ad-drawer-field">
+          <label for={`${idPrefix}-status`}>Estado</label>
+          <select id={`${idPrefix}-status`} data-drawer-status>
+            <option value="draft">Borrador</option>
+            <option value="published">Publicada</option>
+            {scope === "page" && <option value="private">Privada</option>}
+          </select>
+        </div>
+        {scope === "publication" && (
+          <div class="ad-drawer-field">
+            <label for={`${idPrefix}-flairs`}>Flairs / Temas</label>
+            <input
+              id={`${idPrefix}-flairs`}
+              type="text"
+              placeholder="guia, apw, arquitectura"
+              data-drawer-flairs
+            />
+          </div>
+        )}
+      </div>
+    </details>
+
+    <details class="ad-drawer-section" open>
+      <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionSchedule}</summary>
+      <div class="ad-drawer-section__content">
+        <div class="ad-drawer-field">
+          <label for={`${idPrefix}-publish-at`}>Programar publicación (publishAt)</label>
+          <input id={`${idPrefix}-publish-at`} type="datetime-local" data-drawer-publish-at />
+        </div>
+        <button type="button" class="ad-btn ad-btn--ghost" data-drawer-clear-schedule>
+          Quitar programación
+        </button>
+        <p class="ad-drawer-note" data-drawer-schedule-note>
+          {ADMIN_COPY.studio.scheduleGithubNote}
+        </p>
+      </div>
+    </details>
+
+    {scope === "publication" && (
+      <details class="ad-drawer-section">
+        <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionOrigin}</summary>
+        <div class="ad-drawer-section__content">
+          <div class="ad-drawer-field">
+            <label for={`${idPrefix}-repost-kind`}>Tipo</label>
+            <select id={`${idPrefix}-repost-kind`} data-drawer-repost-kind>
+              <option value="">Publicación original</option>
+              <option value="repost">Repost</option>
+              <option value="quote">Cita / Opinión (POV)</option>
+              <option value="reply">Respuesta</option>
+              <option value="reaction">Reacción</option>
+            </select>
+          </div>
+          <div class="ad-drawer-field">
+            <label for={`${idPrefix}-repost-url`}>URL original (https://...)</label>
+            <input
+              id={`${idPrefix}-repost-url`}
+              type="url"
+              placeholder="https://verared.github.io/nota"
+              data-drawer-repost-url
+            />
+          </div>
+          <div class="ad-drawer-field">
+            <label for={`${idPrefix}-repost-author`}>Autor o sitio</label>
+            <input
+              id={`${idPrefix}-repost-author`}
+              type="text"
+              maxlength="120"
+              data-drawer-repost-author
+            />
+          </div>
+        </div>
+      </details>
+    )}
+
+    <details class="ad-drawer-section" open>
+      <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionProvenance}</summary>
+      <div class="ad-drawer-section__content">
+        <ProvenanceControl idPrefix={idPrefix} />
+        <details class="ad-drawer-fm-details">
+          <summary>{ADMIN_COPY.studio.frontmatterPreview}</summary>
+          <pre class="ad-drawer-fm-pre" data-drawer-frontmatter-preview></pre>
+        </details>
+      </div>
+    </details>
+  </div>
+</aside>

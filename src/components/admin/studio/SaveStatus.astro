@@ -1,0 +1,36 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+
+interface Props {
+  buttonId?: string;
+  statusId?: string;
+  initialLabel?: string;
+}
+
+const {
+  buttonId = "btn-save",
+  statusId = "editor-save-status",
+  initialLabel = "Publicar",
+} = Astro.props;
+---
+<div class="ad-save-cluster" data-save-cluster>
+  <span
+    class="ad-save-pill"
+    data-editor-state-pill
+    data-state="loading"
+    role="status"
+    aria-live="polite"
+  >
+    {ADMIN_COPY.studio.stateLabels.loading}
+  </span>
+  <button
+    type="button"
+    id={buttonId}
+    class="ad-btn ad-btn--primary ad-save-btn"
+    data-state="idle"
+  >
+    <span class="ad-save-btn__label" data-save-btn-label>{initialLabel}</span>
+    <span class="ad-save-btn__saving" aria-hidden="true">Guardando…</span>
+  </button>
+</div>
+<div id={statusId} class="ag-status editor-save-status" role="status" aria-live="polite" hidden></div>
