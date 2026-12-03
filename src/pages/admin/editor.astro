@@ -840,28 +840,32 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       return false;
     }
 
+    const isUnchangedNodeSave = !activeGitHubStore && !editorState.isDirty();
     const draftLayout = JSON.parse(buildSerializedPage()) as PageLayout;
-    const contentPayload = JSON.stringify({
-      title: draftLayout.title ?? "",
-      description: draftLayout.description ?? "",
-      status: draftLayout.status ?? "published",
-      root: draftLayout.root ?? [],
-    });
-    const nextContentHash = await computeContentHash(contentPayload);
-    const isMobileViewport = window.innerWidth < 768;
-    const nextApwc = await evolveApwcLineage(currentApwc, nextContentHash, {
-      domain: resolveSiteDomainForApwc(activeGitHubStore?.cfg.repo),
-      kind: "pages",
-      slug,
-      host: activeGitHubStore ? "github_pages" : "node",
-      entity: "page",
-      scope: "GL",
-      channel: activeGitHubStore
-        ? "github_direct"
-        : isMobileViewport
-          ? "mobile_editor"
-          : "web_studio",
-    });
+    let nextApwc = currentApwc;
+    if (!isUnchangedNodeSave) {
+      const contentPayload = JSON.stringify({
+        title: draftLayout.title ?? "",
+        description: draftLayout.description ?? "",
+        status: draftLayout.status ?? "published",
+        root: draftLayout.root ?? [],
+      });
+      const nextContentHash = await computeContentHash(contentPayload);
+      const isMobileViewport = window.innerWidth < 768;
+      nextApwc = await evolveApwcLineage(currentApwc, nextContentHash, {
+        domain: resolveSiteDomainForApwc(activeGitHubStore?.cfg.repo),
+        kind: "pages",
+        slug,
+        host: activeGitHubStore ? "github_pages" : "node",
+        entity: "page",
+        scope: "GL",
+        channel: activeGitHubStore
+          ? "github_direct"
+          : isMobileViewport
+            ? "mobile_editor"
+            : "web_studio",
+      });
+    }
 
     const nextText = buildSerializedPage(nextApwc);
     const nextLayout = JSON.parse(nextText) as PageLayout;
@@ -907,15 +911,19 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     try {
       if (activeGitHubStore) {
         await activeGitHubStore.save(nextLayout);
+      } else if (isUnchangedNodeSave) {
+        await studioHandle.save();
       } else if (activeHttpStore) {
         await activeHttpStore.save(nextLayout);
       } else {
         await studioHandle.save();
       }
 
-      currentApwc = nextApwc;
-      renderApwcInDrawer(drawerEl, currentApwc);
-      updateFrontmatterPreview();
+      if (!isUnchangedNodeSave) {
+        currentApwc = nextApwc;
+        renderApwcInDrawer(drawerEl, currentApwc);
+        updateFrontmatterPreview();
+      }
       lastSavedText = nextText;
       removeDraft(currentDraftKey());
       draftBannerEl.hidden = true;

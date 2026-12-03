@@ -5,12 +5,19 @@ import {
   APWC_LENGTH,
   buildVersionedSubjectDid,
   computeContentHash,
+  decodeBase58Fixed,
+  encodeBase58Fixed,
   evolveApwcLineage,
   generateApwc,
   isBase58String,
   parseApwc,
   validateApwc,
 } from "../../src/lib/apwc";
+import {
+  formatAbbreviatedHash,
+  normalizeApwcLineage,
+  resolveSiteDomainForApwc,
+} from "../../src/lib/admin/apwc-drawer-ui";
 
 const FIXED_TS = APWC_EPOCH_SECONDS + 31_536_000; // 2026-01-01T00:00:00Z
 
@@ -177,5 +184,81 @@ describe("APWC 1.0 (Air Portaless Websites Code) & Versioned Lineage", () => {
     expect(buildVersionedSubjectDid("", "pages", "home", 1, siteCode)).toBe(
       `did:apwc:${siteCode}:pages:home:v1`
     );
+    expect(buildVersionedSubjectDid("", "pages", "", 0)).toBe("did:apwc:local:pages:untitled:v1");
+  });
+
+  it("validates Base-58 encoding/decoding and rejects unknown codes or invalid inputs", async () => {
+    expect(isBase58String("")).toBe(false);
+    expect(() => encodeBase58Fixed(-1, 2)).toThrow();
+    expect(() => encodeBase58Fixed(3364, 2)).toThrow();
+    expect(() => decodeBase58Fixed("0")).toThrow();
+
+    await expect(
+      generateApwc({ host: "bad" as never, entity: "page", channel: "cli" })
+    ).rejects.toThrow();
+    await expect(
+      generateApwc({ host: "node", entity: "bad" as never, channel: "cli" })
+    ).rejects.toThrow();
+    await expect(
+      generateApwc({ host: "node", entity: "page", channel: "bad" as never })
+    ).rejects.toThrow();
+    await expect(
+      generateApwc({ host: "node", entity: "page", channel: "cli", scope: "O0" })
+    ).rejects.toThrow();
+    await expect(
+      generateApwc({ host: "node", entity: "page", channel: "cli", version: 0 })
+    ).rejects.toThrow();
+
+    expect(await validateApwc("AW1111111111GHPBESGD1")).toEqual({
+      valid: false,
+      reason: "invalid_version",
+    });
+    expect(await validateApwc("AW1111111112ZZPBESGD1")).toEqual({
+      valid: false,
+      reason: "unknown_host",
+    });
+    expect(await validateApwc("AW1111111112GHZZESGD1")).toEqual({
+      valid: false,
+      reason: "unknown_entity",
+    });
+    expect(await validateApwc("AW1111111112GHPBESZZ1")).toEqual({
+      valid: false,
+      reason: "unknown_channel",
+    });
+  });
+
+  it("normalizes APWC lineage, abbreviates hashes, and resolves site domain in drawer helpers", () => {
+    expect(normalizeApwcLineage(null)).toBeUndefined();
+    expect(normalizeApwcLineage({ code: "AW1" })).toBeUndefined();
+    expect(
+      normalizeApwcLineage({
+        code: "AW1111111113GHPBESGD1",
+        subjectDid: "did:apw:example.org:pages:home:v2",
+        version: "2",
+        parentApwc: "AW1111111112GHPBESGD1",
+        previousHash: "sha256:0000",
+        contentHash: "sha256:1111",
+      })
+    ).toEqual({
+      code: "AW1111111113GHPBESGD1",
+      subjectDid: "did:apw:example.org:pages:home:v2",
+      version: 2,
+      parentApwc: "AW1111111112GHPBESGD1",
+      previousHash: "sha256:0000",
+      contentHash: "sha256:1111",
+    });
+
+    expect(formatAbbreviatedHash("")).toBe("—");
+    expect(formatAbbreviatedHash("sha256:short")).toBe("sha256:short");
+    expect(
+      formatAbbreviatedHash("sha256:000000000000000000000000000000000000000000000000000000000000abcd")
+    ).toBe("sha256:000000000000…abcd");
+    expect(formatAbbreviatedHash("abcdefghijklmnopqrstuvwxyz")).toBe("abcdefghijklmnopqrst…");
+
+    expect(resolveSiteDomainForApwc("geroiloyola/geroiloyola.github.io")).toBe(
+      "geroiloyola.github.io"
+    );
+    expect(resolveSiteDomainForApwc("org/other-repo")).toBe("");
+    expect(resolveSiteDomainForApwc(undefined)).toBe("");
   });
 });
