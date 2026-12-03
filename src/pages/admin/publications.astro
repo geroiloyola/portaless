@@ -692,7 +692,7 @@ const base = import.meta.env.BASE_URL;
     switchTab("edit");
     syncDrawerFromForm();
     lastSavedMarkdown = ghRawContents.get(pub.slug) ?? buildCurrentMarkdown();
-    pubEditorState.setBaseline(lastSavedMarkdown, "clean");
+    pubEditorState.setBaseline(buildCurrentMarkdown(), "clean");
     checkPubLocalDraft();
   }
 
@@ -1497,7 +1497,7 @@ const base = import.meta.env.BASE_URL;
             loadIntoForm({ ...parsed, updatedAt: parsed.pubDate });
             lastSavedMarkdown = err.remoteText;
             removeDraft(currentPubDraftKey());
-            pubEditorState.setBaseline(err.remoteText, "clean");
+            pubEditorState.setBaseline(buildCurrentMarkdown(), "clean");
             setFeedback("ok", "Versión remota cargada.");
           }
           return false;
