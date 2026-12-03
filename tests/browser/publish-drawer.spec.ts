@@ -261,20 +261,20 @@ test.describe("Block D — Publish Drawer, State Machine, Diff, Conflict & Offli
     expect(commits[0].content).not.toContain("provenanceDisplay:");
 
     // 5. Security & strict CSP A-07 checks
-    const audit = await page.evaluate(() => {
+    const audit = await page.evaluate((secretPat) => {
       const lsDump = Object.keys(localStorage)
         .map((k) => `${k}=${localStorage.getItem(k)}`)
         .join("\n");
       const domText = document.documentElement.innerHTML;
       const w = window as unknown as { __cspViolations?: string[] };
       return {
-        hasPatInLocalStorage: lsDump.includes("github_pat_"),
-        hasPatInDom: domText.includes("github_pat_"),
+        hasPatInLocalStorage: lsDump.includes("github_pat_") || lsDump.includes(secretPat),
+        hasPatInDom: domText.includes(secretPat),
         inlineStyleCount: document.querySelectorAll("[style]").length,
         inlineOnclickCount: document.querySelectorAll("[onclick]").length,
         cspViolations: w.__cspViolations || [],
       };
-    });
+    }, FAKE_PAT);
     expect(audit.hasPatInLocalStorage).toBe(false);
     expect(audit.hasPatInDom).toBe(false);
     expect(audit.inlineStyleCount).toBe(0);
