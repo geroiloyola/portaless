@@ -1,0 +1,734 @@
+---
+import "../../styles/admin/studio-drawer.css";
+import "../../styles/admin/agent-policy.css";
+import AdminShell from "../../components/AdminShell.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
+import CommitDialog from "../../components/admin/studio/CommitDialog.astro";
+import ConflictDialog from "../../components/admin/studio/ConflictDialog.astro";
+import { ADMIN_COPY } from "../../lib/admin/copy.es";
+import { DEFAULT_ALLOWED_PATHS, DEFAULT_FORBIDDEN_PATHS } from "../../lib/agent-policy";
+---
+<AdminShell active="agent-policy" title="Límites de agentes IA — Portaless Admin">
+  <AdminAuthGate>
+    <div class="ad-ap-wrap" data-agent-policy-root>
+      <header class="ad-ap-header">
+        <div>
+          <h1 class="ad-ap-title">{ADMIN_COPY.agentPolicy.title}</h1>
+          <p class="ad-ap-subtitle">{ADMIN_COPY.agentPolicy.subtitle}</p>
+        </div>
+        <div class="ad-ap-actions">
+          <button
+            type="button"
+            class="ad-btn ad-btn--ghost"
+            data-ap-download-btn
+          >
+            {ADMIN_COPY.agentPolicy.downloadLocalLabel}
+          </button>
+          <button
+            type="button"
+            class="ad-btn ad-btn--primary"
+            data-ap-save-github-btn
+            hidden
+          >
+            {ADMIN_COPY.agentPolicy.saveGithubLabel}
+          </button>
+        </div>
+      </header>
+
+      <p class="ad-ap-notice" role="note" data-ap-security-notice>
+        {ADMIN_COPY.agentPolicy.securityNotice}
+      </p>
+
+      <div class="ad-ap-alert" role="alert" data-ap-validation-error hidden></div>
+      <div class="ad-ap-alert ad-ap-alert--ok" role="status" data-ap-status hidden></div>
+
+      <div class="ad-ap-grid">
+        <div class="ad-ap-form-col">
+          <section class="ad-ap-card" aria-labelledby="ap-write-mode-heading">
+            <h2 id="ap-write-mode-heading" class="ad-ap-card__title">
+              {ADMIN_COPY.agentPolicy.writeModeTitle}
+            </h2>
+            <div class="ad-ap-radio-list" role="radiogroup" aria-labelledby="ap-write-mode-heading">
+              <label class="ad-ap-radio-item">
+                <input type="radio" name="ap-write-mode" value="read-only" data-ap-write-mode />
+                <span class="ad-ap-radio-item__body">
+                  <span class="ad-ap-radio-item__label">Solo lectura</span>
+                  <span class="ad-ap-radio-item__desc">Los agentes solo analizan y proponen texto; no modifican archivos.</span>
+                </span>
+              </label>
+              <label class="ad-ap-radio-item">
+                <input type="radio" name="ap-write-mode" value="pr-only" data-ap-write-mode checked />
+                <span class="ad-ap-radio-item__body">
+                  <span class="ad-ap-radio-item__label">Solo Pull Request (recomendado)</span>
+                  <span class="ad-ap-radio-item__desc">Todo cambio pasa por rama + PR y aprobación humana antes de llegar a main.</span>
+                </span>
+              </label>
+              <label class="ad-ap-radio-item">
+                <input type="radio" name="ap-write-mode" value="drafts-only" data-ap-write-mode />
+                <span class="ad-ap-radio-item__body">
+                  <span class="ad-ap-radio-item__label">Solo borradores</span>
+                  <span class="ad-ap-radio-item__desc">Los agentes solo pueden escribir contenido marcado como borrador (draft: true).</span>
+                </span>
+              </label>
+              <label class="ad-ap-radio-item">
+                <input type="radio" name="ap-write-mode" value="direct" data-ap-write-mode />
+                <span class="ad-ap-radio-item__body">
+                  <span class="ad-ap-radio-item__label">Publicación directa</span>
+                  <span class="ad-ap-radio-item__desc">Permite publicar directamente respetando las rutas permitidas y prohibidas.</span>
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <section class="ad-ap-card" aria-labelledby="ap-allowed-heading">
+            <h2 id="ap-allowed-heading" class="ad-ap-card__title">
+              {ADMIN_COPY.agentPolicy.allowedPathsTitle}
+            </h2>
+            <div class="ad-ap-presets">
+              {DEFAULT_ALLOWED_PATHS.map((preset) => (
+                <label class="ad-ap-check">
+                  <input type="checkbox" value={preset} data-ap-allowed-preset checked />
+                  <span>{preset}</span>
+                </label>
+              ))}
+            </div>
+            <div class="ad-ap-input-row">
+              <input
+                type="text"
+                class="ad-ap-input"
+                placeholder="Ej. src/content/notas/**"
+                aria-label="Añadir ruta permitida"
+                data-ap-allowed-input
+              />
+              <button type="button" class="ad-btn ad-btn--ghost" data-ap-allowed-add>
+                Añadir
+              </button>
+            </div>
+            <ul class="ad-ap-chips" data-ap-allowed-list></ul>
+          </section>
+
+          <section class="ad-ap-card" aria-labelledby="ap-forbidden-heading">
+            <h2 id="ap-forbidden-heading" class="ad-ap-card__title">
+              {ADMIN_COPY.agentPolicy.forbiddenPathsTitle}
+            </h2>
+            <div class="ad-ap-presets">
+              {DEFAULT_FORBIDDEN_PATHS.map((preset) => (
+                <label class="ad-ap-check">
+                  <input type="checkbox" value={preset} data-ap-forbidden-preset checked />
+                  <span>{preset}</span>
+                </label>
+              ))}
+            </div>
+            <div class="ad-ap-input-row">
+              <input
+                type="text"
+                class="ad-ap-input"
+                placeholder="Ej. src/styles/brand.css"
+                aria-label="Añadir ruta prohibida"
+                data-ap-forbidden-input
+              />
+              <button type="button" class="ad-btn ad-btn--ghost" data-ap-forbidden-add>
+                Añadir
+              </button>
+            </div>
+            <ul class="ad-ap-chips" data-ap-forbidden-list></ul>
+          </section>
+
+          <section class="ad-ap-card" aria-labelledby="ap-prov-heading">
+            <h2 id="ap-prov-heading" class="ad-ap-card__title">
+              {ADMIN_COPY.agentPolicy.provenanceTitle}
+            </h2>
+            <label class="ad-ap-check ad-ap-check--block">
+              <input type="checkbox" data-ap-req-prov checked />
+              <span>Exigir bloque anidado <code>provenance</code> en cada publicación</span>
+            </label>
+            <div class="ad-ap-field">
+              <label for="ap-default-prov-type" class="ad-ap-field__label">Tipo de procedencia por defecto</label>
+              <select id="ap-default-prov-type" class="ad-ap-select" data-ap-prov-default>
+                <option value="auto">auto (asistida por IA sin revisión humana)</option>
+                <option value="revisada">revisada (co-autoría revisada)</option>
+              </select>
+            </div>
+            <label class="ad-ap-check ad-ap-check--block">
+              <input type="checkbox" data-ap-req-runtime checked />
+              <span>Exigir <code>agentRuntime</code> (URN del modelo/herramienta)</span>
+            </label>
+            <label class="ad-ap-check ad-ap-check--block">
+              <input type="checkbox" data-ap-req-apwc checked />
+              <span>Exigir evolución de linaje APWC 1.0 (<code>v1 → v2</code>) al editar</span>
+            </label>
+          </section>
+
+          <section class="ad-ap-card" aria-labelledby="ap-agents-heading">
+            <h2 id="ap-agents-heading" class="ad-ap-card__title">
+              {ADMIN_COPY.agentPolicy.agentsListsTitle}
+            </h2>
+            <div class="ad-ap-field">
+              <label for="ap-allowlist" class="ad-ap-field__label">
+                Agentes permitidos (separados por coma; vacío = cualquiera que cumpla las reglas)
+              </label>
+              <input
+                id="ap-allowlist"
+                type="text"
+                class="ad-ap-input"
+                placeholder="Ej. claude-code, codex-cli"
+                data-ap-allowlist
+              />
+            </div>
+            <div class="ad-ap-field">
+              <label for="ap-denylist" class="ad-ap-field__label">
+                Agentes bloqueados (separados por coma)
+              </label>
+              <input
+                id="ap-denylist"
+                type="text"
+                class="ad-ap-input"
+                placeholder="Ej. scraper-bot-x"
+                data-ap-denylist
+              />
+            </div>
+            <div class="ad-ap-field">
+              <label for="ap-custom-instructions" class="ad-ap-field__label">
+                {ADMIN_COPY.agentPolicy.customInstructionsTitle} (máx. 2000 caracteres)
+              </label>
+              <textarea
+                id="ap-custom-instructions"
+                class="ad-ap-textarea"
+                maxlength="2000"
+                placeholder="Ej. Mantén el tono editorial sobrio en español y no cambies enlaces canónicos."
+                data-ap-custom-instructions
+              ></textarea>
+            </div>
+          </section>
+        </div>
+
+        <aside class="ad-ap-preview-col" aria-label={ADMIN_COPY.agentPolicy.previewTitle}>
+          <section class="ad-ap-card">
+            <h2 class="ad-ap-card__title">{ADMIN_COPY.agentPolicy.previewTitle}</h2>
+            <div class="ad-ap-meta-bar">
+              <span>APWC:</span>
+              <code class="ad-ap-meta-code" data-ap-preview-code>Calculando…</code>
+              <span data-ap-preview-version>v1</span>
+            </div>
+            <div class="ad-ap-tabs" role="tablist" aria-label="Archivos generados">
+              <button
+                type="button"
+                role="tab"
+                class="ad-ap-tab"
+                aria-selected="true"
+                data-ap-tab="json"
+              >
+                portaless-agent-policy.json
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="ad-ap-tab"
+                aria-selected="false"
+                data-ap-tab="agents-md"
+              >
+                AGENTS.md
+              </button>
+            </div>
+            <pre class="ad-ap-pre" data-ap-preview-json></pre>
+            <pre class="ad-ap-pre" data-ap-preview-agents hidden></pre>
+          </section>
+        </aside>
+      </div>
+
+      <CommitDialog />
+      <ConflictDialog />
+    </div>
+  </AdminAuthGate>
+</AdminShell>
+
+<script>
+  import {
+    AGENT_POLICY_PUBLIC_PATH,
+    AGENTS_MD_REPO_PATH,
+    createDefaultAgentPolicy,
+    evolveAgentPolicy,
+    mergeAgentsMdPolicy,
+    serializeAgentPolicyJson,
+    validateAgentPolicy,
+    type AgentPolicyDraft,
+    type AgentWriteMode,
+    type PortalessAgentPolicyV1,
+  } from "../../lib/agent-policy";
+  import { resolveSiteDomainForApwc } from "../../lib/admin/apwc-drawer-ui";
+  import { openCommitDialog, openConflictDialog } from "../../lib/admin/studio-dialogs";
+  import { ADMIN_COPY } from "../../lib/admin/copy.es";
+  import {
+    commitTextFile,
+    GitHubConflictError,
+    readGitHubSession,
+    readTextFile,
+    type GitHubSessionConfig,
+  } from "../../lib/github-direct-commit";
+
+  const root = document.querySelector<HTMLElement>("[data-agent-policy-root]")!;
+  const saveGithubBtn = root.querySelector<HTMLButtonElement>("[data-ap-save-github-btn]")!;
+  const downloadBtn = root.querySelector<HTMLButtonElement>("[data-ap-download-btn]")!;
+  const errorBox = root.querySelector<HTMLElement>("[data-ap-validation-error]")!;
+  const statusBox = root.querySelector<HTMLElement>("[data-ap-status]")!;
+
+  const writeModeInputs = Array.from(root.querySelectorAll<HTMLInputElement>("[data-ap-write-mode]"));
+  const allowedPresetInputs = Array.from(root.querySelectorAll<HTMLInputElement>("[data-ap-allowed-preset]"));
+  const forbiddenPresetInputs = Array.from(root.querySelectorAll<HTMLInputElement>("[data-ap-forbidden-preset]"));
+  const allowedInput = root.querySelector<HTMLInputElement>("[data-ap-allowed-input]")!;
+  const allowedAddBtn = root.querySelector<HTMLButtonElement>("[data-ap-allowed-add]")!;
+  const allowedListEl = root.querySelector<HTMLUListElement>("[data-ap-allowed-list]")!;
+  const forbiddenInput = root.querySelector<HTMLInputElement>("[data-ap-forbidden-input]")!;
+  const forbiddenAddBtn = root.querySelector<HTMLButtonElement>("[data-ap-forbidden-add]")!;
+  const forbiddenListEl = root.querySelector<HTMLUListElement>("[data-ap-forbidden-list]")!;
+
+  const reqProvInput = root.querySelector<HTMLInputElement>("[data-ap-req-prov]")!;
+  const provDefaultSelect = root.querySelector<HTMLSelectElement>("[data-ap-prov-default]")!;
+  const reqRuntimeInput = root.querySelector<HTMLInputElement>("[data-ap-req-runtime]")!;
+  const reqApwcInput = root.querySelector<HTMLInputElement>("[data-ap-req-apwc]")!;
+  const allowlistInput = root.querySelector<HTMLInputElement>("[data-ap-allowlist]")!;
+  const denylistInput = root.querySelector<HTMLInputElement>("[data-ap-denylist]")!;
+  const customInput = root.querySelector<HTMLTextAreaElement>("[data-ap-custom-instructions]")!;
+
+  const previewCodeEl = root.querySelector<HTMLElement>("[data-ap-preview-code]")!;
+  const previewVersionEl = root.querySelector<HTMLElement>("[data-ap-preview-version]")!;
+  const previewJsonEl = root.querySelector<HTMLElement>("[data-ap-preview-json]")!;
+  const previewAgentsEl = root.querySelector<HTMLElement>("[data-ap-preview-agents]")!;
+  const tabBtns = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ap-tab]"));
+
+  const commitDialogEl = root.querySelector<HTMLDialogElement>("[data-commit-dialog]")!;
+  const conflictDialogEl = root.querySelector<HTMLDialogElement>("[data-conflict-dialog]")!;
+
+  let ghSession: GitHubSessionConfig | null = null;
+  let loadedPolicy: PortalessAgentPolicyV1 | null = null;
+  let latestEvolvedPolicy: PortalessAgentPolicyV1 = createDefaultAgentPolicy();
+  let remotePolicyJson = "";
+  let remotePolicySha: string | null = null;
+  let remoteAgentsMd: string | null = null;
+  let remoteAgentsSha: string | null = null;
+
+  let allowedPaths: string[] = [...latestEvolvedPolicy.allowedPaths];
+  let forbiddenPaths: string[] = [...latestEvolvedPolicy.forbiddenPaths];
+  let previewSeq = 0;
+
+  function parseCommaList(raw: string): string[] {
+    return raw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function showError(messages: string[]): void {
+    if (messages.length === 0) {
+      errorBox.hidden = true;
+      errorBox.textContent = "";
+      return;
+    }
+    errorBox.hidden = false;
+    errorBox.textContent = messages.join(" ");
+  }
+
+  function showStatus(msg: string): void {
+    if (!msg) {
+      statusBox.hidden = true;
+      statusBox.textContent = "";
+      return;
+    }
+    statusBox.hidden = false;
+    statusBox.textContent = msg;
+  }
+
+  function syncPresetCheckboxes(
+    inputs: HTMLInputElement[],
+    values: string[]
+  ): void {
+    const set = new Set(values);
+    for (const input of inputs) {
+      input.checked = set.has(input.value);
+    }
+  }
+
+  function renderChips(
+    listEl: HTMLUListElement,
+    values: string[],
+    onRemove: (val: string) => void
+  ): void {
+    listEl.replaceChildren();
+    for (const val of values) {
+      const li = document.createElement("li");
+      li.className = "ad-ap-chip";
+      const span = document.createElement("span");
+      span.textContent = val;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ad-ap-chip__remove";
+      btn.setAttribute("aria-label", `Quitar ${val}`);
+      btn.textContent = "×";
+      btn.addEventListener("click", () => onRemove(val));
+      li.appendChild(span);
+      li.appendChild(btn);
+      listEl.appendChild(li);
+    }
+  }
+
+  function readFormDraft(): AgentPolicyDraft {
+    const selectedMode =
+      (writeModeInputs.find((i) => i.checked)?.value as AgentWriteMode | undefined) ?? "pr-only";
+    return {
+      writeMode: selectedMode,
+      allowedPaths: [...allowedPaths],
+      forbiddenPaths: [...forbiddenPaths],
+      provenanceRules: {
+        requireProvenance: reqProvInput.checked,
+        defaultType: provDefaultSelect.value === "revisada" ? "revisada" : "auto",
+        requireAgentRuntime: reqRuntimeInput.checked,
+        requireApwcLineage: reqApwcInput.checked,
+      },
+      agentAllowlist: parseCommaList(allowlistInput.value),
+      agentDenylist: parseCommaList(denylistInput.value),
+      customInstructions: customInput.value,
+    };
+  }
+
+  function populateFormFromPolicy(policy: PortalessAgentPolicyV1): void {
+    for (const input of writeModeInputs) {
+      input.checked = input.value === policy.writeMode;
+    }
+    allowedPaths = [...policy.allowedPaths];
+    forbiddenPaths = [...policy.forbiddenPaths];
+    syncPresetCheckboxes(allowedPresetInputs, allowedPaths);
+    syncPresetCheckboxes(forbiddenPresetInputs, forbiddenPaths);
+    reqProvInput.checked = policy.provenanceRules.requireProvenance;
+    provDefaultSelect.value = policy.provenanceRules.defaultType;
+    reqRuntimeInput.checked = policy.provenanceRules.requireAgentRuntime;
+    reqApwcInput.checked = policy.provenanceRules.requireApwcLineage;
+    allowlistInput.value = policy.agentAllowlist.join(", ");
+    denylistInput.value = policy.agentDenylist.join(", ");
+    customInput.value = policy.customInstructions;
+    renderAllLists();
+  }
+
+  function renderAllLists(): void {
+    renderChips(allowedListEl, allowedPaths, (val) => {
+      allowedPaths = allowedPaths.filter((x) => x !== val);
+      syncPresetCheckboxes(allowedPresetInputs, allowedPaths);
+      renderAllLists();
+      void refreshPreview();
+    });
+    renderChips(forbiddenListEl, forbiddenPaths, (val) => {
+      forbiddenPaths = forbiddenPaths.filter((x) => x !== val);
+      syncPresetCheckboxes(forbiddenPresetInputs, forbiddenPaths);
+      renderAllLists();
+      void refreshPreview();
+    });
+  }
+
+  async function refreshPreview(): Promise<boolean> {
+    const seq = ++previewSeq;
+    const draft = readFormDraft();
+    const validation = validateAgentPolicy({
+      ...draft,
+      schema: "portaless-agent-policy/v1",
+    });
+
+    if (!validation.ok) {
+      showError(validation.errors);
+      saveGithubBtn.disabled = true;
+      downloadBtn.disabled = true;
+      return false;
+    }
+
+    showError([]);
+    saveGithubBtn.disabled = false;
+    downloadBtn.disabled = false;
+
+    const evolved = await evolveAgentPolicy(loadedPolicy, draft, {
+      host: ghSession ? "github_pages" : "node",
+      channel: ghSession ? "github_direct" : "web_studio",
+      domain: resolveSiteDomainForApwc(ghSession?.repo),
+      scope: "GL",
+    });
+
+    if (seq !== previewSeq) return true;
+    latestEvolvedPolicy = evolved;
+
+    const jsonText = serializeAgentPolicyJson(evolved);
+    const agentsMdText = mergeAgentsMdPolicy(remoteAgentsMd, evolved);
+    previewCodeEl.textContent = evolved.apwc?.code ?? "—";
+    previewVersionEl.textContent = evolved.apwc
+      ? evolved.apwc.version > 1 && evolved.apwc.parentApwc
+        ? `v${evolved.apwc.version} ← v${evolved.apwc.version - 1}`
+        : `v${evolved.apwc.version}`
+      : "v1";
+    previewJsonEl.textContent = jsonText;
+    previewAgentsEl.textContent = agentsMdText;
+    return true;
+  }
+
+  // Tabs
+  for (const btn of tabBtns) {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.apTab;
+      for (const other of tabBtns) {
+        other.setAttribute("aria-selected", other === btn ? "true" : "false");
+      }
+      previewJsonEl.hidden = target !== "json";
+      previewAgentsEl.hidden = target !== "agents-md";
+    });
+  }
+
+  // Form bindings
+  for (const input of writeModeInputs) {
+    input.addEventListener("change", () => void refreshPreview());
+  }
+  for (const preset of allowedPresetInputs) {
+    preset.addEventListener("change", () => {
+      if (preset.checked && !allowedPaths.includes(preset.value)) {
+        allowedPaths = [...allowedPaths, preset.value];
+      } else if (!preset.checked) {
+        allowedPaths = allowedPaths.filter((x) => x !== preset.value);
+      }
+      renderAllLists();
+      void refreshPreview();
+    });
+  }
+  for (const preset of forbiddenPresetInputs) {
+    preset.addEventListener("change", () => {
+      if (preset.checked && !forbiddenPaths.includes(preset.value)) {
+        forbiddenPaths = [...forbiddenPaths, preset.value];
+      } else if (!preset.checked) {
+        forbiddenPaths = forbiddenPaths.filter((x) => x !== preset.value);
+      }
+      renderAllLists();
+      void refreshPreview();
+    });
+  }
+
+  function addCustomPath(
+    inputEl: HTMLInputElement,
+    list: "allowed" | "forbidden"
+  ): void {
+    const val = inputEl.value.trim();
+    if (!val) return;
+    if (list === "allowed") {
+      if (!allowedPaths.includes(val)) allowedPaths = [...allowedPaths, val];
+      syncPresetCheckboxes(allowedPresetInputs, allowedPaths);
+    } else {
+      if (!forbiddenPaths.includes(val)) forbiddenPaths = [...forbiddenPaths, val];
+      syncPresetCheckboxes(forbiddenPresetInputs, forbiddenPaths);
+    }
+    inputEl.value = "";
+    renderAllLists();
+    void refreshPreview();
+  }
+
+  allowedAddBtn.addEventListener("click", () => addCustomPath(allowedInput, "allowed"));
+  allowedInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addCustomPath(allowedInput, "allowed");
+    }
+  });
+  forbiddenAddBtn.addEventListener("click", () => addCustomPath(forbiddenInput, "forbidden"));
+  forbiddenInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addCustomPath(forbiddenInput, "forbidden");
+    }
+  });
+
+  for (const el of [
+    reqProvInput,
+    provDefaultSelect,
+    reqRuntimeInput,
+    reqApwcInput,
+    allowlistInput,
+    denylistInput,
+    customInput,
+  ]) {
+    el.addEventListener("input", () => void refreshPreview());
+    el.addEventListener("change", () => void refreshPreview());
+  }
+
+  function triggerDownload(filename: string, content: string, mime: string): void {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  downloadBtn.addEventListener("click", async () => {
+    const valid = await refreshPreview();
+    if (!valid) return;
+    triggerDownload(
+      "portaless-agent-policy.json",
+      serializeAgentPolicyJson(latestEvolvedPolicy),
+      "application/json"
+    );
+    triggerDownload(
+      "AGENTS.md",
+      mergeAgentsMdPolicy(remoteAgentsMd, latestEvolvedPolicy),
+      "text/markdown"
+    );
+    showStatus("Archivos portaless-agent-policy.json y AGENTS.md descargados.");
+  });
+
+  async function saveToGitHub(skipConfirm = false): Promise<void> {
+    if (!ghSession) return;
+    const valid = await refreshPreview();
+    if (!valid) return;
+
+    const nextPolicyJson = serializeAgentPolicyJson(latestEvolvedPolicy);
+    const nextAgentsMd = mergeAgentsMdPolicy(remoteAgentsMd, latestEvolvedPolicy);
+    const apwcTag = latestEvolvedPolicy.apwc ? ` [apwc: ${latestEvolvedPolicy.apwc.code}]` : "";
+    let commitMessage = `chore(policy): actualiza política de agentes IA${apwcTag}`;
+
+    if (!skipConfirm) {
+      const beforeCombined = [
+        `=== ${AGENT_POLICY_PUBLIC_PATH} ===`,
+        remotePolicyJson || "(archivo nuevo)",
+        "",
+        `=== ${AGENTS_MD_REPO_PATH} ===`,
+        remoteAgentsMd ?? "(archivo nuevo)",
+      ].join("\n");
+      const afterCombined = [
+        `=== ${AGENT_POLICY_PUBLIC_PATH} ===`,
+        nextPolicyJson,
+        "",
+        `=== ${AGENTS_MD_REPO_PATH} ===`,
+        nextAgentsMd,
+      ].join("\n");
+
+      const result = await openCommitDialog(commitDialogEl, {
+        repo: ghSession.repo,
+        branch: ghSession.branch,
+        filePath: `${AGENT_POLICY_PUBLIC_PATH} + ${AGENTS_MD_REPO_PATH}`,
+        beforeText: beforeCombined,
+        afterText: afterCombined,
+        initialMessage: commitMessage,
+        confirmLabel: ADMIN_COPY.studio.commitConfirmGithub,
+      });
+      if (!result.confirmed) return;
+      commitMessage = result.message;
+    }
+
+    saveGithubBtn.disabled = true;
+    showStatus("Guardando política en GitHub…");
+    try {
+      const policyRes = await commitTextFile(
+        ghSession,
+        AGENT_POLICY_PUBLIC_PATH,
+        nextPolicyJson,
+        commitMessage,
+        remotePolicySha ?? undefined
+      );
+      remotePolicySha = policyRes.sha;
+      remotePolicyJson = nextPolicyJson;
+
+      const agentsRes = await commitTextFile(
+        ghSession,
+        AGENTS_MD_REPO_PATH,
+        nextAgentsMd,
+        commitMessage,
+        remoteAgentsSha ?? undefined
+      );
+      remoteAgentsSha = agentsRes.sha;
+      remoteAgentsMd = nextAgentsMd;
+      loadedPolicy = latestEvolvedPolicy;
+      await refreshPreview();
+      showStatus(
+        `Política guardada en GitHub (${AGENT_POLICY_PUBLIC_PATH} y ${AGENTS_MD_REPO_PATH}).`
+      );
+    } catch (err) {
+      if (err instanceof GitHubConflictError) {
+        const choice = await openConflictDialog(conflictDialogEl, {
+          filePath: AGENT_POLICY_PUBLIC_PATH,
+          localText: nextPolicyJson,
+          remoteText: err.remoteText ?? remotePolicyJson,
+          copySlug: "agent-policy-copia",
+        });
+        if (choice === "overwrite") {
+          remotePolicySha = err.remoteSha;
+          await saveToGitHub(true);
+          return;
+        }
+        if (choice === "remote" && err.remoteText) {
+          try {
+            const parsed = validateAgentPolicy(JSON.parse(err.remoteText));
+            if (parsed.ok) {
+              loadedPolicy = parsed.policy;
+              remotePolicyJson = err.remoteText;
+              remotePolicySha = err.remoteSha;
+              populateFormFromPolicy(parsed.policy);
+              await refreshPreview();
+              showStatus("Versión remota cargada.");
+            }
+          } catch {
+            showError(["No se pudo leer la política remota."]);
+          }
+        }
+        return;
+      }
+      showError([(err as Error).message || "Error al guardar en GitHub."]);
+    } finally {
+      saveGithubBtn.disabled = false;
+    }
+  }
+
+  saveGithubBtn.addEventListener("click", () => void saveToGitHub(false));
+
+  async function boot(): Promise<void> {
+    ghSession = readGitHubSession();
+    saveGithubBtn.hidden = !ghSession;
+
+    if (ghSession) {
+      const [policyFile, agentsFile] = await Promise.all([
+        readTextFile(ghSession, AGENT_POLICY_PUBLIC_PATH).catch(() => null),
+        readTextFile(ghSession, AGENTS_MD_REPO_PATH).catch(() => null),
+      ]);
+      if (policyFile) {
+        remotePolicyJson = policyFile.content;
+        remotePolicySha = policyFile.sha;
+        try {
+          const parsed = validateAgentPolicy(JSON.parse(policyFile.content));
+          if (parsed.ok) {
+            loadedPolicy = parsed.policy;
+            populateFormFromPolicy(parsed.policy);
+          }
+        } catch {
+          // keep defaults
+        }
+      }
+      if (agentsFile) {
+        remoteAgentsMd = agentsFile.content;
+        remoteAgentsSha = agentsFile.sha;
+      }
+    }
+
+    renderAllLists();
+    await refreshPreview();
+  }
+
+  let booted = false;
+  function bootOnce() {
+    if (booted) return;
+    booted = true;
+    void boot();
+  }
+
+  const shell = root.closest<HTMLElement>("[data-admin-shell]");
+  if (shell?.dataset.shellState === "ready") {
+    bootOnce();
+  }
+  window.addEventListener("portaless:admin-shell-ready", bootOnce);
+  window.addEventListener("portaless:admin-auth-changed", (event) => {
+    const detail = (event as CustomEvent<{ kind?: string } | null>).detail;
+    if (detail) {
+      booted = false;
+      bootOnce();
+    }
+  });
+</script>

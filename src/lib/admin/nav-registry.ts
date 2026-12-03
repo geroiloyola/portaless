@@ -143,6 +143,16 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     keywords: ["onboarding", "configurar", "setup"],
     githubDirect: true,
   },
+  {
+    id: "agent-policy",
+    label: "Límites de agentes IA",
+    href: "/admin/agent-policy",
+    icon: "shield",
+    group: "site",
+    requires: "agent-policy",
+    keywords: ["agentes", "ia", "policy", "agents.md", "limites", "permisos", "apwc"],
+    githubDirect: true,
+  },
 
   // Server / Node-only tools (visible in Node/Cloudflare, collapsed under "Disponible con un Nodo" in GitHub mode)
   {

@@ -128,7 +128,11 @@ export function validateAllowedRepoPath(filePath: string, profile: string): stri
     return null;
   }
 
-  if (trimmed === "src/config/header.json") {
+  if (
+    trimmed === "src/config/header.json" ||
+    trimmed === "public/.well-known/portaless-agent-policy.json" ||
+    trimmed === "AGENTS.md"
+  ) {
     return trimmed;
   }
 
