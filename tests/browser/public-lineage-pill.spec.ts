@@ -83,7 +83,7 @@ test("public LineagePill: 3-layer progressive disclosure, live Web Crypto APWC c
   try {
     execFileSync(
       process.execPath,
-      ["node_modules/astro/astro.js", "build", "--outDir", outDir],
+      ["node_modules/astro/bin/astro.mjs", "build", "--outDir", outDir],
       {
         cwd: process.cwd(),
         env: { ...process.env, PORTALESS_SITE_PROFILE: "starter" },
