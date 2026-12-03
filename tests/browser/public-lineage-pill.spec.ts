@@ -26,6 +26,16 @@ async function startStaticDirServer(rootDir: string) {
   const absRoot = resolve(rootDir);
   const server = createServer((req, res) => {
     const rawPath = (req.url ?? "/").split("?")[0];
+    if (rawPath === "/api/webmentions") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end('{"items":[]}');
+      return;
+    }
+    if (rawPath === "/favicon.ico") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     const cleanPath = decodeURIComponent(rawPath).replace(/^\/+/, "");
     let candidate = resolve(absRoot, cleanPath);
     if (!candidate.startsWith(absRoot)) {
