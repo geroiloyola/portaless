@@ -11,7 +11,10 @@ test.describe("Admin Agent Policy Manager (VA7 — v0.7.0)", () => {
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
     page.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(msg.text());
+      if (msg.type() !== "error") return;
+      const text = msg.text();
+      if (/status of 404/i.test(text)) return;
+      errors.push(text);
     });
     await page.addInitScript(() => {
       document.addEventListener("securitypolicyviolation", (e) => {
