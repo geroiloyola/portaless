@@ -98,6 +98,9 @@ export const ADMIN_COPY = {
     },
   },
   studio: {
+    mobileNotice:
+      "Modo móvil: edita textos, bloques y publica al instante. Para diseño visual en vivo, abre tu panel en escritorio.",
+    mobilePreviewLabel: "Vista previa",
     drawerToggle: "Publicación ▸",
     drawerToggleClose: "Publicación ▾",
     drawerTitle: "Publicación y procedencia",

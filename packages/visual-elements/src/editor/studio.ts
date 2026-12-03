@@ -21,6 +21,13 @@ import { createTreeController } from "./tree-controller";
 import { createInspectorController } from "./inspector-controller";
 import { bindBlockKeyboard } from "./block-keyboard";
 import { bindPointerDrag } from "./pointer-drag";
+import {
+  createMobileQuickEditor,
+  MOBILE_QUICK_EDITOR_NOTICE,
+  summarizeBlock,
+} from "./mobile-quick-editor";
+
+export { MOBILE_QUICK_EDITOR_NOTICE, summarizeBlock };
 
 export interface VisualStudioOptions {
   initialPage: PageLayout;
@@ -38,6 +45,7 @@ export interface VisualStudioHandle {
   exportMarkdown(): string;
   setViewport(viewport: StudioViewport): void;
   setCanvasTheme(theme: StudioCanvasTheme): void;
+  openMobilePreview(): void;
   addBlock(type: BlockType): void;
   getBlocks(): readonly AnyBlock[];
   destroy(): void;
@@ -292,16 +300,52 @@ export function mountVisualStudio(
     onUpdate: (updatedBlock) => {
       canvasCtrl.updateBlock(updatedBlock, blocks, selectedId);
       treeCtrl.render(blocks, selectedId);
+      mobileQuickCtrl.render(blocks, selectedId);
       markDirty();
     },
     onDuplicate: (id) => duplicateBlock(id),
     onDelete: (id) => deleteBlock(id),
   });
 
+  const mobileQuickCtrl = createMobileQuickEditor({
+    containerEl: studio,
+    themePack: opts.themePack,
+    initialCanvasTheme: opts.initialCanvasTheme ?? "light",
+    feedItems: opts.feedItems,
+    getBlocks: () => blocks,
+    getPageMeta: () => ({
+      title: pageMeta.title || "",
+      status: pageMeta.status ?? "published",
+    }),
+    onPageTitleChange: (title) => {
+      pageMeta = { ...pageMeta, title };
+      if (pageTitleInput.value !== title) pageTitleInput.value = title;
+      markDirty();
+    },
+    onPageStatusChange: (nextStatus) => {
+      pageMeta = { ...pageMeta, status: nextStatus };
+      if (statusSelect.value !== nextStatus) statusSelect.value = nextStatus;
+      opts.onStatusChange?.(nextStatus);
+      markDirty();
+    },
+    onSelect: (id) => selectBlock(id),
+    onUpdateBlock: (updatedBlock) => {
+      canvasCtrl.updateBlock(updatedBlock, blocks, selectedId);
+      treeCtrl.render(blocks, selectedId);
+      inspectorCtrl.render(getSelectedBlock(), blocks);
+      markDirty();
+    },
+    onMoveBlock: (from, to) => moveBlock(from, to),
+    onAddBlock: (type) => addBlock(type),
+    onDuplicateBlock: (id) => duplicateBlock(id),
+    onDeleteBlock: (id) => deleteBlock(id),
+  });
+
   function renderAll(): void {
     treeCtrl.render(blocks, selectedId);
     canvasCtrl.renderAll(blocks, selectedId);
     inspectorCtrl.render(getSelectedBlock(), blocks);
+    mobileQuickCtrl.render(blocks, selectedId);
   }
 
   function selectBlock(id: string | null): void {
@@ -309,9 +353,10 @@ export function mountVisualStudio(
     canvasCtrl.setSelected(id);
     treeCtrl.render(blocks, selectedId);
     inspectorCtrl.render(getSelectedBlock(), blocks);
+    mobileQuickCtrl.render(blocks, selectedId);
   }
 
-  function addBlock(type: BlockType): void {
+  function addBlock(type: BlockType): AnyBlock {
     const block = createBlock(type);
     const selectedIdx = selectedId ? blocks.findIndex((b) => b.id === selectedId) : -1;
     if (selectedIdx >= 0) {
@@ -323,6 +368,7 @@ export function mountVisualStudio(
     renderAll();
     treeCtrl.announce(`${BLOCK_REGISTRY[type].label} añadido`);
     markDirty();
+    return block;
   }
 
   function moveBlock(fromIndex: number, toIndex: number): void {
@@ -441,12 +487,17 @@ export function mountVisualStudio(
     },
     setCanvasTheme(theme: StudioCanvasTheme) {
       canvasCtrl.setTheme(theme);
+      mobileQuickCtrl.setTheme(theme);
+    },
+    openMobilePreview() {
+      mobileQuickCtrl.openPreviewDialog();
     },
     addBlock,
     getBlocks: () => blocks,
     destroy() {
       unbindKeyboard();
       unbindDrag();
+      mobileQuickCtrl.destroy();
     },
   };
 }

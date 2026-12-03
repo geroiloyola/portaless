@@ -29,6 +29,7 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
       join(process.cwd(), "packages/visual-elements/src/editor/inspector-controller.ts"),
       join(process.cwd(), "packages/visual-elements/src/editor/block-keyboard.ts"),
       join(process.cwd(), "packages/visual-elements/src/editor/pointer-drag.ts"),
+      join(process.cwd(), "packages/visual-elements/src/editor/mobile-quick-editor.ts"),
       join(process.cwd(), "packages/visual-elements/src/editor/studio.ts"),
       join(process.cwd(), "src/components/AdminShell.astro"),
       join(process.cwd(), "src/components/AdminAuthGate.astro"),

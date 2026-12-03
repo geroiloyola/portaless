@@ -325,3 +325,20 @@
   font-size: 0.72rem;
   color: var(--ad-ink-3);
 }
+
+.ad-chip {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ad-cmd-dialog {
+  max-height: 100dvh;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 767px) {
+  .ad-cmd-input {
+    font-size: max(1rem, 16px);
+  }
+}
