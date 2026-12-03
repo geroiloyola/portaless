@@ -1,0 +1,134 @@
+---
+import { ADMIN_COPY } from "../../lib/admin/copy.es";
+import { ADMIN_NAV_ITEMS, type AdminNavGroup } from "../../lib/admin/nav-registry";
+import AdminIcon from "./icons/AdminIcon.astro";
+import TrustSeal from "./TrustSeal.astro";
+
+interface Props {
+  active: string;
+  base: string;
+  variant?: "sidebar" | "drawer";
+}
+
+const { active, base, variant = "sidebar" } = Astro.props;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+
+const groups: AdminNavGroup[] = ["editorial", "site", "server", "trust"];
+const itemsByGroup = groups.map((group) => ({
+  group,
+  label: ADMIN_COPY.groups[group],
+  items: ADMIN_NAV_ITEMS.filter((item) => item.group === group),
+}));
+
+const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
+---
+{variant === "sidebar" ? (
+  <aside class="ad-sidebar" aria-label="Navegación de administración">
+    <div class="ad-sidebar-top">
+      <a class="ad-sidebar-brand" href={`${cleanBase}/admin/`}>
+        <span class="ad-sidebar-brand-mark" aria-hidden="true">P</span>
+        <span class="ad-sidebar-brand-text">{ADMIN_COPY.brandName}</span>
+      </a>
+      <button
+        type="button"
+        class="ad-btn ad-btn--ghost ad-btn--icon"
+        data-ad-nav-toggle
+        aria-label={ADMIN_COPY.collapseSidebar}
+        aria-expanded="true"
+        title={ADMIN_COPY.collapseSidebar}
+      >
+        <AdminIcon name="collapse" size={18} />
+      </button>
+    </div>
+
+    <nav class="ad-sidebar-nav" aria-label="Secciones del panel">
+      {itemsByGroup.map(({ group, label, items }) => (
+        <div class="ad-nav-group" data-ad-nav-group={group}>
+          <span class="ad-nav-group-label">{label}</span>
+          {items.map((item) => (
+            <a
+              class="ad-nav-link"
+              href={`${cleanBase}${item.href}`}
+              data-ad-requires={item.requires}
+              aria-current={active === item.id ? "page" : undefined}
+              title={item.label}
+            >
+              <AdminIcon name={item.icon} size={18} />
+              <span class="ad-nav-label">{item.label}</span>
+              {item.shortcut && <span class="ad-nav-shortcut">{item.shortcut}</span>}
+            </a>
+          ))}
+        </div>
+      ))}
+
+      <details class="ad-node-only-details" data-ad-node-only-group hidden>
+        <summary class="ad-node-only-summary">
+          <span>{ADMIN_COPY.nodeOnlyGroupTitle}</span>
+        </summary>
+        <p class="ad-node-only-desc">{ADMIN_COPY.nodeOnlyGroupDesc}</p>
+        <ul class="ad-node-only-list">
+          {nodeOnlyItems.map((item) => (
+            <li data-ad-requires={item.requires}>{item.label}</li>
+          ))}
+        </ul>
+      </details>
+    </nav>
+
+    <div class="ad-sidebar-footer">
+      <TrustSeal />
+    </div>
+  </aside>
+) : (
+  <div class="ad-mobile-drawer-inner">
+    <div class="ad-sidebar-top">
+      <a class="ad-sidebar-brand" href={`${cleanBase}/admin/`}>
+        <span class="ad-sidebar-brand-mark" aria-hidden="true">P</span>
+        <span class="ad-sidebar-brand-text">{ADMIN_COPY.brandName}</span>
+      </a>
+      <button
+        type="button"
+        class="ad-btn ad-btn--ghost ad-btn--icon"
+        data-ad-mobile-menu-close
+        aria-label={ADMIN_COPY.closeMenu}
+        title={ADMIN_COPY.closeMenu}
+      >
+        <AdminIcon name="close" size={18} />
+      </button>
+    </div>
+
+    <nav class="ad-sidebar-nav" aria-label="Navegación móvil del panel">
+      {itemsByGroup.map(({ group, label, items }) => (
+        <div class="ad-nav-group" data-ad-nav-group={group}>
+          <span class="ad-nav-group-label">{label}</span>
+          {items.map((item) => (
+            <a
+              class="ad-nav-link"
+              href={`${cleanBase}${item.href}`}
+              data-ad-requires={item.requires}
+              aria-current={active === item.id ? "page" : undefined}
+            >
+              <AdminIcon name={item.icon} size={18} />
+              <span class="ad-nav-label">{item.label}</span>
+            </a>
+          ))}
+        </div>
+      ))}
+
+      <details class="ad-node-only-details" data-ad-node-only-group hidden>
+        <summary class="ad-node-only-summary">
+          <span>{ADMIN_COPY.nodeOnlyGroupTitle}</span>
+        </summary>
+        <p class="ad-node-only-desc">{ADMIN_COPY.nodeOnlyGroupDesc}</p>
+        <ul class="ad-node-only-list">
+          {nodeOnlyItems.map((item) => (
+            <li data-ad-requires={item.requires}>{item.label}</li>
+          ))}
+        </ul>
+      </details>
+    </nav>
+
+    <div class="ad-sidebar-footer">
+      <TrustSeal />
+    </div>
+  </div>
+)}

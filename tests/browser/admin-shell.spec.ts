@@ -1,0 +1,144 @@
+import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { login } from "./helpers";
+
+const dist = (rel: string) => readFileSync(join(process.cwd(), "dist", rel));
+
+test.describe("AdminShell v0.6.0 Block A", () => {
+  test("locked state hides sidebar/topbar; GitHub Direct unlocks shell, groups node-only tools, and persists rail/theme", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    const cspViolations: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (e) => {
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations =
+          (window as unknown as { __cspViolations?: string[] }).__cspViolations || [];
+        (window as unknown as { __cspViolations?: string[] }).__cspViolations!.push(
+          `${e.violatedDirective}: ${e.blockedURI}`
+        );
+      });
+    });
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    await page.route("**/admin/", (route) =>
+      route.fulfill({ contentType: "text/html", body: dist("admin/index.html") })
+    );
+    await page.route("**/admin/publications", (route) =>
+      route.fulfill({ contentType: "text/html", body: dist("admin/publications/index.html") })
+    );
+    await page.route("**/admin/api/me", (route) =>
+      route.fulfill({ contentType: "application/json", body: dist("admin/api/me") })
+    );
+    await page.route("https://api.github.com/repos/demo/demo.github.io", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          full_name: "demo/demo.github.io",
+          permissions: { pull: true, push: true, admin: true },
+        }),
+      })
+    );
+    await page.route("https://api.github.com/repos/demo/demo.github.io/contents/**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
+    );
+
+    // 1. Locked state hides sidebar & topbar completely
+    await page.goto("/admin/");
+    await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "locked");
+    await expect(page.locator(".ad-sidebar")).toBeHidden();
+    await expect(page.locator(".ad-topbar")).toBeHidden();
+
+    // 2. Connect GitHub Direct -> unlocks shell, updates ConnectionPill, shows node-only details
+    await page.locator('[data-ag-tab="github"]').click();
+    await page.locator("[data-ag-gh-repo-input]").fill("demo/demo.github.io");
+    await page.locator("[data-ag-gh-token-input]").fill("ghp_shell_test_write");
+    await page.locator("[data-ag-gh-submit]").click();
+
+    await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "ready");
+    await expect(page.locator(".ad-sidebar")).toBeVisible();
+    await expect(page.locator(".ad-topbar")).toBeVisible();
+    await expect(page.locator("[data-ad-connection-pill]")).toContainText("GitHub · demo/demo.github.io@main");
+    await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).toBeVisible();
+    await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).not.toHaveAttribute("open", "");
+
+    // Ver sitio link has target="_blank" and rel containing noopener
+    const viewSite = page.locator("[data-ad-view-site]");
+    await expect(viewSite).toHaveAttribute("target", "_blank");
+    const rel = await viewSite.getAttribute("rel");
+    expect(rel).toContain("noopener");
+
+    // 3. Desktop rail toggle persists across reload
+    await page.locator("[data-ad-nav-toggle]").click();
+    await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-nav", "rail");
+    await page.reload();
+    await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-nav", "rail");
+
+    // 4. Theme toggle persists across reload
+    const beforeTheme = await page.locator("[data-admin-shell]").getAttribute("data-theme");
+    await page.locator("[data-ad-theme-toggle]").click();
+    const afterTheme = await page.locator("[data-admin-shell]").getAttribute("data-theme");
+    expect(afterTheme).not.toBe(beforeTheme);
+    await page.reload();
+    await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-theme", afterTheme!);
+
+    // 5. Command palette Ctrl+K -> type "pub" -> Enter navigates to /admin/publications
+    await page.keyboard.press("Control+k");
+    await expect(page.locator("[data-ad-cmd-dialog]")).toBeVisible();
+    await page.locator("[data-ad-cmd-input]").fill("pub");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/admin\/publications/);
+
+    const violations = await page.evaluate(
+      () => (window as unknown as { __cspViolations?: string[] }).__cspViolations || []
+    );
+    cspViolations.push(...violations);
+    expect(cspViolations).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
+  test("Node mode unlocks full nav and Mobile 390px drawer opens/closes with focus restore and 0 horizontal overflow", async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (err) => errors.push(err.message));
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page);
+
+    await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "ready");
+    await expect(page.locator("[data-ad-connection-pill]")).toContainText("Nodo privado");
+    await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).toBeHidden();
+
+    // Zero horizontal overflow at 390px
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+
+    // Touch target >= 44x44 on mobile menu button
+    const menuBtn = page.locator("[data-ad-mobile-menu-open]");
+    await expect(menuBtn).toBeVisible();
+    const box = await menuBtn.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+
+    // Open drawer, verify visible, press Escape, verify closed & focus restored
+    await menuBtn.click();
+    const drawer = page.locator("[data-ad-mobile-drawer]");
+    await expect(drawer).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(menuBtn).toBeFocused();
+
+    expect(errors).toEqual([]);
+  });
+});

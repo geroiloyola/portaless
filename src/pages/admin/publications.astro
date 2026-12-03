@@ -3,11 +3,11 @@
 // Permite redactar en Markdown, guardar borradores, asignar flairs,
 // insertar imágenes firmadas vía /admin/api/cloud-images, previsualizar
 // con sanitización anti-XSS y publicar al instante en el nodo (D1 / SQLite).
-import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
 const base = import.meta.env.BASE_URL;
 ---
-<BaseLayout title="Publications — Portaless Admin">
+<AdminShell active="publications" title="Publications — Portaless Admin">
   <AdminAuthGate>
   <div class="pub-admin-header" data-base-path={base}>
     <div>
@@ -259,7 +259,7 @@ const base = import.meta.env.BASE_URL;
     </section>
   </div>
   </AdminAuthGate>
-</BaseLayout>
+</AdminShell>
 
 <script>
   import { adminRuntime } from "../../lib/admin-runtime";

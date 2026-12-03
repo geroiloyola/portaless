@@ -1,0 +1,72 @@
+/* Scoped base reset & interactive invariants for [data-admin-shell] */
+
+[data-admin-shell],
+[data-admin-shell] *,
+[data-admin-shell] *::before,
+[data-admin-shell] *::after {
+  box-sizing: border-box;
+}
+
+[data-admin-shell] {
+  font-family: var(--ad-font-sans);
+  font-size: var(--ad-t-body);
+  color: var(--ad-ink);
+  background: var(--ad-canvas);
+  min-width: 0;
+}
+
+[data-admin-shell] [hidden] {
+  display: none !important;
+}
+
+.ad-skip-link {
+  position: absolute;
+  left: -9999px;
+  top: var(--ad-s-2);
+  z-index: 200;
+  padding: var(--ad-s-2) var(--ad-s-4);
+  border-radius: var(--ad-r-md);
+  background: var(--ad-accent);
+  color: var(--ad-on-accent);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ad-skip-link:focus {
+  left: var(--ad-s-4);
+  outline: 2px solid var(--ad-ink);
+  outline-offset: 2px;
+}
+
+[data-admin-shell] a:focus-visible,
+[data-admin-shell] button:focus-visible,
+[data-admin-shell] input:focus-visible,
+[data-admin-shell] select:focus-visible,
+[data-admin-shell] textarea:focus-visible,
+[data-admin-shell] summary:focus-visible {
+  outline: 2px solid var(--ad-accent);
+  outline-offset: 2px;
+}
+
+[data-admin-shell] button:disabled,
+[data-admin-shell] input:disabled,
+[data-admin-shell] select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+[data-admin-shell] [data-state="saving"] {
+  border-color: var(--ad-saving);
+}
+
+[data-admin-shell] [data-state="error"] {
+  border-color: var(--ad-err);
+}
+
+[data-admin-shell] [data-state="ok"] {
+  border-color: var(--ad-ok);
+}
+
+[data-admin-shell] [data-dirty="true"] {
+  border-color: var(--ad-dirty);
+}

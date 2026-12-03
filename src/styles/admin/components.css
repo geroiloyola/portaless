@@ -1,0 +1,327 @@
+/* Shared AdminShell UI components: buttons, pills, TrustSeal, ProvenanceChip, AccountMenu, CommandPalette */
+
+.ad-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ad-s-2);
+  min-height: var(--ad-target-min);
+  min-width: var(--ad-target-min);
+  padding: 0 var(--ad-s-3);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-md);
+  background: var(--ad-surface);
+  color: var(--ad-ink);
+  font: inherit;
+  font-size: var(--ad-t-sm);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--ad-transition-fast) ease, border-color var(--ad-transition-fast) ease;
+}
+
+.ad-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.ad-btn--primary {
+  border-color: transparent;
+  background: var(--ad-accent);
+  color: var(--ad-on-accent);
+}
+
+.ad-btn--icon {
+  padding: 0;
+  width: var(--ad-target-min);
+}
+
+@media (hover: hover) {
+  .ad-btn:hover:not(:disabled) {
+    background: var(--ad-sunken);
+    border-color: var(--ad-line-strong);
+  }
+  .ad-btn--primary:hover:not(:disabled) {
+    filter: brightness(0.96);
+    background: var(--ad-accent);
+  }
+}
+
+.ad-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ad-s-3);
+}
+
+.ad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--ad-r-pill);
+  border: 1px solid var(--ad-line);
+  background: var(--ad-sunken);
+  color: var(--ad-ink-2);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ConnectionPill */
+.ad-connection-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 4px 10px;
+  border-radius: var(--ad-r-pill);
+  border: 1px solid var(--ad-line);
+  background: var(--ad-sunken);
+  color: var(--ad-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ad-connection-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ad-r-pill);
+  background: var(--ad-mode-color);
+  flex: 0 0 auto;
+}
+
+/* TrustSeal */
+.ad-trust-seal {
+  position: relative;
+}
+
+.ad-trust-trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--ad-s-2);
+  width: 100%;
+  min-height: var(--ad-target-min);
+  padding: 0 var(--ad-s-2);
+  border: 1px solid transparent;
+  border-radius: var(--ad-r-md);
+  background: transparent;
+  color: var(--ad-ink-2);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.ad-trust-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--ad-r-pill);
+  background: var(--ad-ink-3);
+  flex: 0 0 auto;
+}
+
+.ad-trust-seal[data-trust-state="verified"] .ad-trust-dot {
+  background: var(--ad-ok);
+}
+
+.ad-trust-seal[data-trust-state="stale"] .ad-trust-dot {
+  background: var(--ad-warn);
+}
+
+.ad-trust-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 60;
+  width: 260px;
+  max-width: 82vw;
+  padding: var(--ad-s-3);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-lg);
+  background: var(--ad-surface);
+  color: var(--ad-ink);
+  box-shadow: var(--ad-e2);
+}
+
+.ad-trust-popover-title {
+  margin: 0 0 var(--ad-s-1);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.ad-trust-popover-desc {
+  margin: 0 0 var(--ad-s-2);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--ad-ink-2);
+}
+
+.ad-trust-did {
+  display: block;
+  margin-bottom: var(--ad-s-2);
+  padding: 4px 6px;
+  border-radius: var(--ad-r-sm);
+  background: var(--ad-sunken);
+  font-family: var(--ad-font-mono);
+  font-size: 0.72rem;
+  overflow-wrap: anywhere;
+}
+
+/* ProvenanceChip */
+.ad-prov-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--ad-r-pill);
+  border: 1px solid var(--ad-line);
+  background: var(--ad-sunken);
+  color: var(--ad-ink-2);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.ad-prov-chip--manual {
+  border-color: var(--ad-ok);
+  color: var(--ad-ok);
+}
+
+.ad-prov-chip--revisada {
+  border-color: var(--ad-trust);
+  color: var(--ad-trust);
+  background: var(--ad-trust-bg);
+}
+
+.ad-prov-chip--auto {
+  border-color: var(--ad-warn);
+  color: var(--ad-warn);
+}
+
+/* AccountMenu */
+.ad-account {
+  position: relative;
+}
+
+.ad-account-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 60;
+  min-width: 220px;
+  padding: var(--ad-s-2);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-lg);
+  background: var(--ad-surface);
+  box-shadow: var(--ad-e2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ad-s-1);
+}
+
+.ad-account-meta {
+  padding: var(--ad-s-2);
+  font-size: 0.78rem;
+  color: var(--ad-ink-2);
+  border-bottom: 1px solid var(--ad-line);
+  overflow-wrap: anywhere;
+}
+
+.ad-account-item {
+  width: 100%;
+  justify-content: flex-start;
+  border-color: transparent;
+}
+
+/* CommandPalette <dialog> */
+.ad-cmd-dialog {
+  width: min(92vw, 560px);
+  padding: 0;
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-lg);
+  background: var(--ad-surface);
+  color: var(--ad-ink);
+  box-shadow: var(--ad-e3);
+  overflow: hidden;
+}
+
+.ad-cmd-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.ad-cmd-header {
+  display: flex;
+  align-items: center;
+  gap: var(--ad-s-2);
+  padding: var(--ad-s-3) var(--ad-s-4);
+  border-bottom: 1px solid var(--ad-line);
+}
+
+.ad-cmd-input {
+  flex: 1 1 auto;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--ad-ink);
+  font: inherit;
+  font-size: 0.96rem;
+}
+
+.ad-cmd-input:focus {
+  outline: none;
+}
+
+.ad-cmd-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--ad-s-2);
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.ad-cmd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ad-s-3);
+  min-height: 44px;
+  padding: 0 var(--ad-s-3);
+  border-radius: var(--ad-r-md);
+  cursor: pointer;
+}
+
+.ad-cmd-item--active {
+  background: color-mix(in srgb, var(--ad-accent) 22%, var(--ad-surface));
+  color: var(--ad-ink);
+}
+
+.ad-cmd-label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.ad-cmd-hint {
+  font-size: 0.78rem;
+  color: var(--ad-ink-3);
+  font-family: var(--ad-font-mono);
+}
+
+.ad-cmd-empty {
+  padding: var(--ad-s-5) var(--ad-s-4);
+  text-align: center;
+  color: var(--ad-ink-3);
+  font-size: var(--ad-t-sm);
+}
+
+.ad-cmd-kbd {
+  padding: 2px 6px;
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-sm);
+  font-family: var(--ad-font-mono);
+  font-size: 0.72rem;
+  color: var(--ad-ink-3);
+}

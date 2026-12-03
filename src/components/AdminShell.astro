@@ -1,0 +1,123 @@
+---
+import "../styles/admin/tokens.css";
+import "../styles/admin/base.css";
+import "../styles/admin/shell.css";
+import "../styles/admin/components.css";
+import "../styles/admin/gate.css";
+
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { ADMIN_COPY } from "../lib/admin/copy.es";
+import { ADMIN_NAV_ITEMS } from "../lib/admin/nav-registry";
+import AdminIcon from "./admin/icons/AdminIcon.astro";
+import Sidebar from "./admin/Sidebar.astro";
+import Topbar from "./admin/Topbar.astro";
+
+interface Props {
+  title: string;
+  active: string;
+}
+
+const { title, active } = Astro.props;
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+const activeNav = ADMIN_NAV_ITEMS.find((item) => item.id === active);
+const activeLabel = activeNav ? activeNav.label : title;
+const initialNav = active === "editor" ? "rail" : "expanded";
+---
+<BaseLayout title={title}>
+  <div
+    data-admin-shell
+    data-shell-state="locked"
+    data-auth-mode="locked"
+    data-active={active}
+    data-base={base}
+    data-nav={initialNav}
+  >
+    <a class="ad-skip-link" href="#ad-main">{ADMIN_COPY.skipToContent}</a>
+
+    <Sidebar active={active} base={base} variant="sidebar" />
+
+    <div class="ad-content-col">
+      <Topbar activeLabel={activeLabel} base={base} />
+      <div id="ad-main" class="ad-main" tabindex="-1">
+        <slot />
+      </div>
+    </div>
+
+    <dialog
+      id="ad-mobile-drawer"
+      class="ad-mobile-drawer"
+      data-ad-mobile-drawer
+      aria-label="Menú de administración"
+    >
+      <Sidebar active={active} base={base} variant="drawer" />
+    </dialog>
+
+    <dialog
+      class="ad-cmd-dialog"
+      data-ad-cmd-dialog
+      aria-label={ADMIN_COPY.commandPaletteLabel}
+    >
+      <div class="ad-cmd-header">
+        <AdminIcon name="search" size={18} />
+        <input
+          type="text"
+          class="ad-cmd-input"
+          data-ad-cmd-input
+          role="combobox"
+          aria-expanded="true"
+          aria-autocomplete="list"
+          aria-controls="ad-cmd-listbox"
+          placeholder={ADMIN_COPY.commandPalettePlaceholder}
+          autocomplete="off"
+        />
+        <button
+          type="button"
+          class="ad-btn ad-btn--ghost ad-btn--icon"
+          data-ad-cmd-close
+          aria-label={ADMIN_COPY.closeMenu}
+        >
+          <AdminIcon name="close" size={16} />
+        </button>
+      </div>
+      <ul
+        id="ad-cmd-listbox"
+        class="ad-cmd-list"
+        role="listbox"
+        data-ad-cmd-list
+      ></ul>
+      <p class="ad-cmd-empty" data-ad-cmd-empty hidden></p>
+    </dialog>
+
+    <dialog
+      class="ad-cmd-dialog"
+      data-ad-shortcuts-dialog
+      aria-label={ADMIN_COPY.shortcutsHelpTitle}
+    >
+      <div class="ad-cmd-header">
+        <strong>{ADMIN_COPY.shortcutsHelpTitle}</strong>
+        <button
+          type="button"
+          class="ad-btn ad-btn--ghost ad-btn--icon"
+          data-ad-shortcuts-close
+          aria-label={ADMIN_COPY.closeMenu}
+        >
+          <AdminIcon name="close" size={16} />
+        </button>
+      </div>
+      <ul class="ad-cmd-list">
+        <li class="ad-cmd-item"><span class="ad-cmd-label">Paleta de comandos</span><span class="ad-cmd-hint">⌘K / Ctrl+K</span></li>
+        <li class="ad-cmd-item"><span class="ad-cmd-label">Ir a Escritorio</span><span class="ad-cmd-hint">g d</span></li>
+        <li class="ad-cmd-item"><span class="ad-cmd-label">Ir a Publicaciones</span><span class="ad-cmd-hint">g p</span></li>
+        <li class="ad-cmd-item"><span class="ad-cmd-label">Ir a Editor Visual</span><span class="ad-cmd-hint">g e</span></li>
+        <li class="ad-cmd-item"><span class="ad-cmd-label">Ir a Apariencia</span><span class="ad-cmd-hint">g a</span></li>
+        <li class="ad-cmd-item"><span class="ad-cmd-label">Ir a Seguridad</span><span class="ad-cmd-hint">g s</span></li>
+      </ul>
+    </dialog>
+  </div>
+</BaseLayout>
+
+<script>
+  import { initAdminShell } from "../lib/admin/shell-controller";
+  initAdminShell();
+</script>
