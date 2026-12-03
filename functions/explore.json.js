@@ -161,11 +161,30 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
   const provenanceByKey = {};
   const nodeTrust = await readNodeTrust(env, nowMs);
   const nodeTrustByKey = {};
+  const apwcByKey = {};
   for (const page of pageRows) {
     if (!page?.slug) continue;
+    let layoutApwc = null;
+    try {
+      const parsed = typeof page.layout_json === "string" ? JSON.parse(page.layout_json) : page.layout_json;
+      if (parsed?.apwc && typeof parsed.apwc === "object" && typeof parsed.apwc.code === "string") {
+        layoutApwc = {
+          code: parsed.apwc.code,
+          subjectDid: parsed.apwc.subjectDid,
+          version: parsed.apwc.version,
+          ...(parsed.apwc.parentApwc ? { parentApwc: parsed.apwc.parentApwc } : {}),
+          contentHash: parsed.apwc.contentHash,
+        };
+      }
+    } catch {
+      layoutApwc = null;
+    }
     for (const variant of targetSubVariants("page", page.slug)) {
       const key = normalizeExploreKey(variant);
-      if (key && !excludedKeys.has(key)) nodeTrustByKey[key] = nodeTrust;
+      if (key && !excludedKeys.has(key)) {
+        nodeTrustByKey[key] = nodeTrust;
+        if (layoutApwc) apwcByKey[key] = layoutApwc;
+      }
     }
   }
   const certifications = {};
@@ -227,6 +246,7 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
     ...ranking,
     provenancePolicy: await readProvenancePolicy(env),
     nodeTrust,
+    apwcByKey,
     federatedItems,
   };
 }

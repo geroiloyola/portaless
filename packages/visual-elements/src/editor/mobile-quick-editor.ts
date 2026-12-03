@@ -287,9 +287,11 @@ export function createMobileQuickEditor(
   });
   dialogHost.appendChild(catalogDialog);
 
-  // 7. Live Preview <dialog> (ecosystemTheme + data-viewport="mobile" + Light/Dark toggle)
+  // 7. Live Preview <dialog> (ecosystemTheme + Móvil/Tablet/Laptop device frames + Light/Dark toggle)
   // Mounted on document.body (outside .ad-mobile-quick) so it is NEVER trapped inside
   // display:none on desktop >=768px or orientation changes (VA6).
+  type PreviewDeviceFrame = "mobile" | "tablet" | "laptop";
+  let previewDevice: PreviewDeviceFrame = "mobile";
   let lastPreviewTrigger: HTMLElement | null = null;
   const previewDialog = doc.createElement("dialog");
   previewDialog.className = "ad-mobile-dialog ad-mobile-dialog--preview";
@@ -297,10 +299,23 @@ export function createMobileQuickEditor(
   previewDialog.setAttribute("aria-label", "Vista previa en vivo");
 
   const previewHead = doc.createElement("header");
-  previewHead.className = "ad-mobile-dialog__head";
+  previewHead.className = "ad-mobile-dialog__head ad-preview-dialog__head";
   const previewTitle = doc.createElement("h2");
   previewTitle.className = "ad-mobile-dialog__title";
   previewTitle.textContent = "Vista previa";
+
+  const deviceGroup = doc.createElement("div");
+  deviceGroup.className = "ad-segmented ad-preview-device-group";
+  deviceGroup.setAttribute("role", "radiogroup");
+  deviceGroup.setAttribute("aria-label", "Dispositivo de vista previa");
+  deviceGroup.dataset.previewDeviceGroup = "true";
+
+  const deviceDefs: ReadonlyArray<{ id: PreviewDeviceFrame; label: string }> = [
+    { id: "mobile", label: "Móvil" },
+    { id: "tablet", label: "Tablet" },
+    { id: "laptop", label: "Laptop" },
+  ];
+  const deviceButtons: HTMLButtonElement[] = [];
 
   const previewActions = doc.createElement("div");
   previewActions.className = "ad-mobile-dialog__actions";
@@ -325,10 +340,21 @@ export function createMobileQuickEditor(
   previewActions.appendChild(previewThemeBtn);
   previewActions.appendChild(previewCloseBtn);
   previewHead.appendChild(previewTitle);
+  previewHead.appendChild(deviceGroup);
   previewHead.appendChild(previewActions);
 
   const previewBody = doc.createElement("div");
   previewBody.className = "ad-mobile-dialog__body ad-mobile-preview-body";
+
+  const previewStage = doc.createElement("div");
+  previewStage.className = "ad-preview-stage";
+
+  const previewFrame = doc.createElement("div");
+  previewFrame.className = "ad-preview-device-frame";
+  previewFrame.dataset.deviceFrame = previewDevice;
+
+  const previewScreen = doc.createElement("div");
+  previewScreen.className = "ad-preview-device-screen";
 
   const previewCanvasEl = doc.createElement("div");
   previewCanvasEl.className = "ad-canvas ad-canvas--mobile-preview";
@@ -339,6 +365,31 @@ export function createMobileQuickEditor(
   const previewPageEl = doc.createElement("div");
   previewPageEl.className = "ad-canvas__page";
   previewCanvasEl.appendChild(previewPageEl);
+  previewScreen.appendChild(previewCanvasEl);
+  previewFrame.appendChild(previewScreen);
+  previewStage.appendChild(previewFrame);
+
+  function setPreviewDevice(next: PreviewDeviceFrame): void {
+    previewDevice = next;
+    previewFrame.dataset.deviceFrame = next;
+    previewCanvasEl.dataset.viewport = next === "laptop" ? "desktop" : next;
+    for (const btn of deviceButtons) {
+      btn.setAttribute("aria-checked", btn.dataset.previewDevice === next ? "true" : "false");
+    }
+  }
+
+  for (const def of deviceDefs) {
+    const btn = doc.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("role", "radio");
+    btn.className = "ad-segmented__btn";
+    btn.dataset.previewDevice = def.id;
+    btn.setAttribute("aria-checked", def.id === previewDevice ? "true" : "false");
+    btn.textContent = def.label;
+    btn.addEventListener("click", () => setPreviewDevice(def.id));
+    deviceButtons.push(btn);
+    deviceGroup.appendChild(btn);
+  }
 
   previewDialog.appendChild(previewHead);
   previewDialog.appendChild(previewBody);
@@ -390,9 +441,13 @@ export function createMobileQuickEditor(
 
   function openPreviewDialog(): void {
     lastPreviewTrigger = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;
+    const viewportW = doc.defaultView?.innerWidth ?? 390;
+    const defaultDevice: PreviewDeviceFrame =
+      viewportW < 768 ? "mobile" : viewportW < 1024 ? "tablet" : "laptop";
+    setPreviewDevice(defaultDevice);
     previewCanvasEl.setAttribute("data-ad-canvas", "");
-    if (!previewCanvasEl.isConnected) {
-      previewBody.replaceChildren(previewCanvasEl);
+    if (!previewStage.isConnected) {
+      previewBody.replaceChildren(previewStage);
     }
     previewCanvasCtrl.setTheme(previewTheme);
     previewCanvasCtrl.renderAll(opts.getBlocks(), null);

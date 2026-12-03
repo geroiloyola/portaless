@@ -297,8 +297,18 @@ const base = import.meta.env.BASE_URL;
     saveDraft,
   } from "../../lib/admin/draft-store";
   import { buildCommitMessage, ensureProvenanceTrailer } from "../../lib/admin/commit-message";
-  import { updateFrontmatterFields } from "../../lib/admin/frontmatter";
+  import { parseFrontmatterDocument, updateFrontmatterFields } from "../../lib/admin/frontmatter";
   import { computeLineDiff } from "../../lib/admin/line-diff";
+  import {
+    computeContentHash,
+    evolveApwcLineage,
+    type ApwcLineage,
+  } from "../../lib/apwc";
+  import {
+    normalizeApwcLineage,
+    renderApwcInDrawer,
+    resolveSiteDomainForApwc,
+  } from "../../lib/admin/apwc-drawer-ui";
   import {
     markAsReviewed,
     normalizeProvenanceUiState,
@@ -566,6 +576,8 @@ const base = import.meta.env.BASE_URL;
 
   function resetForm(): void {
     savedProvenance = null;
+    currentPubApwc = undefined;
+    renderApwcInDrawer(pubDrawerEl, undefined);
     runtimeInput.value = generatedInput.value = "";
     displayInput.checked = true;
     editingSlug = null;
@@ -623,8 +635,12 @@ const base = import.meta.env.BASE_URL;
 
   repostKindSelect?.addEventListener("change", updateRepostUi);
 
-  function loadIntoForm(pub: PublicationItem & { repostOf?: PublicationRepostOf | null }): void {
+  function loadIntoForm(pub: PublicationItem & { repostOf?: PublicationRepostOf | null; apwc?: unknown }): void {
     savedProvenance = pub.provenanceMetadata ?? (typeof pub.provenance === "object" ? pub.provenance : null) ?? null;
+    const rawMd = ghRawContents.get(pub.slug);
+    const parsedFmApwc = rawMd ? parseFrontmatterDocument(rawMd).fields.apwc : undefined;
+    currentPubApwc = normalizeApwcLineage(pub.apwc ?? parsedFmApwc);
+    renderApwcInDrawer(pubDrawerEl, currentPubApwc);
     runtimeInput.value = savedProvenance?.agentRuntime || "";
     generatedInput.value = savedProvenance?.generatedAt || "";
     displayInput.checked = savedProvenance?.display !== false;
@@ -813,6 +829,7 @@ const base = import.meta.env.BASE_URL;
 
   let pubProvState: ProvenanceUiState = normalizeProvenanceUiState(null);
   let lastSavedMarkdown = "";
+  let currentPubApwc: ApwcLineage | undefined = undefined;
   let pendingOfflineTargetStatus: "draft" | "published" | null = null;
   let pendingRecoveredMarkdown: string | null = null;
 
@@ -825,12 +842,16 @@ const base = import.meta.env.BASE_URL;
     return buildDraftKey(activePubMode(), "post", activeSlug);
   }
 
-  function buildCurrentMarkdown(targetStatus?: "draft" | "published"): string {
+  function buildCurrentMarkdown(
+    targetStatus?: "draft" | "published",
+    overrideApwc?: ApwcLineage
+  ): string {
     const slugVal = slugInput.value.trim().toLowerCase() || "borrador";
     const statusVal = targetStatus ?? ((statusSelect.value === "published" ? "published" : "draft") as "draft" | "published");
     const publishAt = localDatetimeInputToIso(publishAtInput.value);
     const flairs = parseFlairsInput(flairsInput.value);
     const provObj = toFrontmatterProvenance(pubProvState);
+    const apwcObj = overrideApwc ?? currentPubApwc;
     const baseRaw = editingSlug ? ghRawContents.get(editingSlug) : undefined;
     const repostVal = repostKindSelect?.value && repostUrlInput.value.trim()
       ? {
@@ -855,6 +876,7 @@ const base = import.meta.env.BASE_URL;
           lang: langSelect.value === "en" ? "en" : "es",
           repostOf: repostVal ?? undefined,
           provenance: provObj,
+          ...(apwcObj ? { apwc: apwcObj } : {}),
         },
         bodyTextarea.value
       );
@@ -886,6 +908,15 @@ const base = import.meta.env.BASE_URL;
     if (provObj.reviewedAt) lines.push(`  reviewedAt: ${JSON.stringify(provObj.reviewedAt)}`);
     lines.push(`  display: ${provObj.display !== false}`);
     if (provObj.head) lines.push(`  head: ${JSON.stringify(provObj.head)}`);
+    if (apwcObj) {
+      lines.push("apwc:");
+      lines.push(`  code: ${JSON.stringify(apwcObj.code)}`);
+      lines.push(`  subjectDid: ${JSON.stringify(apwcObj.subjectDid)}`);
+      lines.push(`  version: ${apwcObj.version}`);
+      if (apwcObj.parentApwc) lines.push(`  parentApwc: ${JSON.stringify(apwcObj.parentApwc)}`);
+      if (apwcObj.previousHash) lines.push(`  previousHash: ${JSON.stringify(apwcObj.previousHash)}`);
+      lines.push(`  contentHash: ${JSON.stringify(apwcObj.contentHash)}`);
+    }
     lines.push("---", "", bodyTextarea.value.replace(/^\n+/, ""));
     return lines.join("\n");
   }
@@ -1380,9 +1411,24 @@ const base = import.meta.env.BASE_URL;
       provenance: provPayload,
     };
 
-    const md = ghRawContents.has(slug)
-      ? buildCurrentMarkdown(targetStatus)
-      : serializePublicationMarkdown(payload);
+    const contentPayload = JSON.stringify({
+      title,
+      description: descInput.value.trim(),
+      body: bodyTextarea.value,
+      status: targetStatus,
+    });
+    const nextPubHash = await computeContentHash(contentPayload);
+    const nextPubApwc = await evolveApwcLineage(currentPubApwc, nextPubHash, {
+      domain: resolveSiteDomainForApwc(ghSession?.repo),
+      kind: "publications",
+      slug,
+      host: ghSession ? "github_pages" : "node",
+      entity: "publication",
+      scope: langSelect.value === "en" ? "EN" : "ES",
+      channel: ghSession ? "github_direct" : "web_studio",
+    });
+
+    const md = buildCurrentMarkdown(targetStatus, nextPubApwc);
 
     if (!navigator.onLine) {
       pendingOfflineTargetStatus = targetStatus;
@@ -1430,6 +1476,8 @@ const base = import.meta.env.BASE_URL;
         );
         if (res.sha) ghShas.set(slug, res.sha);
         ghRawContents.set(slug, md);
+        currentPubApwc = nextPubApwc;
+        renderApwcInDrawer(pubDrawerEl, currentPubApwc);
         lastSavedMarkdown = md;
         removeDraft(currentPubDraftKey());
         pubDraftBanner.hidden = true;
@@ -1437,6 +1485,7 @@ const base = import.meta.env.BASE_URL;
         pendingOfflineTargetStatus = null;
         loadIntoForm({
           ...payload,
+          apwc: nextPubApwc,
           pubDate: editingPub?.pubDate || new Date().toISOString().slice(0, 10),
           updatedAt: new Date().toISOString(),
         });

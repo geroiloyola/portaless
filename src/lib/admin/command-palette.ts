@@ -140,6 +140,62 @@ function collectDomDynamicEntries(base: string): PaletteDynamicEntry[] {
     }
   }
 
+  // 4. Active APWC code, subjectDid, and contentHash from PublishDrawer or list items
+  const apwcCodeEl = document.querySelector<HTMLElement>("[data-drawer-apwc-code]");
+  const apwcCode = apwcCodeEl?.dataset.apwcCode?.trim() || apwcCodeEl?.textContent?.trim() || "";
+  const apwcSubjectDid =
+    document.querySelector<HTMLElement>("[data-drawer-apwc-subject-did]")?.textContent?.trim() || "";
+  const apwcHash =
+    document.querySelector<HTMLElement>("[data-drawer-apwc-hash]")?.dataset.apwcHash?.trim() ||
+    document.querySelector<HTMLElement>("[data-drawer-apwc-hash]")?.textContent?.trim() ||
+    "";
+  if (apwcCode && apwcCode.startsWith("AW") && apwcCode.length === 21) {
+    const id = `apwc-${apwcCode}`;
+    if (!seen.has(id)) {
+      seen.add(id);
+      entries.push({
+        id,
+        label: `APWC ${apwcCode}`,
+        hint: apwcSubjectDid || "APWC 1.0",
+        href: window.location.pathname + window.location.search,
+        keywords: [
+          apwcCode,
+          apwcSubjectDid,
+          apwcHash,
+          apwcHash ? `#${apwcHash.replace(/^sha256:/, "")}` : "",
+          "apwc",
+          "did",
+        ].filter(Boolean),
+      });
+    }
+  }
+
+  for (const el of document.querySelectorAll<HTMLElement>("[data-apwc-code]")) {
+    const code = el.dataset.apwcCode?.trim();
+    if (!code || !code.startsWith("AW")) continue;
+    const id = `apwc-item-${code}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const subjectDid = el.dataset.apwcSubjectDid?.trim() || "";
+    const contentHash = el.dataset.apwcHash?.trim() || "";
+    const title = el.dataset.apwcTitle?.trim() || `APWC ${code}`;
+    const href = el.dataset.apwcHref?.trim() || window.location.pathname + window.location.search;
+    entries.push({
+      id,
+      label: title,
+      hint: `${code}${subjectDid ? ` · ${subjectDid}` : ""}`,
+      href,
+      keywords: [
+        title,
+        code,
+        subjectDid,
+        contentHash,
+        contentHash ? `#${contentHash.replace(/^sha256:/, "")}` : "",
+        "apwc",
+      ].filter(Boolean),
+    });
+  }
+
   return entries;
 }
 

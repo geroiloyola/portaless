@@ -283,13 +283,21 @@ export function initAdminShell(): void {
 
       const caps = getCapabilities(mode);
 
-      // Update ConnectionPill text
+      // Update ConnectionPill text (VA3: full domain for <owner>/<owner>.github.io)
       let connText: string = ADMIN_COPY.connection.locked;
       if (mode === "github") {
         const gh = readGitHubSession();
-        connText = gh
-          ? `${ADMIN_COPY.connection.githubPrefix} · ${gh.repo}@${gh.branch}`
-          : ADMIN_COPY.connection.githubPrefix;
+        if (gh) {
+          const [owner, repoName] = gh.repo.split("/");
+          const isUserPages =
+            Boolean(owner && repoName) &&
+            repoName.toLowerCase() === `${owner.toLowerCase()}.github.io`;
+          const displayRepo = isUserPages ? repoName : gh.repo;
+          const branchSuffix = gh.branch && gh.branch !== "main" ? `@${gh.branch}` : "";
+          connText = `${ADMIN_COPY.connection.githubPrefix} · ${displayRepo}${branchSuffix}`;
+        } else {
+          connText = ADMIN_COPY.connection.githubPrefix;
+        }
       } else if (mode === "cloudflare") {
         connText = ADMIN_COPY.connection.cloudflare;
       } else if (mode === "node") {

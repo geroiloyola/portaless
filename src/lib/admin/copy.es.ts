@@ -109,6 +109,10 @@ export const ADMIN_COPY = {
     sectionSchedule: "Programación",
     sectionOrigin: "Origen y reposts",
     sectionProvenance: "Procedencia",
+    sectionApwc: "Identidad y versión (APWC)",
+    apwcCopy: "Copiar",
+    apwcCopied: "Copiado",
+    apwcPending: "Se generará al guardar (v1)",
     frontmatterPreview: "Vista previa de frontmatter",
     scheduleGithubNote:
       "En GitHub Pages (sitio estático), la fecha programada se evalúa en compilación: tu publicación aparecerá en el siguiente build/deploy tras cumplirse esa fecha.",

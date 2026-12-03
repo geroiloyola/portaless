@@ -116,10 +116,16 @@ test.describe("Visual Studio v0.6.0 Block C", () => {
     await expect(page.locator(".pl-prose").first()).toContainText("<img src=x onerror=alert(1)>");
     await expect(page.locator(".pl-prose img")).toHaveCount(0);
 
-    // 8. VA6: Desktop Vista previa opens cleanly, closes via "Volver a editar" & Escape, and keeps editor interactive
+    // 8. VA6: Desktop Vista previa opens cleanly with Móvil/Tablet/Laptop device frames, closes via "Volver a editar" & Escape, and keeps editor interactive
     await page.locator("#btn-mobile-preview").click();
     const desktopPreview = page.locator("[data-mobile-preview-dialog]");
     await expect(desktopPreview).toBeVisible();
+    const deviceFrame = desktopPreview.locator("[data-device-frame]");
+    await expect(deviceFrame).toHaveAttribute("data-device-frame", "laptop");
+    await desktopPreview.locator('[data-preview-device="tablet"]').click();
+    await expect(deviceFrame).toHaveAttribute("data-device-frame", "tablet");
+    await desktopPreview.locator('[data-preview-device="mobile"]').click();
+    await expect(deviceFrame).toHaveAttribute("data-device-frame", "mobile");
     await expect(desktopPreview.locator("[data-mobile-preview-close]")).toContainText("Volver a editar");
     await desktopPreview.locator("[data-mobile-preview-close]").click();
     await expect(desktopPreview).toBeHidden();
@@ -129,10 +135,33 @@ test.describe("Visual Studio v0.6.0 Block C", () => {
     await page.keyboard.press("Escape");
     await expect(desktopPreview).toBeHidden();
     // Editor remains immediately interactive after closing preview (no freeze)
-    await proseInput.fill("Editable tras cerrar vista previa");
-    await expect(page.locator(".pl-prose").first()).toContainText("Editable tras cerrar vista previa");
+    await proseInput.fill("Editable tras cerrar vista previa v1");
+    await expect(page.locator(".pl-prose").first()).toContainText("Editable tras cerrar vista previa v1");
 
-    // 9. Strict CSP assertion: zero [style] attributes anywhere inside #editor-root, zero CSP/console errors
+    // 9. APWC 1.0 & versioned lineage v1 -> v2 in PublishDrawer on save
+    await page.locator("#btn-publish-drawer").click();
+    const drawer = page.locator("[data-publish-drawer]");
+    await expect(drawer).toBeVisible();
+    await page.locator("#btn-save").click();
+    await expect(drawer.locator("[data-drawer-apwc-code]")).toHaveText(/^AW[1-9A-HJ-NP-Za-km-z]{19}$/, {
+      timeout: 10_000,
+    });
+    const codeV1 = (await drawer.locator("[data-drawer-apwc-code]").textContent())!.trim();
+    await expect(drawer.locator("[data-drawer-apwc-lineage]")).toHaveText("v1");
+
+    // Edit content again and save -> evolves to v2 with parentApwc === codeV1
+    await page.locator("[data-drawer-close]").click();
+    await proseInput.fill("Editable tras cerrar vista previa v2");
+    await page.locator("#btn-save").click();
+    await page.locator("#btn-publish-drawer").click();
+    await expect(drawer.locator("[data-drawer-apwc-lineage]")).toContainText(`v2 ← v1 (${codeV1})`, {
+      timeout: 10_000,
+    });
+    const codeV2 = (await drawer.locator("[data-drawer-apwc-code]").textContent())!.trim();
+    expect(codeV2).not.toBe(codeV1);
+    expect(codeV2).toMatch(/^AW[1-9A-HJ-NP-Za-km-z]{19}$/);
+
+    // 10. Strict CSP assertion: zero [style] attributes anywhere inside #editor-root, zero CSP/console errors
     const inlineStyleCount = await page.evaluate(
       () => document.querySelectorAll("#editor-root [style]").length
     );

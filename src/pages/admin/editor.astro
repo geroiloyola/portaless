@@ -155,6 +155,16 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     readTextFile,
     type GitHubSessionConfig,
   } from "../../lib/github-direct-commit";
+  import {
+    computeContentHash,
+    evolveApwcLineage,
+    type ApwcLineage,
+  } from "../../lib/apwc";
+  import {
+    normalizeApwcLineage,
+    renderApwcInDrawer,
+    resolveSiteDomainForApwc,
+  } from "../../lib/admin/apwc-drawer-ui";
 
   const studioShell = document.querySelector<HTMLElement>("[data-studio-root]")!;
   const loadingEl = document.getElementById("editor-loading")!;
@@ -449,6 +459,7 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
   let lastSavedText = "";
   let pendingOfflineSave = false;
   let provState: ProvenanceUiState = normalizeProvenanceUiState(null);
+  let currentApwc: ApwcLineage | undefined = undefined;
   let drawerPublishAt = "";
   let currentLayoutSnapshot: PageLayout | null = null;
   let pendingRecoveredLayout: PageLayout | null = null;
@@ -493,7 +504,7 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     }
   }
 
-  function buildSerializedPage(): string {
+  function buildSerializedPage(overrideApwc?: ApwcLineage): string {
     const base = studioHandle
       ? (JSON.parse(studioHandle.exportJSON()) as PageLayout & Record<string, unknown>)
       : ({ ...(currentLayoutSnapshot ?? emptyPageLayout(slug)) } as PageLayout & Record<string, unknown>);
@@ -509,6 +520,10 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       delete base.publishAt;
     }
     base.provenance = toFrontmatterProvenance(provState);
+    const apwcToUse = overrideApwc ?? currentApwc;
+    if (apwcToUse) {
+      base.apwc = apwcToUse;
+    }
     return `${JSON.stringify(base, null, 2)}\n`;
   }
 
@@ -518,6 +533,16 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       `slug: "${slug}"`,
       `status: "${drawerStatusSelect.value || "draft"}"`,
       ...(drawerPublishAt ? [`publishAt: "${drawerPublishAt}"`] : []),
+      ...(currentApwc
+        ? [
+            "apwc:",
+            `  code: "${currentApwc.code}"`,
+            `  subjectDid: "${currentApwc.subjectDid}"`,
+            `  version: ${currentApwc.version}`,
+            ...(currentApwc.parentApwc ? [`  parentApwc: "${currentApwc.parentApwc}"`] : []),
+            `  contentHash: "${currentApwc.contentHash}"`,
+          ]
+        : []),
       "provenance:",
       `  type: "${prov.type}"`,
       ...(prov.agentName ? [`  agentName: "${prov.agentName}"`] : []),
@@ -533,8 +558,11 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     const extended = layout as PageLayout & {
       publishAt?: string;
       provenance?: import("../../lib/publications").PublicationProvenance & { reviewedAt?: string };
+      apwc?: unknown;
     };
     currentLayoutSnapshot = layout;
+    currentApwc = normalizeApwcLineage(extended.apwc);
+    renderApwcInDrawer(drawerEl, currentApwc);
     drawerSlugInput.value = layout.slug;
     drawerDescInput.value = layout.description ?? "";
     drawerStatusSelect.value = layout.status ?? "published";
@@ -812,7 +840,34 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       return false;
     }
 
-    const nextText = buildSerializedPage();
+    const isUnchangedNodeSave = !activeGitHubStore && !editorState.isDirty();
+    const draftLayout = JSON.parse(buildSerializedPage()) as PageLayout;
+    let nextApwc = currentApwc;
+    if (!isUnchangedNodeSave) {
+      const contentPayload = JSON.stringify({
+        title: draftLayout.title ?? "",
+        description: draftLayout.description ?? "",
+        status: draftLayout.status ?? "published",
+        root: draftLayout.root ?? [],
+      });
+      const nextContentHash = await computeContentHash(contentPayload);
+      const isMobileViewport = window.innerWidth < 768;
+      nextApwc = await evolveApwcLineage(currentApwc, nextContentHash, {
+        domain: resolveSiteDomainForApwc(activeGitHubStore?.cfg.repo),
+        kind: "pages",
+        slug,
+        host: activeGitHubStore ? "github_pages" : "node",
+        entity: "page",
+        scope: "GL",
+        channel: activeGitHubStore
+          ? "github_direct"
+          : isMobileViewport
+            ? "mobile_editor"
+            : "web_studio",
+      });
+    }
+
+    const nextText = buildSerializedPage(nextApwc);
     const nextLayout = JSON.parse(nextText) as PageLayout;
 
     if (!navigator.onLine) {
@@ -854,13 +909,21 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     editorState.startSaving();
 
     try {
-      const store: PageStore = activeGitHubStore ?? activeHttpStore!;
       if (activeGitHubStore) {
         await activeGitHubStore.save(nextLayout);
+      } else if (isUnchangedNodeSave) {
+        await studioHandle.save();
+      } else if (activeHttpStore) {
+        await activeHttpStore.save(nextLayout);
       } else {
         await studioHandle.save();
       }
 
+      if (!isUnchangedNodeSave) {
+        currentApwc = nextApwc;
+        renderApwcInDrawer(drawerEl, currentApwc);
+        updateFrontmatterPreview();
+      }
       lastSavedText = nextText;
       removeDraft(currentDraftKey());
       draftBannerEl.hidden = true;

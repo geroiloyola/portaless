@@ -36,17 +36,17 @@ test.describe("AdminShell v0.6.0 Block A", () => {
     await page.route("**/admin/api/me", (route) =>
       route.fulfill({ contentType: "application/json", body: dist("admin/api/me") })
     );
-    await page.route("https://api.github.com/repos/demo/demo.github.io", (route) =>
+    await page.route("https://api.github.com/repos/geroiloyola/geroiloyola.github.io", (route) =>
       route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          full_name: "demo/demo.github.io",
+          full_name: "geroiloyola/geroiloyola.github.io",
           permissions: { pull: true, push: true, admin: true },
         }),
       })
     );
-    await page.route("https://api.github.com/repos/demo/demo.github.io/contents/**", (route) =>
+    await page.route("https://api.github.com/repos/geroiloyola/geroiloyola.github.io/contents/**", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([]) })
     );
 
@@ -58,19 +58,25 @@ test.describe("AdminShell v0.6.0 Block A", () => {
     await expect(page.locator(".ad-sidebar")).toBeHidden();
     await expect(page.locator(".ad-topbar")).toBeHidden();
 
-    // 2. Connect GitHub Direct -> unlocks shell, updates ConnectionPill in sidebar footer (VA3)
+    // 2. Connect GitHub Direct -> unlocks shell, updates ConnectionPill above TrustSeal in sidebar footer (VA3)
     await page.locator('[data-ag-tab="github"]').click();
-    await page.locator("[data-ag-gh-repo-input]").fill("demo/demo.github.io");
+    await page.locator("[data-ag-gh-repo-input]").fill("geroiloyola/geroiloyola.github.io");
     await page.locator("[data-ag-gh-token-input]").fill("ghp_shell_test_write");
     await page.locator("[data-ag-gh-submit]").click();
 
     await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "ready");
     await expect(page.locator(".ad-sidebar")).toBeVisible();
     await expect(page.locator(".ad-topbar")).toBeVisible();
+    const connPill = page.locator(".ad-sidebar .ad-sidebar-footer [data-ad-connection-pill]");
+    const trustSeal = page.locator(".ad-sidebar .ad-sidebar-footer [data-ad-trust-seal]");
+    await expect(connPill).toContainText("GitHub · geroiloyola.github.io");
+    await expect(trustSeal).toBeVisible();
+    const connBox = await connPill.boundingBox();
+    const sealBox = await trustSeal.boundingBox();
+    expect(connBox).not.toBeNull();
+    expect(sealBox).not.toBeNull();
+    expect(connBox!.y).toBeLessThan(sealBox!.y);
     await expect(page.locator(".ad-sidebar .ad-sidebar-footer [data-ad-account]")).toBeVisible();
-    await expect(page.locator(".ad-sidebar .ad-sidebar-footer [data-ad-connection-pill]")).toContainText(
-      "GitHub · demo/demo.github.io@main"
-    );
     await expect(page.locator(".ad-sidebar .ad-sidebar-footer [data-ad-theme-toggle]")).toBeVisible();
     await expect(page.locator(".ad-topbar [data-ad-connection-pill]")).toHaveCount(0);
     await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).toBeVisible();

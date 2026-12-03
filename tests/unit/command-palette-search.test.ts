@@ -94,4 +94,37 @@ describe("CommandPalette unified search (VA4) & copy (VA5)", () => {
     );
     expect(locked).toEqual([]);
   });
+
+  it("matches dynamic entries by APWC code and versioned subjectDid", () => {
+    const apwcDynamic: PaletteDynamicEntry[] = [
+      ...SAMPLE_DYNAMIC,
+      {
+        id: "apwc-dyn-1",
+        label: "APWC AW1111111112GHPBESGD1",
+        hint: "did:apw:geroiloyola.github.io:publications:nota:v1",
+        href: "/admin/publications?slug=nota",
+        keywords: [
+          "AW1111111112GHPBESGD1",
+          "did:apw:geroiloyola.github.io:publications:nota:v1",
+          "#deadbeef",
+        ],
+      },
+    ];
+
+    const byCode = searchCommandPaletteItems(
+      REAL_COMMANDS,
+      apwcDynamic,
+      "AW1111111112GHPBESGD1",
+      "github"
+    );
+    expect(byCode.map((r) => r.id)).toEqual(["apwc-dyn-1"]);
+
+    const bySubjectDid = searchCommandPaletteItems(
+      REAL_COMMANDS,
+      apwcDynamic,
+      "did:apw:geroiloyola.github.io:publications:nota:v1",
+      "github"
+    );
+    expect(bySubjectDid.map((r) => r.id)).toEqual(["apwc-dyn-1"]);
+  });
 });

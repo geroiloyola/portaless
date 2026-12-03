@@ -230,10 +230,20 @@
   right: auto;
 }
 
-.ad-sidebar-footer-right .ad-connection-pill {
-  max-width: 120px;
-  padding: 3px 8px;
-  font-size: 0.74rem;
+.ad-sidebar-footer .ad-connection-pill {
+  width: 100%;
+  max-width: 100%;
+  padding: 5px 9px;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  box-sizing: border-box;
+}
+
+.ad-sidebar-footer .ad-connection-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ad-account-meta {
