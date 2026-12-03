@@ -1,0 +1,34 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+
+interface Props {
+  base: string;
+}
+
+const { base } = Astro.props;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+---
+<section class="ad-onboarding" data-desk-onboarding aria-labelledby="ad-onboarding-heading" hidden>
+  <div class="ad-onboarding-head">
+    <h2 id="ad-onboarding-heading" class="ad-section-eyebrow">
+      {ADMIN_COPY.desk.onboarding.title} · <span data-desk-onboarding-progress>0/3</span>
+    </h2>
+    <a class="ad-btn ad-btn--ghost" href={`${cleanBase}/admin/wizard/step-1-intent`}>
+      {ADMIN_COPY.desk.onboarding.openWizard}
+    </a>
+  </div>
+  <ol class="ad-onboarding-steps">
+    <li class="ad-onboarding-step" data-desk-step="1" data-done="false">
+      <span class="ad-onboarding-dot" aria-hidden="true"></span>
+      <span>{ADMIN_COPY.desk.onboarding.stepConnect}</span>
+    </li>
+    <li class="ad-onboarding-step" data-desk-step="2" data-done="false">
+      <span class="ad-onboarding-dot" aria-hidden="true"></span>
+      <span>{ADMIN_COPY.desk.onboarding.stepFirstContent}</span>
+    </li>
+    <li class="ad-onboarding-step" data-desk-step="3" data-done="false">
+      <span class="ad-onboarding-dot" aria-hidden="true"></span>
+      <span>{ADMIN_COPY.desk.onboarding.stepPublish}</span>
+    </li>
+  </ol>
+</section>

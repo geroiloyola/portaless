@@ -1,5 +1,5 @@
 ---
-import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import coreManifest from "../../../core-manifest.json";
 
@@ -9,7 +9,8 @@ const initialVersion = coreManifest.appliedVersion || "0.1.0-rc.2";
 const initialProtectedPaths = Array.isArray(coreManifest.userOwnedPaths) ? coreManifest.userOwnedPaths : [];
 ---
 
-<BaseLayout
+<AdminShell
+  active="updates"
   title="Actualizaciones del núcleo — Portaless"
   description="Estado de versión del núcleo Portaless, rutas protegidas y actualización segura vía PR o terminal."
 >
@@ -196,7 +197,7 @@ npm run portaless:upgrade</code></pre>
     .upd-links-row { display: flex; gap: 16px; margin: 8px 0 0; font-size: 0.88rem; }
   </style>
   </AdminAuthGate>
-</BaseLayout>
+</AdminShell>
 
 <script>
   import { readGitHubSession, saveGitHubSession, triggerGitHubUpgradeWorkflow } from "../../lib/github-direct-commit";

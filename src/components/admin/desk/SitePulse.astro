@@ -1,0 +1,40 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+---
+<section class="ad-pulse" aria-label="Pulso editorial del sitio">
+  <div class="ad-pulse-metric">
+    <span class="ad-pulse-label">{ADMIN_COPY.desk.pulse.publications}</span>
+    <span
+      class="ad-pulse-value"
+      data-pulse-publications
+      aria-label={ADMIN_COPY.desk.pulse.noData}
+    >—</span>
+  </div>
+
+  <div class="ad-pulse-metric">
+    <span class="ad-pulse-label">{ADMIN_COPY.desk.pulse.drafts}</span>
+    <span
+      class="ad-pulse-value"
+      data-pulse-drafts
+      aria-label={ADMIN_COPY.desk.pulse.noData}
+    >—</span>
+  </div>
+
+  <div class="ad-pulse-metric">
+    <span class="ad-pulse-label">{ADMIN_COPY.desk.pulse.pages}</span>
+    <span
+      class="ad-pulse-value"
+      data-pulse-pages
+      aria-label={ADMIN_COPY.desk.pulse.noData}
+    >—</span>
+  </div>
+
+  <div class="ad-pulse-metric">
+    <span class="ad-pulse-label">{ADMIN_COPY.desk.pulse.lastPublished}</span>
+    <span
+      class="ad-pulse-value ad-pulse-value--time"
+      data-pulse-last
+      aria-label={ADMIN_COPY.desk.pulse.noData}
+    >—</span>
+  </div>
+</section>

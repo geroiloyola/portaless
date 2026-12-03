@@ -31,12 +31,15 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
     }
   });
 
-  it("compiled HTML for the 4 migrated admin pages has 0 inline scripts, 0 on* handlers, 0 <style>, and 0 style=", () => {
+  it("compiled HTML for the 7 migrated admin pages has 0 inline scripts, 0 on* handlers, 0 <style>, and 0 style=", () => {
     const targets = [
       "dist/admin/index.html",
       "dist/admin/editor/index.html",
       "dist/admin/pages/index.html",
       "dist/admin/publications/index.html",
+      "dist/admin/appearance/index.html",
+      "dist/admin/plugins/index.html",
+      "dist/admin/updates/index.html",
     ];
     const existing = targets
       .map((rel) => ({ rel, abs: join(process.cwd(), rel) }))

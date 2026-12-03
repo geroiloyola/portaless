@@ -1,5 +1,5 @@
 ---
-import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import {
   getTrustBadgeMeta,
@@ -43,7 +43,8 @@ const KNOWN_PLUGINS = [
 ];
 ---
 
-<BaseLayout
+<AdminShell
+  active="plugins"
   title="Plugins y firmas — Portaless"
   description="Registro de confianza, DIDs oficiales y verificador criptográfico Ed25519 para plugins de Portaless."
 >
@@ -152,7 +153,7 @@ const KNOWN_PLUGINS = [
     </section>
   </main>
   </AdminAuthGate>
-</BaseLayout>
+</AdminShell>
 
 <script>
   import { getTrustBadgeMeta, verifyPluginTrust } from "../../lib/plugin-trust";

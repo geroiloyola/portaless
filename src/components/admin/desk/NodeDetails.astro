@@ -1,0 +1,121 @@
+---
+import {
+  capabilityRegistry,
+  listCapabilitiesByRisk,
+  RISK_LABELS,
+  RISK_ORDER,
+} from "@portaless/plugin-sandbox/capability-registry";
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+
+interface Props {
+  base: string;
+}
+
+const { base } = Astro.props;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+
+const capsByRisk = listCapabilitiesByRisk();
+const riskById = Object.fromEntries(
+  Object.values(capabilityRegistry).map((cap) => [cap.id, cap.risk])
+);
+const riskIdMapJson = JSON.stringify(riskById);
+---
+<details class="ad-node" id="ai-advanced-section">
+  <summary class="ad-node-summary">
+    <span data-ad-node-summary>{ADMIN_COPY.desk.nodeDetails.defaultSummary}</span>
+  </summary>
+
+  <div class="ad-node-body">
+    <section class="ai-apw-checklist" id="ai-apw-checklist" aria-label="Identidad Protocol APW">
+      <div class="ai-apw-checklist-row">
+        <div class="ai-apw-checklist-text">
+          <span class="ai-apw-checklist-title">Identidad verificada (Protocol APW)</span>
+          <p class="ai-apw-checklist-desc" id="ai-apw-desc">
+            Comprobando si tu dominio ya tiene publicado el registro TXT de Protocol APW…
+          </p>
+        </div>
+        <div class="ai-apw-checklist-actions">
+          <span class="ai-apw-badge" id="ai-apw-badge" hidden>Sitio verificado</span>
+          <span class="ai-apw-badge" id="ai-apw-identity-badge" hidden>Identidad verificada</span>
+          <button type="button" class="ad-btn" id="ai-apw-verify-btn">Verificar ahora</button>
+        </div>
+      </div>
+
+      <div class="ai-apw-identity" id="ai-apw-identity" hidden>
+        <p class="ai-apw-checklist-desc" id="ai-apw-identity-status"></p>
+        <p class="ai-apw-txt-hint" id="ai-apw-anchor-status" hidden></p>
+        <div class="ai-apw-txt-field">
+          <span class="ai-apw-txt-label">Identidad (DID)</span>
+          <code class="ai-apw-txt-code" id="ai-apw-identity-did"></code>
+          <button type="button" class="ad-btn ad-btn--ghost ai-apw-copy-btn" data-copy-target="ai-apw-identity-did">Copiar</button>
+        </div>
+        <div class="ai-apw-txt-field">
+          <span class="ai-apw-txt-label">Huella de la clave (k)</span>
+          <code class="ai-apw-txt-code" id="ai-apw-identity-k"></code>
+          <button type="button" class="ad-btn ad-btn--ghost ai-apw-copy-btn" data-copy-target="ai-apw-identity-k">Copiar</button>
+        </div>
+        <div class="ai-apw-txt-field" id="ai-apw-identity-h-row" hidden>
+          <span class="ai-apw-txt-label">Historial (h)</span>
+          <code class="ai-apw-txt-code" id="ai-apw-identity-h"></code>
+          <button type="button" class="ad-btn ad-btn--ghost ai-apw-copy-btn" data-copy-target="ai-apw-identity-h">Copiar</button>
+        </div>
+        <p class="ai-apw-txt-hint">
+          Estos datos son públicos. Cualquier agente puede comprobarlos en tu registro TXT y en <code>/.well-known/did.json</code>.
+        </p>
+      </div>
+
+      <div class="ai-apw-txt" id="ai-apw-txt" hidden>
+        <p class="ai-apw-txt-warn" id="ai-apw-txt-stale" hidden></p>
+        <p class="ai-apw-txt-hint">
+          Entrá al panel de tu proveedor de dominio, creá un registro TXT con estos datos y guardá:
+        </p>
+        <div class="ai-apw-txt-field">
+          <span class="ai-apw-txt-label">Tipo</span>
+          <code class="ai-apw-txt-code">TXT</code>
+        </div>
+        <div class="ai-apw-txt-field">
+          <span class="ai-apw-txt-label">Nombre / Host</span>
+          <code class="ai-apw-txt-code" id="ai-apw-txt-name"></code>
+          <button type="button" class="ad-btn ad-btn--ghost ai-apw-copy-btn" data-copy-target="ai-apw-txt-name">Copiar</button>
+        </div>
+        <div class="ai-apw-txt-field">
+          <span class="ai-apw-txt-label">Valor / Contenido</span>
+          <code class="ai-apw-txt-code" id="ai-apw-txt-value"></code>
+          <button type="button" class="ad-btn ad-btn--ghost ai-apw-copy-btn" data-copy-target="ai-apw-txt-value">Copiar</button>
+        </div>
+        <p class="ai-apw-txt-hint">
+          Algunos proveedores completan el dominio solos: si tu panel ya muestra “<span id="ai-apw-txt-domain"></span>” al lado del campo Nombre, escribí solo <code>_apw</code>.
+        </p>
+        <p class="ai-apw-txt-warn" id="ai-apw-txt-warn" hidden></p>
+      </div>
+    </section>
+
+    <section
+      class="ai-risk-summary"
+      id="ai-risk-summary"
+      data-ad-node-server-only
+      aria-label="Resumen de riesgo de permisos"
+    >
+      <div class="ai-risk-summary-row">
+        <div class="ai-risk-summary-text">
+          <span class="ai-risk-summary-title">Riesgo de permisos</span>
+          <p class="ai-risk-summary-desc" id="ai-risk-desc">
+            Contando cuántas capacidades están concedidas…
+          </p>
+        </div>
+        <a class="ad-btn ad-btn--ghost" href={`${cleanBase}/admin/permissions`}>
+          Abrir el Centro de Permisos
+        </a>
+      </div>
+      <div class="ai-risk-summary-grid">
+        {RISK_ORDER.map((risk) => (
+          <div class="ai-risk-cell" data-risk={risk}>
+            <span class="ai-risk-count" id={`ai-risk-${risk}`} data-total={capsByRisk[risk].length}>—</span>
+            <span class="ai-risk-label">{RISK_LABELS[risk]} · de {capsByRisk[risk].length}</span>
+          </div>
+        ))}
+      </div>
+      <script type="application/json" id="ai-risk-map" set:html={riskIdMapJson} />
+    </section>
+  </div>
+</details>

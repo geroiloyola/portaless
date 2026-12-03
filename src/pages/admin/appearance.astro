@@ -13,11 +13,11 @@
 // El toggle Claro/Oscuro es una preferencia del VISITANTE (localStorage
 // + data-theme en <html>), no una fila del sitio: cada quien ve su
 // tema; el skin define la paleta de ambos.
-import BaseLayout from "../../layouts/BaseLayout.astro";
+import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
 ---
-<BaseLayout title="Apariencia — Portaless Admin">
+<AdminShell active="appearance" title="Apariencia — Portaless Admin">
   <AdminAuthGate>
   <div class="ap-page-header">
     <h1 class="ap-page-title">Apariencia</h1>
@@ -28,9 +28,9 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
   </div>
 
   <div id="ap-loading" class="ap-loading">Cargando apariencia…</div>
-  <div id="ap-load-error" class="ap-load-error" style="display:none;"></div>
+  <div id="ap-load-error" class="ap-load-error" hidden></div>
 
-  <div id="ap-root" style="display:none;">
+  <div id="ap-root" hidden>
     <form id="ap-form" class="ap-form">
       <h2 class="ap-form-title">Skin</h2>
       <label class="ap-field">
@@ -64,7 +64,7 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
         <button type="submit" class="ap-save-btn">Guardar y aplicar</button>
         <button type="button" id="ap-reset-btn" class="ap-reset-btn">Restaurar valores por defecto</button>
       </div>
-      <p id="ap-msg" class="ap-msg" style="display:none;"></p>
+      <p id="ap-msg" class="ap-msg" hidden></p>
     </form>
 
     <form id="ap-theme-form" class="ap-form">
@@ -273,7 +273,7 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
     .ap-msg.ap-err { color: var(--danger-fg, #B3372C); }
   </style>
   </AdminAuthGate>
-</BaseLayout>
+</AdminShell>
 
 <script>
   import {
@@ -324,7 +324,7 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
   function showMsg(text: string, ok: boolean) {
     msg.textContent = text;
     msg.className = `ap-msg ${ok ? "ap-ok" : "ap-err"}`;
-    msg.style.display = "block";
+    msg.hidden = false;
   }
 
   function currentTheme(): string {
@@ -626,8 +626,8 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
       const { adminRuntime } = await import("../../lib/admin-runtime");
       const runtime = await adminRuntime();
       if (runtime?.mode === "github-direct") {
-        loading.style.display = "none";
-        root.style.display = "block";
+        loading.hidden = true;
+        root.hidden = false;
         headerSaveMode = "github";
         await loadGitHubHeaderConfig();
         return;
@@ -636,28 +636,28 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
       if (res.status === 401) { location.href = "/admin/login?error=1"; return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       fillForm(await res.json());
-      loading.style.display = "none";
-      root.style.display = "block";
+      loading.hidden = true;
+      root.hidden = false;
       await loadHeaderConfig();
     } catch (err) {
-      loading.style.display = "none";
+      loading.hidden = true;
       // En despliegues estaticos (sin /admin/api/skin), permitir editar el header via GitHub Direct Commit.
       if (readGitHubSession() || !location.hostname.includes("localhost")) {
-        root.style.display = "block";
+        root.hidden = false;
         headerSaveMode = "github";
         await loadGitHubHeaderConfig();
         return;
       }
       loadError.textContent = `No se pudo cargar la apariencia: ${(err as Error).message}`;
-      loadError.style.display = "block";
+      loadError.hidden = false;
     }
   }
 
   window.addEventListener("portaless:admin-auth-changed", () => {
     if (headerSaveMode === "github" || readGitHubSession()) {
       headerSaveMode = "github";
-      root.style.display = "block";
-      loading.style.display = "none";
+      root.hidden = false;
+      loading.hidden = true;
       void loadGitHubHeaderConfig();
     }
   });

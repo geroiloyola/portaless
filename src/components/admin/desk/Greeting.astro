@@ -1,0 +1,33 @@
+---
+import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+import AdminIcon from "../icons/AdminIcon.astro";
+
+interface Props {
+  base: string;
+}
+
+const { base } = Astro.props;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+---
+<header class="ad-desk-greeting">
+  <div class="ad-desk-greeting-copy">
+    <h1 class="ad-desk-greeting-title" data-desk-greeting>
+      {ADMIN_COPY.desk.greetingAfternoon}.
+    </h1>
+    <p class="ad-desk-greeting-sub">
+      <span data-desk-subtitle>{ADMIN_COPY.desk.subtitleDefault}</span>
+      <span id="admin-role-badge" class="ad-chip" hidden></span>
+    </p>
+  </div>
+
+  <div class="ad-desk-actions">
+    <a class="ad-btn ad-btn--primary" href={`${cleanBase}/admin/publications`} data-desk-cta-new>
+      <AdminIcon name="edit" size={16} />
+      <span>{ADMIN_COPY.desk.ctaNewPublication}</span>
+    </a>
+    <a class="ad-btn" href={`${cleanBase}/admin/editor?slug=home`} data-desk-cta-home>
+      <AdminIcon name="editor" size={16} />
+      <span>{ADMIN_COPY.desk.ctaEditHome}</span>
+    </a>
+  </div>
+</header>
