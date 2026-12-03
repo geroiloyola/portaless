@@ -325,7 +325,6 @@ export function createMobileQuickEditor(
 
   const previewCanvasEl = doc.createElement("div");
   previewCanvasEl.className = "ad-canvas ad-canvas--mobile-preview";
-  previewCanvasEl.setAttribute("data-ad-canvas", "");
   previewCanvasEl.dataset.themePack = opts.themePack;
   previewCanvasEl.dataset.theme = previewTheme;
   previewCanvasEl.dataset.viewport = "mobile";
@@ -338,6 +337,10 @@ export function createMobileQuickEditor(
   previewDialog.appendChild(previewHead);
   previewDialog.appendChild(previewBody);
   root.appendChild(previewDialog);
+
+  previewDialog.addEventListener("close", () => {
+    previewCanvasEl.removeAttribute("data-ad-canvas");
+  });
 
   const previewCanvasCtrl = createCanvasController({
     canvasEl: previewCanvasEl,
@@ -368,6 +371,7 @@ export function createMobileQuickEditor(
   }
 
   function openPreviewDialog(): void {
+    previewCanvasEl.setAttribute("data-ad-canvas", "");
     previewCanvasCtrl.setTheme(previewTheme);
     previewCanvasCtrl.renderAll(opts.getBlocks(), null);
     showDialogModal(previewDialog);

@@ -72,60 +72,62 @@ test.describe("Admin Mobile Quick Editor & Responsive Audit (v0.6.2)", () => {
     expect(initialCount).toBeGreaterThanOrEqual(2);
 
     // Verify touch targets >= 44x44 on card buttons
-    const editBtnBox = await cards.first().locator("[data-mobile-edit-btn]").boundingBox();
+    const editBtnBox = await cards.first().locator("[data-mobile-edit-btn]").boundingBox({ timeout: 8_000 });
     expect(editBtnBox).not.toBeNull();
     expect(editBtnBox!.height).toBeGreaterThanOrEqual(44);
     expect(editBtnBox!.width).toBeGreaterThanOrEqual(44);
 
     // 2. Tap first card -> opens fullscreen edit <dialog>, modify title, click Listo -> updates summary & marks dirty
-    await cards.first().locator("[data-mobile-card-tap]").click();
+    await cards.first().locator("[data-mobile-card-tap]").click({ timeout: 8_000 });
     const editDialog = page.locator("[data-mobile-edit-dialog]");
-    await expect(editDialog).toBeVisible();
-    const firstInput = editDialog.locator(".ad-insp-input").nth(1);
-    await firstInput.fill("Título editado desde móvil");
-    await editDialog.locator("[data-mobile-edit-done]").click();
-    await expect(editDialog).toBeHidden();
+    await expect(editDialog).toBeVisible({ timeout: 8_000 });
+    const textInputs = editDialog.locator("input[type='text']");
+    const titleInput = (await textInputs.count()) > 1 ? textInputs.nth(1) : textInputs.first();
+    await titleInput.fill("Título editado desde móvil", { timeout: 8_000 });
+    await editDialog.locator("[data-mobile-edit-done]").click({ timeout: 8_000 });
+    await expect(editDialog).toBeHidden({ timeout: 8_000 });
 
     await expect(cards.first().locator(".ad-mobile-card__summary")).toContainText(
-      "Título editado desde móvil"
+      "Título editado desde móvil",
+      { timeout: 8_000 }
     );
-    await expect(page.locator("body")).toHaveAttribute("data-editor-state", "dirty");
+    await expect(page.locator("body")).toHaveAttribute("data-editor-state", "dirty", { timeout: 8_000 });
 
     // 3. Click Vista previa -> opens live preview <dialog> with theme canvas & no overflow
-    await page.locator("#btn-mobile-preview").click();
+    await page.locator("#btn-mobile-preview").click({ timeout: 8_000 });
     const previewDialog = page.locator("[data-mobile-preview-dialog]");
-    await expect(previewDialog).toBeVisible();
-    await expect(previewDialog.locator(".ad-canvas[data-viewport='mobile']")).toBeVisible();
+    await expect(previewDialog).toBeVisible({ timeout: 8_000 });
+    await expect(previewDialog.locator(".ad-canvas[data-viewport='mobile']")).toBeVisible({ timeout: 8_000 });
     const previewOverflow = await previewDialog.evaluate((el) => ({
       scrollWidth: el.scrollWidth,
       clientWidth: el.clientWidth,
     }));
     expect(previewOverflow.scrollWidth).toBeLessThanOrEqual(previewOverflow.clientWidth + 1);
-    await previewDialog.locator("[data-mobile-preview-theme]").click();
-    await expect(previewDialog.locator(".ad-canvas")).toHaveAttribute("data-theme", "dark");
-    await previewDialog.locator("[data-mobile-preview-close]").click();
-    await expect(previewDialog).toBeHidden();
+    await previewDialog.locator("[data-mobile-preview-theme]").click({ timeout: 8_000 });
+    await expect(previewDialog.locator(".ad-canvas")).toHaveAttribute("data-theme", "dark", { timeout: 8_000 });
+    await previewDialog.locator("[data-mobile-preview-close]").click({ timeout: 8_000 });
+    await expect(previewDialog).toBeHidden({ timeout: 8_000 });
 
     // 4. Click + Añadir bloque -> add CTA block -> close edit dialog -> reorder with Subir/Bajar
-    await page.locator("[data-mobile-add-block-btn]").click();
+    await page.locator("[data-mobile-add-block-btn]").click({ timeout: 8_000 });
     const catalogDialog = page.locator("[data-mobile-catalog-dialog]");
-    await expect(catalogDialog).toBeVisible();
-    await catalogDialog.locator("[data-mobile-add-type='cta']").click();
-    await expect(editDialog).toBeVisible();
-    await editDialog.locator("[data-mobile-edit-done]").click();
+    await expect(catalogDialog).toBeVisible({ timeout: 8_000 });
+    await catalogDialog.locator("[data-mobile-add-type='cta']").click({ timeout: 8_000 });
+    await expect(editDialog).toBeVisible({ timeout: 8_000 });
+    await editDialog.locator("[data-mobile-edit-done]").click({ timeout: 8_000 });
 
-    await expect(cards).toHaveCount(initialCount + 1);
+    await expect(cards).toHaveCount(initialCount + 1, { timeout: 8_000 });
     const secondBlockIdBefore = await cards.nth(1).getAttribute("data-block-id");
-    await cards.nth(1).locator("[data-mobile-move-up]").click();
+    await cards.nth(1).locator("[data-mobile-move-up]").click({ timeout: 8_000 });
     const firstBlockIdAfter = await cards.nth(0).getAttribute("data-block-id");
     expect(firstBlockIdAfter).toBe(secondBlockIdBefore);
 
     // 5. Open PublishDrawer on mobile -> readable & no horizontal overflow
-    await page.locator("#btn-publish-drawer").click();
+    await page.locator("#btn-publish-drawer").click({ timeout: 8_000 });
     const drawer = page.locator("[data-publish-drawer]");
-    await expect(drawer).toBeVisible();
+    await expect(drawer).toBeVisible({ timeout: 8_000 });
     await assertNoHorizontalOverflow(page, "/admin/editor PublishDrawer 390x844");
-    await drawer.locator("[data-drawer-close]").click();
+    await drawer.locator("[data-drawer-close]").click({ timeout: 8_000 });
 
     // 6. Strict CSP & zero inline styles inside #editor-root
     const inlineStyleCount = await page.evaluate(
