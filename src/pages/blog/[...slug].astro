@@ -24,6 +24,7 @@ import { getSiteProfileConfig } from "../../lib/site-profile.mjs";
 import WebmentionsList from "../../components/WebmentionsList.astro";
 import { getRepostLabel, getRepostMicroformatClass } from "../../lib/publications";
 import PublicationTrustFooter from "../../components/PublicationTrustFooter.astro";
+import LineagePill from "../../components/LineagePill.astro";
 
 const { post } = Astro.props;
 const { Content } = await render(post);
@@ -45,11 +46,25 @@ const provenance = post.data.provenance;
 // (opcional); con nodo (functions/) el badge se calcula en vivo desde la DB.
 const certification = post.data.certification ?? null;
 const certLang = profile.isDemo ? "es" : "en";
+const apwc = post.data.apwc ?? null;
 ---
 <BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes}>
+  {apwc && (
+    <Fragment slot="head">
+      <meta name="apwc:code" content={apwc.code} />
+      <meta name="apwc:subject-did" content={apwc.subjectDid} />
+      <meta name="apwc:content-hash" content={apwc.contentHash} />
+    </Fragment>
+  )}
   <article class="h-entry">
     <h1 class="p-name">{post.data.title}</h1>
-    <p class="badge">{post.data.pubDate.toLocaleDateString(profile.isDemo ? "es-CL" : "en-US")}</p>
+    <LineagePill
+      pubDate={post.data.pubDate}
+      apwc={apwc}
+      provenance={provenance}
+      lang={certLang}
+      base={import.meta.env.BASE_URL}
+    />
     {repostOf && (
       <aside class="pub-repost-card" aria-label={getRepostLabel(repostOf.kind)}>
         <p class="pub-repost-meta">

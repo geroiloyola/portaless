@@ -170,13 +170,35 @@ export function parseFrontmatterDocument(raw: string): ParsedFrontmatterDocument
         j++;
         continue;
       }
-      // Nested list inside object (e.g. provenance.dids)
+      // Nested list inside object (e.g. provenance.dids or provenance.agents)
       j++;
       const subList: unknown[] = [];
       while (j < blockLines.length && /^\s+-\s+/.test(blockLines[j])) {
-        const lm = blockLines[j].match(/^\s+-\s+(.*)$/);
-        if (lm) subList.push(unquoteScalar(lm[1]));
-        j++;
+        const dashMatch = blockLines[j].match(/^(\s+)-\s+(.*)$/);
+        if (!dashMatch) {
+          j++;
+          continue;
+        }
+        const dashIndent = dashMatch[1].length;
+        const firstRest = dashMatch[2].trim();
+        const objFirstMatch = firstRest.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+        if (objFirstMatch) {
+          const itemObj: Record<string, unknown> = {};
+          itemObj[objFirstMatch[1]] = unquoteScalar(objFirstMatch[2]);
+          j++;
+          while (j < blockLines.length) {
+            const propLine = blockLines[j];
+            if (/^\s+-\s+/.test(propLine)) break;
+            const indentMatch = propLine.match(/^(\s+)([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+            if (!indentMatch || indentMatch[1].length <= dashIndent) break;
+            itemObj[indentMatch[2]] = unquoteScalar(indentMatch[3]);
+            j++;
+          }
+          subList.push(itemObj);
+        } else {
+          subList.push(unquoteScalar(firstRest));
+          j++;
+        }
       }
       nested[subKey] = subList;
     }
@@ -207,6 +229,29 @@ function formatScalar(val: unknown, key?: string): string {
 function serializeValue(key: string, val: unknown, indent = ""): string[] {
   if (val === undefined) return [];
   if (Array.isArray(val)) {
+    const hasObjectItems = val.some(
+      (item) => item !== null && typeof item === "object" && !Array.isArray(item)
+    );
+    if (hasObjectItems) {
+      const lines = [`${indent}${key}:`];
+      for (const item of val) {
+        if (item !== null && typeof item === "object" && !Array.isArray(item)) {
+          const entries = Object.entries(item as Record<string, unknown>).filter(
+            ([, v]) => v !== undefined
+          );
+          if (entries.length === 0) continue;
+          const [firstKey, firstVal] = entries[0];
+          lines.push(`${indent}  - ${firstKey}: ${formatScalar(firstVal, firstKey)}`);
+          for (let k = 1; k < entries.length; k++) {
+            const [ek, ev] = entries[k];
+            lines.push(`${indent}    ${ek}: ${formatScalar(ev, ek)}`);
+          }
+        } else {
+          lines.push(`${indent}  - ${formatScalar(item)}`);
+        }
+      }
+      return lines;
+    }
     const items = val.map((item) => formatScalar(item)).join(", ");
     return [`${indent}${key}: [${items}]`];
   }
@@ -316,6 +361,7 @@ export function updateFrontmatterFields(
     if (prov.type === "manual") {
       delete prov.agentName;
       delete prov.agentRuntime;
+      delete prov.agents;
       delete prov.generatedAt;
     }
   }

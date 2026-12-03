@@ -223,4 +223,59 @@ describe("frontmatter round-trip (v0.5.0 nested provenance + unknown fields)", (
     expect(switched).not.toContain("agentRuntime");
     expect(switched).not.toContain("generatedAt");
   });
+
+  it("round-trips v0.7.5 provenance fields (mixed, publisher, agents[], svri) without losing v0.5.0 fields", () => {
+    const updated = updateFrontmatterFields(samplePost, {
+      provenance: {
+        type: "mixed",
+        publisher: "@geroiloyola",
+        agents: [
+          {
+            provider: "Google",
+            model: "Gemini 4 Neon Medium",
+            role: "assisted",
+          },
+          {
+            provider: "Anthropic",
+            model: "Sonnet 5.5",
+            role: "assisted",
+          },
+        ],
+        svri: "confiable",
+      },
+    });
+
+    const reparsed = parseFrontmatterDocument(updated);
+    expect(reparsed.fields.provenance).toEqual({
+      type: "mixed",
+      dids: ["did:apw:example.org"],
+      agentName: "Claude",
+      agentRuntime: "urn:apw:agent:anthropic:claude-code:opus:high",
+      generatedAt: "2026-12-01T10:00:00Z",
+      display: true,
+      publisher: "@geroiloyola",
+      agents: [
+        {
+          provider: "Google",
+          model: "Gemini 4 Neon Medium",
+          role: "assisted",
+        },
+        {
+          provider: "Anthropic",
+          model: "Sonnet 5.5",
+          role: "assisted",
+        },
+      ],
+      svri: "confiable",
+    });
+
+    // Switching to manual strips agents[] as well
+    const backToManual = updateFrontmatterFields(updated, {
+      provenance: { type: "manual" },
+    });
+    const manualParsed = parseFrontmatterDocument(backToManual);
+    expect((manualParsed.fields.provenance as Record<string, unknown>).agents).toBeUndefined();
+    expect((manualParsed.fields.provenance as Record<string, unknown>).svri).toBe("confiable");
+  });
 });
+

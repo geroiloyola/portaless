@@ -2,6 +2,14 @@
 title: "Welcome to your Portaless site"
 description: "Your first canonical Markdown post — comparing static Git publishing with a self-hosted Portaless node."
 pubDate: 2026-11-25
+provenance:
+  type: "manual"
+  publisher: "@portaless"
+apwc:
+  code: "AW1116J6es12GHPBENGDg"
+  subjectDid: "did:apw:portaless.local:publications:welcome:v1"
+  version: 1
+  contentHash: "sha256:6fe0da841a23457d5f4d8ff2e3e339b2789f8fc145bea32921bc7ff0a06d2106"
 ---
 
 # Welcome to your Portaless site
