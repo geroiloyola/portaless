@@ -112,6 +112,13 @@ function renderDeskData(root: HTMLElement, mode: AdminMode, data: DeskData): voi
     }
   }
 
+  const draftsLink = root.querySelector<HTMLElement>("[data-desk-drafts-link]");
+  if (draftsLink) {
+    draftsLink.hidden = !(data.localDraftCount > 0);
+    const countEl = draftsLink.querySelector<HTMLElement>("[data-desk-drafts-count]");
+    if (countEl) countEl.textContent = `(${data.localDraftCount})`;
+  }
+
   // Onboarding visibility
   const onboardingEl = root.querySelector<HTMLElement>("[data-desk-onboarding]");
   const progressEl = root.querySelector<HTMLElement>("[data-desk-onboarding-progress]");

@@ -1,0 +1,41 @@
+---
+// Editorial views of Publications: ?view=published | drafts | scheduled | review.
+// Editing still happens in /admin/publications (deep links ?slug= / ?new=manual / ?review=1).
+import "../../styles/admin/editorial.css";
+import AdminShell from "../../components/AdminShell.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+---
+<AdminShell active="publications" title="Publicaciones — Portaless Admin">
+  <AdminAuthGate>
+    <div class="ed-views" data-ed-root data-base={base}>
+      <header class="ed-head">
+        <div>
+          <h1 class="ed-title" data-ed-title data-admin-i18n="view.published.title">Publicaciones</h1>
+          <p class="ed-desc" data-ed-desc data-admin-i18n="view.published.desc">Artículos ya publicados en tu sitio.</p>
+        </div>
+        <a class="ad-btn ad-btn--primary" href={`${cleanBase}/admin/publications?new=manual`} data-admin-i18n="nav.pub-manual">Publicación Manual</a>
+      </header>
+      <p class="ed-status" data-ed-status role="status" aria-live="polite" data-admin-i18n="view.loading">Cargando…</p>
+      <ul class="ed-list" data-ed-list hidden></ul>
+      <p class="ed-empty" data-ed-empty hidden></p>
+      <p class="ed-error" data-ed-error role="alert" hidden></p>
+
+      <dialog class="ed-dialog" data-ed-confirm aria-labelledby="ed-confirm-text">
+        <p id="ed-confirm-text" data-ed-confirm-text data-admin-i18n="confirm.discard">¿Descartar este borrador local? No se puede deshacer.</p>
+        <div class="ed-dialog__actions">
+          <button type="button" class="ad-btn ad-btn--ghost" data-ed-confirm-cancel data-admin-i18n="action.cancel">Cancelar</button>
+          <button type="button" class="ad-btn ad-btn--primary" data-ed-confirm-ok data-admin-i18n="action.confirmDiscard">Confirmar descarte</button>
+        </div>
+      </dialog>
+    </div>
+  </AdminAuthGate>
+</AdminShell>
+
+<script>
+  import { initEditorialViews } from "../../lib/admin/editorial-controller";
+  initEditorialViews();
+</script>

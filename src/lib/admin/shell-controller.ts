@@ -7,6 +7,7 @@ import { disconnectGitHubAdminSession } from "../admin-auth-gate";
 import { readGitHubSession } from "../github-direct-commit";
 import { initCommandPalette } from "./command-palette";
 import { ADMIN_COPY } from "./copy.es";
+import { initAdminLang } from "./lang-controller";
 
 const NAV_STORAGE_KEY = "portaless:admin:nav";
 const ADMIN_THEME_STORAGE_KEY = "portaless:admin:theme";
@@ -95,6 +96,7 @@ export function initAdminShell(): void {
     // 1. Apply persisted or default nav density & theme immediately
     shell.dataset.nav = readStoredNavState(defaultNav);
     applyTheme(shell, readPreferredTheme(), false);
+    initAdminLang();
 
     // 2. Command palette (<dialog>)
     const cmdDialog = shell.querySelector<HTMLDialogElement>("[data-ad-cmd-dialog]");

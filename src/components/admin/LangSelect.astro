@@ -1,0 +1,28 @@
+---
+import { adminLangButtonLabel, ADMIN_LANG_NAMES, ADMIN_LANGS, DEFAULT_ADMIN_LANG } from "../../lib/admin/admin-i18n";
+---
+<div class="ad-lang" data-ad-lang>
+  <button
+    type="button"
+    class="ad-btn ad-btn--ghost ad-lang__trigger"
+    data-ad-lang-trigger
+    aria-haspopup="listbox"
+    aria-expanded="false"
+  >
+    <span class="ad-lang__full" data-ad-lang-label>{adminLangButtonLabel(DEFAULT_ADMIN_LANG)}</span>
+    <span class="ad-lang__short" aria-hidden="true" data-ad-lang-code>{DEFAULT_ADMIN_LANG.toUpperCase()}</span>
+  </button>
+  <ul class="ad-lang__menu" role="listbox" data-ad-lang-menu hidden>
+    {ADMIN_LANGS.map((lang) => (
+      <li role="presentation">
+        <button
+          type="button"
+          class="ad-lang__option"
+          role="option"
+          data-ad-lang-option={lang}
+          aria-selected={lang === DEFAULT_ADMIN_LANG ? "true" : "false"}
+        >{ADMIN_LANG_NAMES[lang]}</button>
+      </li>
+    ))}
+  </ul>
+</div>
