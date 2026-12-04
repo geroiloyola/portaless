@@ -3,12 +3,15 @@ import { generateApwc, parseApwc } from "../../src/lib/apwc";
 import {
   describeApwcFields,
   formatAgentRuntimeLabel,
+  formatGusTimestamp,
   formatLineageHumanLine,
   formatLineageTriggerLabel,
   formatListingProvenanceBadge,
   resolveDocumentLang,
+  resolveSiteOwnerHandle,
   resolveSvriBadge,
 } from "../../src/lib/lineage-summary";
+import { renderProvenanceBadgeHtml } from "../../src/lib/publications";
 
 describe("lineage-summary (v0.7.6 asymmetric human signaling & provenance)", () => {
   it("resolves document language with priority: explicitLang -> slug prefix -> siteLang", () => {
@@ -272,5 +275,75 @@ describe("lineage-summary (v0.7.6 asymmetric human signaling & provenance)", () 
     expect(formatAgentRuntimeLabel("urn:apw:agent:custom-bot")).toBe("Custom Bot");
     expect(formatAgentRuntimeLabel("")).toBeNull();
     expect(formatAgentRuntimeLabel(null)).toBeNull();
+  });
+
+  it("resolves siteOwner fallback, Español · ES scope without duplication, GUS gt-* timestamp, and humanized footer labels (v0.7.7)", async () => {
+    expect(
+      resolveSiteOwnerHandle({
+        headerHandle: "geroiloyola",
+        githubRepository: "other/repo",
+      })
+    ).toBe("@geroiloyola");
+    expect(
+      resolveSiteOwnerHandle({
+        headerHandle: "",
+        githubRepository: "geroiloyola/geroiloyola.github.io",
+      })
+    ).toBe("@geroiloyola");
+    expect(
+      resolveSiteOwnerHandle({
+        siteUrl: "https://geroiloyola.github.io",
+      })
+    ).toBe("@geroiloyola");
+    expect(
+      resolveSiteOwnerHandle({
+        subjectDid: "did:apw:geroiloyola.github.io:publications:nota:v1",
+      })
+    ).toBe("@geroiloyola");
+
+    const codeEs = await generateApwc({
+      host: "github_pages",
+      entity: "publication",
+      scope: "ES",
+      channel: "github_direct",
+      version: 1,
+      customTimestamp: 1796299200,
+    });
+    const parsedEs = await parseApwc(codeEs);
+    const fieldsEs = describeApwcFields(parsedEs, "es");
+    const scopeField = fieldsEs.find((f) => f.key === "scope");
+    expect(scopeField?.value).toBe("Español · ES");
+    expect(scopeField?.code).toBeUndefined();
+
+    const gus = formatGusTimestamp("2026-11-25T12:00:00.000Z");
+    expect(gus).toMatch(/^gt-\d+DY-\d{2}-\d{2}-/);
+    expect(formatGusTimestamp(null)).toBeNull();
+
+    const summary = formatLineageHumanLine({
+      parsedApwc: parsedEs,
+      provenance: { type: "manual" },
+      siteOwner: "geroiloyola",
+      lang: "es",
+    });
+    expect(summary.humanLine).toBe(
+      "Publicado y revisado por @geroiloyola en Español vía GitHub Pages"
+    );
+    expect(summary.gusDatetime).toMatch(/^gt-/);
+
+    expect(renderProvenanceBadgeHtml({ status: "manual" }, { lang: "es" })).toContain(
+      "Declarada por una persona"
+    );
+    expect(renderProvenanceBadgeHtml({ status: "manual" }, { lang: "en" })).toContain(
+      "Declared by a person"
+    );
+    expect(renderProvenanceBadgeHtml({ status: "revisada" }, { lang: "es" })).toContain(
+      "Declarada revisada"
+    );
+    expect(renderProvenanceBadgeHtml({ status: "auto" }, { lang: "es" })).toContain(
+      "Declarada por un agente"
+    );
+    expect(renderProvenanceBadgeHtml({ status: "auto" }, { lang: "en" })).toContain(
+      "Declared by an agent"
+    );
   });
 });

@@ -53,7 +53,7 @@ test("trust: badge compuesto en /blog/[slug], history con 2 secciones, explore.j
   // Badge de provenance en /blog/[slug]/ (eje 1)
   const post = await page.goto(`/blog/${slug}/`);
   expect(post?.status()).toBe(200);
-  await expect(page.locator(".pub-provenance .badge").first()).toContainText(/Provenance declarada:/i);
+  await expect(page.locator(".pub-provenance .badge").first()).toContainText(/Declarad[ao] (por un|revisad)|Declared (by a|as reviewed)/i);
 
   // API de certificacion: 200 en live, fail-closed 404 en draft (via page.request)
   const certLive = await page.request.get(`/api/certification?target=publication:${encodeURIComponent(slug)}`);

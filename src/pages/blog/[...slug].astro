@@ -26,11 +26,18 @@ import WebmentionsList from "../../components/WebmentionsList.astro";
 import { getRepostLabel, getRepostMicroformatClass } from "../../lib/publications";
 import PublicationTrustFooter from "../../components/PublicationTrustFooter.astro";
 import LineagePill from "../../components/LineagePill.astro";
-import { resolveDocumentLang } from "../../lib/lineage-summary";
+import {
+  formatGusTimestamp,
+  resolveDocumentLang,
+  resolveSiteOwnerHandle,
+} from "../../lib/lineage-summary";
+import headerConfigJson from "../../config/header.json";
+import { normalizeHeaderConfig } from "../../lib/header-config";
 
 const { post } = Astro.props;
 const { Content } = await render(post);
 const profile = getSiteProfileConfig(process.env);
+const headerCfg = normalizeHeaderConfig(headerConfigJson);
 const markdownUrl = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/blog/${post.id}.md`;
 const pageTheme = ecosystemPageTheme();
 const pageThemeModes = ecosystemPageThemeModes();
@@ -53,6 +60,14 @@ const certLang = resolveDocumentLang({
   siteLang: SITE_LANG,
 });
 const apwc = post.data.apwc ?? null;
+const siteOwner = resolveSiteOwnerHandle({
+  headerHandle: headerCfg.siteHandle,
+  placeholderName: headerCfg.exploreSearchPlaceholderName,
+  githubRepository: process.env.GITHUB_REPOSITORY ?? null,
+  siteUrl: Astro.site ? String(Astro.site) : null,
+  subjectDid: apwc?.subjectDid ?? null,
+});
+const gusDate = apwc ? formatGusTimestamp(post.data.pubDate) : null;
 ---
 <BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes} lang={certLang}>
   {apwc && (
@@ -60,6 +75,7 @@ const apwc = post.data.apwc ?? null;
       <meta name="apwc:code" content={apwc.code} />
       <meta name="apwc:subject-did" content={apwc.subjectDid} />
       <meta name="apwc:content-hash" content={apwc.contentHash} />
+      {gusDate && <meta name="apwc:gus-date" content={gusDate} />}
     </Fragment>
   )}
   <article class="h-entry">
@@ -69,6 +85,7 @@ const apwc = post.data.apwc ?? null;
       apwc={apwc}
       provenance={provenance}
       lang={certLang}
+      siteOwner={siteOwner}
       base={import.meta.env.BASE_URL}
     />
     {repostOf && (
@@ -90,7 +107,12 @@ const apwc = post.data.apwc ?? null;
     <div class="e-content">
       <Content />
     </div>
-    <PublicationTrustFooter provenance={provenance} certification={certification} lang={certLang} />
+    <PublicationTrustFooter
+      provenance={provenance}
+      certification={certification}
+      lang={certLang}
+      showLineageLink={Boolean(apwc || provenance)}
+    />
   </article>
   <WebmentionsList target={`/blog/${post.id}/`} />
   {profile.features.projections && (

@@ -54,7 +54,7 @@ test("provenance: crear publicación firma evento, badge visible, history 200 y 
   // Badge en /blog/[slug]/
   const post = await page.goto(`/blog/${slug}/`);
   expect(post?.status()).toBe(200);
-  await expect(page.locator(".pub-provenance .badge").first()).toContainText(/Provenance declarada:/i);
+  await expect(page.locator(".pub-provenance .badge").first()).toContainText(/Declarad[ao] (por un|revisad)|Declared (by a|as reviewed)/i);
   await expect(page.locator("article > footer.publication-trust-footer .pub-provenance")).toBeVisible();
   await expect(page.locator(".pub-header .pub-provenance")).toHaveCount(0);
   await expect(page.locator(`.pub-provenance a[href="/blog/${slug}/history"]`)).toHaveCount(1);

@@ -1,4 +1,6 @@
 ---
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { parseApwc, type ApwcLineage, type ParsedApwc } from "../lib/apwc";
 import {
   formatLineageHumanLine,
@@ -61,6 +63,7 @@ const summary = formatLineageHumanLine({
   provenance,
   lang,
   siteOwner,
+  pubDate: validDate,
 });
 
 const hasInteractiveLineage = Boolean(
@@ -76,6 +79,13 @@ const triggerDateLabel = formatLineageTriggerLabel({
 
 const baseNoSlash = base.replace(/\/$/, "");
 const agentPolicyHref = `${baseNoSlash}/.well-known/portaless-agent-policy.json`;
+const hasAgentPolicyFile =
+  existsSync(join(process.cwd(), "public/.well-known/portaless-agent-policy.json")) ||
+  existsSync(join(process.cwd(), "src/pages/.well-known/portaless-agent-policy.json")) ||
+  existsSync(join(process.cwd(), "src/pages/.well-known/portaless-agent-policy.json.ts"));
+
+const showSpoilerLabel = isEs ? "Mostrar valor técnico" : "Show technical value";
+const hideSpoilerLabel = isEs ? "Ocultar valor técnico" : "Hide technical value";
 
 const uid = `${idPrefix}-${(apwc?.code ?? "meta").slice(-6)}`;
 const panelId = `${uid}-panel`;
@@ -278,13 +288,49 @@ const panelForensicId = `${uid}-panel-forensic`;
                   {apwc?.parentApwc && (
                     <>
                       <dt>{isEs ? "APWC anterior" : "Parent APWC"}</dt>
-                      <dd><code>{apwc.parentApwc}</code></dd>
+                      <dd>
+                        <div class="lp-spoiler-wrap" data-spoiler-wrap>
+                          <code class="lp-mono-block lp-spoiler-value" data-spoiler-value data-revealed="false">{apwc.parentApwc}</code>
+                          <button
+                            type="button"
+                            class="lp-eye-btn"
+                            data-spoiler-toggle
+                            aria-pressed="false"
+                            aria-label={showSpoilerLabel}
+                            data-label-show={showSpoilerLabel}
+                            data-label-hide={hideSpoilerLabel}
+                          >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          </button>
+                        </div>
+                      </dd>
                     </>
                   )}
                   {apwc?.previousHash && (
                     <>
                       <dt>{isEs ? "Hash anterior" : "Previous hash"}</dt>
-                      <dd><code>{apwc.previousHash}</code></dd>
+                      <dd>
+                        <div class="lp-spoiler-wrap" data-spoiler-wrap>
+                          <code class="lp-mono-block lp-spoiler-value" data-spoiler-value data-revealed="false">{apwc.previousHash}</code>
+                          <button
+                            type="button"
+                            class="lp-eye-btn"
+                            data-spoiler-toggle
+                            aria-pressed="false"
+                            aria-label={showSpoilerLabel}
+                            data-label-show={showSpoilerLabel}
+                            data-label-hide={hideSpoilerLabel}
+                          >
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </svg>
+                          </button>
+                        </div>
+                      </dd>
                     </>
                   )}
                 </dl>
@@ -305,7 +351,23 @@ const panelForensicId = `${uid}-panel-forensic`;
                   {isEs ? "Código APWC 1.0" : "APWC 1.0 Code"}
                 </h3>
                 <div class="lp-forensic-row">
-                  <code class="lp-mono-block" data-lineage-apwc-code>{apwc.code}</code>
+                  <div class="lp-spoiler-wrap" data-spoiler-wrap>
+                    <code class="lp-mono-block lp-spoiler-value" data-lineage-apwc-code data-spoiler-value data-revealed="false">{apwc.code}</code>
+                    <button
+                      type="button"
+                      class="lp-eye-btn"
+                      data-spoiler-toggle
+                      aria-pressed="false"
+                      aria-label={showSpoilerLabel}
+                      data-label-show={showSpoilerLabel}
+                      data-label-hide={hideSpoilerLabel}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    </button>
+                  </div>
                   <button
                     type="button"
                     class="lp-btn"
@@ -321,13 +383,61 @@ const panelForensicId = `${uid}-panel-forensic`;
               {apwc?.subjectDid && (
                 <>
                   <dt>subjectDid</dt>
-                  <dd><code class="lp-mono-block">{apwc.subjectDid}</code></dd>
+                  <dd>
+                    <div class="lp-spoiler-wrap" data-spoiler-wrap>
+                      <code class="lp-mono-block lp-spoiler-value" data-spoiler-value data-revealed="false">{apwc.subjectDid}</code>
+                      <button
+                        type="button"
+                        class="lp-eye-btn"
+                        data-spoiler-toggle
+                        aria-pressed="false"
+                        aria-label={showSpoilerLabel}
+                        data-label-show={showSpoilerLabel}
+                        data-label-hide={hideSpoilerLabel}
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      </button>
+                    </div>
+                  </dd>
                 </>
               )}
               {apwc?.contentHash && (
                 <>
                   <dt>contentHash</dt>
-                  <dd><code class="lp-mono-block">{apwc.contentHash}</code></dd>
+                  <dd>
+                    <div class="lp-spoiler-wrap" data-spoiler-wrap>
+                      <code class="lp-mono-block lp-spoiler-value" data-spoiler-value data-revealed="false">{apwc.contentHash}</code>
+                      <button
+                        type="button"
+                        class="lp-eye-btn"
+                        data-spoiler-toggle
+                        aria-pressed="false"
+                        aria-label={showSpoilerLabel}
+                        data-label-show={showSpoilerLabel}
+                        data-label-hide={hideSpoilerLabel}
+                      >
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                          <circle cx="12" cy="12" r="3" />
+                        </svg>
+                      </button>
+                    </div>
+                  </dd>
+                </>
+              )}
+              {parsedApwc?.datetime && (
+                <>
+                  <dt>{isEs ? "Fecha UTC" : "UTC timestamp"}</dt>
+                  <dd><code class="lp-mono-block">{parsedApwc.datetime}</code></dd>
+                </>
+              )}
+              {summary.gusDatetime && (
+                <>
+                  <dt>{isEs ? "Fecha GUS (Gerarion)" : "GUS date (Gerarion)"}</dt>
+                  <dd><code class="lp-mono-block" data-lineage-gus-date>{summary.gusDatetime}</code></dd>
                 </>
               )}
               {provenance?.agentRuntime && (
@@ -362,11 +472,19 @@ const panelForensicId = `${uid}-panel-forensic`;
               </div>
             )}
 
-            <a class="lp-policy-link" href={agentPolicyHref}>
-              {isEs
-                ? "Ver política de agentes IA (/.well-known/portaless-agent-policy.json)"
-                : "View AI agent policy (/.well-known/portaless-agent-policy.json)"}
-            </a>
+            {hasAgentPolicyFile ? (
+              <a class="lp-policy-link" href={agentPolicyHref}>
+                {isEs
+                  ? "Ver política de agentes IA (/.well-known/portaless-agent-policy.json)"
+                  : "View AI agent policy (/.well-known/portaless-agent-policy.json)"}
+              </a>
+            ) : (
+              <p class="lp-policy-missing" data-lineage-policy-missing>
+                {isEs
+                  ? "Política de agentes aún no publicada"
+                  : "Agent policy not published yet"}
+              </p>
+            )}
           </section>
         </div>
       </div>

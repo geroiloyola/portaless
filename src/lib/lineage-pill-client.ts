@@ -48,7 +48,9 @@ function initLineageRoot(root: HTMLElement) {
 
   const toggleBtn = root.querySelector<HTMLButtonElement>("[data-lineage-toggle]");
   const panel = root.querySelector<HTMLElement>("[data-lineage-panel]");
-  const openModalBtn = root.querySelector<HTMLButtonElement>("[data-lineage-open-modal]");
+  const openModalBtns = Array.from(
+    document.querySelectorAll<HTMLButtonElement>("[data-lineage-open-modal]")
+  );
   const dialog = root.querySelector<HTMLDialogElement>("[data-lineage-modal]");
   const closeBtn = root.querySelector<HTMLButtonElement>("[data-lineage-close]");
   const copyBtn = root.querySelector<HTMLButtonElement>("[data-lineage-copy]");
@@ -66,19 +68,23 @@ function initLineageRoot(root: HTMLElement) {
     });
   }
 
-  // Layer 2 -> Layer 3 modal open / close + focus restore
+  // Layer 2 / Footer -> Layer 3 modal open / close + focus restore
   let returnFocusTo: HTMLElement | null = null;
 
-  if (openModalBtn && dialog) {
-    openModalBtn.addEventListener("click", () => {
-      returnFocusTo = openModalBtn;
-      if (typeof dialog.showModal === "function") {
-        dialog.showModal();
-      } else {
-        dialog.setAttribute("open", "");
-      }
-      closeBtn?.focus();
-    });
+  if (dialog && openModalBtns.length > 0) {
+    for (const btn of openModalBtns) {
+      if (btn.dataset.lineageModalBound === "1") continue;
+      btn.dataset.lineageModalBound = "1";
+      btn.addEventListener("click", () => {
+        returnFocusTo = btn;
+        if (typeof dialog.showModal === "function") {
+          dialog.showModal();
+        } else {
+          dialog.setAttribute("open", "");
+        }
+        closeBtn?.focus();
+      });
+    }
 
     closeBtn?.addEventListener("click", () => {
       dialog.close();
@@ -93,6 +99,33 @@ function initLineageRoot(root: HTMLElement) {
     dialog.addEventListener("close", () => {
       returnFocusTo?.focus();
       returnFocusTo = null;
+    });
+  }
+
+  // Spoiler blur toggles (eye button or clicking blurred value)
+  const spoilerWraps = Array.from(root.querySelectorAll<HTMLElement>("[data-spoiler-wrap]"));
+  for (const wrap of spoilerWraps) {
+    const valEl = wrap.querySelector<HTMLElement>("[data-spoiler-value]");
+    const eyeBtn = wrap.querySelector<HTMLButtonElement>("[data-spoiler-toggle]");
+    if (!valEl || !eyeBtn) continue;
+
+    const setRevealed = (revealed: boolean) => {
+      valEl.dataset.revealed = revealed ? "true" : "false";
+      eyeBtn.setAttribute("aria-pressed", revealed ? "true" : "false");
+      const nextLabel = revealed
+        ? eyeBtn.dataset.labelHide ?? "Hide"
+        : eyeBtn.dataset.labelShow ?? "Show";
+      eyeBtn.setAttribute("aria-label", nextLabel);
+    };
+
+    eyeBtn.addEventListener("click", () => {
+      setRevealed(valEl.dataset.revealed !== "true");
+    });
+
+    valEl.addEventListener("click", () => {
+      if (valEl.dataset.revealed !== "true") {
+        setRevealed(true);
+      }
     });
   }
 

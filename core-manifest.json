@@ -1,7 +1,7 @@
 {
   "schema": "portaless-core-manifest/v1",
   "upstreamRepo": "geroiloyola/portaless",
-  "appliedVersion": "0.7.6",
+  "appliedVersion": "0.7.7",
   "corePaths": [
     "src/components/",
     "src/content.config.ts",
@@ -15,6 +15,7 @@
     "src/pages/search-index.json.ts",
     "src/pages/publications.json.ts",
     "src/pages/api/node-trust.json.ts",
+    "src/pages/api/site-skin.ts",
     "src/pages/llms.txt.ts",
     "src/pages/rss.xml.ts",
     "src/pages/atom.xml.ts",
@@ -36,6 +37,7 @@
   "userOwnedPaths": [
     "src/content/",
     "src/config/header.json",
+    "src/config/site-skin.json",
     "src/styles/custom.css",
     "public/images/",
     "public/uploads/",

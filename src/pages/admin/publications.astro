@@ -900,6 +900,7 @@ const base = import.meta.env.BASE_URL;
     }
     lines.push("provenance:");
     lines.push(`  type: ${JSON.stringify(provObj.type)}`);
+    if (provObj.publisher) lines.push(`  publisher: ${JSON.stringify(provObj.publisher)}`);
     if (provObj.dids.length) lines.push(`  dids: [${provObj.dids.map((d) => JSON.stringify(d)).join(", ")}]`);
     if (provObj.agentName) lines.push(`  agentName: ${JSON.stringify(provObj.agentName)}`);
     if (provObj.agentRuntime) lines.push(`  agentRuntime: ${JSON.stringify(provObj.agentRuntime)}`);
@@ -1411,6 +1412,15 @@ const base = import.meta.env.BASE_URL;
         return false;
       }
       repostOf = repostCheck.value;
+    }
+
+    if (!pubProvState.publisher?.trim()) {
+      const ghOwner = ghSession?.repo ? ghSession.repo.split("/")[0]?.trim() : "";
+      const nodeUser = currentUser?.id ? currentUser.id.trim().replace(/^@+/, "") : "";
+      const handle = ghOwner || nodeUser;
+      if (handle) {
+        pubProvState = { ...pubProvState, publisher: `@${handle}` };
+      }
     }
 
     const provPayload = toFrontmatterProvenance(pubProvState);

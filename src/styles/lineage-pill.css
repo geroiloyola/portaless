@@ -443,6 +443,64 @@
   text-underline-offset: 3px;
 }
 
+.lp-policy-missing {
+  margin: 0.9rem 0 0;
+  font-size: 0.84rem;
+  color: var(--muted, #5c5647);
+}
+
+/* Blurred spoiler for technical/forensic fields (100% CSP A-07) */
+.lp-spoiler-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.lp-spoiler-value {
+  filter: blur(5px);
+  user-select: none;
+  cursor: pointer;
+  transition: filter 160ms ease;
+}
+
+.lp-spoiler-value[data-revealed="true"] {
+  filter: none;
+  user-select: text;
+  cursor: text;
+}
+
+.lp-eye-btn {
+  appearance: none;
+  flex: none;
+  background: var(--panel, #faf9f5);
+  border: 1px solid var(--panel-border, #d8d5c8);
+  border-radius: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted, #5c5647);
+  cursor: pointer;
+}
+
+.lp-eye-btn:hover {
+  color: var(--fg, #1f1d18);
+  background: color-mix(in srgb, var(--fg, #1f1d18) 6%, transparent);
+}
+
+.lp-eye-btn:focus-visible {
+  outline: 2px solid var(--accent, #2563eb);
+  outline-offset: 2px;
+}
+
+.lp-eye-btn[aria-pressed="true"] {
+  color: var(--accent, #1d4ed8);
+  border-color: var(--accent, #1d4ed8);
+}
+
 .lp-static-date {
   margin-block: 0.4rem 1rem;
   font-size: 0.9rem;

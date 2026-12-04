@@ -234,17 +234,18 @@ export function renderProvenanceBadgeHtml(
   const didTitle = prov.lastActorDid ? ` title="${escapeHtml(prov.lastActorDid)}"` : "";
   let label: string;
   if (status === "auto") {
-    label = `${lang === "en" ? "Provenance (declared): auto" : "Provenance declarada: auto"}${prov.agentName ? ` · ${prov.agentName}` : ""}${did ? ` · ${did}` : ""}`;
-  } else if (status === "revisada") {
+    label = `${lang === "en" ? "Declared by an agent" : "Declarada por un agente"}${prov.agentName ? ` · ${prov.agentName}` : ""}${did ? ` · ${did}` : ""}`;
+  } else if (status === "revisada" || status === "mixed") {
     const reviewer = prov.reviewerDid ? shortenDid(prov.reviewerDid) : "";
     const agent = prov.agentDid ? shortenDid(prov.agentDid) : "";
-    label = `${lang === "en" ? "Provenance (declared): reviewed" : "Provenance declarada: revisada"} · human:${reviewer} · auto:${agent}`;
+    const detail = reviewer || agent ? ` · human:${reviewer} · auto:${agent}` : "";
+    label = `${lang === "en" ? "Declared as reviewed" : "Declarada revisada"}${detail}`;
   } else if (status === "organizacion") {
-    label = `${lang === "en" ? "Provenance (declared): organization" : "Provenance declarada: organización"}${did ? ` · ${did}` : ""}`;
+    label = `${lang === "en" ? "Declared by an organization" : "Declarada por una organización"}${did ? ` · ${did}` : ""}`;
   } else if (status === "comunidad") {
-    label = `${lang === "en" ? "Provenance (declared): community" : "Provenance declarada: comunidad"}${did ? ` · ${did}` : ""}`;
+    label = `${lang === "en" ? "Declared by the community" : "Declarada por la comunidad"}${did ? ` · ${did}` : ""}`;
   } else {
-    label = `${lang === "en" ? "Provenance (declared): manual" : "Provenance declarada: manual"}${did ? ` · ${did}` : ""}`;
+    label = `${lang === "en" ? "Declared by a person" : "Declarada por una persona"}${did ? ` · ${did}` : ""}`;
   }
   const historyLink = opts.historyHref
     ? ` <a href="${escapeHtml(opts.historyHref)}">${lang === "en" ? "history" : "historial"}</a>`
