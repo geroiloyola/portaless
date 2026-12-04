@@ -29,14 +29,27 @@ const posts = defineCollection({
         did: z.string().optional(),
       })
       .optional(),
-    // v21: provenance declarada (que llave firmo cada cambio). Opcional para
+    // v21/v0.7.5: provenance declarada (que llave firmo cada cambio). Opcional para
     // que los posts existentes sin el campo sigan validos (GitHub Pages).
     provenance: z
       .object({
-        type: z.enum(["manual", "auto", "revisada", "organizacion", "comunidad"]),
+        type: z.enum(["manual", "auto", "revisada", "mixed", "organizacion", "comunidad"]),
+        publisher: z.string().optional(),
         dids: z.array(z.string()).default([]),
         agentName: z.string().optional(),
         agentRuntime: z.string().max(512).regex(AGENT_RUNTIME_RE).optional(),
+        agents: z
+          .array(
+            z.object({
+              provider: z.string(),
+              model: z.string(),
+              role: z.enum(["assisted", "autonomous"]),
+            })
+          )
+          .optional(),
+        svri: z
+          .enum(["confiable", "seguro", "pendiente", "verificar", "bajo"])
+          .optional(),
         generatedAt: z.string().datetime().optional(),
         display: z.boolean().optional(),
         reviewedBy: z.string().optional(),

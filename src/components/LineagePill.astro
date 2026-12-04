@@ -1,0 +1,377 @@
+---
+import { parseApwc, type ApwcLineage, type ParsedApwc } from "../lib/apwc";
+import {
+  formatLineageHumanLine,
+  type LineageProvenanceInput,
+} from "../lib/lineage-summary";
+import "../styles/lineage-pill.css";
+
+interface Props {
+  pubDate?: Date | string | null;
+  apwc?: ApwcLineage | null;
+  provenance?: LineageProvenanceInput | null;
+  lang?: string;
+  base?: string;
+  idPrefix?: string;
+}
+
+const {
+  pubDate = null,
+  apwc = null,
+  provenance = null,
+  lang = "en",
+  base = "/",
+  idPrefix = "lp",
+} = Astro.props;
+
+const isEs = typeof lang === "string" && lang.toLowerCase().startsWith("es");
+const locale = isEs ? "es-CL" : "en-US";
+const dateObj =
+  pubDate instanceof Date
+    ? pubDate
+    : typeof pubDate === "string" && pubDate.trim()
+      ? new Date(pubDate)
+      : null;
+const validDate = dateObj && !Number.isNaN(dateObj.getTime()) ? dateObj : null;
+const formattedDate = validDate
+  ? validDate.toLocaleDateString(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    })
+  : null;
+const isoDate = validDate ? validDate.toISOString() : undefined;
+
+let parsedApwc: ParsedApwc | null = null;
+let ssrIntegrityBroken = false;
+if (apwc?.code) {
+  try {
+    parsedApwc = await parseApwc(apwc.code);
+  } catch {
+    ssrIntegrityBroken = true;
+  }
+}
+
+const summary = formatLineageHumanLine({
+  apwc,
+  parsedApwc,
+  provenance,
+  lang,
+});
+
+const hasInteractiveLineage = Boolean(
+  apwc?.code || (provenance && !summary.hideProvenanceLine)
+);
+
+const triggerDateLabel =
+  formattedDate && summary.version !== null
+    ? `${formattedDate} · v${summary.version}`
+    : formattedDate ?? (summary.version !== null ? `v${summary.version}` : isEs ? "Trazabilidad" : "Lineage");
+
+const baseNoSlash = base.replace(/\/$/, "");
+const agentPolicyHref = `${baseNoSlash}/.well-known/portaless-agent-policy.json`;
+
+const uid = `${idPrefix}-${(apwc?.code ?? "meta").slice(-6)}`;
+const panelId = `${uid}-panel`;
+const modalTitleId = `${uid}-modal-title`;
+const tabSummaryId = `${uid}-tab-summary`;
+const tabForensicId = `${uid}-tab-forensic`;
+const panelSummaryId = `${uid}-panel-summary`;
+const panelForensicId = `${uid}-panel-forensic`;
+---
+
+{hasInteractiveLineage ? (
+  <div
+    class="lp-root"
+    data-lineage-root
+    data-lineage-lang={summary.lang}
+    data-apwc-code={apwc?.code ?? ""}
+  >
+    <div class="lp-bar">
+      <button
+        type="button"
+        class="lp-trigger"
+        data-lineage-toggle
+        aria-expanded="false"
+        aria-controls={panelId}
+      >
+        {summary.svriBadge && (
+          <span
+            class="lp-svri-dot"
+            data-svri-tone={summary.svriBadge.tone}
+            title={summary.svriBadge.label}
+            aria-hidden="true"
+          />
+        )}
+        <span class="lp-date-text">
+          {validDate ? (
+            <time datetime={isoDate}>{triggerDateLabel}</time>
+          ) : (
+            triggerDateLabel
+          )}
+        </span>
+        <span class="lp-caret" aria-hidden="true">▾</span>
+      </button>
+
+      <span
+        class="lp-integrity-alert"
+        data-lineage-integrity-alert
+        role="status"
+        hidden={!ssrIntegrityBroken}
+      >
+        {isEs ? "Integridad rota" : "Broken integrity"}
+      </span>
+    </div>
+
+    <div
+      id={panelId}
+      class="lp-panel"
+      data-lineage-panel
+      hidden
+    >
+      {(summary.svriBadge || ssrIntegrityBroken) && (
+        <div class="lp-panel-top">
+          {summary.svriBadge && (
+            <span
+              class="lp-svri-shield"
+              data-svri-tone={summary.svriBadge.tone}
+              data-lineage-svri-badge
+            >
+              {summary.svriBadge.label}
+            </span>
+          )}
+          <span
+            class="lp-integrity-alert"
+            data-lineage-integrity-alert
+            hidden={!ssrIntegrityBroken}
+          >
+            {isEs ? "Integridad rota" : "Broken integrity"}
+          </span>
+        </div>
+      )}
+
+      {!summary.hideProvenanceLine && (
+        <p class="lp-human-line" data-lineage-human-line>
+          {summary.humanLine}
+        </p>
+      )}
+
+      <div class="lp-panel-actions">
+        <button
+          type="button"
+          class="lp-open-modal"
+          data-lineage-open-modal
+        >
+          {summary.modalTriggerLabel}
+        </button>
+      </div>
+    </div>
+
+    <dialog
+      class="lp-dialog"
+      data-lineage-modal
+      aria-labelledby={modalTitleId}
+    >
+      <div class="lp-dialog-shell">
+        <header class="lp-dialog-header">
+          <h2 id={modalTitleId} class="lp-dialog-title">
+            {isEs ? "Trazabilidad y linaje APWC" : "APWC Lineage & Provenance"}
+          </h2>
+          <button
+            type="button"
+            class="lp-dialog-close"
+            data-lineage-close
+            aria-label={isEs ? "Cerrar inspector de trazabilidad" : "Close lineage inspector"}
+          >
+            ✕
+          </button>
+        </header>
+
+        <div class="lp-tablist" role="tablist" aria-label={isEs ? "Vistas de trazabilidad" : "Lineage views"}>
+          <button
+            type="button"
+            id={tabSummaryId}
+            class="lp-tab"
+            role="tab"
+            aria-selected="true"
+            aria-controls={panelSummaryId}
+            tabindex="0"
+          >
+            {isEs ? "Resumen legible" : "Readable summary"}
+          </button>
+          <button
+            type="button"
+            id={tabForensicId}
+            class="lp-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls={panelForensicId}
+            tabindex="-1"
+          >
+            {isEs ? "Forense y Agentes" : "Forensics & Agents"}
+          </button>
+        </div>
+
+        <div class="lp-dialog-body">
+          <section
+            id={panelSummaryId}
+            class="lp-tabpanel"
+            role="tabpanel"
+            aria-labelledby={tabSummaryId}
+          >
+            {!summary.hideProvenanceLine && (
+              <p class="lp-note">{summary.humanLine}</p>
+            )}
+
+            {summary.apwcBreakdown.length > 0 && (
+              <div class="lp-section">
+                <h3 class="lp-section-title">
+                  {isEs ? "Desglose del código APWC (21 caracteres)" : "APWC code breakdown (21 chars)"}
+                </h3>
+                <dl class="lp-dl">
+                  {summary.apwcBreakdown.map((field) => (
+                    <>
+                      <dt>{field.label}</dt>
+                      <dd>
+                        {field.value}
+                        {field.code && <code class="lp-code-chip">{field.code}</code>}
+                      </dd>
+                    </>
+                  ))}
+                </dl>
+              </div>
+            )}
+
+            {summary.svriBadge && (
+              <div class="lp-section">
+                <h3 class="lp-section-title">SVRI</h3>
+                <p class="lp-note">
+                  <span
+                    class="lp-svri-shield"
+                    data-svri-tone={summary.svriBadge.tone}
+                  >
+                    {summary.svriBadge.label}
+                  </span>
+                </p>
+                <p class="lp-note">{summary.svriBadge.description}</p>
+              </div>
+            )}
+
+            {(summary.lineageChainLabel || apwc?.parentApwc || apwc?.previousHash) && (
+              <div class="lp-section">
+                <h3 class="lp-section-title">
+                  {isEs ? "Cadena de versiones" : "Version lineage"}
+                </h3>
+                <dl class="lp-dl">
+                  {summary.lineageChainLabel && (
+                    <>
+                      <dt>{isEs ? "Linaje" : "Lineage"}</dt>
+                      <dd>{summary.lineageChainLabel}</dd>
+                    </>
+                  )}
+                  {apwc?.parentApwc && (
+                    <>
+                      <dt>{isEs ? "APWC anterior" : "Parent APWC"}</dt>
+                      <dd><code>{apwc.parentApwc}</code></dd>
+                    </>
+                  )}
+                  {apwc?.previousHash && (
+                    <>
+                      <dt>{isEs ? "Hash anterior" : "Previous hash"}</dt>
+                      <dd><code>{apwc.previousHash}</code></dd>
+                    </>
+                  )}
+                </dl>
+              </div>
+            )}
+          </section>
+
+          <section
+            id={panelForensicId}
+            class="lp-tabpanel"
+            role="tabpanel"
+            aria-labelledby={tabForensicId}
+            hidden
+          >
+            {apwc?.code && (
+              <div>
+                <h3 class="lp-section-title">
+                  {isEs ? "Código APWC 1.0" : "APWC 1.0 Code"}
+                </h3>
+                <div class="lp-forensic-row">
+                  <code class="lp-mono-block" data-lineage-apwc-code>{apwc.code}</code>
+                  <button
+                    type="button"
+                    class="lp-btn"
+                    data-lineage-copy
+                  >
+                    {isEs ? "Copiar" : "Copy"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <dl class="lp-dl">
+              {apwc?.subjectDid && (
+                <>
+                  <dt>subjectDid</dt>
+                  <dd><code class="lp-mono-block">{apwc.subjectDid}</code></dd>
+                </>
+              )}
+              {apwc?.contentHash && (
+                <>
+                  <dt>contentHash</dt>
+                  <dd><code class="lp-mono-block">{apwc.contentHash}</code></dd>
+                </>
+              )}
+              {provenance?.agentRuntime && (
+                <>
+                  <dt>agentRuntime</dt>
+                  <dd><code class="lp-mono-block">{provenance.agentRuntime}</code></dd>
+                </>
+              )}
+              {provenance?.generatedAt && (
+                <>
+                  <dt>generatedAt</dt>
+                  <dd><code class="lp-mono-block">{provenance.generatedAt}</code></dd>
+                </>
+              )}
+            </dl>
+
+            {apwc?.code && (
+              <div class="lp-verify-row">
+                <button
+                  type="button"
+                  class="lp-btn lp-btn-primary"
+                  data-lineage-verify
+                >
+                  {isEs ? "Verificar integridad ahora" : "Verify integrity now"}
+                </button>
+                <span
+                  class="lp-verify-status"
+                  data-lineage-verify-status
+                  role="status"
+                  aria-live="polite"
+                />
+              </div>
+            )}
+
+            <a class="lp-policy-link" href={agentPolicyHref}>
+              {isEs
+                ? "Ver política de agentes IA (/.well-known/portaless-agent-policy.json)"
+                : "View AI agent policy (/.well-known/portaless-agent-policy.json)"}
+            </a>
+          </section>
+        </div>
+      </div>
+    </dialog>
+  </div>
+) : formattedDate ? (
+  <p class="lp-static-date">
+    <time datetime={isoDate}>{formattedDate}</time>
+  </p>
+) : null}
+
+<script>
+  import "../lib/lineage-pill-client";
+</script>

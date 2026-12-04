@@ -12,8 +12,11 @@ import PageRenderer from "../../packages/visual-elements/astro-integration/PageR
 import JsonLd from "../../packages/visual-elements/astro-integration/JsonLd.astro";
 import SeoHead from "./SeoHead.astro";
 import PublicationTrustFooter from "./PublicationTrustFooter.astro";
+import LineagePill from "./LineagePill.astro";
 import { getSiteUrl } from "../lib/seo";
 import { versionHref, type ContentPage, type PageVersion } from "../lib/content-pages";
+import type { ApwcLineage } from "../lib/apwc";
+import type { LineageProvenanceInput } from "../lib/lineage-summary";
 import {
   BUILTIN_THEMES,
   hasDualMode,
@@ -30,6 +33,20 @@ interface Props {
 }
 const { page, version } = Astro.props;
 const layout = version.layout;
+const layoutMeta = layout as Record<string, unknown>;
+const isPublicPage = layout.status !== "draft" && layout.status !== "private";
+const pageApwc = isPublicPage && layoutMeta.apwc && typeof layoutMeta.apwc === "object"
+  ? (layoutMeta.apwc as ApwcLineage)
+  : null;
+const pageProvenance = isPublicPage && layoutMeta.provenance && typeof layoutMeta.provenance === "object"
+  ? (layoutMeta.provenance as LineageProvenanceInput)
+  : null;
+const pageDate =
+  typeof layoutMeta.updatedAt === "string"
+    ? layoutMeta.updatedAt
+    : typeof layoutMeta.pubDate === "string"
+      ? layoutMeta.pubDate
+      : null;
 
 const base = import.meta.env.BASE_URL;
 const siteUrl = getSiteUrl(Astro.site);
@@ -92,7 +109,23 @@ const revisionHistory = layout.publicationId
     canonicalUrl={canonicalUrl}
   />
   <JsonLd slot="head" layout={layout} site={siteInfo} />
+  {pageApwc && (
+    <Fragment slot="head">
+      <meta name="apwc:code" content={pageApwc.code} />
+      <meta name="apwc:subject-did" content={pageApwc.subjectDid} />
+      <meta name="apwc:content-hash" content={pageApwc.contentHash} />
+    </Fragment>
+  )}
   <PageRenderer layout={layout} />
+  {(pageApwc || pageProvenance) && (
+    <LineagePill
+      pubDate={pageDate}
+      apwc={pageApwc}
+      provenance={pageProvenance}
+      lang={version.locale}
+      base={base}
+    />
+  )}
   <PublicationTrustFooter provenance={layout.provenance} certification={layout.certification} lang={version.locale} />
   <Fragment set:html={contextActionsHtml(headerContext, base)} />
   {revisionHistory && (
