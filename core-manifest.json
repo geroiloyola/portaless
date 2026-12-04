@@ -1,7 +1,7 @@
 {
   "schema": "portaless-core-manifest/v1",
   "upstreamRepo": "geroiloyola/portaless",
-  "appliedVersion": "0.7.8",
+  "appliedVersion": "0.7.9",
   "corePaths": [
     "src/components/",
     "src/content.config.ts",

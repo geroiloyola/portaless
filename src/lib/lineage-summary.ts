@@ -12,8 +12,8 @@
  *    while preserving APWC forensic inspection).
  */
 
-import { canonicalOf, partsFromInstant } from "@verared/gerarion-time";
 import type { ApwcChannel, ApwcEntity, ApwcHost, ApwcLineage, ParsedApwc } from "./apwc";
+import { formatGusCanonicalFromUtcDate } from "./gus-time";
 
 export type SvriLevel = "confiable" | "seguro" | "pendiente" | "verificar" | "bajo";
 export type SvriTone = "emerald" | "blue" | "slate" | "amber" | "orange";
@@ -252,8 +252,7 @@ export function formatGusTimestamp(input?: string | Date | number | null): strin
   if (input === null || input === undefined || input === "") return null;
   const date = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(date.getTime())) return null;
-  const parts = partsFromInstant(date, 0);
-  return `gt-${canonicalOf(parts)}`;
+  return `gt-${formatGusCanonicalFromUtcDate(date)}`;
 }
 
 /**

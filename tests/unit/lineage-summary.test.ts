@@ -346,4 +346,56 @@ describe("lineage-summary (v0.7.6 asymmetric human signaling & provenance)", () 
       "Declared by an agent"
     );
   });
+
+  it("matches @verared/gerarion-time 100% across 12 varied UTC dates with zero external deps in src/lib (v0.7.9)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const {
+      canonicalOf,
+      dayIndexFromGregorian,
+      instantFromParts,
+      partsFromInstant,
+    } = await import("@verared/gerarion-time");
+
+    const sampleDates = [
+      "2000-01-01T00:00:00.000Z", // Y2K midnight UTC (LC)
+      "2000-12-31T23:59:59.000Z", // Leap year end-of-day UTC (LC)
+      "2024-02-29T12:00:00.000Z", // Leap day noon UTC (SC)
+      "2024-03-20T03:06:00.000Z", // Vernal equinox / Tempalum boundary
+      "2025-06-21T02:42:00.000Z", // Summer solstice
+      "2025-09-22T18:19:00.000Z", // Autumnal equinox (LC start)
+      "2025-12-21T15:03:00.000Z", // Winter solstice (SC)
+      "2026-01-01T00:00:00.000Z", // Year start midnight
+      "2026-03-19T06:00:00.000Z", // SC boundary (06:00:00)
+      "2026-11-25T12:00:00.000Z", // Portaless production date
+      "2026-12-03T17:59:59.000Z", // SC upper boundary (17:59:59)
+      "2026-12-31T23:59:59.000Z", // Year end 23:59:59
+    ];
+
+    for (const iso of sampleDates) {
+      const d = new Date(iso);
+      const dayIdx = dayIndexFromGregorian(
+        d.getUTCFullYear(),
+        d.getUTCMonth() + 1,
+        d.getUTCDate()
+      );
+      const inst = instantFromParts(
+        dayIdx,
+        d.getUTCHours(),
+        d.getUTCMinutes(),
+        d.getUTCSeconds(),
+        0
+      );
+      const expected = `gt-${canonicalOf(partsFromInstant(inst, 0))}`;
+      expect(formatGusTimestamp(iso)).toBe(expected);
+    }
+
+    // Satellite regression guard: neither lineage-summary.ts nor gus-time.ts may import @verared/gerarion-time or external npm packages
+    const lineageSrc = readFileSync(resolve(process.cwd(), "src/lib/lineage-summary.ts"), "utf8");
+    const gusSrc = readFileSync(resolve(process.cwd(), "src/lib/gus-time.ts"), "utf8");
+    expect(lineageSrc).not.toContain("@verared/gerarion-time");
+    expect(lineageSrc).not.toMatch(/from\s+["'][^.]/);
+    expect(gusSrc).not.toMatch(/^\s*import\s+/m);
+    expect(gusSrc).not.toMatch(/\brequire\s*\(/);
+  });
 });
