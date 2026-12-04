@@ -1,12 +1,15 @@
 /**
  * Human-readable lineage & provenance summary formatter for Portaless public pages.
  *
- * Design invariants (v0.7.5):
+ * Design invariants (v0.7.5 / v0.7.6):
  *  - Zero external dependencies; isomorphic across Astro SSR and browser.
  *  - Strict SVRI honesty: if `provenance.svri` is omitted, `svriBadge` is ALWAYS `null`.
  *  - SVRI level is strictly decoupled from authorship (`manual` / `mixed` / `auto`).
- *  - Respects `provenance.display === false` (hides visual provenance line while
- *    preserving APWC forensic inspection).
+ *  - Asymmetric human signaling (v0.7.6): highlights human authorship/review in Layer 1
+ *    and listing cards without stigmatizing `auto` (no extra flag on `auto`), while
+ *    stating clear accountability in Layer 2.
+ *  - Respects `provenance.display === false` (hides visual provenance line & badges
+ *    while preserving APWC forensic inspection).
  */
 
 import type { ApwcChannel, ApwcEntity, ApwcHost, ApwcLineage, ParsedApwc } from "./apwc";
@@ -19,6 +22,7 @@ export interface ProvenanceAgentEntry {
   provider: string;
   model: string;
   role: "assisted" | "autonomous";
+  tool?: string;
 }
 
 export interface LineageProvenanceInput {
@@ -27,6 +31,8 @@ export interface LineageProvenanceInput {
   dids?: string[];
   agentName?: string;
   agentRuntime?: string;
+  tool?: string;
+  via?: string;
   agents?: ProvenanceAgentEntry[];
   svri?: SvriLevel;
   generatedAt?: string;
@@ -55,6 +61,8 @@ export interface LineageSummaryInput {
   parsedApwc?: ParsedApwc | null;
   provenance?: LineageProvenanceInput | null;
   lang?: string;
+  /** Optional site owner fallback (formatted with `@` when provenance.publisher is absent). */
+  siteOwner?: string | null;
 }
 
 export interface LineageSummary {
@@ -62,8 +70,11 @@ export interface LineageSummary {
   version: number | null;
   authorshipKind: AuthorshipKind | null;
   authorshipLabel: string | null;
+  /** Asymmetric Layer 1 suffix: present ONLY for `manual` and `revisada`/`mixed` (never `auto`). */
+  triggerAuthorshipSuffix: string | null;
   publisher: string | null;
   hostLabel: string | null;
+  channelLabel: string | null;
   scopeLabel: string | null;
   agentLabel: string | null;
   humanLine: string;
@@ -95,8 +106,8 @@ const CHANNEL_LABELS: Record<ApwcChannel, { es: string; en: string }> = {
   web_studio: { es: "Estudio Web", en: "Web Studio" },
   mobile_editor: { es: "Editor Móvil", en: "Mobile Editor" },
   mcp_agent: { es: "Agente MCP", en: "MCP Agent" },
-  github_direct: { es: "GitHub Directo", en: "GitHub Direct" },
-  cli: { es: "Línea de comandos (CLI)", en: "CLI" },
+  github_direct: { es: "GitHub Direct", en: "GitHub Direct" },
+  cli: { es: "CLI", en: "CLI" },
 };
 
 const SVRI_META: Record<
@@ -188,6 +199,47 @@ function normalizeLang(lang?: string): "es" | "en" {
   return typeof lang === "string" && lang.toLowerCase().startsWith("es") ? "es" : "en";
 }
 
+/**
+ * Resolves the effective document language (`es` | `en`) with explicit priority:
+ *  1. explicit frontmatter/page lang (`post.data.lang` / `page.lang`)
+ *  2. slug prefix (`en`, `en-*`, `en/*` -> `"en"`; `es`, `es-*`, `es/*` -> `"es"`)
+ *  3. site default language (`siteLang`, defaulting to `"es"`).
+ */
+export function resolveDocumentLang(opts: {
+  explicitLang?: string | null;
+  slug?: string | null;
+  siteLang?: string | null;
+}): "es" | "en" {
+  const explicit = (opts.explicitLang ?? "").trim().toLowerCase();
+  if (explicit === "es" || explicit.startsWith("es-") || explicit.startsWith("es_")) {
+    return "es";
+  }
+  if (explicit === "en" || explicit.startsWith("en-") || explicit.startsWith("en_")) {
+    return "en";
+  }
+
+  const slug = (opts.slug ?? "").trim().toLowerCase().replace(/^\/+/, "");
+  if (slug === "en" || slug.startsWith("en-") || slug.startsWith("en/")) {
+    return "en";
+  }
+  if (slug === "es" || slug.startsWith("es-") || slug.startsWith("es/")) {
+    return "es";
+  }
+
+  const site = (opts.siteLang ?? "").trim().toLowerCase();
+  if (site === "en" || site.startsWith("en-") || site.startsWith("en_")) {
+    return "en";
+  }
+  return "es";
+}
+
+function formatHandle(raw?: string | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim().replace(/^@+/, "");
+  if (!trimmed) return null;
+  return `@${trimmed}`;
+}
+
 function titleCaseSegment(segment: string): string {
   return segment
     .split(/[-_]+/)
@@ -213,7 +265,6 @@ export function formatAgentRuntimeLabel(urn?: string | null): string | null {
   const parts = stripped.split(":").map((p) => p.trim()).filter(Boolean);
   if (parts.length === 0) return null;
 
-  // Special case like `gemini-google:neon:medium:editorial-assistant`
   const firstParts = parts[0].split("-").filter(Boolean);
   if (
     firstParts.length === 2 &&
@@ -260,12 +311,7 @@ export function describeApwcFields(
   const entityLabel = ENTITY_LABELS[parsed.entity]?.[lang] ?? parsed.entity;
   const hostLabel = HOST_LABELS[parsed.host] ?? parsed.host;
   const channelLabel = CHANNEL_LABELS[parsed.channel]?.[lang] ?? parsed.channel;
-  const scopeDesc =
-    parsed.scope === "GL"
-      ? lang === "es"
-        ? "Global (GL)"
-        : "Global (GL)"
-      : parsed.scope;
+  const scopeDesc = parsed.scope === "GL" ? "Global (GL)" : parsed.scope;
 
   return [
     {
@@ -308,47 +354,54 @@ export function describeApwcFields(
 function resolveAuthorship(
   type: LineageProvenanceInput["type"],
   lang: "es" | "en"
-): { kind: AuthorshipKind; label: string } | null {
+): { kind: AuthorshipKind; label: string; triggerSuffix: string | null } | null {
   if (!type) return null;
   if (type === "revisada" || type === "mixed") {
     return {
       kind: "mixed",
       label: lang === "es" ? "Revisada (Mixed)" : "Reviewed (Mixed)",
+      triggerSuffix: lang === "es" ? "Publicación revisada" : "Reviewed Publication",
     };
   }
   if (type === "manual") {
-    return { kind: "manual", label: "Manual" };
+    return {
+      kind: "manual",
+      label: "Manual",
+      triggerSuffix: lang === "es" ? "Publicación manual" : "Manual Publication",
+    };
   }
   if (type === "auto") {
-    return { kind: "auto", label: "Auto" };
+    return {
+      kind: "auto",
+      label: "Auto",
+      triggerSuffix: null,
+    };
   }
   if (type === "organizacion") {
     return {
       kind: "organizacion",
       label: lang === "es" ? "Organización" : "Organization",
+      triggerSuffix: null,
     };
   }
   if (type === "comunidad") {
     return {
       kind: "comunidad",
       label: lang === "es" ? "Comunidad" : "Community",
+      triggerSuffix: null,
     };
   }
   return null;
 }
 
-function resolveAgentLabel(provenance?: LineageProvenanceInput | null): string | null {
+function resolveAgentModelLabel(provenance?: LineageProvenanceInput | null): string | null {
   if (!provenance) return null;
   if (Array.isArray(provenance.agents) && provenance.agents.length > 0) {
-    const formatted = provenance.agents
-      .map((a) => {
-        const provider = (a.provider ?? "").trim();
-        const model = (a.model ?? "").trim();
-        if (provider && model) return `${provider} / ${model}`;
-        return provider || model;
-      })
-      .filter(Boolean);
-    if (formatted.length > 0) return formatted.join(", ");
+    const first = provenance.agents[0];
+    const model = (first.model ?? "").trim();
+    const provider = (first.provider ?? "").trim();
+    if (model) return model;
+    if (provider) return provider;
   }
   if (provenance.agentName && provenance.agentName.trim()) {
     return provenance.agentName.trim();
@@ -356,90 +409,164 @@ function resolveAgentLabel(provenance?: LineageProvenanceInput | null): string |
   return formatAgentRuntimeLabel(provenance.agentRuntime);
 }
 
+function resolveContentLanguageName(scope: string | null, lang: "es" | "en"): string {
+  const code = (scope ?? "").trim().toUpperCase();
+  if (code === "ES") return "Español";
+  if (code === "EN") return "English";
+  return lang === "es" ? "Español" : "English";
+}
+
+/**
+ * Formats the public listing card badge for `/explore/` and `/blog/` (`/publications/`).
+ * Asymmetric design (v0.7.6):
+ *  - `manual` -> "Publicado a mano" / "Published by hand"
+ *  - `revisada` | `mixed` -> "Revisado en persona" / "Reviewed in person"
+ *  - `auto` -> `null` (no prominent flag on listing cards; full lineage remains in JSON & Layer 2/3)
+ *  - `display === false` -> `null`
+ */
+export function formatListingProvenanceBadge(
+  provenance: LineageProvenanceInput | null | undefined,
+  lang?: string
+): string | null {
+  if (!provenance || provenance.display === false) return null;
+  const normLang = normalizeLang(lang);
+  if (provenance.type === "manual") {
+    return normLang === "es" ? "Publicado a mano" : "Published by hand";
+  }
+  if (provenance.type === "revisada" || provenance.type === "mixed") {
+    return normLang === "es" ? "Revisado en persona" : "Reviewed in person";
+  }
+  if (provenance.type === "auto") {
+    return null;
+  }
+  if (provenance.type === "organizacion") {
+    return normLang === "es" ? "Organización" : "Organization";
+  }
+  if (provenance.type === "comunidad") {
+    return normLang === "es" ? "Comunidad" : "Community";
+  }
+  return null;
+}
+
+/**
+ * Formats the Layer 1 trigger text using ` • ` separators and asymmetric authorship suffix.
+ */
+export function formatLineageTriggerLabel(opts: {
+  formattedDate?: string | null;
+  version: number | null;
+  triggerAuthorshipSuffix: string | null;
+  lang: "es" | "en";
+}): string {
+  const parts: string[] = [];
+  if (opts.formattedDate) parts.push(opts.formattedDate);
+  if (opts.version !== null) parts.push(`v${opts.version}`);
+  if (opts.triggerAuthorshipSuffix) parts.push(opts.triggerAuthorshipSuffix);
+  if (parts.length === 0) {
+    return opts.lang === "es" ? "Trazabilidad" : "Lineage";
+  }
+  return parts.join(" • ");
+}
+
 export function formatLineageHumanLine(input: LineageSummaryInput): LineageSummary {
   const lang = normalizeLang(input.lang);
-  const { apwc, parsedApwc, provenance } = input;
+  const { apwc, parsedApwc, provenance, siteOwner } = input;
 
   const version = parsedApwc?.version ?? apwc?.version ?? null;
   const hostLabel = parsedApwc?.host ? HOST_LABELS[parsedApwc.host] ?? parsedApwc.host : null;
+  const channelLabel = parsedApwc?.channel
+    ? CHANNEL_LABELS[parsedApwc.channel]?.[lang] ?? parsedApwc.channel
+    : null;
   const scopeLabel = parsedApwc?.scope ?? null;
+
   const publisher =
-    (provenance?.publisher && provenance.publisher.trim()) ||
-    (provenance?.reviewedBy && provenance.reviewedBy.trim()) ||
+    formatHandle(provenance?.publisher) ||
+    formatHandle(provenance?.reviewedBy) ||
+    formatHandle(siteOwner) ||
     null;
 
   const authorship = resolveAuthorship(provenance?.type, lang);
-  const agentLabel = resolveAgentLabel(provenance);
+  const agentLabel = resolveAgentModelLabel(provenance);
   const svriBadge = resolveSvriBadge(provenance?.svri, lang);
   const hideProvenanceLine = provenance?.display === false;
   const apwcBreakdown = describeApwcFields(parsedApwc, lang);
 
-  const viaWord = lang === "es" ? "vía" : "via";
-  const scopeHost =
-    scopeLabel && hostLabel
-      ? `${scopeLabel} ${viaWord} ${hostLabel}`
-      : hostLabel
-        ? `${viaWord} ${hostLabel}`
-        : scopeLabel;
+  const contentLangName = resolveContentLanguageName(scopeLabel, lang);
+  const explicitVia =
+    (provenance?.via && provenance.via.trim()) ||
+    (provenance?.tool && provenance.tool.trim()) ||
+    (provenance?.agents?.[0]?.tool && provenance.agents[0].tool.trim()) ||
+    null;
 
-  const segments: string[] = [];
-  if (authorship) {
-    const pubPrefix =
+  let humanLine: string;
+
+  if (authorship?.kind === "manual") {
+    const viaTarget = explicitVia ?? hostLabel ?? channelLabel;
+    const byPart = publisher ? (lang === "es" ? ` por ${publisher}` : ` by ${publisher}`) : "";
+    const viaPart = viaTarget ? (lang === "es" ? ` vía ${viaTarget}` : ` via ${viaTarget}`) : "";
+    humanLine =
       lang === "es"
-        ? publisher
-          ? `Publicado por ${publisher}`
-          : "Publicado"
-        : publisher
-          ? `Published by ${publisher}`
-          : "Published";
-    segments.push(pubPrefix);
-    if (version !== null) segments.push(`v${version}`);
-    segments.push(authorship.label);
-
-    if (authorship.kind === "auto") {
-      const autoViaTarget = agentLabel ?? hostLabel;
-      const autoTail =
-        scopeLabel && autoViaTarget
-          ? `${scopeLabel} ${viaWord} ${autoViaTarget}`
-          : autoViaTarget
-            ? `${viaWord} ${autoViaTarget}`
-            : scopeLabel;
-      if (autoTail) segments.push(autoTail);
+        ? `Publicado y revisado${byPart} en ${contentLangName}${viaPart}`
+        : `Published and reviewed${byPart} in ${contentLangName}${viaPart}`;
+  } else if (authorship?.kind === "mixed") {
+    const viaTarget = explicitVia ?? channelLabel ?? hostLabel;
+    const byPart = publisher ? (lang === "es" ? ` por ${publisher}` : ` by ${publisher}`) : "";
+    const viaPart = viaTarget ? (lang === "es" ? ` vía ${viaTarget}` : ` via ${viaTarget}`) : "";
+    humanLine =
+      lang === "es"
+        ? `Revisado${byPart} en ${contentLangName}${viaPart}`
+        : `Reviewed${byPart} in ${contentLangName}${viaPart}`;
+  } else if (authorship?.kind === "auto") {
+    const viaTarget = explicitVia ?? channelLabel ?? hostLabel;
+    const viaPart = viaTarget ? (lang === "es" ? ` vía ${viaTarget}` : ` via ${viaTarget}`) : "";
+    const agentParen = agentLabel ? ` (${agentLabel})` : "";
+    if (lang === "es") {
+      const lead = publisher
+        ? `Instrucciones de ${publisher} y publicado automáticamente por el agente${agentParen}`
+        : `Publicado automáticamente por el agente${agentParen}`;
+      humanLine = `${lead}, originalmente en ${contentLangName}${viaPart}`;
     } else {
-      if (scopeHost) segments.push(scopeHost);
-      if (authorship.kind === "mixed" && agentLabel) {
-        segments.push(
-          lang === "es" ? `Asistido por ${agentLabel}` : `Assisted by ${agentLabel}`
-        );
-      }
+      const lead = publisher
+        ? `Instructions by ${publisher} and published automatically by Agent${agentParen}`
+        : `Published automatically by Agent${agentParen}`;
+      humanLine = `${lead}, originally in ${contentLangName}${viaPart}`;
     }
+  } else if (authorship) {
+    const viaTarget = explicitVia ?? hostLabel ?? channelLabel;
+    const byPart = publisher ? (lang === "es" ? ` por ${publisher}` : ` by ${publisher}`) : "";
+    const viaPart = viaTarget ? (lang === "es" ? ` vía ${viaTarget}` : ` via ${viaTarget}`) : "";
+    humanLine =
+      lang === "es"
+        ? `Publicado${byPart} (${authorship.label}) en ${contentLangName}${viaPart}`
+        : `Published${byPart} (${authorship.label}) in ${contentLangName}${viaPart}`;
   } else {
-    segments.push(lang === "es" ? "Trazabilidad APWC" : "APWC Lineage");
-    if (version !== null) segments.push(`v${version}`);
-    if (scopeHost) segments.push(scopeHost);
+    const viaTarget = hostLabel ?? channelLabel;
+    const viaPart = viaTarget ? (lang === "es" ? ` vía ${viaTarget}` : ` via ${viaTarget}`) : "";
+    const verPart = version !== null ? ` • v${version}` : "";
+    humanLine =
+      lang === "es"
+        ? `Trazabilidad APWC${verPart}${viaPart}`
+        : `APWC Lineage${verPart}${viaPart}`;
   }
-
-  const humanLine = segments.join(" · ");
 
   const lineageChainLabel =
     version !== null && version > 1 ? `v1 → v${version}` : version === 1 ? "v1" : null;
 
   const modalTriggerLabel =
-    version !== null && version > 1
-      ? lang === "es"
-        ? `Ver linaje v1 → v${version} y código APWC`
-        : `View v1 → v${version} lineage & APWC code`
-      : lang === "es"
-        ? "Ver linaje y código APWC"
-        : "View lineage & APWC code";
+    lang === "es" ? "Ver versiones e historial APWC" : "See versions and APWC history";
+
+  const triggerAuthorshipSuffix = hideProvenanceLine
+    ? null
+    : authorship?.triggerSuffix ?? null;
 
   return {
     lang,
     version,
     authorshipKind: authorship?.kind ?? null,
     authorshipLabel: authorship?.label ?? null,
+    triggerAuthorshipSuffix,
     publisher,
     hostLabel,
+    channelLabel,
     scopeLabel,
     agentLabel,
     humanLine,

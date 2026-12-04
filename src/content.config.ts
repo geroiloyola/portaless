@@ -11,6 +11,7 @@ const posts = defineCollection({
   schema: z.object({
     title: z.string(),
     description: z.string().optional(),
+    lang: z.string().optional(),
     pubDate: z.date(),
     publishAt: z.coerce.date().optional(),
     draft: z.boolean().default(false),
@@ -29,7 +30,7 @@ const posts = defineCollection({
         did: z.string().optional(),
       })
       .optional(),
-    // v21/v0.7.5: provenance declarada (que llave firmo cada cambio). Opcional para
+    // v21/v0.7.5/v0.7.6: provenance declarada (que llave firmo cada cambio). Opcional para
     // que los posts existentes sin el campo sigan validos (GitHub Pages).
     provenance: z
       .object({
@@ -38,12 +39,15 @@ const posts = defineCollection({
         dids: z.array(z.string()).default([]),
         agentName: z.string().optional(),
         agentRuntime: z.string().max(512).regex(AGENT_RUNTIME_RE).optional(),
+        tool: z.string().optional(),
+        via: z.string().optional(),
         agents: z
           .array(
             z.object({
               provider: z.string(),
               model: z.string(),
               role: z.enum(["assisted", "autonomous"]),
+              tool: z.string().optional(),
             })
           )
           .optional(),

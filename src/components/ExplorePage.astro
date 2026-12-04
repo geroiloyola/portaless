@@ -14,7 +14,7 @@ import { ecosystemPageTheme, ecosystemPageThemeModes } from "../lib/ecosystem-th
 import { contentPageHref } from "../lib/routes";
 import { publishedPosts } from "../lib/llms-txt";
 import { getRepostLabel } from "../lib/publications";
-import { shortenDid } from "../lib/provenance-core";
+import { formatListingProvenanceBadge } from "../lib/lineage-summary";
 import { normalizeHeaderConfig } from "../lib/header-config";
 import headerConfigJson from "../config/header.json";
 import type { Locale } from "../lib/i18n";
@@ -424,17 +424,7 @@ const scopeItems: Array<{ value: string; label: string }> = [
           const certCount = Math.max(0, Math.trunc(Number(certification?.distinctIssuers ?? 0)));
           const certScore = certification?.scoreOutOf10 != null ? Number(certification.scoreOutOf10).toFixed(1) : null;
           const provDid = provenance?.dids?.[0] ?? null;
-          const provBadge = !provenance
-            ? ""
-            : provenance.type === "auto"
-              ? `auto${provenance.agentName ? ` · ${provenance.agentName}` : ""}`
-              : provenance.type === "revisada"
-                ? "revisada"
-                : provenance.type === "organizacion"
-                  ? "organización"
-                  : provenance.type === "comunidad"
-                    ? "comunidad"
-                    : "manual";
+          const humanProvBadge = formatListingProvenanceBadge(provenance, locale);
           const repostOrigin = repost?.origin || (() => {
             try {
               return repost?.url ? new URL(repost.url).hostname : "";
@@ -449,9 +439,9 @@ const scopeItems: Array<{ value: string; label: string }> = [
                   <span class="explore-flair-badge">{`${getRepostLabel(repost.kind)}${repostOrigin ? ` · ${repostOrigin}` : ""}`}</span>
                 </div>
               )}
-              {provenance && (
+              {humanProvBadge && (
                 <div class="explore-card-flairs">
-                  <span class="explore-flair-badge" title={provDid ?? undefined}>{`provenance: ${provBadge}${provDid ? ` · ${shortenDid(provDid)}` : ""}`}</span>
+                  <span class="explore-flair-badge" data-explore-human-badge title={provDid ?? undefined}>{humanProvBadge}</span>
                 </div>
               )}
               {certification?.certified === true && (

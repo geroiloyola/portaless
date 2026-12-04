@@ -237,7 +237,7 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       try {
         const result = await connectVerifiedGitHubSession({
           repo: ghRepoInput.value,
-          branch: ghBranchInput.value || "main",
+          branch: ghBranchInput.value.trim(),
           profile,
           token: ghTokenInput.value,
         });

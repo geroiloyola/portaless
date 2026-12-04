@@ -34,13 +34,34 @@ export type GitHubWriteVerificationResult =
   | {
       ok: true;
       repo: string;
+      defaultBranch?: string;
       permissions: { push: true; admin: boolean };
     }
   | {
       ok: false;
       status: number;
-      code: "invalid_input" | "unauthorized" | "not_found" | "no_write_permission" | "network_error";
+      code:
+        | "invalid_input"
+        | "unauthorized"
+        | "not_found"
+        | "no_write_permission"
+        | "network_error";
       message: string;
+    };
+
+export type GitHubBranchVerificationResult =
+  | { ok: true; branch: string }
+  | {
+      ok: false;
+      status: number;
+      code:
+        | "invalid_input"
+        | "branch_not_found"
+        | "unauthorized"
+        | "network_error"
+        | "branch_error";
+      message: string;
+      suggestedBranch?: string;
     };
 
 export type VerifiedAdminSession =
@@ -156,7 +177,11 @@ export async function verifyGitHubRepoWriteAccess(opts: {
     };
   }
 
-  let data: { full_name?: string; permissions?: { push?: boolean; admin?: boolean } };
+  let data: {
+    full_name?: string;
+    default_branch?: string;
+    permissions?: { push?: boolean; admin?: boolean };
+  };
   try {
     data = await res.json();
   } catch {
@@ -178,14 +203,104 @@ export async function verifyGitHubRepoWriteAccess(opts: {
     };
   }
 
+  const defaultBranch =
+    typeof data.default_branch === "string" && data.default_branch.trim()
+      ? data.default_branch.trim()
+      : undefined;
+
   return {
     ok: true,
     repo: typeof data.full_name === "string" && data.full_name ? data.full_name : safeRepo,
+    ...(defaultBranch ? { defaultBranch } : {}),
     permissions: {
       push: true,
       admin: Boolean(data.permissions?.admin),
     },
   };
+}
+
+/**
+ * Verifies that the target branch actually exists in the GitHub repository via
+ * GET /repos/{owner}/{repo}/branches/{branch}. Fail-closed on 404 or network/API errors
+ * so users never enter a phantom session showing 0 publications.
+ */
+export async function verifyGitHubBranchExists(opts: {
+  repo: string;
+  branch: string;
+  token: string;
+  defaultBranch?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<GitHubBranchVerificationResult> {
+  const safeRepo = validateGitHubRepo(opts.repo);
+  const safeBranch = validateGitHubBranch(opts.branch);
+  const safeToken = typeof opts.token === "string" ? opts.token.trim() : "";
+  if (!safeRepo || !safeBranch || !safeToken) {
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid_input",
+      message: "Repositorio (owner/repo), rama o token inválidos.",
+    };
+  }
+
+  const doFetch = opts.fetchImpl ?? fetch;
+  let res: Response;
+  try {
+    res = await doFetch(
+      `https://api.github.com/repos/${safeRepo}/branches/${encodeURIComponent(safeBranch)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${safeToken}`,
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+      }
+    );
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      code: "network_error",
+      message: "No se pudo verificar la rama en la API de GitHub. Revisa tu conexión e intenta de nuevo.",
+    };
+  }
+
+  if (res.status === 404) {
+    const suggested =
+      opts.defaultBranch && opts.defaultBranch.trim() && opts.defaultBranch.trim() !== safeBranch
+        ? opts.defaultBranch.trim()
+        : undefined;
+    const suggestionText = suggested ? ` ¿Quizás quisiste usar "${suggested}"?` : "";
+    return {
+      ok: false,
+      status: 404,
+      code: "branch_not_found",
+      message: `La rama "${safeBranch}" no existe en ${safeRepo}.${suggestionText}`,
+      ...(suggested ? { suggestedBranch: suggested } : {}),
+    };
+  }
+
+  if (res.status === 401) {
+    return {
+      ok: false,
+      status: 401,
+      code: "unauthorized",
+      message:
+        "Token de GitHub inválido o expirado al verificar la rama (HTTP 401).",
+    };
+  }
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      code: "branch_error",
+      message: `No se pudo validar la rama "${safeBranch}" en ${safeRepo} (HTTP ${res.status}).`,
+    };
+  }
+
+  return { ok: true, branch: safeBranch };
 }
 
 export function markGitHubSessionVerified(repo: string): void {
@@ -218,7 +333,7 @@ export function isGitHubSessionVerified(repo: string): boolean {
 
 /**
  * Connects and verifies a GitHub Direct session, persisting it in sessionStorage
- * ONLY if GitHub confirms permissions.push === true.
+ * ONLY if GitHub confirms permissions.push === true AND the target branch exists (200).
  */
 export async function connectVerifiedGitHubSession(opts: {
   repo: string;
@@ -228,16 +343,25 @@ export async function connectVerifiedGitHubSession(opts: {
   fetchImpl?: typeof fetch;
 }): Promise<
   | { ok: true; session: GitHubSessionConfig; repo: string }
-  | { ok: false; status: number; code: string; message: string }
+  | { ok: false; status: number; code: string; message: string; suggestedBranch?: string }
 > {
   const safeRepo = validateGitHubRepo(opts.repo);
-  const safeBranch = validateGitHubBranch(opts.branch || "main");
-  if (!safeRepo || !safeBranch) {
+  if (!safeRepo) {
     return {
       ok: false,
       status: 400,
       code: "invalid_input",
-      message: "Repositorio (owner/repo) o rama inválidos.",
+      message: "Repositorio (owner/repo) inválido.",
+    };
+  }
+
+  const rawBranch = typeof opts.branch === "string" ? opts.branch.trim() : "";
+  if (rawBranch && !validateGitHubBranch(rawBranch)) {
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid_input",
+      message: "Nombre de rama inválido.",
     };
   }
 
@@ -253,9 +377,36 @@ export async function connectVerifiedGitHubSession(opts: {
     return verified;
   }
 
-  const saved = saveGitHubSession({
+  const candidateBranch = rawBranch || verified.defaultBranch || "main";
+  const safeBranch = validateGitHubBranch(candidateBranch);
+  if (!safeBranch) {
+    clearGitHubSession();
+    clearGitHubSessionVerified();
+    return {
+      ok: false,
+      status: 400,
+      code: "invalid_input",
+      message: "Nombre de rama inválido.",
+    };
+  }
+
+  const branchCheck = await verifyGitHubBranchExists({
     repo: verified.repo,
     branch: safeBranch,
+    token: opts.token,
+    defaultBranch: verified.defaultBranch,
+    fetchImpl: opts.fetchImpl,
+  });
+
+  if (!branchCheck.ok) {
+    clearGitHubSession();
+    clearGitHubSessionVerified();
+    return branchCheck;
+  }
+
+  const saved = saveGitHubSession({
+    repo: verified.repo,
+    branch: branchCheck.branch,
     profile: opts.profile || "starter",
     token: opts.token,
   });

@@ -14,9 +14,10 @@ import SeoHead from "./SeoHead.astro";
 import PublicationTrustFooter from "./PublicationTrustFooter.astro";
 import LineagePill from "./LineagePill.astro";
 import { getSiteUrl } from "../lib/seo";
+import { SITE_LANG } from "../lib/site-lang";
 import { versionHref, type ContentPage, type PageVersion } from "../lib/content-pages";
 import type { ApwcLineage } from "../lib/apwc";
-import type { LineageProvenanceInput } from "../lib/lineage-summary";
+import { resolveDocumentLang, type LineageProvenanceInput } from "../lib/lineage-summary";
 import {
   BUILTIN_THEMES,
   hasDualMode,
@@ -47,6 +48,14 @@ const pageDate =
     : typeof layoutMeta.pubDate === "string"
       ? layoutMeta.pubDate
       : null;
+const pageLang = resolveDocumentLang({
+  explicitLang:
+    typeof layoutMeta.lang === "string"
+      ? layoutMeta.lang
+      : layout.locale ?? version.locale,
+  slug: version.slug,
+  siteLang: SITE_LANG,
+});
 
 const base = import.meta.env.BASE_URL;
 const siteUrl = getSiteUrl(Astro.site);
@@ -122,7 +131,7 @@ const revisionHistory = layout.publicationId
       pubDate={pageDate}
       apwc={pageApwc}
       provenance={pageProvenance}
-      lang={version.locale}
+      lang={pageLang}
       base={base}
     />
   )}

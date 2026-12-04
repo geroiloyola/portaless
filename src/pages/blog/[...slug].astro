@@ -21,10 +21,12 @@ export async function getStaticPaths() {
 }
 
 import { getSiteProfileConfig } from "../../lib/site-profile.mjs";
+import { SITE_LANG } from "../../lib/site-lang";
 import WebmentionsList from "../../components/WebmentionsList.astro";
 import { getRepostLabel, getRepostMicroformatClass } from "../../lib/publications";
 import PublicationTrustFooter from "../../components/PublicationTrustFooter.astro";
 import LineagePill from "../../components/LineagePill.astro";
+import { resolveDocumentLang } from "../../lib/lineage-summary";
 
 const { post } = Astro.props;
 const { Content } = await render(post);
@@ -45,10 +47,14 @@ const provenance = post.data.provenance;
 // v22: certificación comunitaria en estático puro se lee del frontmatter
 // (opcional); con nodo (functions/) el badge se calcula en vivo desde la DB.
 const certification = post.data.certification ?? null;
-const certLang = profile.isDemo ? "es" : "en";
+const certLang = resolveDocumentLang({
+  explicitLang: post.data.lang,
+  slug: post.id,
+  siteLang: SITE_LANG,
+});
 const apwc = post.data.apwc ?? null;
 ---
-<BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes}>
+<BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes} lang={certLang}>
   {apwc && (
     <Fragment slot="head">
       <meta name="apwc:code" content={apwc.code} />
