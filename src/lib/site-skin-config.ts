@@ -18,11 +18,26 @@ export const DEFAULT_SITE_SKIN_CONFIG: SiteSkinConfig = {
   tokens: {},
 };
 
+const SITE_SKIN_MODULES = import.meta.glob<{ default?: unknown }>("../config/site-skin.json", {
+  eager: true,
+});
+
 export function normalizeSiteSkinConfig(input: unknown): SiteSkinConfig {
   const raw = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
   const skin: SkinName = isSkinName(raw.skin) ? raw.skin : "base";
   const { tokens } = sanitizeTokens(raw.tokens);
   return { skin, tokens };
+}
+
+export function loadSiteSkinConfig(
+  modules: Record<string, unknown> = SITE_SKIN_MODULES
+): SiteSkinConfig {
+  const entry = Object.values(modules)[0];
+  if (!entry || typeof entry !== "object") {
+    return { skin: DEFAULT_SITE_SKIN_CONFIG.skin, tokens: {} };
+  }
+  const raw = "default" in entry ? (entry as { default?: unknown }).default : entry;
+  return normalizeSiteSkinConfig(raw);
 }
 
 export function hasCustomSiteSkin(config: SiteSkinConfig): boolean {

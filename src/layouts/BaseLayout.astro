@@ -88,13 +88,12 @@ import Header from "../components/Header.astro";
 import { SITE_LANG } from "../lib/site-lang";
 import { isLocale } from "../lib/i18n";
 import Footer from "../components/Footer.astro";
-import siteSkinJson from "../config/site-skin.json";
 import {
   applySiteSkinOverridesToPageTheme,
-  normalizeSiteSkinConfig,
+  loadSiteSkinConfig,
 } from "../lib/site-skin-config";
 
-const siteSkinConfig = normalizeSiteSkinConfig(siteSkinJson);
+const siteSkinConfig = loadSiteSkinConfig();
 const { effectivePageTheme: pageTheme, effectivePageThemeModes: pageThemeModes } =
   await applySiteSkinOverridesToPageTheme(siteSkinConfig, rawPageTheme, rawPageThemeModes);
 ---
