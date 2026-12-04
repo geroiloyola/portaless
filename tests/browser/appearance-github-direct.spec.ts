@@ -114,6 +114,7 @@ test("static /admin/appearance/ loads skins, updates live preview via CSSStyleSh
 
   // Save commits src/config/site-skin.json via GitHub Direct
   await page.locator("#ap-form .ap-save-btn").click();
+  await expect(page.locator("#ap-msg")).toHaveClass(/ap-ok/);
   await expect(page.locator("#ap-msg")).toContainText("src/config/site-skin.json");
   expect(committedSkinPayload).toEqual({
     skin: "lanzamiento",
