@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  connectVerifiedGitHubSession,
   detectRecommendedAccessMode,
   inferGitHubPagesRepo,
   probeBackendSession,
   resolveVerifiedAdminSession,
+  verifyGitHubBranchExists,
   verifyGitHubRepoWriteAccess,
 } from "../../src/lib/admin-auth-gate";
 
@@ -185,4 +187,81 @@ describe("admin-auth-gate pure logic (v0.5.1)", () => {
       expect(pageSrc).toContain("</AdminAuthGate>");
     }
   });
+
+  it("verifyGitHubBranchExists and connectVerifiedGitHubSession reject 404 branch fail-closed with default_branch suggestion and accept 200", async () => {
+    const missing = await verifyGitHubBranchExists({
+      repo: "geroiloyola/geroiloyola.github.io",
+      branch: "geroiloyola",
+      token: "write_tok",
+      defaultBranch: "main",
+      fetchImpl: async () => new Response("Not Found", { status: 404 }),
+    });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) {
+      expect(missing.code).toBe("branch_not_found");
+      expect(missing.suggestedBranch).toBe("main");
+      expect(missing.message).toContain("geroiloyola");
+      expect(missing.message).toContain("main");
+    }
+
+    const exists = await verifyGitHubBranchExists({
+      repo: "geroiloyola/geroiloyola.github.io",
+      branch: "main",
+      token: "write_tok",
+      fetchImpl: async () => new Response(JSON.stringify({ name: "main" }), { status: 200 }),
+    });
+    expect(exists).toEqual({ ok: true, branch: "main" });
+
+    // Full connectVerifiedGitHubSession flow: 404 on branch -> fail-closed
+    const calls: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      calls.push(url);
+      if (url.endsWith("/repos/geroiloyola/geroiloyola.github.io")) {
+        return new Response(
+          JSON.stringify({
+            full_name: "geroiloyola/geroiloyola.github.io",
+            default_branch: "main",
+            permissions: { pull: true, push: true, admin: true },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.endsWith("/branches/main")) {
+        return new Response(JSON.stringify({ name: "main" }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ message: "Branch not found" }), { status: 404 });
+    };
+
+    const failConnect = await connectVerifiedGitHubSession({
+      repo: "geroiloyola/geroiloyola.github.io",
+      branch: "geroiloyola",
+      profile: "starter",
+      token: "write_tok",
+      fetchImpl: mockFetch,
+    });
+    expect(failConnect.ok).toBe(false);
+    if (!failConnect.ok) {
+      expect(failConnect.code).toBe("branch_not_found");
+      expect(failConnect.suggestedBranch).toBe("main");
+    }
+
+    // Empty branch falls back to default_branch ("main") and verifies it via /branches/main
+    const okConnect = await connectVerifiedGitHubSession({
+      repo: "geroiloyola/geroiloyola.github.io",
+      branch: "",
+      profile: "starter",
+      token: "write_tok",
+      fetchImpl: mockFetch,
+    });
+    expect(okConnect.ok).toBe(true);
+    if (okConnect.ok) {
+      expect(okConnect.session.branch).toBe("main");
+    }
+    expect(calls.some((u) => u.endsWith("/branches/main"))).toBe(true);
+  });
 });
+

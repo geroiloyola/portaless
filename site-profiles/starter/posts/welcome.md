@@ -1,6 +1,7 @@
 ---
 title: "Welcome to your Portaless site"
 description: "Your first canonical Markdown post — comparing static Git publishing with a self-hosted Portaless node."
+lang: en
 pubDate: 2026-11-25
 provenance:
   type: "manual"

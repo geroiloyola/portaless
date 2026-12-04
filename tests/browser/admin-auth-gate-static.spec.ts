@@ -13,6 +13,7 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
     if (message.type() !== "error") return;
     const text = message.text();
     if (text.includes("status of 401") && ghResponseMode === "401") return;
+    if (text.includes("status of 404") && ghBranchMode === "missing") return;
     errors.push(text);
   });
 
@@ -27,6 +28,7 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
   );
 
   let ghResponseMode: "401" | "readonly" | "write" = "401";
+  let ghBranchMode: "missing" | "exists" = "exists";
   await page.route("https://api.github.com/repos/geroiloyola/geroiloyola.github.io", (route) => {
     if (ghResponseMode === "401") {
       return route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ message: "Bad credentials" }) });
@@ -37,6 +39,7 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
         contentType: "application/json",
         body: JSON.stringify({
           full_name: "geroiloyola/geroiloyola.github.io",
+          default_branch: "main",
           permissions: { pull: true, push: false, admin: false },
         }),
       });
@@ -46,8 +49,24 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
       contentType: "application/json",
       body: JSON.stringify({
         full_name: "geroiloyola/geroiloyola.github.io",
+        default_branch: "main",
         permissions: { pull: true, push: true, admin: true },
       }),
+    });
+  });
+  await page.route("https://api.github.com/repos/geroiloyola/geroiloyola.github.io/branches/*", (route) => {
+    const url = route.request().url();
+    if (url.endsWith("/branches/main")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ name: "main" }),
+      });
+    }
+    return route.fulfill({
+      status: 404,
+      contentType: "application/json",
+      body: JSON.stringify({ message: "Branch not found" }),
     });
   });
   await page.route("https://api.github.com/repos/geroiloyola/geroiloyola.github.io/contents/**", (route) =>
@@ -94,8 +113,24 @@ test("static /admin/ and /admin/publications stay locked without session, enforc
   await expect(page.locator("[data-ag-error]")).toContainText("permissions.push");
   await expect(page.locator("[data-ag-workspace]")).toBeHidden();
 
-  // Valid write token (permissions.push: true) -> unlocks dashboard, hides "Cerrar sesión", shows GitHub badge + "Desconectar token"
+  // Valid write PAT + nonexistent branch "geroiloyola" -> fail-closed 404, suggests "main", does NOT persist session
   ghResponseMode = "write";
+  ghBranchMode = "missing";
+  await page.locator("[data-ag-gh-branch-input]").fill("geroiloyola");
+  await page.locator("[data-ag-gh-token-input]").fill("ghp_valid_write");
+  await page.locator("[data-ag-gh-submit]").click();
+  await expect(page.locator("[data-ag-error]")).toContainText("geroiloyola");
+  await expect(page.locator("[data-ag-error]")).toContainText("main");
+  await expect(page.locator("[data-ag-workspace]")).toBeHidden();
+  await expect(page.locator("[data-ag-session-bar]")).toBeHidden();
+  const persistedOnMissingBranch = await page.evaluate(() =>
+    sessionStorage.getItem("portaless.github_direct")
+  );
+  expect(persistedOnMissingBranch).toBeNull();
+
+  // Valid write token + existing branch "main" -> unlocks dashboard, hides "Cerrar sesión", shows GitHub badge + "Desconectar token"
+  ghBranchMode = "exists";
+  await page.locator("[data-ag-gh-branch-input]").fill("main");
   await page.locator("[data-ag-gh-token-input]").fill("ghp_valid_write");
   await page.locator("[data-ag-gh-submit]").click();
   await expect(page.locator("[data-ag-workspace]")).toBeVisible();
@@ -192,8 +227,16 @@ test("static /admin/wizard/step-2-infrastructure supports GitHub Pages selection
       contentType: "application/json",
       body: JSON.stringify({
         full_name: "geroiloyola/geroiloyola.github.io",
+        default_branch: "main",
         permissions: { pull: true, push: true, admin: true },
       }),
+    })
+  );
+  await page.route("https://api.github.com/repos/geroiloyola/geroiloyola.github.io/branches/*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ name: "main" }),
     })
   );
 

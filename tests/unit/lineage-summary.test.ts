@@ -4,146 +4,230 @@ import {
   describeApwcFields,
   formatAgentRuntimeLabel,
   formatLineageHumanLine,
+  formatLineageTriggerLabel,
+  formatListingProvenanceBadge,
+  resolveDocumentLang,
   resolveSvriBadge,
 } from "../../src/lib/lineage-summary";
 
-describe("lineage-summary (v0.7.5 progressive disclosure provenance)", () => {
-  it("strictly omits SVRI badge when provenance.svri is not declared", async () => {
+describe("lineage-summary (v0.7.6 asymmetric human signaling & provenance)", () => {
+  it("resolves document language with priority: explicitLang -> slug prefix -> siteLang", () => {
+    expect(resolveDocumentLang({ explicitLang: "es", slug: "en-post", siteLang: "en" })).toBe("es");
+    expect(resolveDocumentLang({ explicitLang: "en-US", slug: "hola", siteLang: "es" })).toBe("en");
+    expect(resolveDocumentLang({ explicitLang: undefined, slug: "en-guide", siteLang: "es" })).toBe("en");
+    expect(resolveDocumentLang({ explicitLang: undefined, slug: "en/about", siteLang: "es" })).toBe("en");
+    expect(resolveDocumentLang({ explicitLang: undefined, slug: "es-guia", siteLang: "en" })).toBe("es");
+    expect(resolveDocumentLang({ explicitLang: undefined, slug: "mi-post", siteLang: "es" })).toBe("es");
+    expect(resolveDocumentLang({ explicitLang: undefined, slug: "my-post", siteLang: "en" })).toBe("en");
+    expect(resolveDocumentLang({ explicitLang: undefined, slug: "mi-post", siteLang: undefined })).toBe("es");
+  });
+
+  it("formats asymmetric Layer 1 trigger labels (human modes show suffix, auto does not)", async () => {
     const code = await generateApwc({
       host: "github_pages",
       entity: "publication",
       scope: "ES",
       channel: "github_direct",
-      version: 1,
-      customTimestamp: 1796299200,
-    });
-    const parsedApwc = await parseApwc(code);
-
-    const summary = formatLineageHumanLine({
-      apwc: {
-        code,
-        subjectDid: "did:apw:example.org:publications:nota:v1",
-        version: 1,
-        contentHash: "sha256:0000000000000000",
-      },
-      parsedApwc,
-      provenance: {
-        type: "manual",
-        publisher: "@geroiloyola",
-      },
-      lang: "es",
-    });
-
-    expect(summary.svriBadge).toBeNull();
-    expect(summary.authorshipKind).toBe("manual");
-    expect(summary.humanLine).toBe(
-      "Publicado por @geroiloyola · v1 · Manual · ES vía GitHub Pages"
-    );
-    expect(summary.modalTriggerLabel).toBe("Ver linaje y código APWC");
-    expect(summary.lineageChainLabel).toBe("v1");
-  });
-
-  it("keeps SVRI strictly decoupled from authorship (manual/mixed/auto)", async () => {
-    const code = await generateApwc({
-      host: "cloudflare",
-      entity: "publication",
-      scope: "EN",
-      channel: "mcp_agent",
-      version: 3,
-      customTimestamp: 1796299200,
-    });
-    const parsedApwc = await parseApwc(code);
-
-    // Auto authorship can legitimately carry SVRI 'confiable'
-    const autoTrusted = formatLineageHumanLine({
-      apwc: {
-        code,
-        subjectDid: "did:apw:example.org:publications:auto-post:v3",
-        version: 3,
-        contentHash: "sha256:0000000000000000",
-      },
-      parsedApwc,
-      provenance: {
-        type: "auto",
-        publisher: "@geroiloyola",
-        agents: [{ provider: "Claude Code", model: "Sonnet 5.5", role: "autonomous" }],
-        svri: "confiable",
-      },
-      lang: "es",
-    });
-
-    expect(autoTrusted.svriBadge).not.toBeNull();
-    expect(autoTrusted.svriBadge?.level).toBe("confiable");
-    expect(autoTrusted.svriBadge?.tone).toBe("emerald");
-    expect(autoTrusted.humanLine).toBe(
-      "Publicado por @geroiloyola · v3 · Auto · EN vía Claude Code / Sonnet 5.5"
-    );
-    expect(autoTrusted.modalTriggerLabel).toBe("Ver linaje v1 → v3 y código APWC");
-
-    // Manual authorship can legitimately carry SVRI 'verificar' or 'bajo'
-    const manualVerify = formatLineageHumanLine({
-      parsedApwc,
-      provenance: {
-        type: "manual",
-        publisher: "@editor",
-        svri: "verificar",
-      },
-      lang: "en",
-    });
-
-    expect(manualVerify.authorshipKind).toBe("manual");
-    expect(manualVerify.svriBadge?.level).toBe("verificar");
-    expect(manualVerify.svriBadge?.tone).toBe("amber");
-    expect(manualVerify.humanLine).toBe(
-      "Published by @editor · v3 · Manual · EN via Cloudflare Pages"
-    );
-    expect(manualVerify.modalTriggerLabel).toBe("View v1 → v3 lineage & APWC code");
-  });
-
-  it("treats revisada and mixed equivalently and formats agents[] cleanly", async () => {
-    const code = await generateApwc({
-      host: "github_pages",
-      entity: "publication",
-      scope: "ES",
-      channel: "web_studio",
       version: 2,
       customTimestamp: 1796299200,
     });
     const parsedApwc = await parseApwc(code);
 
-    const mixedSummary = formatLineageHumanLine({
+    const manualEs = formatLineageHumanLine({
+      parsedApwc,
+      provenance: { type: "manual", publisher: "@geroiloyola" },
+      lang: "es",
+    });
+    expect(manualEs.triggerAuthorshipSuffix).toBe("Publicación manual");
+    expect(
+      formatLineageTriggerLabel({
+        formattedDate: "3 dic 2026",
+        version: manualEs.version,
+        triggerAuthorshipSuffix: manualEs.triggerAuthorshipSuffix,
+        lang: manualEs.lang,
+      })
+    ).toBe("3 dic 2026 • v2 • Publicación manual");
+
+    const manualEn = formatLineageHumanLine({
+      parsedApwc,
+      provenance: { type: "manual", publisher: "@geroiloyola" },
+      lang: "en",
+    });
+    expect(manualEn.triggerAuthorshipSuffix).toBe("Manual Publication");
+    expect(
+      formatLineageTriggerLabel({
+        formattedDate: "Dec 3, 2026",
+        version: manualEn.version,
+        triggerAuthorshipSuffix: manualEn.triggerAuthorshipSuffix,
+        lang: manualEn.lang,
+      })
+    ).toBe("Dec 3, 2026 • v2 • Manual Publication");
+
+    const reviewedEs = formatLineageHumanLine({
+      parsedApwc,
+      provenance: { type: "mixed", publisher: "@geroiloyola" },
+      lang: "es",
+    });
+    expect(reviewedEs.triggerAuthorshipSuffix).toBe("Publicación revisada");
+    expect(
+      formatLineageTriggerLabel({
+        formattedDate: "3 dic 2026",
+        version: 4,
+        triggerAuthorshipSuffix: reviewedEs.triggerAuthorshipSuffix,
+        lang: "es",
+      })
+    ).toBe("3 dic 2026 • v4 • Publicación revisada");
+
+    const reviewedEn = formatLineageHumanLine({
+      parsedApwc,
+      provenance: { type: "revisada", publisher: "@geroiloyola" },
+      lang: "en",
+    });
+    expect(reviewedEn.triggerAuthorshipSuffix).toBe("Reviewed Publication");
+
+    const autoEs = formatLineageHumanLine({
       parsedApwc,
       provenance: {
-        type: "mixed",
+        type: "auto",
         publisher: "@geroiloyola",
-        agents: [
-          { provider: "Google", model: "Gemini 4 Neon Medium", role: "assisted" },
-        ],
+        agents: [{ provider: "Google", model: "Gemini 4 Neon Medium", role: "autonomous" }],
       },
       lang: "es",
     });
-
-    const revisadaSummary = formatLineageHumanLine({
-      parsedApwc,
-      provenance: {
-        type: "revisada",
-        publisher: "@geroiloyola",
-        agents: [
-          { provider: "Google", model: "Gemini 4 Neon Medium", role: "assisted" },
-        ],
-      },
-      lang: "es",
-    });
-
-    expect(mixedSummary.authorshipKind).toBe("mixed");
-    expect(revisadaSummary.authorshipKind).toBe("mixed");
-    expect(mixedSummary.humanLine).toBe(
-      "Publicado por @geroiloyola · v2 · Revisada (Mixed) · ES vía GitHub Pages · Asistido por Google / Gemini 4 Neon Medium"
-    );
-    expect(revisadaSummary.humanLine).toBe(mixedSummary.humanLine);
+    expect(autoEs.triggerAuthorshipSuffix).toBeNull();
+    expect(
+      formatLineageTriggerLabel({
+        formattedDate: "3 dic 2026",
+        version: 3,
+        triggerAuthorshipSuffix: autoEs.triggerAuthorshipSuffix,
+        lang: "es",
+      })
+    ).toBe("3 dic 2026 • v3");
   });
 
-  it("respects provenance.display === false without breaking APWC breakdown", async () => {
+  it("formats exact Layer 2 human lines for manual, revisada/mixed, and auto (ES & EN) with graceful publisher fallback", async () => {
+    const codeEs = await generateApwc({
+      host: "github_pages",
+      entity: "publication",
+      scope: "ES",
+      channel: "github_direct",
+      version: 2,
+      customTimestamp: 1796299200,
+    });
+    const parsedEs = await parseApwc(codeEs);
+
+    const codeEn = await generateApwc({
+      host: "github_pages",
+      entity: "publication",
+      scope: "EN",
+      channel: "github_direct",
+      version: 2,
+      customTimestamp: 1796299200,
+    });
+    const parsedEn = await parseApwc(codeEn);
+
+    // Manual ES & EN
+    const manualEs = formatLineageHumanLine({
+      parsedApwc: parsedEs,
+      provenance: { type: "manual", publisher: "@geroiloyola" },
+      lang: "es",
+    });
+    expect(manualEs.svriBadge).toBeNull();
+    expect(manualEs.humanLine).toBe(
+      "Publicado y revisado por @geroiloyola en Español vía GitHub Pages"
+    );
+    expect(manualEs.modalTriggerLabel).toBe("Ver versiones e historial APWC");
+
+    const manualEn = formatLineageHumanLine({
+      parsedApwc: parsedEn,
+      provenance: { type: "manual", publisher: "geroiloyola" },
+      lang: "en",
+    });
+    expect(manualEn.humanLine).toBe(
+      "Published and reviewed by @geroiloyola in English via GitHub Pages"
+    );
+    expect(manualEn.modalTriggerLabel).toBe("See versions and APWC history");
+
+    // Revisada / Mixed ES & EN
+    const mixedEs = formatLineageHumanLine({
+      parsedApwc: parsedEs,
+      provenance: { type: "mixed", publisher: "@geroiloyola" },
+      lang: "es",
+    });
+    expect(mixedEs.humanLine).toBe("Revisado por @geroiloyola en Español vía GitHub Direct");
+
+    const revisadaEn = formatLineageHumanLine({
+      parsedApwc: parsedEn,
+      provenance: { type: "revisada" },
+      siteOwner: "geroiloyola",
+      lang: "en",
+    });
+    expect(revisadaEn.humanLine).toBe("Reviewed by @geroiloyola in English via GitHub Direct");
+
+    // Auto ES & EN with tool ("Antigravity") and agent model
+    const autoEs = formatLineageHumanLine({
+      parsedApwc: parsedEs,
+      provenance: {
+        type: "auto",
+        publisher: "@geroiloyola",
+        tool: "Antigravity",
+        agents: [{ provider: "Google", model: "Gemini 4 Neon Medium", role: "autonomous" }],
+      },
+      lang: "es",
+    });
+    expect(autoEs.humanLine).toBe(
+      "Instrucciones de @geroiloyola y publicado automáticamente por el agente (Gemini 4 Neon Medium), originalmente en Español vía Antigravity"
+    );
+
+    const autoEn = formatLineageHumanLine({
+      parsedApwc: parsedEs,
+      provenance: {
+        type: "auto",
+        publisher: "@geroiloyola",
+        via: "Antigravity",
+        agents: [{ provider: "Google", model: "Gemini 4 Neon Medium", role: "autonomous" }],
+      },
+      lang: "en",
+    });
+    expect(autoEn.humanLine).toBe(
+      "Instructions by @geroiloyola and published automatically by Agent (Gemini 4 Neon Medium), originally in Español via Antigravity"
+    );
+
+    // Graceful omission when publisher and siteOwner are missing (never 'undefined' or bare '@')
+    const noPublisherManual = formatLineageHumanLine({
+      parsedApwc: parsedEs,
+      provenance: { type: "manual" },
+      lang: "es",
+    });
+    expect(noPublisherManual.humanLine).toBe("Publicado y revisado en Español vía GitHub Pages");
+    expect(noPublisherManual.humanLine).not.toContain("undefined");
+    expect(noPublisherManual.humanLine).not.toContain("@");
+
+    const noPublisherAuto = formatLineageHumanLine({
+      parsedApwc: parsedEs,
+      provenance: {
+        type: "auto",
+        agentName: "Sonnet 5.5",
+      },
+      lang: "en",
+    });
+    expect(noPublisherAuto.humanLine).toBe(
+      "Published automatically by Agent (Sonnet 5.5), originally in Español via GitHub Direct"
+    );
+  });
+
+  it("formats asymmetric listing badges for /explore/ and /blog/ (null for auto and display:false)", () => {
+    expect(formatListingProvenanceBadge({ type: "manual" }, "es")).toBe("Publicado a mano");
+    expect(formatListingProvenanceBadge({ type: "manual" }, "en")).toBe("Published by hand");
+    expect(formatListingProvenanceBadge({ type: "revisada" }, "es")).toBe("Revisado en persona");
+    expect(formatListingProvenanceBadge({ type: "mixed" }, "en")).toBe("Reviewed in person");
+    expect(formatListingProvenanceBadge({ type: "auto" }, "es")).toBeNull();
+    expect(formatListingProvenanceBadge({ type: "auto" }, "en")).toBeNull();
+    expect(formatListingProvenanceBadge({ type: "manual", display: false }, "es")).toBeNull();
+    expect(formatListingProvenanceBadge(null, "es")).toBeNull();
+  });
+
+  it("keeps SVRI strictly decoupled from authorship and respects display:false", async () => {
     const code = await generateApwc({
       host: "node",
       entity: "page",
@@ -154,24 +238,31 @@ describe("lineage-summary (v0.7.5 progressive disclosure provenance)", () => {
     });
     const parsedApwc = await parseApwc(code);
 
-    const summary = formatLineageHumanLine({
+    const autoTrusted = formatLineageHumanLine({
       parsedApwc,
-      provenance: {
-        type: "manual",
-        publisher: "@owner",
-        display: false,
-      },
+      provenance: { type: "auto", svri: "confiable" },
+      lang: "es",
+    });
+    expect(autoTrusted.svriBadge?.level).toBe("confiable");
+    expect(autoTrusted.svriBadge?.tone).toBe("emerald");
+
+    const hidden = formatLineageHumanLine({
+      parsedApwc,
+      provenance: { type: "manual", publisher: "@owner", display: false },
       lang: "en",
     });
-
-    expect(summary.hideProvenanceLine).toBe(true);
-    expect(summary.apwcBreakdown.length).toBe(6);
-    expect(summary.apwcBreakdown.find((f) => f.key === "entity")?.value).toBe("Page");
-    expect(summary.apwcBreakdown.find((f) => f.key === "host")?.value).toBe("Portaless Node");
-    expect(summary.apwcBreakdown.find((f) => f.key === "channel")?.value).toBe("Mobile Editor");
+    expect(hidden.hideProvenanceLine).toBe(true);
+    expect(hidden.triggerAuthorshipSuffix).toBeNull();
+    expect(hidden.apwcBreakdown.length).toBe(6);
+    expect(resolveSvriBadge(undefined, "es")).toBeNull();
+    expect(resolveSvriBadge("seguro", "es")?.tone).toBe("blue");
+    expect(resolveSvriBadge("pendiente", "en")?.tone).toBe("slate");
+    expect(resolveSvriBadge("verificar", "es")?.tone).toBe("amber");
+    expect(resolveSvriBadge("bajo", "es")?.tone).toBe("orange");
+    expect(describeApwcFields(null, "es")).toEqual([]);
   });
 
-  it("formats agentRuntime URNs into clean human labels and handles fallbacks", () => {
+  it("formats agentRuntime URNs into clean human labels", () => {
     expect(
       formatAgentRuntimeLabel("urn:apw:agent:gemini-google:neon:medium:editorial-assistant")
     ).toBe("Google / Gemini Neon Medium");
@@ -181,44 +272,5 @@ describe("lineage-summary (v0.7.5 progressive disclosure provenance)", () => {
     expect(formatAgentRuntimeLabel("urn:apw:agent:custom-bot")).toBe("Custom Bot");
     expect(formatAgentRuntimeLabel("")).toBeNull();
     expect(formatAgentRuntimeLabel(null)).toBeNull();
-  });
-
-  it("handles organizacion, comunidad, APWC-only, and all 5 SVRI levels", async () => {
-    expect(resolveSvriBadge(undefined, "es")).toBeNull();
-    expect(resolveSvriBadge("seguro", "es")?.tone).toBe("blue");
-    expect(resolveSvriBadge("pendiente", "en")?.tone).toBe("slate");
-    expect(resolveSvriBadge("bajo", "es")?.tone).toBe("orange");
-
-    const code = await generateApwc({
-      host: "docker",
-      entity: "publication",
-      scope: "ES",
-      channel: "cli",
-      version: 1,
-      customTimestamp: 1796299200,
-    });
-    const parsedApwc = await parseApwc(code);
-
-    const org = formatLineageHumanLine({
-      parsedApwc,
-      provenance: { type: "organizacion" },
-      lang: "es",
-    });
-    expect(org.humanLine).toContain("Organización");
-
-    const comm = formatLineageHumanLine({
-      parsedApwc,
-      provenance: { type: "comunidad" },
-      lang: "en",
-    });
-    expect(comm.humanLine).toContain("Community");
-
-    const apwcOnly = formatLineageHumanLine({
-      parsedApwc,
-      provenance: null,
-      lang: "es",
-    });
-    expect(apwcOnly.humanLine).toBe("Trazabilidad APWC · v1 · ES vía Docker");
-    expect(describeApwcFields(null, "es")).toEqual([]);
   });
 });

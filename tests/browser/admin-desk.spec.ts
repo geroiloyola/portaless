@@ -45,8 +45,16 @@ test.describe("Editorial Desk v0.6.0 Block B", () => {
         contentType: "application/json",
         body: JSON.stringify({
           full_name: "demo/demo.github.io",
+          default_branch: "main",
           permissions: { pull: true, push: true, admin: true },
         }),
+      })
+    );
+    await page.route("https://api.github.com/repos/demo/demo.github.io/branches/*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ name: "main" }),
       })
     );
     // Return 500 on directory listings to verify null -> "—" ("Sin datos") fallback and empty state

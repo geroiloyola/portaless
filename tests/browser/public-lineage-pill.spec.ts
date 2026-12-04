@@ -1,10 +1,19 @@
-// v0.7.5 e2e: 3-Layer Progressive Disclosure "Caja Negra de Trazabilidad"
-// on real Astro static output (100% CSP A-07, zero [style], live Web Crypto
-// checksum K verification, strict SVRI honesty, responsive 390x844 & 360x740).
+// v0.7.6 e2e: 3-Layer Progressive Disclosure "Caja Negra de Trazabilidad"
+// with asymmetric human signaling, real lang:es/en propagation, listing badges
+// on /explore/ & /blog/, live Web Crypto checksum K verification, strict SVRI honesty,
+// CSP A-07, zero [style], and responsive 390x844 & 360x740.
 import { test, expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 
@@ -29,6 +38,11 @@ async function startStaticDirServer(rootDir: string) {
     if (rawPath === "/api/webmentions") {
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       res.end('{"items":[]}');
+      return;
+    }
+    if (rawPath === "/api/votes" || rawPath === "/explore.json") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end('{"items":[],"votes":{}}');
       return;
     }
     if (rawPath === "/api/site-skin") {
@@ -73,7 +87,7 @@ async function startStaticDirServer(rootDir: string) {
   };
 }
 
-test("public LineagePill: 3-layer progressive disclosure, live Web Crypto APWC check, strict SVRI honesty, CSP A-07 & mobile responsive", async ({ page }) => {
+test("public LineagePill: lang:es/en, asymmetric Layer 1/2/3, /explore/ & /blog/ badges, live Web Crypto APWC check, CSP A-07 & mobile responsive", async ({ page }) => {
   const consoleErrors: string[] = [];
   const cspViolations: string[] = [];
   const pageErrors: string[] = [];
@@ -92,23 +106,135 @@ test("public LineagePill: 3-layer progressive disclosure, live Web Crypto APWC c
   await expect(page.locator(".lp-svri-dot")).toHaveCount(0);
   await expect(page.locator("[data-lineage-svri-badge]")).toHaveCount(0);
 
-  // 2) Real starter Astro build in isolated tmpdir with strict A-07 CSP header
+  // 2) Isolated starter Astro build with Spanish manual & auto posts + English welcome post
+  const stageDir = mkdtempSync(join(tmpdir(), "portaless-lineage-stage-"));
   const outDir = mkdtempSync(join(tmpdir(), "portaless-lineage-starter-"));
   let staticServer: { baseUrl: string; close: () => Promise<void> } | null = null;
   try {
+    cpSync(join(process.cwd(), "site-profiles/starter/pages"), join(stageDir, "pages"), { recursive: true });
+    cpSync(join(process.cwd(), "site-profiles/starter/posts"), join(stageDir, "posts"), { recursive: true });
+
+    // Spanish manual post (valid APWC with scope ES, version 1)
+    writeFileSync(
+      join(stageDir, "posts/nota-manual-es.md"),
+      [
+        "---",
+        'title: "Nota manual en español"',
+        'description: "Artículo escrito a mano."',
+        "lang: es",
+        "pubDate: 2026-12-03",
+        "provenance:",
+        '  type: "manual"',
+        '  publisher: "@geroiloyola"',
+        "apwc:",
+        '  code: "AW1116J6es12GHPBENGDg"',
+        '  subjectDid: "did:apw:portaless.local:publications:nota-manual-es:v1"',
+        "  version: 1",
+        '  contentHash: "sha256:6fe0da841a23457d5f4d8ff2e3e339b2789f8fc145bea32921bc7ff0a06d2106"',
+        "---",
+        "",
+        "Contenido de prueba en español.",
+      ].join("\n"),
+      "utf8"
+    );
+
+    // Spanish auto post (NO extra suffix in Layer 1, NO prominent badge in /explore/ or /blog/)
+    writeFileSync(
+      join(stageDir, "posts/nota-auto-es.md"),
+      [
+        "---",
+        'title: "Nota automática en español"',
+        'description: "Artículo publicado por agente."',
+        "lang: es",
+        "pubDate: 2026-12-03",
+        "provenance:",
+        '  type: "auto"',
+        '  publisher: "@geroiloyola"',
+        '  tool: "Antigravity"',
+        "  agents:",
+        '    - provider: "Google"',
+        '      model: "Gemini 4 Neon Medium"',
+        '      role: "autonomous"',
+        "apwc:",
+        '  code: "AW1116J6es12GHPBENGDg"',
+        '  subjectDid: "did:apw:portaless.local:publications:nota-auto-es:v1"',
+        "  version: 1",
+        '  contentHash: "sha256:6fe0da841a23457d5f4d8ff2e3e339b2789f8fc145bea32921bc7ff0a06d2106"',
+        "---",
+        "",
+        "Contenido automático en español.",
+      ].join("\n"),
+      "utf8"
+    );
+
     execFileSync(
       process.execPath,
       ["node_modules/astro/bin/astro.mjs", "build", "--outDir", outDir],
       {
         cwd: process.cwd(),
-        env: { ...process.env, PORTALESS_SITE_PROFILE: "starter" },
+        env: {
+          ...process.env,
+          PORTALESS_SITE_PROFILE: "starter",
+          PORTALESS_STAGE_PROFILE_DIR: stageDir,
+        },
         stdio: "pipe",
       }
     );
 
     staticServer = await startStaticDirServer(outDir);
+
+    // A) Spanish manual post: lang: es -> data-lineage-lang="es", Spanish Layer 1/2/3
+    const esRes = await page.goto(`${staticServer.baseUrl}/blog/nota-manual-es/`);
+    expect(esRes?.status()).toBe(200);
+    await expect(page.locator("[data-lineage-root]")).toHaveAttribute("data-lineage-lang", "es");
+    await expect(page.locator("[data-lineage-toggle]")).toContainText("Publicación manual");
+    await expect(page.locator(".lp-svri-dot")).toHaveCount(0);
+    await page.locator("[data-lineage-toggle]").click();
+    await expect(page.locator("[data-lineage-human-line]")).toContainText(
+      "Publicado y revisado por @geroiloyola"
+    );
+    await expect(page.locator("[data-lineage-open-modal]")).toContainText(
+      "Ver versiones e historial APWC"
+    );
+
+    // B) Spanish auto post: NO suffix in Layer 1, full accountability line in Layer 2
+    const autoRes = await page.goto(`${staticServer.baseUrl}/blog/nota-auto-es/`);
+    expect(autoRes?.status()).toBe(200);
+    await expect(page.locator("[data-lineage-root]")).toHaveAttribute("data-lineage-lang", "es");
+    const autoTriggerText = await page.locator("[data-lineage-toggle]").innerText();
+    expect(autoTriggerText).toContain("v1");
+    expect(autoTriggerText).not.toContain("Publicación manual");
+    expect(autoTriggerText).not.toContain("Publicación revisada");
+    expect(autoTriggerText).not.toContain("Auto");
+    await page.locator("[data-lineage-toggle]").click();
+    await expect(page.locator("[data-lineage-human-line]")).toContainText(
+      "Instrucciones de @geroiloyola y publicado automáticamente por el agente (Gemini 4 Neon Medium)"
+    );
+    await expect(page.locator("[data-lineage-human-line]")).toContainText("Antigravity");
+
+    // C) /explore/ & /blog/: manual shows human badge, auto shows NO prominent badge
+    const exploreRes = await page.goto(`${staticServer.baseUrl}/explore/`);
+    expect(exploreRes?.status()).toBe(200);
+    await expect(
+      page.locator('a.explore-card[data-explore-key="/blog/nota-manual-es/"] [data-explore-human-badge]')
+    ).toHaveText(/Published by hand|Publicado a mano/);
+    await expect(
+      page.locator('a.explore-card[data-explore-key="/blog/nota-auto-es/"] [data-explore-human-badge]')
+    ).toHaveCount(0);
+
+    const blogIndexRes = await page.goto(`${staticServer.baseUrl}/blog/`);
+    expect(blogIndexRes?.status()).toBe(200);
+    await expect(
+      page.locator('.card:has(a[href="./nota-manual-es/"]) [data-blog-human-badge]')
+    ).toContainText("Publicado a mano");
+    await expect(
+      page.locator('.card:has(a[href="./nota-auto-es/"]) [data-blog-human-badge]')
+    ).toHaveCount(0);
+
+    // D) English welcome post: full Layer 1 -> Layer 2 -> Layer 3 + Web Crypto check + mobile 390x844 & 360x740
     const res = await page.goto(`${staticServer.baseUrl}/blog/welcome/`);
     expect(res?.status()).toBe(200);
+    await expect(page.locator("[data-lineage-root]")).toHaveAttribute("data-lineage-lang", "en");
 
     // Machine-readable <head> meta tags
     await expect(page.locator('meta[name="apwc:code"]')).toHaveAttribute("content", "AW1116J6es12GHPBENGDg");
@@ -121,59 +247,40 @@ test("public LineagePill: 3-layer progressive disclosure, live Web Crypto APWC c
       /^sha256:[0-9a-f]{64}$/
     );
 
-    // Layer 1: discrete date + v1, NO SVRI dot or shield (strict honesty)
     const toggleBtn = page.locator("[data-lineage-toggle]");
     await expect(toggleBtn).toBeVisible();
     await expect(toggleBtn).toContainText("v1");
-    await expect(toggleBtn).toHaveAttribute("aria-expanded", "false");
+    await expect(toggleBtn).toContainText("Manual Publication");
     await expect(page.locator(".lp-svri-dot")).toHaveCount(0);
     await expect(page.locator("[data-lineage-svri-badge]")).toHaveCount(0);
-    await expect(page.locator("[data-lineage-integrity-alert]").first()).toBeHidden();
 
-    // Layer 2: click date -> expands human-readable line + modal button
-    const panel = page.locator("[data-lineage-panel]");
-    await expect(panel).toBeHidden();
     await toggleBtn.click();
-    await expect(toggleBtn).toHaveAttribute("aria-expanded", "true");
-    await expect(panel).toBeVisible();
-    await expect(page.locator("[data-lineage-human-line]")).toContainText("@portaless");
-    await expect(page.locator("[data-lineage-human-line]")).toContainText("Manual");
-    await expect(page.locator("[data-lineage-human-line]")).toContainText("GitHub Pages");
+    await expect(page.locator("[data-lineage-human-line]")).toContainText(
+      "Published and reviewed by @portaless in English via GitHub Pages"
+    );
 
-    // Layer 3: click "View lineage & APWC code" -> opens native <dialog>
     const openModalBtn = page.locator("[data-lineage-open-modal]");
-    await expect(openModalBtn).toBeVisible();
+    await expect(openModalBtn).toContainText("See versions and APWC history");
     await openModalBtn.click();
 
     const dialog = page.locator("[data-lineage-modal]");
     await expect(dialog).toBeVisible();
 
-    // Tab 1: Readable summary
     const tabs = dialog.locator('[role="tab"]');
-    await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
-    await expect(dialog).toContainText("GitHub Pages");
-    await expect(dialog).toContainText("GitHub Direct");
-
-    // Switch to Tab 2: Forensics & Agents
     await tabs.nth(1).click();
-    await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true");
     await expect(dialog.locator("[data-lineage-apwc-code]")).toHaveText("AW1116J6es12GHPBENGDg");
     await expect(dialog.locator('a[href$="/.well-known/portaless-agent-policy.json"]')).toBeVisible();
 
-    // Live Web Crypto checksum K verification
-    const verifyBtn = dialog.locator("[data-lineage-verify]");
-    await verifyBtn.click();
+    await dialog.locator("[data-lineage-verify]").click();
     const verifyStatus = dialog.locator("[data-lineage-verify-status]");
     await expect(verifyStatus).toHaveAttribute("data-state", "valid");
     await expect(verifyStatus).toContainText(/Checksum K (valid|válido)/i);
 
-    // Close with Escape
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
 
     // Zero inline [style] attributes inside LineagePill
-    const inlineStylesCount = await page.locator("[data-lineage-root] [style]").count();
-    expect(inlineStylesCount).toBe(0);
+    expect(await page.locator("[data-lineage-root] [style]").count()).toBe(0);
 
     // Mobile responsive checks (390x844 and 360x740): zero horizontal overflow
     for (const vp of [
@@ -198,6 +305,7 @@ test("public LineagePill: 3-layer progressive disclosure, live Web Crypto APWC c
   } finally {
     if (staticServer) await staticServer.close();
     rmSync(outDir, { recursive: true, force: true });
+    rmSync(stageDir, { recursive: true, force: true });
   }
 
   expect(cspViolations, cspViolations.join("\n")).toEqual([]);

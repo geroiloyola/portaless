@@ -2,6 +2,7 @@
 import { parseApwc, type ApwcLineage, type ParsedApwc } from "../lib/apwc";
 import {
   formatLineageHumanLine,
+  formatLineageTriggerLabel,
   type LineageProvenanceInput,
 } from "../lib/lineage-summary";
 import "../styles/lineage-pill.css";
@@ -11,6 +12,7 @@ interface Props {
   apwc?: ApwcLineage | null;
   provenance?: LineageProvenanceInput | null;
   lang?: string;
+  siteOwner?: string | null;
   base?: string;
   idPrefix?: string;
 }
@@ -19,7 +21,8 @@ const {
   pubDate = null,
   apwc = null,
   provenance = null,
-  lang = "en",
+  lang = "es",
+  siteOwner = null,
   base = "/",
   idPrefix = "lp",
 } = Astro.props;
@@ -57,16 +60,19 @@ const summary = formatLineageHumanLine({
   parsedApwc,
   provenance,
   lang,
+  siteOwner,
 });
 
 const hasInteractiveLineage = Boolean(
   apwc?.code || (provenance && !summary.hideProvenanceLine)
 );
 
-const triggerDateLabel =
-  formattedDate && summary.version !== null
-    ? `${formattedDate} · v${summary.version}`
-    : formattedDate ?? (summary.version !== null ? `v${summary.version}` : isEs ? "Trazabilidad" : "Lineage");
+const triggerDateLabel = formatLineageTriggerLabel({
+  formattedDate,
+  version: summary.version,
+  triggerAuthorshipSuffix: summary.triggerAuthorshipSuffix,
+  lang: summary.lang,
+});
 
 const baseNoSlash = base.replace(/\/$/, "");
 const agentPolicyHref = `${baseNoSlash}/.well-known/portaless-agent-policy.json`;
