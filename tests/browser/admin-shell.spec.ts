@@ -42,8 +42,16 @@ test.describe("AdminShell v0.6.0 Block A", () => {
         contentType: "application/json",
         body: JSON.stringify({
           full_name: "geroiloyola/geroiloyola.github.io",
+          default_branch: "main",
           permissions: { pull: true, push: true, admin: true },
         }),
+      })
+    );
+    await page.route("https://api.github.com/repos/geroiloyola/geroiloyola.github.io/branches/*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ name: "main" }),
       })
     );
     await page.route("https://api.github.com/repos/geroiloyola/geroiloyola.github.io/contents/**", (route) =>

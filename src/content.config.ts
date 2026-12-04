@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { defineCollection, z } from "astro:content";
 import { glob } from "astro/loaders";
 import { docsLoader } from "./lib/docs-loader.mjs";
@@ -5,9 +6,12 @@ import { getSiteProfileConfig } from "./lib/site-profile.mjs";
 import { AGENT_RUNTIME_RE } from "./lib/provenance-policy-core.mjs";
 
 const siteProfile = getSiteProfileConfig(process.env);
+const postsBase = isAbsolute(siteProfile.postsDir)
+  ? siteProfile.postsDir
+  : `./${siteProfile.postsDir}`;
 
 const posts = defineCollection({
-  loader: glob({ pattern: "**/[^_]*.{md,mdx}", base: `./${siteProfile.postsDir}` }),
+  loader: glob({ pattern: "**/[^_]*.{md,mdx}", base: postsBase }),
   schema: z.object({
     title: z.string(),
     description: z.string().optional(),
