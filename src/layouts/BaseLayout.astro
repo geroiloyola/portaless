@@ -67,7 +67,7 @@ export interface Props {
    */
   chrome?: "public" | "admin";
 }
-const { title = "Portaless", description = "Sitio construido con Portaless", markdownUrl, lang = SITE_LANG, alternates = [], alternatePath, languageAlternate, pageTheme, pageThemeModes, headerContext = null, chrome = "public" } = Astro.props;
+const { title = "Portaless", description = "Sitio construido con Portaless", markdownUrl, lang = SITE_LANG, alternates = [], alternatePath, languageAlternate, pageTheme: rawPageTheme, pageThemeModes: rawPageThemeModes, headerContext = null, chrome = "public" } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const llmsTxtUrl = `${base}/llms.txt`;
 // Phase 6: el feed de los posts publicados se anuncia desde TODAS las
@@ -95,8 +95,8 @@ import {
 } from "../lib/site-skin-config";
 
 const siteSkinConfig = normalizeSiteSkinConfig(siteSkinJson);
-const { effectivePageTheme, effectivePageThemeModes } =
-  await applySiteSkinOverridesToPageTheme(siteSkinConfig, pageTheme, pageThemeModes);
+const { effectivePageTheme: pageTheme, effectivePageThemeModes: pageThemeModes } =
+  await applySiteSkinOverridesToPageTheme(siteSkinConfig, rawPageTheme, rawPageThemeModes);
 ---
 <!doctype html>
 <!-- Tema por pagina: las variables van como atributo style EN <html>, no
@@ -109,12 +109,12 @@ const { effectivePageTheme, effectivePageThemeModes } =
      el resto sigue viniendo del skin del sitio. En packs dual-mode
      (lightVars/darkVars), portaless-theme-init.js sincroniza el style
      desde data-theme-light / data-theme-dark segun data-theme o el SO. -->
-<html lang={lang} data-theme-pack={effectivePageTheme?.name} style={effectivePageTheme?.css || undefined}>
+<html lang={lang} data-theme-pack={pageTheme?.name} style={pageTheme?.css || undefined}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    {effectivePageThemeModes?.lightCss && <meta name="portaless-theme-light" content={effectivePageThemeModes.lightCss} />}
-    {effectivePageThemeModes?.darkCss && <meta name="portaless-theme-dark" content={effectivePageThemeModes.darkCss} />}
+    {pageThemeModes?.lightCss && <meta name="portaless-theme-light" content={pageThemeModes.lightCss} />}
+    {pageThemeModes?.darkCss && <meta name="portaless-theme-dark" content={pageThemeModes.darkCss} />}
     <link rel="describedby" type="text/plain" href={llmsTxtUrl} />
     <link rel="alternate" type="application/rss+xml" title="Feed RSS" href={rssUrl} />
     <link rel="alternate" type="application/atom+xml" title="Feed Atom" href={atomUrl} />
