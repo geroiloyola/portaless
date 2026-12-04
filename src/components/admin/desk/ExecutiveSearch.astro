@@ -1,0 +1,71 @@
+---
+import { adminT, DEFAULT_ADMIN_LANG } from "../../../lib/admin/admin-i18n";
+---
+<section class="ad-exec-search" data-desk-search aria-labelledby="ad-exec-search-heading">
+  <h2 id="ad-exec-search-heading" class="ad-section-eyebrow" data-admin-i18n="search.label">
+    {adminT(DEFAULT_ADMIN_LANG, "search.label")}
+  </h2>
+
+  <div class="ad-exec-search__bar">
+    <input
+      type="search"
+      class="ad-exec-search__input"
+      data-desk-search-input
+      placeholder={adminT(DEFAULT_ADMIN_LANG, "search.placeholder")}
+      aria-label={adminT(DEFAULT_ADMIN_LANG, "search.placeholder")}
+      data-admin-i18n-placeholder="search.placeholder"
+      data-admin-i18n-aria-label="search.placeholder"
+      autocomplete="off"
+    />
+    <button
+      type="button"
+      class="ad-btn ad-btn--ghost ad-exec-search__clear"
+      data-desk-search-clear
+      data-admin-i18n="search.clear"
+      hidden
+    >
+      {adminT(DEFAULT_ADMIN_LANG, "search.clear")}
+    </button>
+  </div>
+
+  <div class="ad-exec-filters" data-desk-search-filters>
+    <div class="ad-exec-filter-group" role="group" aria-label={adminT(DEFAULT_ADMIN_LANG, "search.filter.type")} data-admin-i18n-aria-label="search.filter.type">
+      <span class="ad-exec-filter-label" data-admin-i18n="search.filter.type">{adminT(DEFAULT_ADMIN_LANG, "search.filter.type")}</span>
+      <button type="button" class="ad-filter-chip" data-filter-group="type" data-filter-value="all" aria-pressed="true" data-admin-i18n="search.filter.all">Todos</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="type" data-filter-value="publication" aria-pressed="false" data-admin-i18n="search.type.publication">Publicación</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="type" data-filter-value="page" aria-pressed="false" data-admin-i18n="search.type.page">Página</button>
+    </div>
+
+    <div class="ad-exec-filter-group" role="group" aria-label={adminT(DEFAULT_ADMIN_LANG, "search.filter.authorship")} data-admin-i18n-aria-label="search.filter.authorship">
+      <span class="ad-exec-filter-label" data-admin-i18n="search.filter.authorship">{adminT(DEFAULT_ADMIN_LANG, "search.filter.authorship")}</span>
+      <button type="button" class="ad-filter-chip" data-filter-group="authorship" data-filter-value="all" aria-pressed="true" data-admin-i18n="search.filter.allFem">Todas</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="authorship" data-filter-value="manual" aria-pressed="false" data-admin-i18n="prov.manual">Manual</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="authorship" data-filter-value="revisada" aria-pressed="false" data-admin-i18n="prov.revisada">Revisada</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="authorship" data-filter-value="auto" aria-pressed="false" data-admin-i18n="prov.auto">Auto</button>
+    </div>
+
+    <div class="ad-exec-filter-group" role="group" data-desk-channel-group aria-label={adminT(DEFAULT_ADMIN_LANG, "search.filter.channel")} data-admin-i18n-aria-label="search.filter.channel">
+      <span class="ad-exec-filter-label" data-admin-i18n="search.filter.channel">{adminT(DEFAULT_ADMIN_LANG, "search.filter.channel")}</span>
+      <button type="button" class="ad-filter-chip" data-filter-group="channel" data-filter-value="all" aria-pressed="true" data-admin-i18n="search.filter.all">Todos</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="channel" data-filter-value="github_pages" aria-pressed="false" data-admin-i18n="search.channel.github_pages">GitHub Pages</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="channel" data-filter-value="github_direct" aria-pressed="false" data-admin-i18n="search.channel.github_direct">GitHub Direct</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="channel" data-filter-value="antigravity" aria-pressed="false" data-admin-i18n="search.channel.antigravity">Antigravity</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="channel" data-filter-value="mcp" aria-pressed="false" data-admin-i18n="search.channel.mcp">MCP</button>
+    </div>
+
+    <div class="ad-exec-filter-group" role="group" aria-label={adminT(DEFAULT_ADMIN_LANG, "search.filter.lang")} data-admin-i18n-aria-label="search.filter.lang">
+      <span class="ad-exec-filter-label" data-admin-i18n="search.filter.lang">{adminT(DEFAULT_ADMIN_LANG, "search.filter.lang")}</span>
+      <button type="button" class="ad-filter-chip" data-filter-group="lang" data-filter-value="all" aria-pressed="true" data-admin-i18n="search.filter.all">Todos</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="lang" data-filter-value="es" aria-pressed="false" data-admin-i18n="search.lang.es">ES</button>
+      <button type="button" class="ad-filter-chip" data-filter-group="lang" data-filter-value="en" aria-pressed="false" data-admin-i18n="search.lang.en">EN</button>
+    </div>
+  </div>
+
+  <div class="ad-exec-search__results" data-desk-search-results hidden>
+    <p class="ad-exec-search__count" data-desk-search-count role="status" aria-live="polite"></p>
+    <ul class="ad-exec-results-list" data-desk-search-list></ul>
+    <p class="ad-exec-search__empty" data-desk-search-empty data-admin-i18n="search.noResults" hidden>
+      {adminT(DEFAULT_ADMIN_LANG, "search.noResults")}
+    </p>
+  </div>
+</section>

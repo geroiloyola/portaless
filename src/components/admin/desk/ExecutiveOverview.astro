@@ -1,0 +1,113 @@
+---
+import { adminT, DEFAULT_ADMIN_LANG } from "../../../lib/admin/admin-i18n";
+
+interface Props {
+  base: string;
+  version: string;
+}
+
+const { base, version } = Astro.props;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+---
+<section class="ad-exec-grid" data-desk-executive aria-label={adminT(DEFAULT_ADMIN_LANG, "desk.totals.title")}>
+  <article class="ad-exec-card" data-desk-card-totals>
+    <h2 class="ad-section-eyebrow" data-admin-i18n="desk.totals.title">
+      {adminT(DEFAULT_ADMIN_LANG, "desk.totals.title")}
+    </h2>
+    <div class="ad-exec-kpis">
+      <a class="ad-exec-kpi" href={`${cleanBase}/admin/editorial?view=published`}>
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.totals.publications">Publicadas</span>
+        <strong class="ad-exec-kpi__value" data-exec-published>—</strong>
+      </a>
+      <a class="ad-exec-kpi" href={`${cleanBase}/admin/pages`}>
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.totals.pages">Páginas</span>
+        <strong class="ad-exec-kpi__value" data-exec-pages>—</strong>
+      </a>
+      <a class="ad-exec-kpi" href={`${cleanBase}/admin/editorial?view=drafts`}>
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.totals.drafts">Borradores</span>
+        <strong class="ad-exec-kpi__value" data-exec-drafts>—</strong>
+      </a>
+      <a class="ad-exec-kpi" href={`${cleanBase}/admin/editorial?view=scheduled`}>
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.totals.scheduled">Programadas</span>
+        <strong class="ad-exec-kpi__value" data-exec-scheduled>—</strong>
+      </a>
+      <a class="ad-exec-kpi" href={`${cleanBase}/admin/editorial?view=review`}>
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.totals.review">Revisar Publicaciones</span>
+        <strong class="ad-exec-kpi__value" data-exec-review>—</strong>
+      </a>
+    </div>
+  </article>
+
+  <article class="ad-exec-card" data-desk-card-authorship>
+    <h2 class="ad-section-eyebrow" data-admin-i18n="desk.authorship.title">
+      {adminT(DEFAULT_ADMIN_LANG, "desk.authorship.title")}
+    </h2>
+    <div class="ad-exec-split">
+      <div class="ad-exec-stat">
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.authorship.human">Humanas</span>
+        <strong class="ad-exec-kpi__value" data-exec-human>—</strong>
+      </div>
+      <div class="ad-exec-stat">
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.authorship.auto">Agentes (Auto)</span>
+        <strong class="ad-exec-kpi__value" data-exec-auto>—</strong>
+      </div>
+    </div>
+    <p class="ad-exec-sublabel" data-admin-i18n="desk.authorship.agentsTitle">Agentes y modelos activos</p>
+    <div class="ad-exec-agents" data-exec-agents></div>
+    <p class="ad-exec-muted" data-exec-no-agents data-admin-i18n="desk.authorship.noAgents" hidden>
+      Sin agentes registrados aún.
+    </p>
+  </article>
+
+  <article class="ad-exec-card" data-desk-card-health>
+    <h2 class="ad-section-eyebrow" data-admin-i18n="desk.health.title">
+      {adminT(DEFAULT_ADMIN_LANG, "desk.health.title")}
+    </h2>
+    <dl class="ad-exec-dl">
+      <div>
+        <dt data-admin-i18n="desk.health.session">Sesión activa</dt>
+        <dd data-exec-session>—</dd>
+      </div>
+      <div>
+        <dt data-admin-i18n="desk.health.core">Core</dt>
+        <dd>
+          <code data-exec-core-version>v{version}</code>
+          <span class="ad-chip" data-exec-core-status data-admin-i18n="desk.health.upToDate">Al día</span>
+        </dd>
+      </div>
+    </dl>
+    <a class="ad-btn ad-btn--ghost ad-exec-link" href={`${cleanBase}/admin/updates`} data-admin-i18n="desk.health.updatesLink">
+      Ver actualizaciones
+    </a>
+  </article>
+
+  <article class="ad-exec-card" data-desk-card-community>
+    <h2 class="ad-section-eyebrow" data-admin-i18n="desk.community.title">
+      {adminT(DEFAULT_ADMIN_LANG, "desk.community.title")}
+    </h2>
+    <p class="ad-exec-muted" data-exec-community-static data-admin-i18n="desk.community.staticNotice" hidden>
+      Métricas en vivo disponibles en Modo Nodo
+    </p>
+    <div class="ad-exec-split" data-exec-community-metrics hidden>
+      <div class="ad-exec-stat">
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.community.visits">Visitas</span>
+        <strong class="ad-exec-kpi__value" data-exec-visits>—</strong>
+      </div>
+      <div class="ad-exec-stat">
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.community.subscribers">Suscripciones</span>
+        <strong class="ad-exec-kpi__value" data-exec-subscribers>—</strong>
+      </div>
+      <div class="ad-exec-stat">
+        <span class="ad-exec-kpi__label" data-admin-i18n="desk.community.ratings">Calificaciones</span>
+        <strong class="ad-exec-kpi__value" data-exec-ratings>—</strong>
+      </div>
+    </div>
+  </article>
+</section>
+
+<section class="ad-exec-recent" data-desk-recent-published hidden aria-labelledby="ad-exec-recent-heading">
+  <h2 id="ad-exec-recent-heading" class="ad-section-eyebrow" data-admin-i18n="desk.recent.title">
+    {adminT(DEFAULT_ADMIN_LANG, "desk.recent.title")}
+  </h2>
+  <ul class="ad-exec-results-list" data-exec-recent-list></ul>
+</section>

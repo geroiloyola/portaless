@@ -6,6 +6,8 @@ import {
   readTextFile,
   type GitHubSessionConfig,
 } from "../github-direct-commit";
+import type { ApwcSearchInput } from "./apwc-search";
+import { parseFrontmatterDocument } from "./frontmatter";
 
 export type DeskItemKind = "page" | "publication";
 export type DeskItemStatus = "draft" | "scheduled" | "published" | "private";
@@ -22,6 +24,19 @@ export interface DeskItem {
   localDraft: boolean;
 }
 
+export interface DeskSessionInfo {
+  mode: AdminMode;
+  repo?: string;
+  branch?: string;
+}
+
+export interface DeskCommunityMetrics {
+  available: boolean;
+  visits: number | null;
+  subscribers: number | null;
+  ratings: number | null;
+}
+
 export interface DeskData {
   pulse: {
     publications: number | null;
@@ -32,6 +47,10 @@ export interface DeskData {
   recent: DeskItem[];
   /** Unsynced local drafts (listed in the Drafts view, not on the desk). */
   localDraftCount: number;
+  /** Unified publications + pages catalog for APWC search & executive metrics. */
+  catalog: ApwcSearchInput[];
+  sessionInfo: DeskSessionInfo;
+  community: DeskCommunityMetrics;
   version: {
     current: string;
     latest: string | null;
@@ -205,12 +224,16 @@ async function loadGitHubDeskData(
 ): Promise<DeskData> {
   const fetchImpl = context.fetchImpl ?? fetch;
   const session = context.githubSession !== undefined ? context.githubSession : readGitHubSession();
+  const staticCommunity: DeskCommunityMetrics = { available: false, visits: null, subscribers: null, ratings: null };
 
   if (!session) {
     return {
       pulse: { publications: null, drafts: null, pages: null, lastPublishedAt: null },
       recent: [],
       localDraftCount: localDrafts.length,
+      catalog: [],
+      sessionInfo: { mode: "github" },
+      community: staticCommunity,
       version: { current: currentVersion, latest: null },
       onboarding: computeOnboarding("github", null, null, null, localDrafts.length),
     };
@@ -221,6 +244,7 @@ async function loadGitHubDeskData(
   let pagesCount: number | null = null;
   let lastPublishedAt: string | null = null;
   const remoteItems: DeskItem[] = [];
+  const catalog: ApwcSearchInput[] = [];
 
   const [postsResult, pagesResult] = await Promise.allSettled([
     listDirectory(session, `site-profiles/${session.profile}/posts`, fetchImpl),
@@ -232,14 +256,17 @@ async function loadGitHubDeskData(
     let pubCount = 0;
     let draftCount = 0;
 
-    // Inspect up to 8 markdown posts to extract accurate titles, statuses, dates, and provenance
-    const toInspect = mdEntries.slice(0, 8);
+    // Inspect up to 50 markdown posts to extract accurate titles, statuses, dates, APWC and provenance
+    const toInspect = mdEntries.slice(0, 50);
     const parsedPosts = await Promise.allSettled(
       toInspect.map(async (entry) => {
         const slug = entry.name.replace(/\.md$/i, "");
         const file = await readTextFile(session, entry.path, fetchImpl);
         if (!file) return null;
-        return parsePublicationMarkdown(file.content, slug);
+        return {
+          post: parsePublicationMarkdown(file.content, slug),
+          fields: parseFrontmatterDocument(file.content).fields,
+        };
       })
     );
 
@@ -247,7 +274,7 @@ async function loadGitHubDeskData(
     for (const res of parsedPosts) {
       if (res.status !== "fulfilled" || !res.value) continue;
       inspectedCount += 1;
-      const post = res.value;
+      const { post, fields } = res.value;
       const status = normalizeStatus(post.status, post.publishAt, nowMs);
       if (status === "draft") {
         draftCount += 1;
@@ -257,15 +284,39 @@ async function loadGitHubDeskData(
           lastPublishedAt = post.pubDate;
         }
       }
+      const rawProv =
+        fields.provenance && typeof fields.provenance === "object" && !Array.isArray(fields.provenance)
+          ? (fields.provenance as Record<string, unknown>)
+          : null;
+      const rawApwc =
+        fields.apwc && typeof fields.apwc === "object" && !Array.isArray(fields.apwc)
+          ? (fields.apwc as { code?: string; subjectDid?: string; version?: number })
+          : null;
+      const provKind = normalizeProvenance(rawProv?.type ?? rawProv?.mode ?? post.provenance?.type);
       remoteItems.push({
         id: `publication:${post.slug}`,
         kind: "publication",
         title: post.title || post.slug,
         status,
-        provenance: normalizeProvenance(post.provenance?.mode),
+        provenance: provKind,
         updatedAt: post.pubDate || null,
         href: buildHref(cleanBase, "publication", post.slug),
         localDraft: false,
+      });
+      catalog.push({
+        slug: post.slug,
+        kind: "publication",
+        title: post.title || post.slug,
+        flairs: post.flairs,
+        lang: post.lang,
+        status: post.status,
+        draft: status === "draft",
+        publishAt: post.publishAt ?? null,
+        pubDate: post.pubDate || null,
+        href: buildHref(cleanBase, "publication", post.slug),
+        liveHref: `${cleanBase}/blog/${encodeURIComponent(post.slug)}/`,
+        apwc: rawApwc,
+        provenance: (rawProv as ApwcSearchInput["provenance"]) ?? (post.provenance as ApwcSearchInput["provenance"]),
       });
     }
 
@@ -277,17 +328,60 @@ async function loadGitHubDeskData(
   if (pagesResult.status === "fulfilled") {
     const jsonEntries = pagesResult.value.filter((entry) => entry.name.endsWith(".json"));
     pagesCount = jsonEntries.length;
-    for (const entry of jsonEntries.slice(0, 5)) {
-      const slug = entry.name.replace(/\.json$/i, "");
-      remoteItems.push({
-        id: `page:${slug}`,
+    const inspectedPages = await Promise.allSettled(
+      jsonEntries.slice(0, 30).map(async (entry) => {
+        const slug = entry.name.replace(/\.json$/i, "");
+        try {
+          const file = await readTextFile(session, entry.path, fetchImpl);
+          if (!file) return { slug, json: null as Record<string, unknown> | null };
+          return { slug, json: JSON.parse(file.content) as Record<string, unknown> };
+        } catch {
+          return { slug, json: null as Record<string, unknown> | null };
+        }
+      })
+    );
+    for (let i = 0; i < inspectedPages.length; i += 1) {
+      const res = inspectedPages[i];
+      if (res.status !== "fulfilled") continue;
+      const { slug, json } = res.value;
+      const title =
+        typeof json?.title === "string" && json.title.trim()
+          ? json.title.trim()
+          : slug === "home"
+            ? "Portada (/)"
+            : slug;
+      const flairs = Array.isArray(json?.flairs) ? json.flairs.filter((x): x is string => typeof x === "string") : [];
+      const lang = typeof json?.lang === "string" ? json.lang : undefined;
+      const apwc =
+        json?.apwc && typeof json.apwc === "object"
+          ? (json.apwc as { code?: string; subjectDid?: string; version?: number })
+          : null;
+      const provenance = (json?.provenance as ApwcSearchInput["provenance"]) ?? null;
+      if (i < 5) {
+        remoteItems.push({
+          id: `page:${slug}`,
+          kind: "page",
+          title,
+          status: "published",
+          provenance: normalizeProvenance(
+            typeof provenance === "string" ? provenance : provenance?.type ?? provenance?.mode
+          ),
+          updatedAt: null,
+          href: buildHref(cleanBase, "page", slug),
+          localDraft: false,
+        });
+      }
+      catalog.push({
+        slug,
         kind: "page",
-        title: slug === "home" ? "Portada (/)" : slug,
+        title,
+        flairs,
+        lang,
         status: "published",
-        provenance: "manual",
-        updatedAt: null,
         href: buildHref(cleanBase, "page", slug),
-        localDraft: false,
+        liveHref: slug === "home" ? `${cleanBase}/` : `${cleanBase}/pages/${encodeURIComponent(slug)}/`,
+        apwc,
+        provenance,
       });
     }
   }
@@ -302,6 +396,9 @@ async function loadGitHubDeskData(
     },
     recent,
     localDraftCount: localDrafts.length,
+    catalog,
+    sessionInfo: { mode: "github", repo: session.repo, branch: session.branch },
+    community: staticCommunity,
     version: { current: currentVersion, latest: null },
     onboarding: computeOnboarding("github", publicationsCount, draftsCount, pagesCount, localDrafts.length),
   };
@@ -321,14 +418,25 @@ async function loadNodeDeskData(
   let draftsCount: number | null = null;
   let pagesCount: number | null = null;
   let lastPublishedAt: string | null = null;
+  let latestVersion: string | null = null;
+  let subscribersCount: number | null = null;
   const remoteItems: DeskItem[] = [];
+  const catalog: ApwcSearchInput[] = [];
 
-  const [pubsRes, pagesRes] = await Promise.allSettled([
+  const [pubsRes, pagesRes, subsRes, updRes] = await Promise.allSettled([
     fetchImpl(`${cleanBase}/admin/api/publications`, {
       credentials: "same-origin",
       headers: { accept: "application/json" },
     }),
     fetchImpl(`${cleanBase}/admin/api/pages`, {
+      credentials: "same-origin",
+      headers: { accept: "application/json" },
+    }),
+    fetchImpl(`${cleanBase}/admin/api/newsletter/subscribers`, {
+      credentials: "same-origin",
+      headers: { accept: "application/json" },
+    }),
+    fetchImpl(`${cleanBase}/admin/api/updates`, {
       credentials: "same-origin",
       headers: { accept: "application/json" },
     }),
@@ -344,7 +452,10 @@ async function loadNodeDeskData(
           pubDate?: string;
           publishAt?: string | null;
           updatedAt?: string;
-          provenance?: { mode?: string } | string;
+          flairs?: string[];
+          lang?: string;
+          apwc?: { code?: string; subjectDid?: string; version?: number } | null;
+          provenance?: ApwcSearchInput["provenance"];
         }>;
       };
       if (Array.isArray(data.publications)) {
@@ -364,7 +475,9 @@ async function loadNodeDeskData(
             }
           }
           const provMode =
-            typeof pub.provenance === "string" ? pub.provenance : pub.provenance?.mode;
+            typeof pub.provenance === "string"
+              ? pub.provenance
+              : pub.provenance?.type ?? pub.provenance?.mode;
           remoteItems.push({
             id: `publication:${pub.slug}`,
             kind: "publication",
@@ -374,6 +487,21 @@ async function loadNodeDeskData(
             updatedAt: tsIso,
             href: buildHref(cleanBase, "publication", pub.slug),
             localDraft: false,
+          });
+          catalog.push({
+            slug: pub.slug,
+            kind: "publication",
+            title: pub.title || pub.slug,
+            flairs: Array.isArray(pub.flairs) ? pub.flairs : [],
+            lang: pub.lang,
+            status: pub.status,
+            draft: status === "draft",
+            publishAt: pub.publishAt ?? null,
+            pubDate: pub.pubDate || pub.updatedAt || null,
+            href: buildHref(cleanBase, "publication", pub.slug),
+            liveHref: `${cleanBase}/blog/${encodeURIComponent(pub.slug)}/`,
+            apwc: pub.apwc ?? null,
+            provenance: pub.provenance ?? null,
           });
         }
         publicationsCount = pubCount;
@@ -387,7 +515,16 @@ async function loadNodeDeskData(
   if (pagesRes.status === "fulfilled" && pagesRes.value.ok) {
     try {
       const data = (await pagesRes.value.json()) as {
-        pages?: Array<{ slug?: string; title?: string; status?: string; updatedAt?: string }>;
+        pages?: Array<{
+          slug?: string;
+          title?: string;
+          status?: string;
+          updatedAt?: string;
+          flairs?: string[];
+          lang?: string;
+          apwc?: { code?: string; subjectDid?: string; version?: number } | null;
+          provenance?: ApwcSearchInput["provenance"];
+        }>;
         slugs?: string[];
       };
       const list = Array.isArray(data.pages)
@@ -411,8 +548,40 @@ async function loadNodeDeskData(
             href: buildHref(cleanBase, "page", page.slug),
             localDraft: false,
           });
+          catalog.push({
+            slug: page.slug,
+            kind: "page",
+            title: page.title || page.slug,
+            flairs: Array.isArray(page.flairs) ? page.flairs : [],
+            lang: page.lang,
+            status: page.status,
+            updatedAt: page.updatedAt || null,
+            href: buildHref(cleanBase, "page", page.slug),
+            liveHref: page.slug === "home" ? `${cleanBase}/` : `${cleanBase}/pages/${encodeURIComponent(page.slug)}/`,
+            apwc: page.apwc ?? null,
+            provenance: page.provenance ?? null,
+          });
         }
       }
+    } catch {
+      // keep null
+    }
+  }
+
+  if (subsRes.status === "fulfilled" && subsRes.value.ok) {
+    try {
+      const data = (await subsRes.value.json()) as { counts?: { confirmed?: number; total?: number } };
+      if (typeof data?.counts?.confirmed === "number") subscribersCount = data.counts.confirmed;
+      else if (typeof data?.counts?.total === "number") subscribersCount = data.counts.total;
+    } catch {
+      // keep null
+    }
+  }
+
+  if (updRes.status === "fulfilled" && updRes.value.ok) {
+    try {
+      const data = (await updRes.value.json()) as { latestVersion?: string | null; latest?: string | null };
+      latestVersion = data?.latestVersion ?? data?.latest ?? null;
     } catch {
       // keep null
     }
@@ -428,7 +597,10 @@ async function loadNodeDeskData(
     },
     recent,
     localDraftCount: localDrafts.length,
-    version: { current: currentVersion, latest: null },
+    catalog,
+    sessionInfo: { mode },
+    community: { available: true, visits: null, subscribers: subscribersCount, ratings: null },
+    version: { current: currentVersion, latest: latestVersion },
     onboarding: computeOnboarding(mode, publicationsCount, draftsCount, pagesCount, localDrafts.length),
   };
 }
@@ -443,7 +615,7 @@ export async function loadDeskData(
 ): Promise<DeskData> {
   const rawBase = context.base ?? "/";
   const cleanBase = rawBase.endsWith("/") ? rawBase.slice(0, -1) : rawBase;
-  const currentVersion = context.currentVersion ?? "0.5.2";
+  const currentVersion = context.currentVersion ?? "0.7.11";
   const nowMs = context.nowMs ?? Date.now();
   const storage = context.storage !== undefined ? context.storage : getDefaultLocalStorage();
 
@@ -452,6 +624,9 @@ export async function loadDeskData(
       pulse: { publications: null, drafts: null, pages: null, lastPublishedAt: null },
       recent: [],
       localDraftCount: 0,
+      catalog: [],
+      sessionInfo: { mode: "locked" },
+      community: { available: false, visits: null, subscribers: null, ratings: null },
       version: { current: currentVersion, latest: null },
       onboarding: { done: 0, total: 3 },
     };

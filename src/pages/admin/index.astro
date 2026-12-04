@@ -4,6 +4,8 @@ import pkg from "../../../package.json";
 import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import Greeting from "../../components/admin/desk/Greeting.astro";
+import ExecutiveSearch from "../../components/admin/desk/ExecutiveSearch.astro";
+import ExecutiveOverview from "../../components/admin/desk/ExecutiveOverview.astro";
 import SitePulse from "../../components/admin/desk/SitePulse.astro";
 import ContinueList from "../../components/admin/desk/ContinueList.astro";
 import Onboarding from "../../components/admin/desk/Onboarding.astro";
@@ -14,7 +16,7 @@ import { ADMIN_COPY } from "../../lib/admin/copy.es";
 const rawBase = import.meta.env.BASE_URL ?? "/";
 const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
 const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
-const appVersion = typeof pkg.version === "string" ? pkg.version : "0.5.2";
+const appVersion = typeof pkg.version === "string" ? pkg.version : "0.7.11";
 ---
 <AdminShell active="dashboard" title="Panel de administración — Portaless">
   <AdminAuthGate>
@@ -26,11 +28,13 @@ const appVersion = typeof pkg.version === "string" ? pkg.version : "0.5.2";
       data-version={appVersion}
     >
       <Greeting base={base} />
+      <ExecutiveSearch />
       <SitePulse />
+      <ExecutiveOverview base={base} version={appVersion} />
       <ContinueList base={base} />
-      <Onboarding base={base} />
       <VersionLine base={base} version={appVersion} />
       <NodeDetails base={base} />
+      <Onboarding base={base} />
 
       <nav class="ad-mobile-desk-bar" aria-label="Acciones rápidas del escritorio">
         <a class="ad-btn ad-btn--primary" href={`${cleanBase}/admin/publications`}>
