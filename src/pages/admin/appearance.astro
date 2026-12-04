@@ -16,6 +16,16 @@
 import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
+import { resolveActiveSkin, SKIN_NAMES } from "@portaless/dashboard/skin-store";
+
+const SKIN_PRESETS: Record<string, { light: Record<string, string>; dark: Record<string, string> }> = {};
+for (const name of SKIN_NAMES) {
+  const res = await resolveActiveSkin(name, {});
+  SKIN_PRESETS[name] = {
+    light: res.light as unknown as Record<string, string>,
+    dark: res.dark as unknown as Record<string, string>,
+  };
+}
 ---
 <AdminShell active="appearance" title="Apariencia — Portaless Admin">
   <AdminAuthGate>
@@ -60,12 +70,27 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
         <input type="text" id="ap-radius" placeholder="22px" maxlength="10" />
       </label>
 
+      <div class="ap-live-preview" data-ap-live-preview aria-label="Vista previa en vivo de la paleta">
+        <div class="ap-preview-header">
+          <strong class="ap-preview-title">Vista previa en vivo</strong>
+          <span class="ap-preview-badge">Accent activo</span>
+        </div>
+        <p class="ap-preview-body">
+          Así se ven los paneles, el texto principal y el contraste sobre el fondo seleccionado.
+        </p>
+        <div class="ap-preview-actions">
+          <span class="ap-preview-btn">Botón principal</span>
+          <span class="ap-preview-link">Enlace de texto</span>
+        </div>
+      </div>
+
       <div class="ap-actions">
         <button type="submit" class="ap-save-btn">Guardar y aplicar</button>
         <button type="button" id="ap-reset-btn" class="ap-reset-btn">Restaurar valores por defecto</button>
       </div>
       <p id="ap-msg" class="ap-msg" hidden></p>
     </form>
+    <script type="application/json" id="ap-skin-presets" set:html={JSON.stringify(SKIN_PRESETS)}></script>
 
     <form id="ap-theme-form" class="ap-form">
       <h2 class="ap-form-title">Tema de esta vista</h2>
@@ -271,6 +296,37 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
     .ap-msg { margin: 12px 0 0; font-size: 0.85rem; }
     .ap-msg.ap-ok { color: var(--success-fg, #4A6B1F); }
     .ap-msg.ap-err { color: var(--danger-fg, #B3372C); }
+    .ap-live-preview {
+      margin: 14px 0 16px;
+      padding: 14px 16px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius, 12px);
+    }
+    .ap-preview-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .ap-preview-title { font-size: 0.92rem; color: var(--text); }
+    .ap-preview-badge {
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      color: var(--accent-text);
+    }
+    .ap-preview-body { margin: 0 0 10px; font-size: 0.82rem; color: var(--muted); line-height: 1.45; }
+    .ap-preview-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .ap-preview-btn {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: var(--accent);
+      color: #261C15;
+    }
+    .ap-preview-link { font-size: 0.82rem; font-weight: 600; color: var(--accent-text); text-decoration: underline; }
   </style>
   </AdminAuthGate>
 </AdminShell>
@@ -342,6 +398,75 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
   }
 
   let resolved: Record<string, string> = {};
+  let skinSaveMode: "node" | "github" = "node";
+  let siteSkinSha: string | undefined;
+
+  const SKIN_PRESETS: Record<string, { light: Record<string, string>; dark: Record<string, string> }> = (() => {
+    try {
+      const el = document.getElementById("ap-skin-presets");
+      return el?.textContent ? JSON.parse(el.textContent) : {};
+    } catch {
+      return {};
+    }
+  })();
+
+  const TOKEN_VAR_MAP: Record<string, string> = {
+    accent: "--accent",
+    accentText: "--accent-text",
+    accent2: "--accent-2",
+    radius: "--radius",
+    bg: "--bg",
+    panelBg: "--panel-bg",
+    panelBorder: "--panel-border",
+    text: "--text",
+    muted: "--muted",
+  };
+  const BRAND_OVERRIDE_KEYS = ["accent", "accentText", "accent2", "radius"];
+  const SAFE_TOKEN_RE = /^[\w#(),.%\s/-]{1,40}$/;
+
+  let previewSheet: CSSStyleSheet | null = null;
+  function applyLiveSkinPreview(skinName: string, tokens: Record<string, string>) {
+    const preset = SKIN_PRESETS[skinName] ?? SKIN_PRESETS.base ?? { light: {}, dark: {} };
+    const lightMerged = { ...preset.light, ...tokens };
+    const darkOverrides: Record<string, string> = {};
+    for (const k of BRAND_OVERRIDE_KEYS) {
+      if (tokens[k]) darkOverrides[k] = tokens[k];
+    }
+    const darkMerged = { ...preset.dark, ...darkOverrides };
+
+    const decls = (obj: Record<string, string>) =>
+      Object.entries(TOKEN_VAR_MAP)
+        .map(([k, cssVar]) => {
+          const val = obj[k];
+          return val && SAFE_TOKEN_RE.test(val) ? `${cssVar}: ${val};` : "";
+        })
+        .filter(Boolean)
+        .join(" ");
+
+    const css =
+      `html:root { ${decls(lightMerged)} }\n` +
+      `@media (prefers-color-scheme: dark) { html:root:not([data-theme="light"]) { ${decls(darkMerged)} } }\n` +
+      `html:root[data-theme="dark"] { ${decls(darkMerged)} }`;
+
+    if (typeof CSSStyleSheet !== "undefined" && "adoptedStyleSheets" in document) {
+      if (!previewSheet) {
+        previewSheet = new CSSStyleSheet();
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, previewSheet];
+      }
+      previewSheet.replaceSync(css);
+    }
+  }
+
+  function collectSkinTokens(): Record<string, string> {
+    const tokens: Record<string, string> = {};
+    for (const [key, id] of Object.entries(COLOR_FIELDS)) {
+      const value = (document.getElementById(id) as HTMLInputElement).value.trim().toLowerCase();
+      if (value && value !== (resolved[key] ?? "").toLowerCase()) tokens[key] = value;
+    }
+    const radius = (document.getElementById("ap-radius") as HTMLInputElement).value.trim();
+    if (radius && radius !== (resolved.radius ?? "")) tokens.radius = radius;
+    return tokens;
+  }
 
   function fillForm(data: { skin: string; tokens: Record<string, string>; resolved: Record<string, string>; available: string[] }) {
     resolved = data.resolved ?? {};
@@ -360,7 +485,33 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
       input.value = /^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000";
     }
     (document.getElementById("ap-radius") as HTMLInputElement).value = data.tokens.radius ?? "";
+    applyLiveSkinPreview(data.skin, data.tokens ?? {});
   }
+
+  skinSelect.addEventListener("change", () => {
+    const nextSkin = skinSelect.value || "base";
+    skinHint.textContent = SKIN_HINTS[nextSkin] ?? "";
+    const preset = SKIN_PRESETS[nextSkin] ?? SKIN_PRESETS.base;
+    if (preset?.light) {
+      resolved = { ...preset.light };
+      for (const [key, id] of Object.entries(COLOR_FIELDS)) {
+        const input = document.getElementById(id) as HTMLInputElement;
+        const val = resolved[key] ?? "";
+        if (/^#[0-9a-fA-F]{6}$/.test(val)) input.value = val;
+      }
+      const radiusInput = document.getElementById("ap-radius") as HTMLInputElement;
+      if (!radiusInput.value.trim()) radiusInput.value = resolved.radius ?? "";
+    }
+    applyLiveSkinPreview(nextSkin, collectSkinTokens());
+  });
+
+  for (const id of Object.values(COLOR_FIELDS)) {
+    const el = document.getElementById(id) as HTMLInputElement;
+    el.addEventListener("input", () => applyLiveSkinPreview(skinSelect.value || "base", collectSkinTokens()));
+    el.addEventListener("change", () => applyLiveSkinPreview(skinSelect.value || "base", collectSkinTokens()));
+  }
+  const radiusEl = document.getElementById("ap-radius") as HTMLInputElement;
+  radiusEl.addEventListener("input", () => applyLiveSkinPreview(skinSelect.value || "base", collectSkinTokens()));
 
   // --- Configuracion del Header y barra de Explore (Modo Nodo + GitHub Direct) ---
   const hcTitle = document.getElementById("hc-site-title") as HTMLInputElement;
@@ -621,6 +772,41 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
     }
   });
 
+  async function loadGitHubSkinConfig() {
+    const available = Object.keys(SKIN_PRESETS).length
+      ? Object.keys(SKIN_PRESETS)
+      : ["base", "blog", "tienda", "trust-crm", "portafolio", "lanzamiento"];
+    const session = readGitHubSession();
+    let skin = "base";
+    let tokens: Record<string, string> = {};
+    if (session) {
+      try {
+        const file = await readTextFile(session, "src/config/site-skin.json");
+        if (file) {
+          siteSkinSha = file.sha;
+          const parsed = JSON.parse(file.content);
+          if (parsed && typeof parsed.skin === "string" && available.includes(parsed.skin)) {
+            skin = parsed.skin;
+          }
+          if (parsed && parsed.tokens && typeof parsed.tokens === "object") {
+            tokens = parsed.tokens;
+          }
+        } else {
+          siteSkinSha = undefined;
+        }
+      } catch {
+        // fallback to default base skin
+      }
+    }
+    const preset = SKIN_PRESETS[skin] ?? SKIN_PRESETS.base ?? { light: {} };
+    fillForm({
+      skin,
+      tokens,
+      resolved: { ...(preset.light ?? {}), ...tokens },
+      available,
+    });
+  }
+
   async function load() {
     try {
       const { adminRuntime } = await import("../../lib/admin-runtime");
@@ -629,23 +815,26 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
         loading.hidden = true;
         root.hidden = false;
         headerSaveMode = "github";
-        await loadGitHubHeaderConfig();
+        skinSaveMode = "github";
+        await Promise.all([loadGitHubSkinConfig(), loadGitHubHeaderConfig()]);
         return;
       }
       const res = await fetch("/admin/api/skin");
       if (res.status === 401) { location.href = "/admin/login?error=1"; return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      skinSaveMode = "node";
       fillForm(await res.json());
       loading.hidden = true;
       root.hidden = false;
       await loadHeaderConfig();
     } catch (err) {
       loading.hidden = true;
-      // En despliegues estaticos (sin /admin/api/skin), permitir editar el header via GitHub Direct Commit.
+      // En despliegues estaticos (sin /admin/api/skin), permitir editar el skin y header via GitHub Direct Commit.
       if (readGitHubSession() || !location.hostname.includes("localhost")) {
         root.hidden = false;
         headerSaveMode = "github";
-        await loadGitHubHeaderConfig();
+        skinSaveMode = "github";
+        await Promise.all([loadGitHubSkinConfig(), loadGitHubHeaderConfig()]);
         return;
       }
       loadError.textContent = `No se pudo cargar la apariencia: ${(err as Error).message}`;
@@ -656,26 +845,47 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
   window.addEventListener("portaless:admin-auth-changed", () => {
     if (headerSaveMode === "github" || readGitHubSession()) {
       headerSaveMode = "github";
+      skinSaveMode = "github";
       root.hidden = false;
       loading.hidden = true;
-      void loadGitHubHeaderConfig();
+      void Promise.all([loadGitHubSkinConfig(), loadGitHubHeaderConfig()]);
     }
   });
 
   document.getElementById("ap-form")!.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const tokens: Record<string, string> = {};
-    for (const [key, id] of Object.entries(COLOR_FIELDS)) {
-      const value = (document.getElementById(id) as HTMLInputElement).value.trim().toLowerCase();
-      if (value && value !== (resolved[key] ?? "").toLowerCase()) tokens[key] = value;
+    const skin = skinSelect.value || "base";
+    const tokens = collectSkinTokens();
+
+    if (skinSaveMode === "github") {
+      const session = readGitHubSession();
+      if (!session) {
+        showMsg("Conecta primero tu repositorio y PAT para guardar el skin en GitHub.", false);
+        return;
+      }
+      try {
+        const payload = JSON.stringify({ skin, tokens }, null, 2) + "\n";
+        const result = await commitTextFile(
+          session,
+          "src/config/site-skin.json",
+          payload,
+          `chore(appearance): update site skin (${skin})`,
+          siteSkinSha
+        );
+        siteSkinSha = result.sha || siteSkinSha;
+        applyLiveSkinPreview(skin, tokens);
+        showMsg("Skin y colores guardados en GitHub (src/config/site-skin.json). Se aplicarán al desplegar.", true);
+      } catch (err) {
+        showMsg(`Error al guardar en GitHub: ${(err as Error).message}`, false);
+      }
+      return;
     }
-    const radius = (document.getElementById("ap-radius") as HTMLInputElement).value.trim();
-    if (radius) tokens.radius = radius;
+
     try {
       const res = await fetch("/admin/api/skin", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ skin: skinSelect.value, tokens }),
+        body: JSON.stringify({ skin, tokens }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -690,6 +900,36 @@ import { BUILTIN_THEMES, hasDualMode } from "@portaless/visual-elements/themes";
   });
 
   document.getElementById("ap-reset-btn")!.addEventListener("click", async () => {
+    if (skinSaveMode === "github") {
+      const session = readGitHubSession();
+      if (!session) {
+        showMsg("Conecta primero tu repositorio y PAT para restaurar el skin en GitHub.", false);
+        return;
+      }
+      try {
+        const payload = JSON.stringify({ skin: "base", tokens: {} }, null, 2) + "\n";
+        const result = await commitTextFile(
+          session,
+          "src/config/site-skin.json",
+          payload,
+          "chore(appearance): reset site skin to base",
+          siteSkinSha
+        );
+        siteSkinSha = result.sha || siteSkinSha;
+        const available = Object.keys(SKIN_PRESETS).length ? Object.keys(SKIN_PRESETS) : ["base"];
+        fillForm({
+          skin: "base",
+          tokens: {},
+          resolved: { ...(SKIN_PRESETS.base?.light ?? {}) },
+          available,
+        });
+        showMsg("Valores por defecto restaurados en GitHub (src/config/site-skin.json).", true);
+      } catch (err) {
+        showMsg(`Error al restaurar en GitHub: ${(err as Error).message}`, false);
+      }
+      return;
+    }
+
     try {
       const res = await fetch("/admin/api/skin", {
         method: "PUT",

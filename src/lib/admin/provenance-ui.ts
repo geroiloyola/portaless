@@ -4,9 +4,12 @@ export type ProvenanceUiVariant = "manual" | "revisada" | "auto";
 
 export interface ProvenanceUiState {
   type: ProvenanceUiVariant;
+  publisher?: string;
   dids: string[];
   agentName?: string;
   agentRuntime?: string;
+  tool?: string;
+  via?: string;
   generatedAt?: string;
   reviewedBy?: string;
   reviewedAt?: string;
@@ -15,7 +18,12 @@ export interface ProvenanceUiState {
 }
 
 export function normalizeProvenanceUiState(
-  raw?: (Partial<PublicationProvenance> & { reviewedAt?: string }) | null
+  raw?: (Partial<PublicationProvenance> & {
+    publisher?: string;
+    tool?: string;
+    via?: string;
+    reviewedAt?: string;
+  }) | null
 ): ProvenanceUiState {
   const rawType = raw?.type;
   const type: ProvenanceUiVariant =
@@ -24,9 +32,14 @@ export function normalizeProvenanceUiState(
       : "manual";
   return {
     type,
+    ...(typeof raw?.publisher === "string" && raw.publisher.trim()
+      ? { publisher: raw.publisher.trim() }
+      : {}),
     dids: Array.isArray(raw?.dids) ? raw.dids.filter((d) => typeof d === "string" && d.trim()) : [],
     ...(raw?.agentName ? { agentName: raw.agentName } : {}),
     ...(raw?.agentRuntime ? { agentRuntime: raw.agentRuntime } : {}),
+    ...(typeof raw?.tool === "string" && raw.tool.trim() ? { tool: raw.tool.trim() } : {}),
+    ...(typeof raw?.via === "string" && raw.via.trim() ? { via: raw.via.trim() } : {}),
     ...(raw?.generatedAt ? { generatedAt: raw.generatedAt } : {}),
     ...(raw?.reviewedBy ? { reviewedBy: raw.reviewedBy } : {}),
     ...(raw?.reviewedAt ? { reviewedAt: raw.reviewedAt } : {}),
@@ -69,15 +82,23 @@ export function setProvenanceDisplay(
 
 export function toFrontmatterProvenance(
   state: ProvenanceUiState
-): PublicationProvenance & { reviewedAt?: string } {
-  const out: PublicationProvenance & { reviewedAt?: string } = {
+): PublicationProvenance & { publisher?: string; tool?: string; via?: string; reviewedAt?: string } {
+  const out: PublicationProvenance & {
+    publisher?: string;
+    tool?: string;
+    via?: string;
+    reviewedAt?: string;
+  } = {
     type: state.type,
+    ...(state.publisher ? { publisher: state.publisher } : {}),
     dids: [...state.dids],
     display: state.display,
   };
   if (state.type !== "manual") {
     if (state.agentName) out.agentName = state.agentName;
     if (state.agentRuntime) out.agentRuntime = state.agentRuntime;
+    if (state.tool) out.tool = state.tool;
+    if (state.via) out.via = state.via;
     if (state.generatedAt) out.generatedAt = state.generatedAt;
   }
   if (state.reviewedBy) out.reviewedBy = state.reviewedBy;

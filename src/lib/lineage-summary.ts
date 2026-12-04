@@ -12,6 +12,7 @@
  *    while preserving APWC forensic inspection).
  */
 
+import { canonicalOf, partsFromInstant } from "@verared/gerarion-time";
 import type { ApwcChannel, ApwcEntity, ApwcHost, ApwcLineage, ParsedApwc } from "./apwc";
 
 export type SvriLevel = "confiable" | "seguro" | "pendiente" | "verificar" | "bajo";
@@ -63,6 +64,8 @@ export interface LineageSummaryInput {
   lang?: string;
   /** Optional site owner fallback (formatted with `@` when provenance.publisher is absent). */
   siteOwner?: string | null;
+  /** Optional publication date fallback for GUS timestamp when parsedApwc is absent. */
+  pubDate?: Date | string | null;
 }
 
 export interface LineageSummary {
@@ -82,6 +85,7 @@ export interface LineageSummary {
   svriBadge: SvriBadgeSummary | null;
   modalTriggerLabel: string;
   lineageChainLabel: string | null;
+  gusDatetime: string | null;
   apwcBreakdown: ApwcReadableField[];
 }
 
@@ -240,6 +244,63 @@ function formatHandle(raw?: string | null): string | null {
   return `@${trimmed}`;
 }
 
+/**
+ * Formats an ISO/Date/Unix timestamp into the deterministic Gerarion GUS calendar
+ * stamp (`gt-<canonicalOf>`). Returns `null` if input is empty or invalid.
+ */
+export function formatGusTimestamp(input?: string | Date | number | null): string | null {
+  if (input === null || input === undefined || input === "") return null;
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return null;
+  const parts = partsFromInstant(date, 0);
+  return `gt-${canonicalOf(parts)}`;
+}
+
+/**
+ * Resolves a fallback `@owner` handle from site configuration, GitHub repository,
+ * `*.github.io` site URL, or `did:apw:<owner>.github.io:...`.
+ */
+export function resolveSiteOwnerHandle(opts: {
+  headerHandle?: string | null;
+  placeholderName?: string | null;
+  githubRepository?: string | null;
+  siteUrl?: string | null;
+  subjectDid?: string | null;
+}): string | null {
+  const fromHeader = formatHandle(opts.headerHandle);
+  if (fromHeader) return fromHeader;
+
+  const placeholder = (opts.placeholderName ?? "").trim().replace(/^@+/, "");
+  if (/^[a-z0-9_-]{1,32}$/i.test(placeholder)) {
+    return `@${placeholder}`;
+  }
+
+  const ghRepo = (opts.githubRepository ?? "").trim();
+  if (ghRepo.includes("/")) {
+    const owner = ghRepo.split("/")[0]?.trim();
+    if (owner && /^[a-z0-9-]+$/i.test(owner)) return `@${owner}`;
+  }
+
+  if (opts.siteUrl) {
+    try {
+      const host = new URL(opts.siteUrl).hostname.toLowerCase();
+      if (host.endsWith(".github.io")) {
+        const sub = host.slice(0, -".github.io".length);
+        if (sub && !sub.includes(".")) return `@${sub}`;
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+
+  if (opts.subjectDid) {
+    const m = opts.subjectDid.match(/^did:apw:([a-z0-9-]+)\.github\.io:/i);
+    if (m?.[1]) return `@${m[1]}`;
+  }
+
+  return null;
+}
+
 function titleCaseSegment(segment: string): string {
   return segment
     .split(/[-_]+/)
@@ -311,7 +372,15 @@ export function describeApwcFields(
   const entityLabel = ENTITY_LABELS[parsed.entity]?.[lang] ?? parsed.entity;
   const hostLabel = HOST_LABELS[parsed.host] ?? parsed.host;
   const channelLabel = CHANNEL_LABELS[parsed.channel]?.[lang] ?? parsed.channel;
-  const scopeDesc = parsed.scope === "GL" ? "Global (GL)" : parsed.scope;
+  const scopeCode = parsed.scope.toUpperCase();
+  const scopeDesc =
+    scopeCode === "ES"
+      ? "Español · ES"
+      : scopeCode === "EN"
+        ? "English · EN"
+        : scopeCode === "GL"
+          ? "Global · GL"
+          : parsed.scope;
 
   return [
     {
@@ -324,7 +393,6 @@ export function describeApwcFields(
       key: "scope",
       label: lang === "es" ? "Idioma / Alcance" : "Language / Scope",
       value: scopeDesc,
-      code: parsed.scope,
     },
     {
       key: "host",
@@ -558,6 +626,10 @@ export function formatLineageHumanLine(input: LineageSummaryInput): LineageSumma
     ? null
     : authorship?.triggerSuffix ?? null;
 
+  const gusDatetime = formatGusTimestamp(
+    parsedApwc?.datetime ?? provenance?.generatedAt ?? input.pubDate ?? null
+  );
+
   return {
     lang,
     version,
@@ -574,6 +646,7 @@ export function formatLineageHumanLine(input: LineageSummaryInput): LineageSumma
     svriBadge,
     modalTriggerLabel,
     lineageChainLabel,
+    gusDatetime,
     apwcBreakdown,
   };
 }

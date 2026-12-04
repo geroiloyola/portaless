@@ -17,7 +17,14 @@ import { getSiteUrl } from "../lib/seo";
 import { SITE_LANG } from "../lib/site-lang";
 import { versionHref, type ContentPage, type PageVersion } from "../lib/content-pages";
 import type { ApwcLineage } from "../lib/apwc";
-import { resolveDocumentLang, type LineageProvenanceInput } from "../lib/lineage-summary";
+import {
+  formatGusTimestamp,
+  resolveDocumentLang,
+  resolveSiteOwnerHandle,
+  type LineageProvenanceInput,
+} from "../lib/lineage-summary";
+import headerConfigJson from "../config/header.json";
+import { normalizeHeaderConfig } from "../lib/header-config";
 import {
   BUILTIN_THEMES,
   hasDualMode,
@@ -59,6 +66,15 @@ const pageLang = resolveDocumentLang({
 
 const base = import.meta.env.BASE_URL;
 const siteUrl = getSiteUrl(Astro.site);
+const headerCfg = normalizeHeaderConfig(headerConfigJson);
+const siteOwner = resolveSiteOwnerHandle({
+  headerHandle: headerCfg.siteHandle,
+  placeholderName: headerCfg.exploreSearchPlaceholderName,
+  githubRepository: process.env.GITHUB_REPOSITORY ?? null,
+  siteUrl,
+  subjectDid: pageApwc?.subjectDid ?? null,
+});
+const pageGusDate = pageApwc ? formatGusTimestamp(pageDate) : null;
 
 const resolvedTheme = layout.theme ? resolveThemePack(BUILTIN_THEMES, layout.theme) : null;
 const pageThemeModes = resolvedTheme && hasDualMode(resolvedTheme)
@@ -123,6 +139,7 @@ const revisionHistory = layout.publicationId
       <meta name="apwc:code" content={pageApwc.code} />
       <meta name="apwc:subject-did" content={pageApwc.subjectDid} />
       <meta name="apwc:content-hash" content={pageApwc.contentHash} />
+      {pageGusDate && <meta name="apwc:gus-date" content={pageGusDate} />}
     </Fragment>
   )}
   <PageRenderer layout={layout} />
@@ -132,10 +149,16 @@ const revisionHistory = layout.publicationId
       apwc={pageApwc}
       provenance={pageProvenance}
       lang={pageLang}
+      siteOwner={siteOwner}
       base={base}
     />
   )}
-  <PublicationTrustFooter provenance={layout.provenance} certification={layout.certification} lang={version.locale} />
+  <PublicationTrustFooter
+    provenance={layout.provenance}
+    certification={layout.certification}
+    lang={version.locale}
+    showLineageLink={Boolean(pageApwc || pageProvenance)}
+  />
   <Fragment set:html={contextActionsHtml(headerContext, base)} />
   {revisionHistory && (
     <section class="public-revision-history" aria-labelledby="revision-history-title">

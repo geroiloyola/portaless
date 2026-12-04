@@ -67,7 +67,7 @@ export interface Props {
    */
   chrome?: "public" | "admin";
 }
-const { title = "Portaless", description = "Sitio construido con Portaless", markdownUrl, lang = SITE_LANG, alternates = [], alternatePath, languageAlternate, pageTheme, pageThemeModes, headerContext = null, chrome = "public" } = Astro.props;
+const { title = "Portaless", description = "Sitio construido con Portaless", markdownUrl, lang = SITE_LANG, alternates = [], alternatePath, languageAlternate, pageTheme: rawPageTheme, pageThemeModes: rawPageThemeModes, headerContext = null, chrome = "public" } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const llmsTxtUrl = `${base}/llms.txt`;
 // Phase 6: el feed de los posts publicados se anuncia desde TODAS las
@@ -88,6 +88,15 @@ import Header from "../components/Header.astro";
 import { SITE_LANG } from "../lib/site-lang";
 import { isLocale } from "../lib/i18n";
 import Footer from "../components/Footer.astro";
+import siteSkinJson from "../config/site-skin.json";
+import {
+  applySiteSkinOverridesToPageTheme,
+  normalizeSiteSkinConfig,
+} from "../lib/site-skin-config";
+
+const siteSkinConfig = normalizeSiteSkinConfig(siteSkinJson);
+const { effectivePageTheme: pageTheme, effectivePageThemeModes: pageThemeModes } =
+  await applySiteSkinOverridesToPageTheme(siteSkinConfig, rawPageTheme, rawPageThemeModes);
 ---
 <!doctype html>
 <!-- Tema por pagina: las variables van como atributo style EN <html>, no

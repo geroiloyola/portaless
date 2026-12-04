@@ -224,7 +224,7 @@ describe("frontmatter round-trip (v0.5.0 nested provenance + unknown fields)", (
     expect(switched).not.toContain("generatedAt");
   });
 
-  it("round-trips v0.7.5 provenance fields (mixed, publisher, agents[], svri) without losing v0.5.0 fields", () => {
+  it("round-trips v0.7.5 provenance fields (mixed, publisher, agents[], svri) without losing v0.5.0 fields", async () => {
     const updated = updateFrontmatterFields(samplePost, {
       provenance: {
         type: "mixed",
@@ -276,6 +276,15 @@ describe("frontmatter round-trip (v0.5.0 nested provenance + unknown fields)", (
     const manualParsed = parseFrontmatterDocument(backToManual);
     expect((manualParsed.fields.provenance as Record<string, unknown>).agents).toBeUndefined();
     expect((manualParsed.fields.provenance as Record<string, unknown>).svri).toBe("confiable");
+    expect((manualParsed.fields.provenance as Record<string, unknown>).publisher).toBe("@geroiloyola");
+
+    const { toFrontmatterProvenance, normalizeProvenanceUiState } = await import(
+      "../../src/lib/admin/provenance-ui"
+    );
+    const uiProv = toFrontmatterProvenance(
+      normalizeProvenanceUiState({ type: "manual", publisher: "@geroiloyola", display: true })
+    );
+    expect(uiProv.publisher).toBe("@geroiloyola");
   });
 });
 

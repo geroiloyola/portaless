@@ -183,19 +183,46 @@ test("public LineagePill: lang:es/en, asymmetric Layer 1/2/3, /explore/ & /blog/
 
     staticServer = await startStaticDirServer(outDir);
 
-    // A) Spanish manual post: lang: es -> data-lineage-lang="es", Spanish Layer 1/2/3
+    // A) Spanish manual post: lang: es -> data-lineage-lang="es", Spanish Layer 1/2/3 & footer
     const esRes = await page.goto(`${staticServer.baseUrl}/blog/nota-manual-es/`);
     expect(esRes?.status()).toBe(200);
     await expect(page.locator("[data-lineage-root]")).toHaveAttribute("data-lineage-lang", "es");
     await expect(page.locator("[data-lineage-toggle]")).toContainText("Publicación manual");
     await expect(page.locator(".lp-svri-dot")).toHaveCount(0);
+    await expect(page.locator(".publication-trust-footer .pub-provenance")).toContainText(
+      "Declarada por una persona"
+    );
+    await expect(page.locator(".publication-trust-footer [data-lineage-open-modal]")).toContainText(
+      "Ver versiones e historial APWC"
+    );
     await page.locator("[data-lineage-toggle]").click();
     await expect(page.locator("[data-lineage-human-line]")).toContainText(
       "Publicado y revisado por @geroiloyola"
     );
-    await expect(page.locator("[data-lineage-open-modal]")).toContainText(
+    await expect(page.locator("[data-lineage-panel] [data-lineage-open-modal]")).toContainText(
       "Ver versiones e historial APWC"
     );
+
+    // Open Layer 3 from footer trigger and check Español · ES, GUS date, blurred spoilers & no 404 policy link
+    await page.locator(".publication-trust-footer [data-lineage-open-modal]").click();
+    const esDialog = page.locator("[data-lineage-modal]");
+    await expect(esDialog).toBeVisible();
+    await expect(esDialog).toContainText("English · EN");
+    await esDialog.locator('[role="tab"]').nth(1).click();
+    await expect(esDialog.locator("[data-lineage-gus-date]")).toContainText(/^gt-/);
+    await expect(esDialog.locator("[data-lineage-policy-missing]")).toBeVisible();
+    await expect(esDialog.locator('a[href*="portaless-agent-policy.json"]')).toHaveCount(0);
+
+    // Spoiler fields start blurred (data-revealed="false") and reveal on eye button click
+    const firstSpoiler = esDialog.locator("[data-spoiler-value]").first();
+    const firstEye = esDialog.locator("[data-spoiler-toggle]").first();
+    await expect(firstSpoiler).toHaveAttribute("data-revealed", "false");
+    await expect(firstEye).toHaveAttribute("aria-pressed", "false");
+    await firstEye.click();
+    await expect(firstSpoiler).toHaveAttribute("data-revealed", "true");
+    await expect(firstEye).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await expect(esDialog).toBeHidden();
 
     // B) Spanish auto post: NO suffix in Layer 1, full accountability line in Layer 2
     const autoRes = await page.goto(`${staticServer.baseUrl}/blog/nota-auto-es/`);
@@ -246,6 +273,7 @@ test("public LineagePill: lang:es/en, asymmetric Layer 1/2/3, /explore/ & /blog/
       "content",
       /^sha256:[0-9a-f]{64}$/
     );
+    await expect(page.locator('meta[name="apwc:gus-date"]')).toHaveAttribute("content", /^gt-/);
 
     const toggleBtn = page.locator("[data-lineage-toggle]");
     await expect(toggleBtn).toBeVisible();
@@ -259,7 +287,7 @@ test("public LineagePill: lang:es/en, asymmetric Layer 1/2/3, /explore/ & /blog/
       "Published and reviewed by @portaless in English via GitHub Pages"
     );
 
-    const openModalBtn = page.locator("[data-lineage-open-modal]");
+    const openModalBtn = page.locator("[data-lineage-panel] [data-lineage-open-modal]");
     await expect(openModalBtn).toContainText("See versions and APWC history");
     await openModalBtn.click();
 
@@ -269,7 +297,7 @@ test("public LineagePill: lang:es/en, asymmetric Layer 1/2/3, /explore/ & /blog/
     const tabs = dialog.locator('[role="tab"]');
     await tabs.nth(1).click();
     await expect(dialog.locator("[data-lineage-apwc-code]")).toHaveText("AW1116J6es12GHPBENGDg");
-    await expect(dialog.locator('a[href$="/.well-known/portaless-agent-policy.json"]')).toBeVisible();
+    await expect(dialog.locator("[data-lineage-gus-date]")).toContainText(/^gt-/);
 
     await dialog.locator("[data-lineage-verify]").click();
     const verifyStatus = dialog.locator("[data-lineage-verify-status]");

@@ -130,6 +130,7 @@ export function validateAllowedRepoPath(filePath: string, profile: string): stri
 
   if (
     trimmed === "src/config/header.json" ||
+    trimmed === "src/config/site-skin.json" ||
     trimmed === "public/.well-known/portaless-agent-policy.json" ||
     trimmed === "AGENTS.md"
   ) {

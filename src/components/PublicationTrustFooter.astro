@@ -1,9 +1,19 @@
 ---
 import { renderProvenanceBadgeHtml, renderCertificationBadgeHtml } from "../lib/publications";
 import { displayProvenance } from "../lib/provenance-policy-core.mjs";
-const { provenance, certification, lang = "es", historyHref = null } = Astro.props;
+const { provenance, certification, lang = "es", historyHref = null, showLineageLink = false } = Astro.props;
 const visible = displayProvenance({ displayPublic: true }, provenance);
 const badge = visible && provenance ? renderProvenanceBadgeHtml({ status: provenance.type, lastActorDid: provenance.dids?.[0], agentName: provenance.agentName }, { lang, historyHref }) : "";
 const cert = visible ? renderCertificationBadgeHtml(certification, { lang }) : "";
+const lineageLabel = lang === "en" ? "See versions and APWC history" : "Ver versiones e historial APWC";
 ---
-{(badge || cert) && <footer class="publication-trust-footer" aria-label="Provenance / Community review"><Fragment set:html={badge + cert} /></footer>}
+{(badge || cert || showLineageLink) && (
+  <footer class="publication-trust-footer" aria-label="Provenance / Community review">
+    {(badge || cert) && <Fragment set:html={badge + cert} />}
+    {showLineageLink && (
+      <p class="pub-lineage-action">
+        <button type="button" class="lp-open-modal" data-lineage-open-modal>{lineageLabel}</button>
+      </p>
+    )}
+  </footer>
+)}
