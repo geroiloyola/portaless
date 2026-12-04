@@ -40,6 +40,11 @@ async function startStaticDirServer(rootDir: string) {
       res.end('{"items":[]}');
       return;
     }
+    if (rawPath === "/api/votes" || rawPath === "/explore.json") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end('{"items":[],"votes":{}}');
+      return;
+    }
     if (rawPath === "/api/site-skin") {
       res.writeHead(200, { "Content-Type": "text/css; charset=utf-8" });
       res.end("");
