@@ -31,6 +31,11 @@ async function startStaticDirServer(rootDir: string) {
       res.end('{"items":[]}');
       return;
     }
+    if (rawPath === "/api/site-skin") {
+      res.writeHead(200, { "Content-Type": "text/css; charset=utf-8" });
+      res.end("");
+      return;
+    }
     if (rawPath === "/favicon.ico") {
       res.writeHead(204);
       res.end();
