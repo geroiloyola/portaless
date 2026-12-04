@@ -1,5 +1,5 @@
 ---
-import { ADMIN_COPY } from "../../../lib/admin/copy.es";
+import { adminT, DEFAULT_ADMIN_LANG } from "../../../lib/admin/admin-i18n";
 
 interface Props {
   base: string;
@@ -8,27 +8,53 @@ interface Props {
 const { base } = Astro.props;
 const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
 ---
-<section class="ad-onboarding" data-desk-onboarding aria-labelledby="ad-onboarding-heading" hidden>
+<section class="ad-onboarding" data-desk-onboarding data-completed="false" aria-labelledby="ad-onboarding-heading" hidden>
   <div class="ad-onboarding-head">
     <h2 id="ad-onboarding-heading" class="ad-section-eyebrow">
-      {ADMIN_COPY.desk.onboarding.title} · <span data-desk-onboarding-progress>0/3</span>
+      <span data-admin-i18n="onboarding.title">{adminT(DEFAULT_ADMIN_LANG, "onboarding.title")}</span>
+      · <span data-desk-onboarding-progress>0/3</span>
     </h2>
-    <a class="ad-btn ad-btn--ghost" href={`${cleanBase}/admin/wizard/step-1-intent`}>
-      {ADMIN_COPY.desk.onboarding.openWizard}
-    </a>
+    <div class="ad-onboarding-actions">
+      <a class="ad-btn ad-btn--ghost" href={`${cleanBase}/admin/wizard/step-1-intent`} data-admin-i18n="onboarding.openWizard">
+        {adminT(DEFAULT_ADMIN_LANG, "onboarding.openWizard")}
+      </a>
+      <button
+        type="button"
+        class="ad-btn ad-btn--ghost"
+        data-desk-onboarding-hide
+        data-admin-i18n="onboarding.hide"
+        hidden
+      >
+        {adminT(DEFAULT_ADMIN_LANG, "onboarding.hide")}
+      </button>
+    </div>
   </div>
+  <p class="ad-onboarding-completed-note" data-desk-onboarding-note data-admin-i18n="onboarding.completedNote" hidden>
+    {adminT(DEFAULT_ADMIN_LANG, "onboarding.completedNote")}
+  </p>
   <ol class="ad-onboarding-steps">
     <li class="ad-onboarding-step" data-desk-step="1" data-done="false">
       <span class="ad-onboarding-dot" aria-hidden="true"></span>
-      <span>{ADMIN_COPY.desk.onboarding.stepConnect}</span>
+      <span data-admin-i18n="onboarding.stepConnect">{adminT(DEFAULT_ADMIN_LANG, "onboarding.stepConnect")}</span>
     </li>
     <li class="ad-onboarding-step" data-desk-step="2" data-done="false">
       <span class="ad-onboarding-dot" aria-hidden="true"></span>
-      <span>{ADMIN_COPY.desk.onboarding.stepFirstContent}</span>
+      <span data-admin-i18n="onboarding.stepFirstContent">{adminT(DEFAULT_ADMIN_LANG, "onboarding.stepFirstContent")}</span>
     </li>
     <li class="ad-onboarding-step" data-desk-step="3" data-done="false">
       <span class="ad-onboarding-dot" aria-hidden="true"></span>
-      <span>{ADMIN_COPY.desk.onboarding.stepPublish}</span>
+      <span data-admin-i18n="onboarding.stepPublish">{adminT(DEFAULT_ADMIN_LANG, "onboarding.stepPublish")}</span>
     </li>
   </ol>
 </section>
+
+<div class="ad-onboarding-restore" data-desk-onboarding-restore hidden>
+  <button
+    type="button"
+    class="ad-btn ad-btn--ghost"
+    data-desk-onboarding-show
+    data-admin-i18n="onboarding.show"
+  >
+    {adminT(DEFAULT_ADMIN_LANG, "onboarding.show")}
+  </button>
+</div>

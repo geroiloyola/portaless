@@ -49,6 +49,14 @@ describe("admin-i18n", () => {
     expect(adminLangButtonLabel("en")).toBe("Language: English ▴");
     expect(adminT("es", "empty.scheduled")).toBe("No tienes publicaciones programadas para hoy.");
     expect(adminT("en", "empty.scheduled")).toBe("You have no publications scheduled for today.");
+    expect(adminT("es", "search.placeholder")).toBe(
+      "Buscar tus publicaciones o páginas por título, DID, agentes o código APWC"
+    );
+    expect(adminT("en", "search.placeholder")).toBe(
+      "Search your publications or pages by title, DID, agents or APWC"
+    );
+    expect(adminT("es", "desk.community.staticNotice")).toBe("Métricas en vivo disponibles en Modo Nodo");
+    expect(adminT("en", "desk.community.staticNotice")).toBe("Live metrics available in Node mode");
     expect(adminT("en", "nope")).toBe("nope");
   });
 });
