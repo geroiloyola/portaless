@@ -2,6 +2,7 @@
 import { ADMIN_COPY } from "../../lib/admin/copy.es";
 import { ADMIN_NAV_ITEMS, type AdminNavGroup } from "../../lib/admin/nav-registry";
 import AccountMenu from "./AccountMenu.astro";
+import LangSelect from "./LangSelect.astro";
 import ConnectionPill from "./ConnectionPill.astro";
 import AdminIcon from "./icons/AdminIcon.astro";
 import TrustSeal from "./TrustSeal.astro";
@@ -46,17 +47,18 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
     <nav class="ad-sidebar-nav" aria-label="Secciones del panel">
       {itemsByGroup.map(({ group, label, items }) => (
         <div class="ad-nav-group" data-ad-nav-group={group}>
-          <span class="ad-nav-group-label">{label}</span>
+          <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`}>{label}</span>
           {items.map((item) => (
             <a
               class="ad-nav-link"
               href={`${cleanBase}${item.href}`}
               data-ad-requires={item.requires}
+              data-ad-nav-id={item.id}
               aria-current={active === item.id ? "page" : undefined}
               title={item.label}
             >
               <AdminIcon name={item.icon} size={18} />
-              <span class="ad-nav-label">{item.label}</span>
+              <span class="ad-nav-label" data-admin-i18n={`nav.${item.id}`}>{item.label}</span>
               {item.shortcut && <span class="ad-nav-shortcut">{item.shortcut}</span>}
             </a>
           ))}
@@ -81,6 +83,7 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
       <TrustSeal />
       <div class="ad-sidebar-footer-bar">
         <AccountMenu />
+        <LangSelect />
         <button
           type="button"
           class="ad-btn ad-btn--ghost ad-btn--icon"
@@ -115,16 +118,17 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
     <nav class="ad-sidebar-nav" aria-label="Navegación móvil del panel">
       {itemsByGroup.map(({ group, label, items }) => (
         <div class="ad-nav-group" data-ad-nav-group={group}>
-          <span class="ad-nav-group-label">{label}</span>
+          <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`}>{label}</span>
           {items.map((item) => (
             <a
               class="ad-nav-link"
               href={`${cleanBase}${item.href}`}
               data-ad-requires={item.requires}
+              data-ad-nav-id={item.id}
               aria-current={active === item.id ? "page" : undefined}
             >
               <AdminIcon name={item.icon} size={18} />
-              <span class="ad-nav-label">{item.label}</span>
+              <span class="ad-nav-label" data-admin-i18n={`nav.${item.id}`}>{item.label}</span>
             </a>
           ))}
         </div>
@@ -148,6 +152,7 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
       <TrustSeal />
       <div class="ad-sidebar-footer-bar">
         <AccountMenu />
+        <LangSelect />
         <button
           type="button"
           class="ad-btn ad-btn--ghost ad-btn--icon"

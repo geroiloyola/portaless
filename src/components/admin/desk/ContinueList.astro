@@ -15,6 +15,16 @@ const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
 
   <div class="ad-continue-list" data-desk-recent-list hidden></div>
 
+  <a
+    class="ad-btn ad-desk-drafts-link"
+    data-desk-drafts-link
+    href={`${cleanBase}/admin/editorial?view=drafts`}
+    hidden
+  >
+    <span data-admin-i18n="desk.draftsLink">Ver Borradores</span>
+    <span data-desk-drafts-count></span>
+  </a>
+
   <div class="ad-desk-state-box" data-desk-empty hidden>
     <p class="ad-desk-state-title">{ADMIN_COPY.desk.emptyPublications.title}</p>
     <p class="ad-desk-state-body">{ADMIN_COPY.desk.emptyPublications.body}</p>

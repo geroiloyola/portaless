@@ -726,6 +726,47 @@ const base = import.meta.env.BASE_URL;
     }
   }
 
+  // Deep links from the editorial views: ?slug=, ?new=manual, ?review=1, ?draft=1
+  const deepLinkParams = new URLSearchParams(window.location.search);
+  let deepLinkNewDone = false;
+  let deepLinkSlugDone = false;
+  let deepLinkListReady = false;
+
+  function applyDeepLink(items: PublicationItem[]): void {
+    const slug = (deepLinkParams.get("slug") || "").trim().toLowerCase();
+    const wantsReview = deepLinkParams.get("review") === "1";
+    if (!deepLinkNewDone && deepLinkParams.get("new") === "manual" && !slug) {
+      deepLinkNewDone = true;
+      resetForm();
+      pubProvType.value = "manual";
+      pubProvType.dispatchEvent(new Event("change"));
+      pubEditorState.setBaseline(buildCurrentMarkdown(), "empty");
+      setFeedback("ok", "Publicación Manual: autoría humana (provenance.type = manual).");
+      return;
+    }
+    if (!deepLinkListReady || deepLinkSlugDone || !slug) return;
+    const found = items.find((it) => it.slug.toLowerCase() === slug);
+    if (found) {
+      deepLinkSlugDone = true;
+      loadIntoForm(found);
+      if (wantsReview) {
+        pubProvType.value = "revisada";
+        pubProvType.dispatchEvent(new Event("change"));
+        pubEditorState.setBaseline(buildCurrentMarkdown(), "clean");
+        togglePubDrawer(true);
+        setFeedback("ok", "Revisa y corrige el contenido; se publicará como autoría revisada (siguiente versión APWC).");
+      }
+      return;
+    }
+    if (deepLinkParams.get("draft") === "1") {
+      deepLinkSlugDone = true;
+      resetForm();
+      slugInput.value = slug;
+      checkPubLocalDraft();
+      if (pendingRecoveredMarkdown) pubDraftRecoverBtn.click();
+    }
+  }
+
   function renderList(items: PublicationItem[]): void {
     listEl.replaceChildren();
     listEmptyEl.hidden = items.length > 0;
@@ -768,6 +809,8 @@ const base = import.meta.env.BASE_URL;
       li.appendChild(btn);
       listEl.appendChild(li);
     }
+    deepLinkListReady = true;
+    applyDeepLink(items);
   }
 
   const ghDetails = document.getElementById("gh-direct-details") as HTMLDetailsElement;
@@ -2031,6 +2074,7 @@ const base = import.meta.env.BASE_URL;
   pubEditorState.setBaseline(lastSavedMarkdown, "empty");
   checkPubLocalDraft();
   void loadCurrentUser();
+  applyDeepLink([]);
   refreshList();
   void refreshPosseConfig();
 </script>

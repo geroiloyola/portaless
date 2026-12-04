@@ -30,6 +30,8 @@ export interface DeskData {
     lastPublishedAt: string | null;
   };
   recent: DeskItem[];
+  /** Unsynced local drafts (listed in the Drafts view, not on the desk). */
+  localDraftCount: number;
   version: {
     current: string;
     latest: string | null;
@@ -154,6 +156,7 @@ export function readLocalDrafts(
 }
 
 function mergeAndSortRecent(remote: DeskItem[], localDrafts: DeskItem[]): DeskItem[] {
+  // Unsynced local drafts no longer clutter the desk: they live in /admin/editorial?view=drafts.
   const byId = new Map<string, DeskItem>();
   for (const item of remote) {
     byId.set(item.id, item);
@@ -167,8 +170,6 @@ function mergeAndSortRecent(remote: DeskItem[], localDrafts: DeskItem[]): DeskIt
         updatedAt: draft.updatedAt || existing.updatedAt,
         localDraft: true,
       });
-    } else {
-      byId.set(draft.id, draft);
     }
   }
   return Array.from(byId.values())
@@ -208,7 +209,8 @@ async function loadGitHubDeskData(
   if (!session) {
     return {
       pulse: { publications: null, drafts: null, pages: null, lastPublishedAt: null },
-      recent: localDrafts.slice(0, MAX_RECENT_ITEMS),
+      recent: [],
+      localDraftCount: localDrafts.length,
       version: { current: currentVersion, latest: null },
       onboarding: computeOnboarding("github", null, null, null, localDrafts.length),
     };
@@ -299,6 +301,7 @@ async function loadGitHubDeskData(
       lastPublishedAt,
     },
     recent,
+    localDraftCount: localDrafts.length,
     version: { current: currentVersion, latest: null },
     onboarding: computeOnboarding("github", publicationsCount, draftsCount, pagesCount, localDrafts.length),
   };
@@ -424,6 +427,7 @@ async function loadNodeDeskData(
       lastPublishedAt,
     },
     recent,
+    localDraftCount: localDrafts.length,
     version: { current: currentVersion, latest: null },
     onboarding: computeOnboarding(mode, publicationsCount, draftsCount, pagesCount, localDrafts.length),
   };
@@ -447,6 +451,7 @@ export async function loadDeskData(
     return {
       pulse: { publications: null, drafts: null, pages: null, lastPublishedAt: null },
       recent: [],
+      localDraftCount: 0,
       version: { current: currentVersion, latest: null },
       onboarding: { done: 0, total: 3 },
     };

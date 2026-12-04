@@ -1,0 +1,53 @@
+---
+// Flairs / Temas: usage counts + bulk rename/merge over post .md files.
+import "../../styles/admin/studio-drawer.css";
+import "../../styles/admin/editorial.css";
+import AdminShell from "../../components/AdminShell.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
+import CommitDialog from "../../components/admin/studio/CommitDialog.astro";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+<AdminShell active="flairs" title="Flairs — Portaless Admin">
+  <AdminAuthGate>
+    <div class="ed-views" data-fl-root data-base={base}>
+      <header class="ed-head">
+        <div>
+          <h1 class="ed-title" data-admin-i18n="flairs.title">Flairs / Temas</h1>
+          <p class="ed-desc" data-admin-i18n="flairs.desc">Usos de cada flair en tus publicaciones. Renombra o fusiona en lote.</p>
+        </div>
+      </header>
+      <p class="ed-status" data-fl-status role="status" aria-live="polite" data-admin-i18n="view.loading">Cargando…</p>
+
+      <form class="fl-form" data-fl-form hidden>
+        <p class="ed-row__title" data-fl-form-title></p>
+        <label class="fl-form__field">
+          <span data-admin-i18n="flairs.newName">Nuevo nombre (o flair existente para fusionar)</span>
+          <input type="text" data-fl-input maxlength="80" autocomplete="off" />
+        </label>
+        <div class="ed-row__actions">
+          <button type="submit" class="ad-btn ad-btn--primary" data-admin-i18n="flairs.preview">Previsualizar cambios</button>
+          <button type="button" class="ad-btn ad-btn--ghost" data-fl-cancel data-admin-i18n="action.cancel">Cancelar</button>
+        </div>
+        <div data-fl-preview-box hidden>
+          <p class="ed-row__title" data-admin-i18n="flairs.affected">Archivos afectados</p>
+          <ul class="fl-preview" data-fl-preview></ul>
+          <div class="ed-row__actions">
+            <button type="button" class="ad-btn ad-btn--primary" data-fl-apply data-admin-i18n="flairs.apply">Aplicar cambios</button>
+          </div>
+        </div>
+      </form>
+
+      <p class="ed-error" data-fl-message role="status" hidden></p>
+      <ul class="ed-list" data-fl-list hidden></ul>
+      <p class="ed-empty" data-fl-empty hidden data-admin-i18n="flairs.empty">Aún no hay flairs en tus publicaciones.</p>
+    </div>
+    <CommitDialog />
+  </AdminAuthGate>
+</AdminShell>
+
+<script>
+  import { initFlairsView } from "../../lib/admin/flairs-controller";
+  initFlairsView();
+</script>

@@ -33,6 +33,9 @@ test.describe("AdminShell v0.6.0 Block A", () => {
     await page.route("**/admin/publications", (route) =>
       route.fulfill({ contentType: "text/html", body: dist("admin/publications/index.html") })
     );
+    await page.route("**/admin/editorial**", (route) =>
+      route.fulfill({ contentType: "text/html", body: dist("admin/editorial/index.html") })
+    );
     await page.route("**/admin/api/me", (route) =>
       route.fulfill({ contentType: "application/json", body: dist("admin/api/me") })
     );
@@ -121,12 +124,12 @@ test.describe("AdminShell v0.6.0 Block A", () => {
     await page.reload();
     await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-theme", afterTheme!);
 
-    // 5. Command palette Ctrl+K -> type "pub" -> Enter navigates to /admin/publications
+    // 5. Command palette Ctrl+K -> type "pub" -> Enter navigates to Publicaciones (/admin/editorial?view=published)
     await page.keyboard.press("Control+k");
     await expect(page.locator("[data-ad-cmd-dialog]")).toBeVisible();
     await page.locator("[data-ad-cmd-input]").fill("pub");
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/admin\/publications/);
+    await expect(page).toHaveURL(/\/admin\/(publications|editorial)/);
 
     const violations = await page.evaluate(
       () => (window as unknown as { __cspViolations?: string[] }).__cspViolations || []

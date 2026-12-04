@@ -199,7 +199,8 @@ describe("desk-data", () => {
       fetchImpl: async () => new Response("error", { status: 404 }),
       storage,
     });
-    expect(data.recent).toHaveLength(1);
-    expect(data.recent[0].localDraft).toBe(true);
+    // Unsynced local drafts live in the Drafts view, not on the desk.
+    expect(data.recent).toHaveLength(0);
+    expect(data.localDraftCount).toBe(1);
   });
 });

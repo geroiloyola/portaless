@@ -32,7 +32,7 @@ function listAdminPageRoutes(dir: string, rootDir: string): string[] {
 describe("admin nav-registry", () => {
   it("separates primary and node-only items in github mode", () => {
     const { primary, nodeOnly } = filterNavItemsByMode("github");
-    expect(primary.length).toBe(9);
+    expect(primary.length).toBe(14);
     expect(nodeOnly.length).toBeGreaterThan(10);
     expect(primary.every((item) => item.githubDirect)).toBe(true);
     expect(nodeOnly.every((item) => !item.githubDirect)).toBe(true);

@@ -487,3 +487,6 @@
     padding: 0 var(--ad-s-2);
   }
 }
+
+.ad-desk-drafts-link { min-height: 44px; margin-block-start: var(--ad-s-3); display: inline-flex; gap: var(--ad-s-2); align-items: center; }
+.ad-desk-drafts-link[hidden] { display: none; }
