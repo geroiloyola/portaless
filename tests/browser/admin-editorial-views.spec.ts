@@ -48,7 +48,7 @@ async function setupRoutes(page: Page, commits: Array<{ path: string; body: stri
         body: JSON.stringify({ content: { sha: "new" }, commit: { sha: "c1", html_url: "https://github.com/demo/demo.github.io/commit/c1" } }),
       });
     }
-    if (path === "site-profiles/starter/posts") {
+    if (/^site-profiles\/[^/]+\/posts$/.test(path)) {
       return route.fulfill({
         status: 200,
         contentType: "application/json",
