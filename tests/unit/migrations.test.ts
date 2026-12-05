@@ -25,6 +25,12 @@ import {
   WEBHOOK_DELIVERIES_WEBHOOK_INDEX_DDL,
 } from "../../packages/persistence-migrations/src/ddl";
 import { MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL } from "../../packages/persistence-migrations/src/ddl";
+import {
+  AP_FOLLOWERS_STATUS_INDEX_DDL,
+  AP_FOLLOWERS_TABLE_DDL,
+  AP_INBOX_ACTIVITIES_ACTOR_INDEX_DDL,
+  AP_INBOX_ACTIVITIES_TABLE_DDL,
+} from "../../packages/persistence-migrations/src/ddl";
 import { currentVersion, migrateSqlite } from "../../packages/persistence-migrations/src/runner";
 import { openSqlite } from "../../packages/sqlite-driver/src/open";
 import { applySchema } from "../../scripts/setup.mjs";
@@ -207,8 +213,8 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result).toMatchObject({
       from: 21,
-      to: 25,
-      applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa"],
+      to: 26,
+      applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox"],
     });
     expect(result.backupPath).toBeTruthy();
     const db = new Database(path);
@@ -224,7 +230,7 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result.from).toBe(1);
     expect(result.to).toBe(schemaVersion());
-    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa"]);
+    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox"]);
     expect(result.backupPath).toBeTruthy();
 
     const upgraded = await openSqlite(path);
@@ -280,7 +286,7 @@ describe("upgrade histórico y recuperación", () => {
     const recovered = await migrateSqlite(restoredPath);
     expect(recovered.from).toBe(2);
     expect(recovered.to).toBe(schemaVersion());
-    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa"]);
+    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox"]);
     const finalDb = await openSqlite(restoredPath);
     expect(currentVersion(finalDb)).toBe(schemaVersion());
     expect(finalDb.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
@@ -642,8 +648,8 @@ describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
     const path = tempDb();
     await makeHistoricalDb(path, 24);
     const migrated = await migrateSqlite(path);
-    expect(migrated.applied).toEqual(["webhooks_openapi_sessions_2fa"]);
-    expect(migrated.to).toBe(25);
+    expect(migrated.applied).toEqual(["webhooks_openapi_sessions_2fa", "activitypub_inbox"]);
+    expect(migrated.to).toBe(26);
 
     const db = new Database(path);
     try {
@@ -675,12 +681,15 @@ describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
     expect((await migrateSqlite(path)).applied).toEqual([]);
   });
 
-  it("la cadena completa llega a v25 y schemaVersion la refleja", () => {
-    expect(schemaVersion()).toBe(25);
+  it("la cadena completa llega a v26 y schemaVersion la refleja", () => {
+    expect(schemaVersion()).toBe(26);
     expect(MIGRATIONS.map((migration) => migration.version)).toEqual(
-      Array.from({ length: 25 }, (_, index) => index + 1)
+      Array.from({ length: 26 }, (_, index) => index + 1)
     );
-    expect(pendingFrom(24)).toMatchObject([{ version: 25, name: "webhooks_openapi_sessions_2fa" }] as any);
+    expect(pendingFrom(24)).toMatchObject([
+      { version: 25, name: "webhooks_openapi_sessions_2fa" },
+      { version: 26, name: "activitypub_inbox" },
+    ] as any);
   });
 
   it("migration v25 y schema-additions comparten una unica definicion de DDL", () => {
@@ -713,5 +722,121 @@ describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
       expect(Object.keys(REQUIRED_SCHEMA_COLUMNS)).toContain(table);
     }
     expect(REQUIRED_SCHEMA_COLUMNS.sessions).toContain("revoked_at");
+  });
+});
+
+// v0.12.0 — migracion v26 (activitypub_inbox): seguidores ActivityPub del nodo
+// y actividades entrantes ya procesadas (idempotencia por activity_id +
+// tombstone de Delete). Ninguna columna guarda material de firma.
+describe("migracion v26: activitypub_inbox", () => {
+  const normalize = (sql: string) =>
+    sql.replace(/--[^\n]*/g, " ").replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim().replace(/;+$/, "");
+
+  it("crea ap_followers y ap_inbox_activities sobre una base v25, preservando los datos", async () => {
+    const path = tempDb();
+    await makeHistoricalDb(path, 25);
+    const migrated = await migrateSqlite(path);
+    expect(migrated.applied).toEqual(["activitypub_inbox"]);
+    expect(migrated.from).toBe(25);
+    expect(migrated.to).toBe(26);
+
+    const db = new Database(path);
+    try {
+      const columns = (table: string) =>
+        db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all().map((row: any) => row.name);
+
+      for (const [table, expected] of [
+        ["ap_followers", ["actor_uri", "inbox_uri", "shared_inbox_uri", "follow_activity_id", "status", "created_at", "updated_at"]],
+        ["ap_inbox_activities", ["activity_id", "actor_uri", "activity_type", "object_id", "payload_json", "received_at", "deleted_at"]],
+      ] as const) {
+        const actual = columns(table);
+        for (const column of expected) expect(actual, `${table}.${column}`).toContain(column);
+      }
+
+      // Claves primarias reales: un replay no puede duplicar la fila.
+      expect(db.prepare("SELECT actor_uri FROM ap_followers").all()).toEqual([]);
+      expect(db.prepare("SELECT activity_id FROM ap_inbox_activities").all()).toEqual([]);
+
+      db.prepare(
+        "INSERT INTO ap_followers (actor_uri, inbox_uri, status, created_at, updated_at) VALUES (?,?,?,?,?)"
+      ).run("https://remote.example/ap/actor", "https://remote.example/ap/inbox", "pending", "2026-11-25T12:00:00.000Z", "2026-11-25T12:00:00.000Z");
+      expect(() =>
+        db.prepare(
+          "INSERT INTO ap_followers (actor_uri, inbox_uri, status, created_at, updated_at) VALUES (?,?,?,?,?)"
+        ).run("https://remote.example/ap/actor", "https://other.example/ap/inbox", "accepted", "2026-11-25T12:00:01.000Z", "2026-11-25T12:00:01.000Z")
+      ).toThrow();
+
+      db.prepare(
+        "INSERT INTO ap_inbox_activities (activity_id, actor_uri, activity_type, payload_json, received_at) VALUES (?,?,?,?,?)"
+      ).run("https://remote.example/ap/create/1", "https://remote.example/ap/actor", "Create", "{}", "2026-11-25T12:00:00.000Z");
+      expect(() =>
+        db.prepare(
+          "INSERT INTO ap_inbox_activities (activity_id, actor_uri, activity_type, payload_json, received_at) VALUES (?,?,?,?,?)"
+        ).run("https://remote.example/ap/create/1", "https://remote.example/ap/actor", "Create", "{}", "2026-11-25T12:00:02.000Z")
+      ).toThrow();
+
+      // `deleted_at` es un tombstone: la fila sigue y el id queda reservado.
+      db.prepare("UPDATE ap_inbox_activities SET deleted_at = ? WHERE activity_id = ?").run(
+        "2026-11-25T12:05:00.000Z",
+        "https://remote.example/ap/create/1"
+      );
+      expect(
+        db.prepare("SELECT deleted_at FROM ap_inbox_activities WHERE activity_id = ?").get("https://remote.example/ap/create/1")
+      ).toMatchObject({ deleted_at: "2026-11-25T12:05:00.000Z" });
+
+      // los datos preexistentes sobreviven
+      expect(db.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
+      expect(db.prepare("SELECT slug FROM pages WHERE slug='historical-page'").get()).toBeTruthy();
+    } finally {
+      db.close();
+    }
+
+    // idempotente: reejecutar no aplica nada y no falla
+    expect((await migrateSqlite(path)).applied).toEqual([]);
+  });
+
+  it("la cadena completa llega a v26, con v26 como ultima migracion pendiente desde v25", () => {
+    expect(schemaVersion()).toBe(26);
+    expect(MIGRATIONS).toHaveLength(26);
+    expect(pendingFrom(25)).toMatchObject([{ version: 26, name: "activitypub_inbox" }] as any);
+    expect(pendingFrom(26)).toEqual([]);
+  });
+
+  it("migration v26 y schema-additions comparten una unica definicion de DDL", () => {
+    const root = join(__dirname, "../..");
+    const file = readFileSync(join(root, "schema-additions/activitypub-inbox.sql"), "utf8");
+    const creates = [...file.matchAll(/CREATE TABLE[\s\S]*?\)\s*;/g)].map((match) => normalize(match[0]));
+    expect(creates).toEqual([
+      normalize(AP_FOLLOWERS_TABLE_DDL),
+      normalize(AP_INBOX_ACTIVITIES_TABLE_DDL),
+    ]);
+    expect(MIGRATIONS.find((migration) => migration.version === 26)?.statements).toEqual([
+      AP_FOLLOWERS_TABLE_DDL,
+      AP_FOLLOWERS_STATUS_INDEX_DDL,
+      AP_INBOX_ACTIVITIES_TABLE_DDL,
+      AP_INBOX_ACTIVITIES_ACTOR_INDEX_DDL,
+    ]);
+    expect(MIGRATIONS.find((migration) => migration.version === 26)?.createsTables).toMatchObject({
+      ap_followers: expect.arrayContaining(["actor_uri", "inbox_uri", "status"]),
+      ap_inbox_activities: expect.arrayContaining(["activity_id", "actor_uri", "payload_json", "deleted_at"]),
+    });
+  });
+
+  it("schema.sql regenerado declara las tablas de ActivityPub y el contrato las exige", () => {
+    const root = join(__dirname, "../..");
+    const schema = readFileSync(join(root, "schema.sql"), "utf8");
+    for (const table of ["ap_followers", "ap_inbox_activities"]) {
+      expect(schema, `schema.sql debe declarar ${table}`).toContain(`CREATE TABLE IF NOT EXISTS ${table} (`);
+      expect(Object.keys(REQUIRED_SCHEMA_COLUMNS)).toContain(table);
+    }
+    expect(REQUIRED_SCHEMA_COLUMNS.ap_followers).toEqual(
+      expect.arrayContaining(["actor_uri", "inbox_uri", "shared_inbox_uri", "follow_activity_id", "status"])
+    );
+    expect(REQUIRED_SCHEMA_COLUMNS.ap_inbox_activities).toEqual(
+      expect.arrayContaining(["activity_id", "actor_uri", "activity_type", "object_id", "payload_json", "received_at", "deleted_at"])
+    );
+    // Ninguna columna persistida guarda firma o clave.
+    expect(REQUIRED_SCHEMA_COLUMNS.ap_inbox_activities).not.toContain("signature");
+    expect(REQUIRED_SCHEMA_COLUMNS.ap_followers).not.toContain("public_key");
   });
 });

@@ -1,4 +1,4 @@
-// Documento OpenAPI 3.1 canonico de Portaless (v0.11.0).
+// Documento OpenAPI 3.1 canonico de Portaless (v0.12.0).
 //
 // Una sola fuente: `functions/api/openapi.json.js` lo sirve en caliente y
 // `scripts/generate-openapi.mjs` escribe la copia estatica public/openapi.json
@@ -24,7 +24,7 @@ export const OPENAPI_DOCUMENT = {
   openapi: "3.1.0",
   info: {
     title: "Portaless API",
-    version: "0.11.0",
+    version: "0.12.0",
     summary: "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks y sesiones.",
     license: { name: "AGPL-3.0-or-later", identifier: "AGPL-3.0-or-later" },
   },
@@ -74,6 +74,34 @@ export const OPENAPI_DOCUMENT = {
         operationId: "getSiteDidDocument",
         summary: "Documento DID del sitio",
         responses: { "200": jsonResponse("Documento DID", "#/components/schemas/DidDocument") },
+      },
+    },
+    "/ap/inbox": {
+      post: {
+        tags: ["public"],
+        operationId: "receiveActivityPubActivity",
+        summary: "Inbox ActivityPub firmado (Follow, Undo, Create, Delete)",
+        description:
+          "Requiere HTTP Signature valida (RSA-SHA256 o Ed25519) con (request-target), host, " +
+          "date y digest firmados, Digest SHA-256 del cuerpo exacto, Date dentro de +/- 300 s " +
+          "y keyId resoluble por https. Cuerpo maximo 64 KB. Idempotente por activity.id.",
+        requestBody: {
+          required: true,
+          content: {
+            "application/activity+json": { schema: { $ref: "#/components/schemas/ActivityPubActivity" } },
+            "application/ld+json": { schema: { $ref: "#/components/schemas/ActivityPubActivity" } },
+          },
+        },
+        responses: {
+          "202": jsonResponse("Actividad aceptada (o replay idempotente)", "#/components/schemas/ActivityAccepted"),
+          "400": errorResponse("Actividad o cuerpo invalido"),
+          "401": errorResponse("Firma HTTP ausente o invalida"),
+          "403": errorResponse("El actor no es el dueño de la clave o del objeto"),
+          "413": errorResponse("Cuerpo mayor a 64 KB"),
+          "415": errorResponse("Content-Type no es ActivityPub"),
+          "422": errorResponse("Tipo de actividad no soportado"),
+          "429": errorResponse("Rate limit"),
+        },
       },
     },
     "/api/votes": {
@@ -439,6 +467,29 @@ export const OPENAPI_DOCUMENT = {
           items: { type: "array", items: { $ref: "#/components/schemas/PublicationDetail" } },
           nextCursor: { type: ["string", "null"] },
           hasMore: { type: "boolean" },
+        },
+      },
+      ActivityPubActivity: {
+        type: "object",
+        required: ["id", "type", "actor"],
+        properties: {
+          "@context": {},
+          id: { type: "string", format: "uri" },
+          type: { type: "string", enum: ["Follow", "Undo", "Create", "Delete"] },
+          actor: { type: "string", format: "uri" },
+          object: {},
+        },
+      },
+      ActivityAccepted: {
+        type: "object",
+        properties: {
+          ok: { type: "boolean" },
+          type: { type: "string" },
+          duplicate: { type: "boolean" },
+          follower: { type: "string" },
+          revoked: { type: "boolean" },
+          deleted: { type: "boolean" },
+          object: { type: "string" },
         },
       },
       VoteSummary: {

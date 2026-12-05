@@ -1,0 +1,1127 @@
+#!/usr/bin/env node
+/**
+ * APW / APWC 1.0 public conformance suite (Portaless v0.12.0, Fase 2 SE).
+ *
+ * A self-contained, deterministic suite any third-party implementer can run
+ * against this repository to check the six areas of the standard:
+ *
+ *   apwc-1.0            APWC 1.0 codes: shape, parsing, canonicalisation, rejection
+ *   gus-gt              GUS / Gerarion gt-* timestamps: parity, leap days, SC/LC
+ *   did-apw             did:apw documents: Ed25519 + hybrid PQC verificationMethod
+ *   lineage-provenance  v1 -> v2 lineage chain and declared provenance states
+ *   hybrid-signatures   Ed25519 + ML-DSA-65 hybrid signatures (fail-closed)
+ *   slh-dsa-seals       SLH-DSA (FIPS 205) seals over gt-* timestamps
+ *
+ * Usage:
+ *   npm run conformance:apw                 # human-readable report
+ *   npm run conformance:apw -- --json       # machine-readable JSON on stdout
+ *   npm run conformance:apw -- --area gus-gt
+ *   npm run conformance:apw -- --list
+ *
+ * The process exits 0 only when every vector passes and 1 when any vector
+ * fails, so CI can gate on it directly.
+ *
+ * This file lives in scripts/ on purpose: the suite must never ship a byte to
+ * dist/. Every key used here is generated at runtime (node:crypto for Ed25519,
+ * @noble/post-quantum keygen for ML-DSA-65 and SLH-DSA), so no static PEM,
+ * token or signature in this file can trip a secret scanner.
+ */
+
+import { generateKeyPairSync } from "node:crypto";
+import { pathToFileURL } from "node:url";
+
+import { buildDidDocument, parseApwDidDocument, publicJwkMembers } from "@verared/apw/did-apw";
+import { PROVENANCE_STATES, deriveProvenanceState } from "@portaless/trust-storage-adapters/provenance-core";
+
+import {
+  APWC_BASE58_ALPHABET,
+  APWC_LENGTH,
+  APWC_PREFIX,
+  computeContentHash,
+  evolveApwcLineage,
+  generateApwc,
+  parseApwc,
+  validateApwc,
+} from "../src/lib/apwc.ts";
+import { formatGusTimestamp } from "../src/lib/lineage-summary.ts";
+// Public package entrypoint (never a deep packages/*/src/ import: the
+// architecture boundary check treats those as Export-Ready violations).
+import {
+  PQC_HYBRID_ALG,
+  generateHybridKeyPair,
+  generateSlhKeyPair,
+  isValidGusTimestamp,
+  sealGusTimestamp,
+  signEd25519Only,
+  signHybrid,
+  verifyHybrid,
+  verifySlhTimestampSeal,
+} from "@portaless/pqc-crypto";
+
+export const SUITE_ID = "apw-apwc-1.0";
+export const SUITE_VERSION = "1.0.0";
+
+export const CONFORMANCE_AREAS = Object.freeze([
+  { id: "apwc-1.0", title: "APWC 1.0 codes" },
+  { id: "gus-gt", title: "GUS / Gerarion gt-* timestamps" },
+  { id: "did-apw", title: "did:apw documents" },
+  { id: "lineage-provenance", title: "Lineage and declared provenance" },
+  { id: "hybrid-signatures", title: "Hybrid Ed25519 + ML-DSA-65 signatures" },
+  { id: "slh-dsa-seals", title: "SLH-DSA (FIPS 205) timestamp seals" },
+]);
+
+// ------------------------------------------------------------------ helpers
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function assertEqual(actual, expected, label) {
+  assert(
+    actual === expected,
+    `${label}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`
+  );
+}
+
+/**
+ * Replaces the last character of a string with a different member of the same
+ * alphabet, leaving the length untouched. Used for fixed-width codes (APWC
+ * checksum) where every character carries data.
+ */
+function tamperLastChar(value, alphabet) {
+  const last = value.slice(-1);
+  const replacement = [...alphabet].find((ch) => ch !== last);
+  return `${value.slice(0, -1)}${replacement}`;
+}
+
+/**
+ * Replaces a character in the middle of a base64url string. The tail of a
+ * base64url encoding carries padding bits, so flipping it can decode to the
+ * very same bytes; a middle character always changes the decoded payload.
+ */
+function tamperMiddleChar(value, alphabet) {
+  const index = Math.floor(value.length / 2);
+  const current = value[index];
+  const replacement = [...alphabet].find((ch) => ch !== current);
+  return `${value.slice(0, index)}${replacement}${value.slice(index + 1)}`;
+}
+
+const BASE64URL_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+
+/**
+ * APW 1.2 section 5.1 verificationMethod shape: a method is conformant only if
+ * it is bound to the document DID and publishes exactly one usable public key
+ * -- Ed25519 JWK members (crv/kty/x) for the classic method, a base64url
+ * ML-DSA-65 public key for the hybrid method. Anything else is rejected.
+ */
+function isConformantVerificationMethod(method, did) {
+  if (!method || typeof method !== "object") return false;
+  if (typeof method.id !== "string" || !method.id.startsWith(`${did}#`)) return false;
+  if (method.controller !== did) return false;
+  if (method.type === "Ed25519VerificationKey2020") {
+    const jwk = method.publicKeyJwk;
+    if (!jwk || typeof jwk !== "object") return false;
+    return ["crv", "kty", "x"].every((member) => typeof jwk[member] === "string" && jwk[member].length > 0);
+  }
+  if (method.type === "ML-DSA-65") {
+    return typeof method.publicKeyBase64url === "string" && method.publicKeyBase64url.length > 0;
+  }
+  return false;
+}
+
+function generateEd25519KeyPair() {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  return {
+    publicKeyJwk: publicKey.export({ format: "jwk" }),
+    privateKeyJwk: privateKey.export({ format: "jwk" }),
+  };
+}
+
+// ---------------------------------------------------------------- references
+
+/** Deterministic APWC sample shared by the code vectors. */
+const APWC_SAMPLE = {
+  host: "github_pages",
+  entity: "publication",
+  scope: "ES",
+  channel: "github_direct",
+  version: 2,
+  customTimestamp: 1796299200,
+};
+
+/**
+ * Frozen golden vector table: UTC instant -> canonical GUS timestamp. These are
+ * the published reference values external implementers must reproduce; the
+ * in-repo parity vector re-derives them from @verared/gerarion-time.
+ */
+const GUS_GOLDEN_VECTORS = Object.freeze([
+  { utc: "2000-01-01T00:00:00.000Z", gt: "gt-2004DY-10-22-T-00:00:00-LC-TCJ+0" },
+  { utc: "2000-12-31T23:59:59.000Z", gt: "gt-2005DY-10-23-V-23:59:59-LC-TCJ+0" },
+  { utc: "2024-02-29T12:00:00.000Z", gt: "gt-2028DY-12-23-M-12:00:00-SC-TCJ+0" },
+  { utc: "2024-03-20T03:06:00.000Z", gt: "gt-2029DY-01-02-L-03:06:00-LC-TCJ+0" },
+  { utc: "2025-06-21T02:42:00.000Z", gt: "gt-2030DY-04-06-T-02:42:00-LC-TCJ+0" },
+  { utc: "2025-09-22T18:19:00.000Z", gt: "gt-2030DY-07-09-B-18:19:00-LC-TCJ+0" },
+  { utc: "2025-12-21T15:03:00.000Z", gt: "gt-2030DY-10-09-V-15:03:00-SC-TCJ+0" },
+  { utc: "2026-01-01T00:00:00.000Z", gt: "gt-2030DY-10-20-M-00:00:00-LC-TCJ+0" },
+  { utc: "2026-03-19T05:59:59.000Z", gt: "gt-2031DY-01-03-M-05:59:59-LC-TCJ+0" },
+  { utc: "2026-03-19T06:00:00.000Z", gt: "gt-2031DY-01-03-M-06:00:00-SC-TCJ+0" },
+  { utc: "2026-11-25T12:00:00.000Z", gt: "gt-2031DY-09-14-L-12:00:00-SC-TCJ+0" },
+  { utc: "2026-12-31T23:59:59.000Z", gt: "gt-2031DY-10-20-M-23:59:59-LC-TCJ+0" },
+]);
+
+const GUS_CANONICAL_RE = /^gt-[0-9]{4}(?:DY|AY)-[0-9]{2}-[0-9]{2}-[SLMATVB]-[0-9]{2}:[0-9]{2}:[0-9]{2}-(?:SC|LC)-TCJ\+0$/;
+
+/** Dotted gt-* form used by SLH-DSA seals (GUS_TIMESTAMP_RE). */
+const SEAL_GUS_TIMESTAMP = "gt-2031-09-14-12-00-00.0";
+
+const SEAL_SUBJECT_DID = "did:apw:portaless.example:publications:hello-world:v2";
+
+// ---------------------------------------------------------------- fixtures
+
+async function buildFixture() {
+  const hybrid = await generateHybridKeyPair();
+  const slh = await generateSlhKeyPair("conformance-seal-1");
+  const ed25519 = generateEd25519KeyPair();
+
+  const apwcSample = await generateApwc(APWC_SAMPLE);
+
+  const lineageParams = {
+    domain: "portaless.example",
+    kind: "publications",
+    slug: "hello-world",
+    host: "node",
+    entity: "publication",
+    scope: "ES",
+    channel: "web_studio",
+    customTimestamp: 1796299200,
+  };
+  const contentV1 = "v1 body";
+  const contentV2 = "v2 body";
+  const hashV1 = await computeContentHash(contentV1);
+  const hashV2 = await computeContentHash(contentV2);
+  const lineageV1 = await evolveApwcLineage(undefined, hashV1, lineageParams);
+  const lineageV2 = await evolveApwcLineage(lineageV1, hashV2, lineageParams);
+
+  const sealContentHash = hashV2;
+  const seal = await sealGusTimestamp({
+    subjectDid: SEAL_SUBJECT_DID,
+    contentHash: sealContentHash,
+    gusTimestamp: SEAL_GUS_TIMESTAMP,
+    utcTimestamp: "2026-11-25T12:00:00.000Z",
+    version: 2,
+    keyId: slh.keyId,
+    secretKeyB64u: slh.secretKeyB64u,
+  });
+
+  const hybridPayload = "apw conformance payload";
+  const hybridEnvelope = await signHybrid({
+    domain: "apw-did",
+    payload: hybridPayload,
+    ed25519PrivateKeyJwk: hybrid.ed25519.privateKeyJwk,
+    mlDsa65SecretKeyB64u: hybrid.mlDsa65.secretKeyB64u,
+  });
+  const legacyEnvelope = await signEd25519Only({
+    domain: "apw-did",
+    payload: hybridPayload,
+    ed25519PrivateKeyJwk: hybrid.ed25519.privateKeyJwk,
+  });
+
+  return {
+    hybrid,
+    slh,
+    ed25519,
+    apwcSample,
+    lineageParams,
+    hashV1,
+    hashV2,
+    contentV1,
+    lineageV1,
+    lineageV2,
+    seal,
+    sealContentHash,
+    hybridPayload,
+    hybridEnvelope,
+    legacyEnvelope,
+  };
+}
+
+// ------------------------------------------------------------- vector groups
+
+function apwcVectors(ctx) {
+  const code = ctx.apwcSample;
+  return [
+    {
+      id: "apwc.generate.shape",
+      kind: "positive",
+      title: "generateApwc yields a 21-character Base-58 code with the AW prefix",
+      run: () => {
+        assertEqual(code.length, APWC_LENGTH, "code length");
+        assert(code.startsWith(APWC_PREFIX), `code must start with ${APWC_PREFIX}, got ${code}`);
+        const allowed = new Set(APWC_BASE58_ALPHABET);
+        assert(
+          [...code].every((ch) => allowed.has(ch)),
+          "code contains characters outside the APWC Base-58 alphabet"
+        );
+        for (const ambiguous of ["0", "O", "I", "l"]) {
+          assert(!code.includes(ambiguous), `code must not contain the ambiguous character ${ambiguous}`);
+        }
+        return `code=${code}`;
+      },
+    },
+    {
+      id: "apwc.generate.deterministic",
+      kind: "positive",
+      title: "the same input and timestamp always produce the same code",
+      run: async () => {
+        const again = await generateApwc(APWC_SAMPLE);
+        assertEqual(again, code, "deterministic regenerated code");
+        const otherStamp = await generateApwc({ ...APWC_SAMPLE, customTimestamp: APWC_SAMPLE.customTimestamp + 1 });
+        assert(otherStamp !== code, "codes with different timestamps must differ");
+        return `code=${code}`;
+      },
+    },
+    {
+      id: "apwc.parse.fields",
+      kind: "positive",
+      title: "parseApwc extracts timestamp, version, host, entity, scope and channel",
+      run: async () => {
+        const parsed = await parseApwc(code);
+        assertEqual(parsed.prefix, "AW", "prefix");
+        assertEqual(parsed.timestamp, APWC_SAMPLE.customTimestamp, "timestamp");
+        assertEqual(parsed.datetime, new Date(APWC_SAMPLE.customTimestamp * 1000).toISOString(), "datetime");
+        assertEqual(parsed.version, APWC_SAMPLE.version, "version");
+        assertEqual(parsed.host, APWC_SAMPLE.host, "host");
+        assertEqual(parsed.entity, APWC_SAMPLE.entity, "entity");
+        assertEqual(parsed.channel, APWC_SAMPLE.channel, "channel");
+        assertEqual(parsed.scope, APWC_SAMPLE.scope, "scope");
+        assertEqual(parsed.checksum, code.slice(-1), "checksum");
+        const check = await validateApwc(code);
+        assert(check.valid === true, `validateApwc must accept a generated code (reason: ${check.reason})`);
+        return `host=${parsed.host} entity=${parsed.entity} scope=${parsed.scope} v${parsed.version}`;
+      },
+    },
+    {
+      id: "apwc.reject.invalid_prefix",
+      kind: "negative",
+      title: "codes without the AW prefix are rejected",
+      run: async () => {
+        const mutated = `ZZ${code.slice(2)}`;
+        const check = await validateApwc(mutated);
+        assertEqual(check.valid, false, "valid");
+        assertEqual(check.reason, "invalid_prefix", "reason");
+        return "reason=invalid_prefix";
+      },
+    },
+    {
+      id: "apwc.reject.invalid_length",
+      kind: "negative",
+      title: "truncated codes are rejected",
+      run: async () => {
+        const check = await validateApwc(code.slice(0, APWC_LENGTH - 1));
+        assertEqual(check.valid, false, "valid");
+        assertEqual(check.reason, "invalid_length", "reason");
+        return "reason=invalid_length";
+      },
+    },
+    {
+      id: "apwc.reject.invalid_base58",
+      kind: "negative",
+      title: "codes using non-Base-58 characters are rejected",
+      run: async () => {
+        const mutated = `${code.slice(0, 5)}0${code.slice(6)}`;
+        assertEqual(mutated.length, APWC_LENGTH, "mutated length");
+        const check = await validateApwc(mutated);
+        assertEqual(check.valid, false, "valid");
+        assertEqual(check.reason, "invalid_base58", "reason");
+        return "reason=invalid_base58";
+      },
+    },
+    {
+      id: "apwc.reject.unknown_host",
+      kind: "negative",
+      title: "codes with an unregistered host code are rejected",
+      run: async () => {
+        const mutated = `${code.slice(0, 12)}ZZ${code.slice(14)}`;
+        const check = await validateApwc(mutated);
+        assertEqual(check.valid, false, "valid");
+        assertEqual(check.reason, "unknown_host", "reason");
+        return "reason=unknown_host";
+      },
+    },
+    {
+      id: "apwc.reject.invalid_checksum",
+      kind: "negative",
+      title: "a single altered checksum character is rejected",
+      run: async () => {
+        const mutated = tamperLastChar(code, APWC_BASE58_ALPHABET);
+        assertEqual(mutated.length, APWC_LENGTH, "mutated length");
+        assert(mutated !== code, "mutated code must differ from the original");
+        const check = await validateApwc(mutated);
+        assertEqual(check.valid, false, "valid");
+        assertEqual(check.reason, "invalid_checksum", "reason");
+        return "reason=invalid_checksum";
+      },
+    },
+    {
+      id: "apwc.reject.parse_throws",
+      kind: "negative",
+      title: "parseApwc refuses to parse a malformed code instead of guessing",
+      run: async () => {
+        let threw = false;
+        try {
+          await parseApwc(tamperLastChar(code, APWC_BASE58_ALPHABET));
+        } catch (err) {
+          threw = true;
+          assert(/Invalid APWC code/.test(String(err?.message)), `unexpected error message: ${err?.message}`);
+        }
+        assert(threw, "parseApwc must throw on a malformed code");
+        return "parseApwc threw Invalid APWC code";
+      },
+    },
+  ];
+}
+
+function gusVectors() {
+  return [
+    {
+      id: "gus.golden.reference_table",
+      kind: "positive",
+      title: "every published golden UTC instant maps to its frozen gt-* timestamp",
+      run: () => {
+        for (const vector of GUS_GOLDEN_VECTORS) {
+          assertEqual(formatGusTimestamp(vector.utc), vector.gt, `gt for ${vector.utc}`);
+        }
+        return `${GUS_GOLDEN_VECTORS.length}/${GUS_GOLDEN_VECTORS.length} golden vectors reproduced`;
+      },
+    },
+    {
+      id: "gus.parity.gerarion_time",
+      kind: "positive",
+      title: "exact parity with @verared/gerarion-time as an independent oracle",
+      run: async () => {
+        let oracle;
+        try {
+          oracle = await import("@verared/gerarion-time");
+        } catch {
+          throw new Error(
+            "@verared/gerarion-time is not installed: the GUS oracle parity vector needs the full dev dependency tree (run npm install)"
+          );
+        }
+        const { canonicalOf, dayIndexFromGregorian, instantFromParts, partsFromInstant } = oracle;
+        for (const vector of GUS_GOLDEN_VECTORS) {
+          const date = new Date(vector.utc);
+          const dayIndex = dayIndexFromGregorian(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+          const instant = instantFromParts(
+            dayIndex,
+            date.getUTCHours(),
+            date.getUTCMinutes(),
+            date.getUTCSeconds(),
+            0
+          );
+          const oracle = `gt-${canonicalOf(partsFromInstant(instant, 0))}`;
+          assertEqual(formatGusTimestamp(vector.utc), oracle, `oracle parity for ${vector.utc}`);
+        }
+        return `${GUS_GOLDEN_VECTORS.length}/${GUS_GOLDEN_VECTORS.length} instants match the oracle`;
+      },
+    },
+    {
+      id: "gus.format.canonical_shape",
+      kind: "positive",
+      title: "the canonical gt-* string carries year/era, date, weekday, time, cycle and TCJ+0",
+      run: () => {
+        for (const vector of GUS_GOLDEN_VECTORS) {
+          const gt = formatGusTimestamp(vector.utc);
+          assert(GUS_CANONICAL_RE.test(gt), `gt-* is not canonical: ${gt}`);
+        }
+        return "all golden gt-* strings match the canonical grammar";
+      },
+    },
+    {
+      id: "gus.leap_day.2024-02-29",
+      kind: "positive",
+      title: "the 2024 leap day is a distinct GUS day from 2024-02-28",
+      run: () => {
+        const leapDay = formatGusTimestamp("2024-02-29T12:00:00.000Z");
+        const dayBefore = formatGusTimestamp("2024-02-28T12:00:00.000Z");
+        const dayAfter = formatGusTimestamp("2024-03-01T12:00:00.000Z");
+        assert(leapDay !== dayBefore, "2024-02-29 must not collapse into 2024-02-28");
+        assert(leapDay !== dayAfter, "2024-02-29 must not collapse into 2024-03-01");
+        assertEqual(leapDay, "gt-2028DY-12-23-M-12:00:00-SC-TCJ+0", "leap day gt-*");
+        const nonLeapFeb29 = formatGusTimestamp("2023-02-29T12:00:00.000Z");
+        assertEqual(nonLeapFeb29, formatGusTimestamp("2023-03-01T12:00:00.000Z"), "2023-02-29 normalises to 2023-03-01");
+        return `leap=${leapDay}`;
+      },
+    },
+    {
+      id: "gus.cycle.sc_lc_boundary",
+      kind: "positive",
+      title: "the SC/LC solar cycle flips exactly at 06:00:00 UTC",
+      run: () => {
+        const before = formatGusTimestamp("2026-03-19T05:59:59.000Z");
+        const at = formatGusTimestamp("2026-03-19T06:00:00.000Z");
+        assert(before.endsWith("-LC-TCJ+0"), `05:59:59 must be LC, got ${before}`);
+        assert(at.endsWith("-SC-TCJ+0"), `06:00:00 must be SC, got ${at}`);
+        assertEqual(before, "gt-2031DY-01-03-M-05:59:59-LC-TCJ+0", "SC/LC boundary (before)");
+        assertEqual(at, "gt-2031DY-01-03-M-06:00:00-SC-TCJ+0", "SC/LC boundary (at)");
+        return "05:59:59=LC, 06:00:00=SC";
+      },
+    },
+    {
+      id: "gus.reject.invalid_input",
+      kind: "negative",
+      title: "unparsable instants return null instead of a fabricated timestamp",
+      run: () => {
+        assertEqual(formatGusTimestamp("not-a-date"), null, "gt for garbage input");
+        assertEqual(formatGusTimestamp(""), null, "gt for empty input");
+        assertEqual(formatGusTimestamp(null), null, "gt for null input");
+        return "null for unparsable input";
+      },
+    },
+    {
+      id: "gus.reject.invalid_seal_timestamp",
+      kind: "negative",
+      title: "the dotted seal form rejects missing or malformed gt-* values",
+      run: () => {
+        assert(isValidGusTimestamp(SEAL_GUS_TIMESTAMP), "canonical seal gt-* must be accepted");
+        for (const bad of [
+          "2031-09-14-12-00-00.0",
+          "gt-2031-09-14-12-00-00",
+          "gt-2031-9-14-12-00-00.0",
+          "gt-2031-09-14-12:00:00.0",
+          "",
+        ]) {
+          assert(!isValidGusTimestamp(bad), `malformed seal gt-* must be rejected: ${JSON.stringify(bad)}`);
+        }
+        return "5 malformed seal timestamps rejected";
+      },
+    },
+  ];
+}
+
+function didApwVectors(ctx) {
+  const did = "did:apw:portaless.example";
+  return [
+    {
+      id: "did-apw.build.ed25519",
+      kind: "positive",
+      title: "buildDidDocument publishes a W3C-shaped document with one Ed25519 method",
+      run: () => {
+        const document = buildDidDocument(did, ctx.ed25519.publicKeyJwk);
+        assertEqual(document.id, did, "document id");
+        assert(Array.isArray(document["@context"]), "@context must be an array");
+        assert(
+          document["@context"].includes("https://www.w3.org/ns/did/v1"),
+          "@context must include https://www.w3.org/ns/did/v1"
+        );
+        assertEqual(document.verificationMethod.length, 1, "verificationMethod length");
+        const method = document.verificationMethod[0];
+        assert(isConformantVerificationMethod(method, did), "verificationMethod rejected by the APW 1.2 5.1 shape check");
+        assert(document.assertionMethod.includes(method.id), "assertionMethod must reference the verification method");
+        assert(parseApwDidDocument(document) !== null, "parseApwDidDocument must accept the built document");
+        return `id=${document.id} method=${method.type}`;
+      },
+    },
+    {
+      id: "did-apw.build.hybrid",
+      kind: "positive",
+      title: "a hybrid document publishes the ML-DSA-65 method next to Ed25519",
+      run: () => {
+        const document = buildDidDocument(did, ctx.ed25519.publicKeyJwk);
+        const hybridMethod = {
+          id: `${did}#ml-dsa-65`,
+          type: "ML-DSA-65",
+          controller: did,
+          publicKeyBase64url: ctx.hybrid.mlDsa65.publicKeyB64u,
+          algorithm: PQC_HYBRID_ALG,
+        };
+        document.verificationMethod.push(hybridMethod);
+        assertEqual(document.verificationMethod.length, 2, "verificationMethod length");
+        for (const method of document.verificationMethod) {
+          assert(isConformantVerificationMethod(method, did), `non-conformant method: ${method?.type}`);
+        }
+        assert(parseApwDidDocument(document) !== null, "parseApwDidDocument must accept the hybrid document");
+        assert(
+          document.verificationMethod.some((method) => method.type === "ML-DSA-65"),
+          "hybrid document must expose the ML-DSA-65 verification method"
+        );
+        return `methods=${document.verificationMethod.map((m) => m.type).join("+")}`;
+      },
+    },
+    {
+      id: "did-apw.reject.no_verification_method",
+      kind: "negative",
+      title: "documents without a verification method are rejected",
+      run: () => {
+        const empty = { "@context": ["https://www.w3.org/ns/did/v1"], id: did, verificationMethod: [], assertionMethod: [] };
+        assertEqual(parseApwDidDocument(empty), null, "parseApwDidDocument(empty)");
+        assertEqual(parseApwDidDocument({ id: "did:web:portaless.example" }), null, "non did:apw id");
+        assertEqual(parseApwDidDocument(null), null, "null document");
+        return "3 malformed documents rejected";
+      },
+    },
+    {
+      id: "did-apw.reject.unsupported_method_type",
+      kind: "negative",
+      title: "a verification method with an unsupported key type is rejected",
+      run: () => {
+        const rsa = {
+          id: `${did}#key-1`,
+          type: "RsaVerificationKey2018",
+          controller: did,
+          publicKeyJwk: { kty: "RSA", n: "abc", e: "AQAB" },
+        };
+        assert(!isConformantVerificationMethod(rsa, did), "RSA method must be rejected");
+        const wrongController = {
+          id: `${did}#key-1`,
+          type: "Ed25519VerificationKey2020",
+          controller: "did:apw:attacker.example",
+          publicKeyJwk: ctx.ed25519.publicKeyJwk,
+        };
+        assert(!isConformantVerificationMethod(wrongController, did), "method with a foreign controller must be rejected");
+        const keyless = { id: `${did}#ml-dsa-65`, type: "ML-DSA-65", controller: did, publicKeyBase64url: "" };
+        assert(!isConformantVerificationMethod(keyless, did), "ML-DSA-65 method without a public key must be rejected");
+        return "RSA, foreign controller and keyless methods rejected";
+      },
+    },
+    {
+      id: "did-apw.reject.private_scalar",
+      kind: "negative",
+      title: "the private scalar never reaches a published document",
+      run: () => {
+        const privateScalar = ctx.ed25519.privateKeyJwk.d;
+        assert(typeof privateScalar === "string" && privateScalar.length > 0, "fixture private scalar missing");
+        const published = publicJwkMembers(ctx.ed25519.privateKeyJwk);
+        assertEqual(published.d, undefined, "publicJwkMembers must drop the private scalar");
+        assertEqual(published.x, ctx.ed25519.publicKeyJwk.x, "publicJwkMembers must keep x");
+        const document = buildDidDocument(did, published);
+        assert(
+          !JSON.stringify(document).includes(privateScalar),
+          "serialised DID document must not contain the private scalar"
+        );
+        return "publicJwkMembers keeps crv/kty/x and drops d";
+      },
+    },
+  ];
+}
+
+function lineageVectors(ctx) {
+  return [
+    {
+      id: "lineage.v1.initial",
+      kind: "positive",
+      title: "the first revision has version 1, a contentHash and no parent",
+      run: () => {
+        const v1 = ctx.lineageV1;
+        assertEqual(v1.version, 1, "v1 version");
+        assertEqual(v1.contentHash, ctx.hashV1, "v1 contentHash");
+        assertEqual(v1.parentApwc, undefined, "v1 parentApwc");
+        assertEqual(v1.previousHash, undefined, "v1 previousHash");
+        assert(v1.subjectDid.endsWith(":v1"), `v1 subjectDid must be versioned: ${v1.subjectDid}`);
+        assert(/^sha256:[0-9a-f]{64}$/.test(v1.contentHash), `contentHash must be sha256:<64 hex>: ${v1.contentHash}`);
+        return `v1 code=${v1.code} subject=${v1.subjectDid}`;
+      },
+    },
+    {
+      id: "lineage.v2.chained",
+      kind: "positive",
+      title: "v2 chains to v1 through parentApwc and previousHash",
+      run: () => {
+        const { lineageV1: v1, lineageV2: v2 } = ctx;
+        assertEqual(v2.version, 2, "v2 version");
+        assertEqual(v2.previousHash, v1.contentHash, "v2 previousHash");
+        assertEqual(v2.parentApwc, v1.code, "v2 parentApwc");
+        assertEqual(v2.contentHash, ctx.hashV2, "v2 contentHash");
+        assert(v2.code !== v1.code, "v2 code must differ from v1");
+        assert(v2.subjectDid.endsWith(":v2"), `v2 subjectDid must be versioned: ${v2.subjectDid}`);
+        return `v1 -> v2 (${v1.contentHash.slice(0, 15)}... -> ${v2.contentHash.slice(0, 15)}...)`;
+      },
+    },
+    {
+      id: "lineage.stable_content",
+      kind: "positive",
+      title: "re-evolving with unchanged content keeps the same revision",
+      run: async () => {
+        const again = await evolveApwcLineage(ctx.lineageV1, ctx.hashV1, ctx.lineageParams);
+        assertEqual(again.version, ctx.lineageV1.version, "version after unchanged content");
+        assertEqual(again.code, ctx.lineageV1.code, "code after unchanged content");
+        assertEqual(again.contentHash, ctx.lineageV1.contentHash, "contentHash after unchanged content");
+        return "no spurious version bump";
+      },
+    },
+    {
+      id: "lineage.reject.one_byte_tamper",
+      kind: "negative",
+      title: "a one-byte content change produces a different contentHash",
+      run: async () => {
+        const tampered = await computeContentHash(`${ctx.contentV1} `);
+        assert(tampered !== ctx.hashV1, "trailing space must change the contentHash");
+        const oneByte = await computeContentHash("v2 bodz");
+        assert(oneByte !== ctx.hashV2, "one-byte change must change the contentHash");
+        assert(/^sha256:[0-9a-f]{64}$/.test(oneByte), `tampered hash must stay well-formed: ${oneByte}`);
+        return "1-byte change detected";
+      },
+    },
+    {
+      id: "provenance.states.enum",
+      kind: "positive",
+      title: "declared provenance states match the published enum",
+      run: () => {
+        const expected = ["manual", "auto", "revisada", "organizacion", "comunidad"];
+        assertEqual([...PROVENANCE_STATES].join(","), expected.join(","), "provenance states");
+        return `states=${expected.join(",")}`;
+      },
+    },
+    {
+      id: "provenance.state.derivation",
+      kind: "positive",
+      title: "an eventless target derives the manual state with no attributed actors",
+      run: () => {
+        const state = deriveProvenanceState([]);
+        assertEqual(state.status, "manual", "status");
+        assertEqual(state.primaryDid, null, "primaryDid");
+        assertEqual(state.agentDid, null, "agentDid");
+        assertEqual(state.reviewerDid, null, "reviewerDid");
+        return "status=manual";
+      },
+    },
+    {
+      id: "provenance.reject.unknown_state",
+      kind: "negative",
+      title: "unknown provenance labels are not silently accepted",
+      run: () => {
+        for (const unknown of ["robot", "reviewed", "", "MANUAL"]) {
+          assert(!PROVENANCE_STATES.includes(unknown), `unknown provenance label accepted: ${JSON.stringify(unknown)}`);
+        }
+        return "4 unknown labels rejected";
+      },
+    },
+  ];
+}
+
+function hybridVectorVectors(ctx) {
+  const publicKey = ctx.hybrid.ed25519.publicKeyJwk;
+  const mlDsa65PublicKeyB64u = ctx.hybrid.mlDsa65.publicKeyB64u;
+  const base = {
+    domain: "apw-did",
+    payload: ctx.hybridPayload,
+    ed25519PublicKey: publicKey,
+    mlDsa65PublicKeyB64u,
+  };
+  return [
+    {
+      id: "hybrid.envelope.shape",
+      kind: "positive",
+      title: "signHybrid emits the ed25519+ml-dsa-65 envelope with both halves",
+      run: () => {
+        const envelope = ctx.hybridEnvelope;
+        assertEqual(envelope.alg, PQC_HYBRID_ALG, "alg");
+        assert(typeof envelope.ed25519 === "string" && envelope.ed25519.length > 0, "ed25519 half missing");
+        assert(typeof envelope.mlDsa65 === "string" && envelope.mlDsa65.length > 0, "mlDsa65 half missing");
+        return `alg=${envelope.alg}`;
+      },
+    },
+    {
+      id: "hybrid.verify.ok",
+      kind: "positive",
+      title: "a hybrid envelope with both valid halves verifies",
+      run: async () => {
+        const result = await verifyHybrid({ ...base, envelope: ctx.hybridEnvelope });
+        assertEqual(result.valid, true, "valid");
+        assertEqual(result.reason, "ok", "reason");
+        return "reason=ok";
+      },
+    },
+    {
+      id: "hybrid.reject.ed25519_half",
+      kind: "negative",
+      title: "a tampered Ed25519 half is rejected fail-closed",
+      run: async () => {
+        const envelope = { ...ctx.hybridEnvelope, ed25519: tamperMiddleChar(ctx.hybridEnvelope.ed25519, BASE64URL_ALPHABET) };
+        const result = await verifyHybrid({ ...base, envelope });
+        assertEqual(result.valid, false, "valid");
+        assertEqual(result.reason, "hybrid_ed25519_invalid", "reason");
+        return "reason=hybrid_ed25519_invalid";
+      },
+    },
+    {
+      id: "hybrid.reject.mldsa65_half",
+      kind: "negative",
+      title: "a tampered ML-DSA-65 half is rejected fail-closed",
+      run: async () => {
+        const envelope = { ...ctx.hybridEnvelope, mlDsa65: tamperMiddleChar(ctx.hybridEnvelope.mlDsa65, BASE64URL_ALPHABET) };
+        const result = await verifyHybrid({ ...base, envelope });
+        assertEqual(result.valid, false, "valid");
+        assertEqual(result.reason, "hybrid_ml_dsa65_invalid", "reason");
+        return "reason=hybrid_ml_dsa65_invalid";
+      },
+    },
+    {
+      id: "hybrid.reject.missing_half",
+      kind: "negative",
+      title: "a hybrid envelope missing one half is incomplete, never valid",
+      run: async () => {
+        const envelope = { alg: PQC_HYBRID_ALG, ed25519: ctx.hybridEnvelope.ed25519 };
+        const result = await verifyHybrid({ ...base, envelope });
+        assertEqual(result.valid, false, "valid");
+        assertEqual(result.reason, "hybrid_signature_incomplete", "reason");
+        return "reason=hybrid_signature_incomplete";
+      },
+    },
+    {
+      id: "hybrid.reject.downgrade",
+      kind: "negative",
+      title: "an Ed25519-only envelope cannot downgrade a hybrid-protected object",
+      run: async () => {
+        const lenient = await verifyHybrid({ ...base, envelope: ctx.legacyEnvelope });
+        assertEqual(lenient.valid, true, "legacy envelope with requirePqc=false");
+        assertEqual(lenient.reason, "ok", "legacy reason");
+        const strict = await verifyHybrid({ ...base, envelope: ctx.legacyEnvelope, requirePqc: true });
+        assertEqual(strict.valid, false, "legacy envelope with requirePqc=true");
+        assertEqual(strict.reason, "pqc_downgrade_rejected", "downgrade reason");
+        return "reason=pqc_downgrade_rejected";
+      },
+    },
+    {
+      id: "hybrid.reject.payload_one_byte",
+      kind: "negative",
+      title: "a one-byte payload change invalidates the whole envelope",
+      run: async () => {
+        const result = await verifyHybrid({ ...base, payload: "apw conformance payloaE", envelope: ctx.hybridEnvelope });
+        assertEqual(result.valid, false, "valid");
+        assert(result.reason !== "ok", `reason must not be ok, got ${result.reason}`);
+        return `reason=${result.reason}`;
+      },
+    },
+    {
+      id: "hybrid.reject.unknown_alg",
+      kind: "negative",
+      title: "an unknown envelope algorithm is rejected as an invalid envelope",
+      run: async () => {
+        const result = await verifyHybrid({ ...base, envelope: { alg: "rsa-sha256", signature: "deadbeef" } });
+        assertEqual(result.valid, false, "valid");
+        assertEqual(result.reason, "invalid_envelope", "reason");
+        return "reason=invalid_envelope";
+      },
+    },
+  ];
+}
+
+function slhVectors(ctx) {
+  const expected = {
+    subjectDid: SEAL_SUBJECT_DID,
+    contentHash: ctx.sealContentHash,
+    gusTimestamp: SEAL_GUS_TIMESTAMP,
+  };
+  return [
+    {
+      id: "slh.seal.shape",
+      kind: "positive",
+      title: "sealGusTimestamp emits a portaless-gus-seal/v1 SLH-DSA seal",
+      run: () => {
+        const seal = ctx.seal;
+        assertEqual(seal.schema, "portaless-gus-seal/v1", "schema");
+        assertEqual(seal.alg, "slh-dsa-sha2-128s", "alg");
+        assertEqual(seal.keyId, ctx.slh.keyId, "keyId");
+        assert(typeof seal.signature === "string" && seal.signature.length > 0, "signature missing");
+        assertEqual(seal.gusTimestamp, SEAL_GUS_TIMESTAMP, "sealed gusTimestamp");
+        assertEqual(seal.contentHash, ctx.sealContentHash, "sealed contentHash");
+        return `keyId=${seal.keyId} schema=${seal.schema}`;
+      },
+    },
+    {
+      id: "slh.verify.ok",
+      kind: "positive",
+      title: "a seal verifies against its exact expected binding",
+      run: async () => {
+        const result = await verifySlhTimestampSeal({
+          seal: ctx.seal,
+          publicKeyB64u: ctx.slh.publicKeyB64u,
+          expected,
+        });
+        assertEqual(result.valid, true, "valid");
+        assertEqual(result.reason, "ok", "reason");
+        return "reason=ok";
+      },
+    },
+    {
+      id: "slh.reject.gus_one_second",
+      kind: "negative",
+      title: "a one-second shift in gt-* invalidates the seal",
+      run: async () => {
+        const result = await verifySlhTimestampSeal({
+          seal: ctx.seal,
+          publicKeyB64u: ctx.slh.publicKeyB64u,
+          expected: { ...expected, gusTimestamp: "gt-2031-09-14-12-00-01.0" },
+        });
+        assertEqual(result.valid, false, "valid");
+        assertEqual(result.reason, "gus_timestamp_mismatch", "reason");
+        return "reason=gus_timestamp_mismatch";
+      },
+    },
+    {
+      id: "slh.reject.content_hash_one_byte",
+      kind: "negative",
+      title: "a one-byte contentHash change invalidates the seal",
+      run: async () => {
+        const tamperedHash = `${ctx.sealContentHash.slice(0, -1)}${ctx.sealContentHash.endsWith("0") ? "1" : "0"}`;
+        assert(tamperedHash !== ctx.sealContentHash, "tampered hash must differ");
+        const result = await verifySlhTimestampSeal({
+          seal: ctx.seal,
+          publicKeyB64u: ctx.slh.publicKeyB64u,
+          expected: { ...expected, contentHash: tamperedHash },
+        });
+        assertEqual(result.valid, false, "valid");
+        assertEqual(result.reason, "content_hash_mismatch", "reason");
+        return "reason=content_hash_mismatch";
+      },
+    },
+    {
+      id: "slh.reject.subject_mismatch",
+      kind: "negative",
+      title: "a seal cannot be replayed onto a different subject DID",
+      run: async () => {
+        const result = await verifySlhTimestampSeal({
+          seal: ctx.seal,
+          publicKeyB64u: ctx.slh.publicKeyB64u,
+          expected: { ...expected, subjectDid: "did:apw:attacker.example:publications:hello-world:v2" },
+        });
+        assertEqual(result.valid, false, "valid");
+        assertEqual(result.reason, "subject_mismatch", "reason");
+        return "reason=subject_mismatch";
+      },
+    },
+    {
+      id: "slh.reject.wrong_key",
+      kind: "negative",
+      title: "a seal does not verify under a foreign SLH-DSA key",
+      run: async () => {
+        const foreign = await generateSlhKeyPair("conformance-seal-foreign");
+        assert(foreign.publicKeyB64u !== ctx.slh.publicKeyB64u, "foreign key must differ");
+        const result = await verifySlhTimestampSeal({
+          seal: ctx.seal,
+          publicKeyB64u: foreign.publicKeyB64u,
+          expected,
+        });
+        assertEqual(result.valid, false, "valid");
+        assert(result.reason !== "ok", `reason must not be ok, got ${result.reason}`);
+        return `reason=${result.reason}`;
+      },
+    },
+    {
+      id: "slh.reject.invalid_seal_shape",
+      kind: "negative",
+      title: "seals with a wrong schema or algorithm are rejected before verifying",
+      run: async () => {
+        const wrongSchema = await verifySlhTimestampSeal({
+          seal: { ...ctx.seal, schema: "portaless-gus-seal/v0" },
+          publicKeyB64u: ctx.slh.publicKeyB64u,
+          expected,
+        });
+        assertEqual(wrongSchema.valid, false, "wrong schema valid");
+        assertEqual(wrongSchema.reason, "invalid_seal", "wrong schema reason");
+        const wrongAlg = await verifySlhTimestampSeal({
+          seal: { ...ctx.seal, alg: "slh-dsa-sha2-256s" },
+          publicKeyB64u: ctx.slh.publicKeyB64u,
+          expected,
+        });
+        assertEqual(wrongAlg.valid, false, "wrong alg valid");
+        assertEqual(wrongAlg.reason, "invalid_seal", "wrong alg reason");
+        return "reason=invalid_seal";
+      },
+    },
+    {
+      id: "slh.reject.seal_malformed_gus",
+      kind: "negative",
+      title: "sealing a malformed gt-* throws instead of producing a seal",
+      run: async () => {
+        let threw = false;
+        try {
+          await sealGusTimestamp({
+            subjectDid: SEAL_SUBJECT_DID,
+            contentHash: ctx.sealContentHash,
+            gusTimestamp: "gt-2031-09-14-12-00-00",
+            utcTimestamp: "2026-11-25T12:00:00.000Z",
+            version: 2,
+            keyId: ctx.slh.keyId,
+            secretKeyB64u: ctx.slh.secretKeyB64u,
+          });
+        } catch (err) {
+          threw = true;
+          assert(/Invalid canonical GUS timestamp/.test(String(err?.message)), `unexpected error: ${err?.message}`);
+        }
+        assert(threw, "sealGusTimestamp must refuse a malformed gt-* timestamp");
+        return "sealGusTimestamp threw";
+      },
+    },
+  ];
+}
+
+// ------------------------------------------------------------------- runner
+
+function collectVectors(ctx) {
+  return [
+    ...apwcVectors(ctx).map((vector) => ({ ...vector, area: "apwc-1.0" })),
+    ...gusVectors().map((vector) => ({ ...vector, area: "gus-gt" })),
+    ...didApwVectors(ctx).map((vector) => ({ ...vector, area: "did-apw" })),
+    ...lineageVectors(ctx).map((vector) => ({ ...vector, area: "lineage-provenance" })),
+    ...hybridVectorVectors(ctx).map((vector) => ({ ...vector, area: "hybrid-signatures" })),
+    ...slhVectors(ctx).map((vector) => ({ ...vector, area: "slh-dsa-seals" })),
+  ];
+}
+
+/**
+ * Runs every vector and returns the audit report:
+ *   { suite, version, generatedAt, passed, failed, total, ok, vectors: [...] }
+ *
+ * @param {{ areas?: string[] }} [options] optional area filter
+ */
+export async function runConformance(options = {}) {
+  const areas = Array.isArray(options.areas) && options.areas.length > 0 ? options.areas : null;
+  if (areas) {
+    for (const area of areas) {
+      assert(
+        CONFORMANCE_AREAS.some((entry) => entry.id === area),
+        `Unknown conformance area "${area}". Known areas: ${CONFORMANCE_AREAS.map((entry) => entry.id).join(", ")}`
+      );
+    }
+  }
+
+  const ctx = await buildFixture();
+  const vectors = collectVectors(ctx).filter((vector) => !areas || areas.includes(vector.area));
+
+  const results = [];
+  for (const vector of vectors) {
+    let status = "pass";
+    let detail = "";
+    try {
+      detail = (await vector.run()) ?? "";
+    } catch (err) {
+      status = "fail";
+      detail = err instanceof Error ? err.message : String(err);
+    }
+    results.push({
+      id: vector.id,
+      area: vector.area,
+      kind: vector.kind,
+      title: vector.title,
+      status,
+      ...(detail ? { detail } : {}),
+    });
+  }
+
+  const passed = results.filter((result) => result.status === "pass").length;
+  const failed = results.length - passed;
+
+  return {
+    suite: SUITE_ID,
+    version: SUITE_VERSION,
+    generatedAt: new Date().toISOString(),
+    passed,
+    failed,
+    total: results.length,
+    ok: failed === 0,
+    vectors: results,
+  };
+}
+
+/** Human-readable, grep-friendly report (PASS/FAIL per vector). */
+export function formatReport(report) {
+  const lines = [
+    `APW / APWC conformance suite ${report.suite} v${report.version}`,
+    `generated at ${report.generatedAt}`,
+    "",
+  ];
+  for (const area of CONFORMANCE_AREAS) {
+    const areaVectors = report.vectors.filter((vector) => vector.area === area.id);
+    if (areaVectors.length === 0) continue;
+    lines.push(`[${area.id}] ${area.title}`);
+    for (const vector of areaVectors) {
+      const label = vector.status === "pass" ? "PASS" : "FAIL";
+      lines.push(`  ${label}  ${vector.id}  ${vector.title}`);
+      if (vector.detail) lines.push(`        ${vector.detail}`);
+    }
+    lines.push("");
+  }
+  lines.push(`Summary: ${report.passed} passed, ${report.failed} failed, ${report.total} total`);
+  lines.push(`Result: ${report.ok ? "PASS" : "FAIL"}`);
+  return lines.join("\n");
+}
+
+// ---------------------------------------------------------------------- cli
+
+const USAGE = `APW / APWC conformance suite ${SUITE_ID} v${SUITE_VERSION}
+
+Usage: npm run conformance:apw [-- <options>]
+
+Options:
+  --json            print the machine-readable report on stdout
+  --area <id>       run only the given area (repeatable)
+  --list            list the conformance areas and exit
+  --help            show this help
+
+Areas:
+${CONFORMANCE_AREAS.map((area) => `  ${area.id.padEnd(20)} ${area.title}`).join("\n")}
+`;
+
+function parseArgs(argv) {
+  const parsed = { json: false, list: false, help: false, areas: [] };
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--json") parsed.json = true;
+    else if (arg === "--list") parsed.list = true;
+    else if (arg === "--help" || arg === "-h") parsed.help = true;
+    else if (arg === "--area") {
+      const value = argv[index + 1];
+      if (!value || value.startsWith("--")) throw new Error("--area requires an area id");
+      parsed.areas.push(value);
+      index += 1;
+    } else if (arg.startsWith("--area=")) {
+      parsed.areas.push(arg.slice("--area=".length));
+    } else {
+      throw new Error(`Unknown option: ${arg}`);
+    }
+  }
+  return parsed;
+}
+
+async function main(argv = process.argv.slice(2)) {
+  let args;
+  try {
+    args = parseArgs(argv);
+  } catch (err) {
+    process.stderr.write(`${err.message}\n\n${USAGE}`);
+    process.exitCode = 2;
+    return;
+  }
+  if (args.help) {
+    process.stdout.write(USAGE);
+    process.exitCode = 0;
+    return;
+  }
+  if (args.list) {
+    for (const area of CONFORMANCE_AREAS) process.stdout.write(`${area.id}\t${area.title}\n`);
+    process.exitCode = 0;
+    return;
+  }
+
+  let report;
+  try {
+    report = await runConformance({ areas: args.areas });
+  } catch (err) {
+    process.stderr.write(`conformance suite failed to run: ${err?.message ?? err}\n`);
+    process.exitCode = 1;
+    return;
+  }
+
+  if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  else process.stdout.write(`${formatReport(report)}\n`);
+
+  process.exitCode = report.ok ? 0 : 1;
+}
+
+const invokedDirectly =
+  typeof process.argv[1] === "string" && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+if (invokedDirectly) {
+  await main();
+}

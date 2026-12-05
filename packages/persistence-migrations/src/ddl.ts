@@ -375,3 +375,40 @@ export const TOTP_BACKUP_CODES_USER_INDEX_DDL =
 
 
 
+
+/**
+ * v0.12.0: seguidores ActivityPub del nodo. `actor_uri` es la clave: un actor
+ * remoto aparece una sola vez y su `status` pasa de 'pending' a 'accepted'
+ * cuando el Accept sale, o a 'revoked' cuando llega el Undo. Espeja
+ * schema-additions/activitypub-inbox.sql.
+ */
+export const AP_FOLLOWERS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS ap_followers (" +
+  "actor_uri TEXT PRIMARY KEY, " +
+  "inbox_uri TEXT NOT NULL, " +
+  "shared_inbox_uri TEXT, " +
+  "follow_activity_id TEXT, " +
+  "status TEXT NOT NULL DEFAULT 'pending', " +
+  "created_at TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL)";
+
+export const AP_FOLLOWERS_STATUS_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_ap_followers_status ON ap_followers(status, updated_at DESC)";
+
+/**
+ * v0.12.0: actividades entrantes ya procesadas. La clave es `activity_id`, lo
+ * que da idempotencia ante replays. `deleted_at` marca el tombstone de un
+ * Delete sin liberar el id original (un replay del Create no lo resucita).
+ */
+export const AP_INBOX_ACTIVITIES_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS ap_inbox_activities (" +
+  "activity_id TEXT PRIMARY KEY, " +
+  "actor_uri TEXT NOT NULL, " +
+  "activity_type TEXT NOT NULL, " +
+  "object_id TEXT, " +
+  "payload_json TEXT NOT NULL, " +
+  "received_at TEXT NOT NULL, " +
+  "deleted_at TEXT)";
+
+export const AP_INBOX_ACTIVITIES_ACTOR_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_ap_inbox_activities_actor ON ap_inbox_activities(actor_uri, received_at DESC)";

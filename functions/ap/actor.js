@@ -48,6 +48,10 @@ export async function onRequestGet(context) {
   const actor = buildActorDocument({
     actorUrl: `${origin}/ap/actor`,
     outboxUrl: `${origin}/ap/outbox`,
+    // v0.12.0: el inbox real (POST /ap/inbox) y el sharedInbox que las
+    // instancias remotas usan para agrupar entregas.
+    inboxUrl: `${origin}/ap/inbox`,
+    sharedInboxUrl: `${origin}/ap/inbox`,
     handle,
     name: siteName,
     summary: siteDescription,

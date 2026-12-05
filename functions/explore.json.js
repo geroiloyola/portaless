@@ -10,6 +10,8 @@ import { ROUTES } from "../src/lib/routes.ts";
 import { computeExploreRanking, normalizeExploreKey } from "./_shared/explore-ranking.js";
 import { computeCertification, certificationSummary, targetSubVariants } from "@portaless/trust-storage-adapters/certification-core";
 import { withSecurityHeaders } from "./_shared/security-headers.js";
+import { publicOriginFromEnv } from "./_shared/public-origin.js";
+import { paginateExplorePayload, readExplorePageParams } from "../src/lib/explore-pagination.ts";
 import { readProvenancePolicy, readPublicationProvenance } from "./_shared/provenance-policy.js";
 import { readNodeTrust } from "./_shared/node-certificates.js";
 
@@ -252,14 +254,29 @@ export async function buildExploreRankingPayload(env = {}, nowMs = Date.now()) {
 }
 
 export async function onRequestGet(context) {
-  const url = new URL(context?.request?.url ?? "http://localhost/explore.json");
+  const env = context?.env || {};
+  const url = new URL(context?.request?.url ?? "https://example.invalid/explore.json");
   const sort = url.searchParams.get("sort");
-  const payload = await buildExploreRankingPayload(context?.env || {});
+
+  const payload = await buildExploreRankingPayload(env);
   if (sort === "trusted" || sort === "best") {
     payload.sort = "trusted";
     payload.order = payload.trustedOrder ?? [];
   }
-  const response = new Response(JSON.stringify(payload), {
+
+  // v0.12.0: paginacion acotada. `page`/`limit` se recortan al cap duro
+  // (EXPLORE_PAGE_SIZE) de forma fail-closed: limit=999999 se sirve como 100 y
+  // page fuera de rango como la ultima pagina con hasNext=false. La forma del
+  // payload no cambia: items/trustedOrder/order siguen arriba y solo se anade
+  // `pagination`. Nunca entran borradores, publishAt futuros ni author_id
+  // porque el filtrado ocurre antes, en collectExcludedKeys().
+  const { page, pageSize } = readExplorePageParams(url.searchParams);
+  const origin = (publicOriginFromEnv(env, context?.request) || url.origin).replace(/\/+$/, "");
+  const paginated = paginateExplorePayload(payload, { page, pageSize }, (nextPage) => {
+    return `${origin}/explore.json?page=${nextPage}&limit=${pageSize}`;
+  });
+
+  const response = new Response(JSON.stringify(paginated), {
     status: 200,
     headers: {
       "content-type": "application/json; charset=utf-8",

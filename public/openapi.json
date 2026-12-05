@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Portaless API",
-    "version": "0.11.0",
+    "version": "0.12.0",
     "summary": "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks y sesiones.",
     "license": {
       "name": "AGPL-3.0-or-later",
@@ -110,6 +110,113 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DidDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ap/inbox": {
+      "post": {
+        "tags": [
+          "public"
+        ],
+        "operationId": "receiveActivityPubActivity",
+        "summary": "Inbox ActivityPub firmado (Follow, Undo, Create, Delete)",
+        "description": "Requiere HTTP Signature valida (RSA-SHA256 o Ed25519) con (request-target), host, date y digest firmados, Digest SHA-256 del cuerpo exacto, Date dentro de +/- 300 s y keyId resoluble por https. Cuerpo maximo 64 KB. Idempotente por activity.id.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/activity+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityPubActivity"
+              }
+            },
+            "application/ld+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivityPubActivity"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Actividad aceptada (o replay idempotente)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Actividad o cuerpo invalido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Firma HTTP ausente o invalida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El actor no es el dueño de la clave o del objeto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Cuerpo mayor a 64 KB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no es ActivityPub",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tipo de actividad no soportado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1319,6 +1426,61 @@
           },
           "hasMore": {
             "type": "boolean"
+          }
+        }
+      },
+      "ActivityPubActivity": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "actor"
+        ],
+        "properties": {
+          "@context": {},
+          "id": {
+            "type": "string",
+            "format": "uri"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Follow",
+              "Undo",
+              "Create",
+              "Delete"
+            ]
+          },
+          "actor": {
+            "type": "string",
+            "format": "uri"
+          },
+          "object": {}
+        }
+      },
+      "ActivityAccepted": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "follower": {
+            "type": "string"
+          },
+          "revoked": {
+            "type": "boolean"
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "object": {
+            "type": "string"
           }
         }
       },

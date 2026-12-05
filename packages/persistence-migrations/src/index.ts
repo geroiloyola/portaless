@@ -19,6 +19,7 @@
 // Modulo PURO (sin I/O, sin SQLite): lo importan el runner, el doctor y los
 // tests, y tambien `functions/` y `server/`.
 
+import { AP_FOLLOWERS_STATUS_INDEX_DDL, AP_FOLLOWERS_TABLE_DDL, AP_INBOX_ACTIVITIES_ACTOR_INDEX_DDL, AP_INBOX_ACTIVITIES_TABLE_DDL } from "./ddl";
 import { API_KEYS_PREFIX_INDEX_DDL, API_KEYS_TABLE_DDL, TOTP_BACKUP_CODES_TABLE_DDL, TOTP_BACKUP_CODES_USER_INDEX_DDL, WEBHOOKS_ENABLED_INDEX_DDL, WEBHOOKS_TABLE_DDL, WEBHOOK_DELIVERIES_TABLE_DDL, WEBHOOK_DELIVERIES_WEBHOOK_INDEX_DDL, ACTORS_TABLE_DDL, CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, FEDERATED_ITEMS_PUBLISHED_INDEX_DDL, FEDERATED_ITEMS_TABLE_DDL, FEDERATED_PEERS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL, NEWSLETTER_DELIVERIES_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_CONFIRM_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_STATUS_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_UNSUB_INDEX_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PROVENANCE_EVENTS_HASH_INDEX_DDL, PROVENANCE_EVENTS_NO_DELETE_DDL, PROVENANCE_EVENTS_NO_UPDATE_DDL, PROVENANCE_EVENTS_TABLE_DDL, PROVENANCE_EVENTS_TARGET_INDEX_DDL, PUBLIC_RATE_LIMITS_TABLE_DDL, PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL, SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL, SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL, VOTER_REPUTATION_TABLE_DDL, VOTER_REPUTATION_WEIGHT_INDEX_DDL, WEBMENTIONS_TABLE_DDL, WEBMENTIONS_TARGET_STATUS_INDEX_DDL } from "./ddl";
 
 export interface Migration {
@@ -514,6 +515,39 @@ export const MIGRATIONS: readonly Migration[] = [
       totp_backup_codes: ["id", "user_id", "code_hash", "used_at", "created_at"],
     },
   },
+  {
+    // v0.12.0 Fase 2: inbox ActivityPub real -- seguidores del nodo y
+    // actividades entrantes ya procesadas (idempotencia por activity_id y
+    // tombstones de Delete).
+    version: 26,
+    name: "activitypub_inbox",
+    statements: [
+      AP_FOLLOWERS_TABLE_DDL,
+      AP_FOLLOWERS_STATUS_INDEX_DDL,
+      AP_INBOX_ACTIVITIES_TABLE_DDL,
+      AP_INBOX_ACTIVITIES_ACTOR_INDEX_DDL,
+    ],
+    createsTables: {
+      ap_followers: [
+        "actor_uri",
+        "inbox_uri",
+        "shared_inbox_uri",
+        "follow_activity_id",
+        "status",
+        "created_at",
+        "updated_at",
+      ],
+      ap_inbox_activities: [
+        "activity_id",
+        "actor_uri",
+        "activity_type",
+        "object_id",
+        "payload_json",
+        "received_at",
+        "deleted_at",
+      ],
+    },
+  },
 ];
 
 /**
@@ -577,6 +611,8 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   webhook_deliveries: ["id", "webhook_id", "event", "status_code", "attempts", "delivered_at", "error_code", "created_at"],
   api_keys: ["id", "name", "key_prefix", "key_hash", "scopes_json", "created_by", "created_at", "last_used_at", "expires_at", "revoked_at"],
   totp_backup_codes: ["id", "user_id", "code_hash", "used_at", "created_at"],
+  ap_followers: ["actor_uri", "inbox_uri", "shared_inbox_uri", "follow_activity_id", "status", "created_at", "updated_at"],
+  ap_inbox_activities: ["activity_id", "actor_uri", "activity_type", "object_id", "payload_json", "received_at", "deleted_at"],
 };
 
 export const BASELINE_REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {

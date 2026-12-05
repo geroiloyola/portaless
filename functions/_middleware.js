@@ -325,7 +325,10 @@ async function handleRequest(context) {
     sitePath === "/ap/actor" ||
     sitePath === "/ap/outbox" ||
     sitePath === "/ap/actor.json" ||
-    sitePath === "/ap/outbox.json"
+    sitePath === "/ap/outbox.json" ||
+    // v0.12.0: el inbox ActivityPub se autentica con HTTP Signatures y su
+    // propio rate limit persistente; la capa de agentes IA no aplica.
+    sitePath === "/ap/inbox"
   ) {
     return next();
   }

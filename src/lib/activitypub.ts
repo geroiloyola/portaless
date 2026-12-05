@@ -41,6 +41,14 @@ export interface WebFingerInput {
 export interface ActorDocumentInput {
   actorUrl: string;
   outboxUrl: string;
+  /**
+   * v0.12.0: inbox ActivityPub del nodo (POST /ap/inbox). Solo se declara en
+   * Modo Nodo / Cloudflare, donde existe el endpoint; un build estatico no
+   * tiene inbox y por eso no lo anuncia en lugar de publicar una URL muerta.
+   */
+  inboxUrl?: string;
+  /** sharedInbox para instancias que agrupan entregas (opcional). */
+  sharedInboxUrl?: string;
   handle: string;
   name?: string;
   summary?: string;
@@ -257,6 +265,12 @@ export function buildActorDocument(input: ActorDocumentInput) {
 
   if (alsoKnownAs.length > 0) {
     doc.alsoKnownAs = alsoKnownAs;
+  }
+
+  if (input.inboxUrl) {
+    doc.inbox = input.inboxUrl;
+    const sharedInbox = input.sharedInboxUrl || input.inboxUrl;
+    doc.endpoints = { sharedInbox };
   }
 
   if (input.iconUrl && /^https?:\/\//i.test(input.iconUrl)) {
