@@ -20,10 +20,19 @@ export interface FederationFeedItem {
   publishedAt: string;
 }
 
+export interface FederationFeedPqcSignature {
+  /** Suite hibrida declarada: exige verificacion de AMBAS firmas. */
+  alg: "ed25519+ml-dsa-65";
+  /** Firma ML-DSA-65 sobre el payload canonico sin `signature` (base64url). */
+  mlDsa65: string;
+}
+
 export interface FederationFeedSignature {
   alg: "Ed25519";
   publicKey: string;
   value: string;
+  /** v0.9.0: mitad PQC del sobre hibrido (opcional, fail-closed al verificar). */
+  pqc?: FederationFeedPqcSignature;
 }
 
 export interface FederationFeedBody {

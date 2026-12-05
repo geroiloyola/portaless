@@ -166,6 +166,56 @@ export async function loadTarballBytes(tarballRef, { fetchImpl = fetch, maxBytes
   return buf;
 }
 
+/** Decodifica una semilla FIPS 204 de 32 bytes (base64/base64url/hex). */
+function decodeSeed(rawSeed) {
+  const raw = String(rawSeed ?? "").trim();
+  if (!raw) throw new Error("PORTALESS_PQC_ML_DSA_SEED is empty");
+  let seed = null;
+  try {
+    const b64 = raw.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (raw.length % 4)) % 4);
+    seed = Buffer.from(b64, "base64");
+  } catch {
+    seed = null;
+  }
+  if ((!seed || seed.length !== 32) && /^[0-9a-fA-F]{64}$/.test(raw)) {
+    seed = Buffer.from(raw, "hex");
+  }
+  if (!seed || seed.length !== 32) {
+    throw new Error("PORTALESS_PQC_ML_DSA_SEED must be a 32-byte seed (base64/base64url/hex)");
+  }
+  return new Uint8Array(seed);
+}
+
+/** Lazy @noble ML-DSA-65 (solo cuando se pide firma hibrida). */
+/**
+ * Carga perezosa del adaptador ML-DSA-65 (scripts/pqc-ml-dsa-impl.mjs).
+ * Este script es zero-deps (arranca en checkouts sin node_modules): el
+ * adaptador solo se importa cuando se pide firma/verificación híbrida.
+ * PORTALESS_PQC_ML_DSA_IMPL permite apuntar a un adaptador alternativo.
+ */
+async function loadPqcImpl() {
+  const href = process.env.PORTALESS_PQC_ML_DSA_IMPL
+    ? process.env.PORTALESS_PQC_ML_DSA_IMPL
+    : new URL("./pqc-ml-dsa-impl.mjs", import.meta.url).href;
+  try {
+    return await import(href);
+  } catch {
+    throw new Error(
+      "Hybrid signing requires scripts/pqc-ml-dsa-impl.mjs and @noble/post-quantum (npm ci). The release workflow without dependencies signs Ed25519-only; leave PORTALESS_PQC_ML_DSA_SEED unset there."
+    );
+  }
+}
+
+/**
+ * Construye el verificador ML-DSA-65 inyectado en el core zero-deps
+ * (verifyReleaseManifestSignature) cuando un manifest declara sobre híbrido.
+ */
+export async function buildMlDsa65Verifier() {
+  const impl = await loadPqcImpl();
+  return async (payloadBytes, mlDsa65B64u, mlDsa65PublicKeyB64u) =>
+    impl.verifyMlDsa65B64u(payloadBytes, mlDsa65B64u, mlDsa65PublicKeyB64u);
+}
+
 /**
  * Builds and signs a release-manifest.json for a tag + tarball.
  * Self-verifies the signature and the tarball integrity before returning.
@@ -178,6 +228,8 @@ export async function signReleaseManifest({
   publishedAt,
   signingKey,
   fetchImpl = fetch,
+  /** v0.9.0: semilla ML-DSA-65 (32 bytes, b64/b64u/hex) para firma hibrida opcional. */
+  pqcSeed = null,
 }) {
   if (!tag || !/^[vV]?\d+\.\d+\.\d+(-[a-zA-Z0-9.-]+)?$/.test(tag)) {
     throw new Error(`Invalid release tag: ${tag}`);
@@ -200,7 +252,30 @@ export async function signReleaseManifest({
   const payload = new TextEncoder().encode(canonicalReleaseManifestPayload(manifest));
   manifest.signature = encodeBase64Url(signingKey.signBytes(payload));
 
-  const selfCheck = await verifyReleaseManifestSignature(manifest, [signingKey.did]);
+  // v0.9.0 PQC (opcional): sobre hibrido Ed25519 + ML-DSA-65 cuando el
+  // operador configura PORTALESS_PQC_ML_DSA_SEED (semilla FIPS 204 de 32
+  // bytes en base64/base64url/hex). La mitad ML-DSA firma el MISMO canonico
+  // (que excluye el propio valor mlDsa65). Sin semilla el manifest sale
+  // Ed25519-only, igual que siempre (retrocompatible).
+  const pqcSeedRaw = pqcSeed;
+  if (pqcSeedRaw) {
+    const impl = await loadPqcImpl();
+    const seed = decodeSeed(pqcSeedRaw);
+    const { publicKey, secretKey } = impl.keygenMlDsa65(seed);
+    manifest.pqc = {
+      alg: "ed25519+ml-dsa-65",
+      mlDsa65PublicKey: encodeBase64Url(publicKey),
+    };
+    const pqcPayload = new TextEncoder().encode(canonicalReleaseManifestPayload(manifest));
+    manifest.pqc.mlDsa65 = encodeBase64Url(impl.signMlDsa65(pqcPayload, secretKey));
+    // La mitad Ed25519 se re-firma sobre el canonico final (que ya incluye
+    // pqc.alg + pqc.mlDsa65PublicKey).
+    manifest.signature = encodeBase64Url(signingKey.signBytes(pqcPayload));
+  }
+
+  const selfCheck = await verifyReleaseManifestSignature(manifest, [signingKey.did], {
+    verifyMlDsa65: manifest.pqc ? await buildMlDsa65Verifier() : undefined,
+  });
   if (!selfCheck.valid) {
     throw new Error(`Self-verification of the generated signature failed: ${selfCheck.reason}`);
   }
@@ -231,7 +306,9 @@ export async function verifyReleaseManifestFile({
   if (!shape.valid) {
     return { valid: false, reason: `shape:${shape.reasons.join(",")}` };
   }
-  const sig = await verifyReleaseManifestSignature(manifest, trustedDids);
+  const sig = await verifyReleaseManifestSignature(manifest, trustedDids, {
+    verifyMlDsa65: manifest.pqc ? await buildMlDsa65Verifier() : undefined,
+  });
   if (!sig.valid) {
     return { valid: false, reason: `signature:${sig.reason}`, signerDid: sig.signerDid };
   }
@@ -306,6 +383,9 @@ export async function runSignReleaseCli(argv, deps = {}) {
       version: opts.version,
       signingKey,
       fetchImpl,
+      pqcSeed: typeof env?.PORTALESS_PQC_ML_DSA_SEED === "string" && env.PORTALESS_PQC_ML_DSA_SEED.trim()
+        ? env.PORTALESS_PQC_ML_DSA_SEED
+        : null,
     });
     const outPath = path.resolve(opts.out);
     fs.writeFileSync(outPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");

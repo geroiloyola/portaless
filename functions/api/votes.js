@@ -2,18 +2,86 @@
 //   GET  /api/votes?target=/ruta/ -> { target, upvotes, downvotes, score }
 //   POST /api/votes               -> verifies Ed25519 did:key signature, anti-replay jti,
 //                                    target visibility, and upserts vote (+1 / -1 / 0).
+//   v0.9.0 PQC: el cuerpo puede declarar un sobre hibrido
+//   body.pqc = { alg: "ed25519+ml-dsa-65", ed25519, mlDsa65, mlDsa65PublicKey }
+//   sobre el MISMO mensaje canonico del voto (dominio apw-vote). Fail-closed:
+//   si el sobre declara hibrido, AMBAS firmas deben verificar; sin sobre pqc
+//   el voto Ed25519 clasico sigue verificando igual (retrocompatible).
 
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
-import { normalizeVoteTargetKey, verifySignedContentVote } from "../../src/lib/did-vote.ts";
+import {
+  base58Decode,
+  canonicalVoteMessage,
+  normalizeVoteTargetKey,
+  verifySignedContentVote,
+} from "../../src/lib/did-vote.ts";
 import { isPublicationLive } from "../../src/lib/publications.ts";
 import { createContentVotesStore } from "../_shared/content-votes-store.js";
 import { checkPublicRateLimit, resetPublicRateLimitFallbackForTests } from "../_shared/public-rate-limit-store.js";
+import { verifyHybrid } from "../_shared/pqc-hybrid.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
 
-const MAX_VOTE_BODY_BYTES = 4 * 1024;
+// 16 KiB: los votos legados caben holgado en 4 KiB, pero el sobre PQC hibrido
+// (Ed25519 + ML-DSA-65) anade ~7 KB (firma mlDsa65 ~4.4 KB b64u + clave
+// publica ~2.6 KB b64u). El limite sigue siendo un tope anti-DoS duro.
+const MAX_VOTE_BODY_BYTES = 16 * 1024;
 const VOTE_RATE_WINDOW_MS = 15 * 60 * 1000;
 const VOTE_RATE_BUCKET = "votes";
+
+/** Clave publica Ed25519 (b64u) embebida en el did:key del votante. */
+function ed25519PublicKeyB64uFromDidKey(voterDid) {
+  if (typeof voterDid !== "string" || !voterDid.startsWith("did:key:z")) return null;
+  try {
+    const raw = base58Decode(voterDid.slice("did:key:z".length));
+    if (!raw || raw.length !== 34 || raw[0] !== 0xed || raw[1] !== 0x01) return null;
+    let binary = "";
+    for (const b of raw.slice(2)) binary += String.fromCharCode(b);
+    return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Verifica el sobre PQC hibrido del voto (fail-closed). Devuelve
+ * { ok, hybridAlg, mlDsa65Signature, error } — sin sobre pqc es un voto
+ * legado Ed25519 y pasa sin cambios.
+ */
+async function verifyVotePqcEnvelope(body, vote) {
+  const pqc = body?.pqc;
+  if (pqc === undefined || pqc === null) {
+    return { ok: true, hybridAlg: null, mlDsa65Signature: null };
+  }
+  if (!pqc || typeof pqc !== "object") {
+    return { ok: false, error: "invalid_pqc_envelope" };
+  }
+  const message = canonicalVoteMessage({
+    targetKey: vote.targetKey,
+    vote: vote.vote,
+    voterDid: vote.voterDid,
+    issuedAt: vote.issuedAt,
+    jti: vote.jti,
+  });
+  const result = await verifyHybrid({
+    domain: "apw-vote",
+    payload: message,
+    envelope: pqc,
+    ed25519PublicKey: ed25519PublicKeyB64uFromDidKey(vote.voterDid),
+    mlDsa65PublicKeyB64u: typeof pqc.mlDsa65PublicKey === "string" ? pqc.mlDsa65PublicKey : null,
+  });
+  if (!result.valid) {
+    return { ok: false, error: `pqc_${result.reason}` };
+  }
+  if (result.reason !== "ok") {
+    return { ok: false, error: `pqc_${result.reason}` };
+  }
+  return {
+    ok: true,
+    hybridAlg: pqc.alg,
+    mlDsa65Signature: typeof pqc.mlDsa65 === "string" ? pqc.mlDsa65 : null,
+  };
+}
 
 // El limitador vive en D1/SQLite (public_rate_limits): los contadores se
 // comparten entre isolates. Sin storage configurado degrada a un limitador
@@ -154,7 +222,7 @@ export async function onRequestPost(context) {
     body = JSON.parse(raw);
   } catch (err) {
     if (err instanceof RequestBodyTooLargeError) {
-      return json({ error: "request_too_large", message: "El payload supera el límite de 4 KiB." }, 413);
+      return json({ error: "request_too_large", message: "El payload supera el límite de 16 KiB." }, 413);
     }
     return json({ error: "invalid_json_body", message: "JSON inválido." }, 400);
   }
@@ -162,6 +230,19 @@ export async function onRequestPost(context) {
   const check = await verifySignedContentVote(body);
   if (!check.valid) {
     return json({ error: check.error, message: check.message }, check.status);
+  }
+
+  // v0.9.0: sobre PQC hibrido opcional (Ed25519 + ML-DSA-65, fail-closed).
+  const pqcCheck = await verifyVotePqcEnvelope(body, check.value);
+  if (!pqcCheck.ok) {
+    return json(
+      {
+        error: pqcCheck.error,
+        message:
+          "El sobre PQC del voto es inválido o incompleto: una firma híbrida declarada exige ambas mitades válidas.",
+      },
+      401
+    );
   }
 
   const store = await createContentVotesStore(env);
@@ -176,7 +257,11 @@ export async function onRequestPost(context) {
     if (await isTargetHiddenInDb(store, check.value.targetKey)) {
       return json({ error: "not_found", message: "No se puede votar contenido privado o no publicado." }, 404);
     }
-    const res = await store.upsertContentVote(check.value);
+    const res = await store.upsertContentVote({
+      ...check.value,
+      hybridAlg: pqcCheck.hybridAlg,
+      mlDsa65Signature: pqcCheck.mlDsa65Signature,
+    });
     if (!res.ok) {
       return json({ error: res.error, message: res.message }, res.status);
     }

@@ -11,7 +11,9 @@ CREATE TABLE IF NOT EXISTS federated_peers (
   last_synced_at TEXT,
   last_error TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  pqc_alg TEXT,
+  ml_dsa65_public_key TEXT
 );
 
 CREATE TABLE IF NOT EXISTS federated_items (

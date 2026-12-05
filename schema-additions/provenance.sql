@@ -30,7 +30,10 @@ CREATE TABLE IF NOT EXISTS provenance_events (
   event_hash TEXT NOT NULL,
   signature TEXT NOT NULL,
   metadata_json TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  hybrid_alg TEXT,
+  hybrid_signature TEXT,
+  slh_seal TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_provenance_events_target

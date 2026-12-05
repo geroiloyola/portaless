@@ -10,6 +10,7 @@ import {
   signFederationFeed,
 } from "../../src/lib/content-federation.ts";
 import { isPublicationLive } from "../../src/lib/publications.ts";
+import { signFederationFeedHybrid } from "../_shared/federation-pqc.js";
 import { createPublicationsStore } from "../_shared/publications-store.js";
 import { publicOriginFromEnv } from "../_shared/public-origin.js";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
@@ -81,7 +82,16 @@ export async function onRequestGet(context) {
 
   const finalFeed =
     signingKey && publicKeyB64
-      ? await signFederationFeed(feedBody, signingKey, publicKeyB64)
+      ? env.PORTALESS_PQC_ML_DSA_SECRET_KEY
+        ? // v0.9.0: sobre hibrido Ed25519 + ML-DSA-65 cuando el operador
+          // configuro la clave PQC del nodo (PORTALESS_PQC_ML_DSA_SECRET_KEY).
+          await signFederationFeedHybrid({
+            feedBody,
+            ed25519PrivateKeyJwk: signingKey,
+            publicKeyB64,
+            mlDsa65SecretKeyB64u: env.PORTALESS_PQC_ML_DSA_SECRET_KEY,
+          })
+        : await signFederationFeed(feedBody, signingKey, publicKeyB64)
       : { ...feedBody, signature: null };
 
   return withSecurityHeaders(

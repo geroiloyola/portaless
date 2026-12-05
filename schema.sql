@@ -1311,6 +1311,28 @@ CREATE INDEX IF NOT EXISTS idx_public_rate_limits_window
   ON public_rate_limits(window_start);
 
 -- -----------------------------------------------------------------------------
+-- v0.9.0 PQC híbrido (FIPS 204/205): sellos de timestamp de larga vida
+-- SLH-DSA sobre GUS gt-*. Las claves públicas ML-DSA-65 y la evidencia de
+-- firmas híbridas (votos, provenance, federación, claves del nodo) viven como
+-- columnas retrocompatibles agregadas por la migración v24.
+-- ------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS slh_dsa_timestamp_seals (
+  seal_id TEXT PRIMARY KEY,
+  subject_did TEXT NOT NULL,
+  content_hash TEXT NOT NULL,
+  gus_timestamp TEXT NOT NULL,
+  utc_timestamp TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  alg TEXT NOT NULL,
+  key_id TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_slh_dsa_timestamp_seals_subject
+  ON slh_dsa_timestamp_seals(subject_did, gus_timestamp);
+
+-- -----------------------------------------------------------------------------
 -- Federación de contenido entre nodos Portaless firmada por did:apw.
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS federated_peers (
@@ -1323,7 +1345,9 @@ CREATE TABLE IF NOT EXISTS federated_peers (
   last_synced_at TEXT,
   last_error TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  pqc_alg TEXT,
+  ml_dsa65_public_key TEXT
 );
 
 CREATE TABLE IF NOT EXISTS federated_items (
@@ -1376,7 +1400,10 @@ CREATE TABLE IF NOT EXISTS provenance_events (
   event_hash TEXT NOT NULL,
   signature TEXT NOT NULL,
   metadata_json TEXT,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  hybrid_alg TEXT,
+  hybrid_signature TEXT,
+  slh_seal TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_provenance_events_target

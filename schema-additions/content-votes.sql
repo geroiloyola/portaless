@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS content_votes (
   issued_at TEXT NOT NULL,
   signature TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  hybrid_alg TEXT,
+  ml_dsa65_signature TEXT,
   PRIMARY KEY (target_key, voter_did)
 );
 

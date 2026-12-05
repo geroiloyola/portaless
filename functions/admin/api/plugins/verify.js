@@ -3,10 +3,12 @@
 //   POST /admin/api/plugins/verify -> admin only (<= 128 KiB)
 
 import {
+  buildPluginSignatureCanonical,
   getTrustBadgeMeta,
   OFFICIAL_PLUGIN_SIGNING_DIDS,
   verifyPluginTrust,
 } from "../../../../src/lib/plugin-trust.ts";
+import { verifyMlDsa65 } from "../../../_shared/pqc-hybrid.js";
 import { canManageNodeAdmin, canPublishOrSchedule } from "../../../../src/lib/rbac.ts";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../../../_shared/security-headers.js";
@@ -115,6 +117,55 @@ export async function onRequestPost(context) {
 
   if (!payload || typeof payload !== "object" || !payload.manifest || typeof payload.manifest !== "object") {
     return json({ error: "missing_manifest", message: "Se requiere un objeto 'manifest' válido." }, 400);
+  }
+
+  // v0.9.0 PQC: sobre hibrido ed25519+ml-dsa-65 — fail-closed completo en el
+  // nodo. El nucleo satelite solo valida Ed25519; aqui se verifican AMBAS
+  // mitades sobre el mismo canonico v1 (la ML-DSA-65 exige @noble, que no
+  // vive en sitios satelites estaticos). Sin mitad PQC valida: rechazado.
+  const envelope = payload.signatureEnvelope ?? null;
+  if (envelope && typeof envelope === "object" && envelope.algorithm === "ed25519+ml-dsa-65") {
+    if (typeof envelope.mlDsa65 !== "string" || !envelope.mlDsa65 || typeof envelope.mlDsa65PublicKey !== "string" || !envelope.mlDsa65PublicKey) {
+      return json(
+        {
+          ok: false,
+          result: { valid: false, effectiveTier: "invalid", reasons: ["pqc_hybrid_signature_incomplete"] },
+          badge: getTrustBadgeMeta("invalid"),
+        },
+        200
+      );
+    }
+    // 1) Mitad Ed25519 + logica de tiers/hashes del nucleo satelite.
+    const edResult = await verifyPluginTrust({
+      manifest: payload.manifest,
+      signatureEnvelope: { ...envelope, algorithm: "Ed25519" },
+      fileContents:
+        payload.fileContents && typeof payload.fileContents === "object"
+          ? payload.fileContents
+          : undefined,
+    });
+    if (!edResult.valid) {
+      return json({ ok: false, result: edResult, badge: getTrustBadgeMeta(edResult.effectiveTier) }, 200);
+    }
+    // 2) Mitad ML-DSA-65 sobre el MISMO canonico v1 (fail-closed).
+    const mlOk = await verifyMlDsa65(
+      buildPluginSignatureCanonical(envelope),
+      envelope.mlDsa65,
+      envelope.mlDsa65PublicKey
+    );
+    if (mlOk !== true) {
+      const reason = mlOk === null ? "pqc_unavailable" : "pqc_ml_dsa65_invalid";
+      return json(
+        {
+          ok: false,
+          result: { ...edResult, valid: false, effectiveTier: "invalid", reasons: [reason] },
+          badge: getTrustBadgeMeta("invalid"),
+        },
+        200
+      );
+    }
+    const hybridResult = { ...edResult, reasons: [...edResult.reasons, "verified_hybrid_pqc_signature"] };
+    return json({ ok: true, result: hybridResult, badge: getTrustBadgeMeta(hybridResult.effectiveTier) }, 200);
   }
 
   const result = await verifyPluginTrust({

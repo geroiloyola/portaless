@@ -135,11 +135,12 @@ class D1ContentVotesStore {
       try {
         await this.db
           .prepare(
-            "INSERT INTO content_votes (target_key, voter_did, vote, jti, issued_at, signature, updated_at) " +
-              "VALUES (?, ?, ?, ?, ?, ?, ?) " +
+            "INSERT INTO content_votes (target_key, voter_did, vote, jti, issued_at, signature, updated_at, hybrid_alg, ml_dsa65_signature) " +
+              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
               "ON CONFLICT(target_key, voter_did) DO UPDATE SET " +
               "vote = excluded.vote, jti = excluded.jti, issued_at = excluded.issued_at, " +
-              "signature = excluded.signature, updated_at = excluded.updated_at"
+              "signature = excluded.signature, updated_at = excluded.updated_at, " +
+              "hybrid_alg = excluded.hybrid_alg, ml_dsa65_signature = excluded.ml_dsa65_signature"
           )
           .bind(
             vote.targetKey,
@@ -148,7 +149,9 @@ class D1ContentVotesStore {
             vote.jti,
             vote.issuedAt,
             vote.signature,
-            nowIso
+            nowIso,
+            vote.hybridAlg ?? null,
+            vote.mlDsa65Signature ?? null
           )
           .run();
       } catch (err) {
@@ -245,11 +248,12 @@ class SqliteContentVotesStore {
       try {
         this.db
           .prepare(
-            "INSERT INTO content_votes (target_key, voter_did, vote, jti, issued_at, signature, updated_at) " +
-              "VALUES (?, ?, ?, ?, ?, ?, ?) " +
+            "INSERT INTO content_votes (target_key, voter_did, vote, jti, issued_at, signature, updated_at, hybrid_alg, ml_dsa65_signature) " +
+              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) " +
               "ON CONFLICT(target_key, voter_did) DO UPDATE SET " +
               "vote = excluded.vote, jti = excluded.jti, issued_at = excluded.issued_at, " +
-              "signature = excluded.signature, updated_at = excluded.updated_at"
+              "signature = excluded.signature, updated_at = excluded.updated_at, " +
+              "hybrid_alg = excluded.hybrid_alg, ml_dsa65_signature = excluded.ml_dsa65_signature"
           )
           .run(
             vote.targetKey,
@@ -258,7 +262,9 @@ class SqliteContentVotesStore {
             vote.jti,
             vote.issuedAt,
             vote.signature,
-            nowIso
+            nowIso,
+            vote.hybridAlg ?? null,
+            vote.mlDsa65Signature ?? null
           );
       } catch (err) {
         if (isUniqueViolation(err)) {

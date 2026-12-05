@@ -49,13 +49,20 @@ export async function runReleaseManifestCiCheck({
     const tarballPath = join(dir, "release.tar.gz");
     writeFileSync(tarballPath, tarballBytes);
 
-    // 1) Sign a real manifest with the production signer.
+    // 1) Sign a real manifest with the production signer (hybrid PQC path:
+    //    Ed25519 + ML-DSA-65 over the same canonical payload). The ML-DSA-65
+    //    seed is a FIXED TEST seed (never a production key).
+    const pqcSeed = Buffer.alloc(32, 7).toString("base64");
     const manifest = await signReleaseManifest({
       tag: CI_RELEASE_TAG,
       tarball: tarballPath,
       repo: DEFAULT_UPSTREAM_REPO,
       signingKey,
+      pqcSeed: pqcSeed,
     });
+    if (!manifest.pqc || manifest.pqc.alg !== "ed25519+ml-dsa-65") {
+      failures.push("hybrid signing did not produce a pqc envelope");
+    }
     const manifestPath = join(dir, "release-manifest.json");
     writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
 
@@ -130,6 +137,47 @@ export async function runReleaseManifestCiCheck({
       stdout(`[release-manifest-ci] OK: tampered tarball rejected (fail-closed): ${mismatch.reason}`);
     } else {
       failures.push("tampered tarball with valid manifest was ACCEPTED (fail-open!)");
+    }
+
+    // 2e) Hybrid manifest with 1 tampered byte in the Ed25519 half -> REJECT.
+    const badEd = JSON.parse(JSON.stringify(manifest));
+    badEd.signature =
+      badEd.signature.slice(0, -2) +
+      (badEd.signature.slice(-2, -1) === "A" ? "B" : "A") +
+      badEd.signature.slice(-1);
+    const badEdPath = join(dir, "release-manifest.bad-ed.json");
+    writeFileSync(badEdPath, JSON.stringify(badEd, null, 2) + "\n", "utf8");
+    const hybridBadEd = await verify({ manifestPath: badEdPath, trustedDids: [signingDid] });
+    if (!hybridBadEd.valid) {
+      stdout(`[release-manifest-ci] OK: hybrid manifest with tampered Ed25519 half rejected: ${hybridBadEd.reason}`);
+    } else {
+      failures.push("hybrid manifest with a tampered Ed25519 half was ACCEPTED (fail-open!)");
+    }
+
+    // 2f) Hybrid manifest with 1 tampered byte in the ML-DSA-65 half -> REJECT.
+    const badMl = JSON.parse(JSON.stringify(manifest));
+    const mlSig = badMl.pqc.mlDsa65;
+    badMl.pqc.mlDsa65 =
+      mlSig.slice(0, 10) + (mlSig[10] === "A" ? "B" : "A") + mlSig.slice(11);
+    const badMlPath = join(dir, "release-manifest.bad-ml.json");
+    writeFileSync(badMlPath, JSON.stringify(badMl, null, 2) + "\n", "utf8");
+    const hybridBadMl = await verify({ manifestPath: badMlPath, trustedDids: [signingDid] });
+    if (!hybridBadMl.valid) {
+      stdout(`[release-manifest-ci] OK: hybrid manifest with tampered ML-DSA-65 half rejected: ${hybridBadMl.reason}`);
+    } else {
+      failures.push("hybrid manifest with a tampered ML-DSA-65 half was ACCEPTED (fail-open!)");
+    }
+
+    // 2g) Hybrid declared but ML-DSA-65 half missing -> REJECT (fail-closed).
+    const noMl = JSON.parse(JSON.stringify(manifest));
+    delete noMl.pqc.mlDsa65;
+    const noMlPath = join(dir, "release-manifest.no-ml.json");
+    writeFileSync(noMlPath, JSON.stringify(noMl, null, 2) + "\n", "utf8");
+    const hybridNoMl = await verify({ manifestPath: noMlPath, trustedDids: [signingDid] });
+    if (!hybridNoMl.valid) {
+      stdout(`[release-manifest-ci] OK: hybrid manifest without its ML-DSA-65 half rejected: ${hybridNoMl.reason}`);
+    } else {
+      failures.push("hybrid manifest with a missing ML-DSA-65 half was ACCEPTED (fail-open!)");
     }
   } catch (err) {
     failures.push(`unexpected error: ${err?.message || String(err)}`);

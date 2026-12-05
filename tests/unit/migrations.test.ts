@@ -13,6 +13,7 @@ import {
   schemaVersion,
 } from "../../packages/persistence-migrations/src/index";
 import { PLUGIN_EMAIL_QUOTA_DDL, RESOLUTION_BUDGET_CONFIG_DDL } from "../../packages/persistence-migrations/src/ddl";
+import { SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL, SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL } from "../../packages/persistence-migrations/src/ddl";
 import { MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL } from "../../packages/persistence-migrations/src/ddl";
 import { currentVersion, migrateSqlite } from "../../packages/persistence-migrations/src/runner";
 import { openSqlite } from "../../packages/sqlite-driver/src/open";
@@ -194,7 +195,7 @@ describe("upgrade histórico y recuperación", () => {
     const before = beforeDb.prepare("SELECT * FROM actors ORDER BY did").all();
     beforeDb.close();
     const result = await migrateSqlite(path);
-    expect(result).toMatchObject({ from: 21, to: 23, applied: ["voter_reputation_groups", "public_rate_limits"] });
+    expect(result).toMatchObject({ from: 21, to: 24, applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid"] });
     expect(result.backupPath).toBeTruthy();
     const db = new Database(path);
     expect(db.prepare("SELECT did,type,display_name,verification,members_json,created_at,updated_at FROM actors ORDER BY did").all()).toEqual(before);
@@ -209,7 +210,7 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result.from).toBe(1);
     expect(result.to).toBe(schemaVersion());
-    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits"]);
+    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid"]);
     expect(result.backupPath).toBeTruthy();
 
     const upgraded = await openSqlite(path);
@@ -265,7 +266,7 @@ describe("upgrade histórico y recuperación", () => {
     const recovered = await migrateSqlite(restoredPath);
     expect(recovered.from).toBe(2);
     expect(recovered.to).toBe(schemaVersion());
-    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits"]);
+    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid"]);
     const finalDb = await openSqlite(restoredPath);
     expect(currentVersion(finalDb)).toBe(schemaVersion());
     expect(finalDb.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
@@ -558,5 +559,59 @@ describe("PR2 resolution budget config migration", () => {
     expect(create).toBeTruthy();
     expect(normalize(create!)).toBe(normalize(RESOLUTION_BUDGET_CONFIG_DDL));
     expect(MIGRATIONS.find((migration) => migration.version === 10)?.statements).toEqual([RESOLUTION_BUDGET_CONFIG_DDL]);
+  });
+});
+
+// v0.9.0 — migracion v24 (pqc_hybrid): columnas PQC retrocompatibles + sellos
+// SLH-DSA (FIPS 205) sobre GUS gt-*, con DDL unico compartido.
+describe("migracion v24: pqc_hybrid (FIPS 204/205)", () => {
+  const normalize = (sql: string) => sql.replace(/--[^\n]*/g, " ").replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim().replace(/;+$/, "");
+
+  it("migra una base v23 a v24 agregando las columnas PQC y la tabla de sellos, preservando los datos", async () => {
+    const path = tempDb();
+    await makeHistoricalDb(path, 23);
+    const migrated = await migrateSqlite(path);
+    expect(migrated.applied).toEqual(["pqc_hybrid"]);
+    expect(migrated.to).toBe(24);
+    const db = new Database(path);
+    try {
+      const columns = (table: string) =>
+        db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all().map((row: any) => row.name);
+      for (const [table, column] of [
+        ["site_identity_keys", "ml_dsa65_public_key"],
+        ["site_identity_keys", "pqc_alg"],
+        ["content_votes", "hybrid_alg"],
+        ["content_votes", "ml_dsa65_signature"],
+        ["provenance_events", "hybrid_alg"],
+        ["provenance_events", "hybrid_signature"],
+        ["provenance_events", "slh_seal"],
+        ["federated_peers", "pqc_alg"],
+        ["federated_peers", "ml_dsa65_public_key"],
+      ] as const) {
+        expect(columns(table), `${table}.${column}`).toContain(column);
+      }
+      expect(
+        db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='slh_dsa_timestamp_seals'").get()
+      ).toBeTruthy();
+      expect(db.prepare("SELECT seal_id FROM slh_dsa_timestamp_seals").all()).toEqual([]);
+      // los datos preexistentes sobreviven
+      expect(db.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
+    } finally {
+      db.close();
+    }
+    // idempotente
+    expect((await migrateSqlite(path)).applied).toEqual([]);
+  });
+
+  it("migration v24 and schema-additions share one DDL definition", () => {
+    const root = join(__dirname, "../..");
+    const file = readFileSync(join(root, "schema-additions/pqc-hybrid.sql"), "utf8");
+    const create = file.match(/CREATE TABLE[\s\S]*?\)\s*;/)?.[0];
+    expect(create).toBeTruthy();
+    expect(normalize(create!)).toBe(normalize(SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL));
+    expect(MIGRATIONS.find((migration) => migration.version === 24)?.statements).toEqual([
+      SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL,
+      SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL,
+    ]);
   });
 });

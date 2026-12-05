@@ -34,6 +34,28 @@ import { sha256Hex } from "../src/lib/ed25519-signing-core.mjs";
 
 const UPSTREAM_REPO = "geroiloyola/portaless";
 
+/**
+ * v0.9.0 PQC: verificador ML-DSA-65 perezoso para manifests híbridos. El
+ * updater es zero-deps (arranca en checkouts sin node_modules): el adaptador
+ * scripts/pqc-ml-dsa-impl.mjs solo se carga si existe junto al script o si
+ * PORTALESS_PQC_ML_DSA_IMPL apunta a uno. Sin adaptador => null => el core
+ * rechaza un manifest híbrido de forma cerrada ("pqc_unavailable").
+ */
+async function makeMlDsa65VerifierLazy() {
+  const href = process.env.PORTALESS_PQC_ML_DSA_IMPL
+    ? process.env.PORTALESS_PQC_ML_DSA_IMPL
+    : new URL("./pqc-ml-dsa-impl.mjs", import.meta.url).href;
+  let impl;
+  try {
+    impl = await import(href);
+  } catch {
+    return null;
+  }
+  if (typeof impl.verifyMlDsa65B64u !== "function") return null;
+  return async (payloadBytes, mlDsa65B64u, mlDsa65PublicKeyB64u) =>
+    impl.verifyMlDsa65B64u(payloadBytes, mlDsa65B64u, mlDsa65PublicKeyB64u);
+}
+
 function parseArgs(argv) {
   const opts = {
     source: "",
@@ -233,7 +255,9 @@ export async function downloadVerifiedReleaseArtifact({
       warnings.push(`release-manifest.json invalid shape: ${shape.reasons.join(", ")}`);
     } else {
       const trusted = trustedDids.length > 0 ? trustedDids : OFFICIAL_PLUGIN_SIGNING_DIDS;
-      const sig = await verifyReleaseManifestSignature(manifest, trusted);
+      const sig = await verifyReleaseManifestSignature(manifest, trusted, {
+        verifyMlDsa65: manifest.pqc ? await makeMlDsa65VerifierLazy() : undefined,
+      });
       if (!sig.valid) {
         if (!allowUnsigned) {
           throw new Error(
