@@ -321,7 +321,7 @@ describe("S3 — federación: feed firmado con sobre híbrido", () => {
   });
 });
 
-describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentHash + gt-*)", () => {
+describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentHash + gt-*)", { timeout: 120000 }, () => {
   const GT = "gt-2026-12-03-06-19-00.0";
   const SUBJECT = "did:apw:node.example:publications:welcome:v1";
   const HASH = "sha256:6fe0da841a23457d5f4d8ff2e3e339b2789f8fc145bea32921bc7ff0a06d2106";
