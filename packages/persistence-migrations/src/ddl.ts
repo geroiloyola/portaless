@@ -250,5 +250,25 @@ export const FEDERATED_ITEMS_TABLE_DDL =
 export const FEDERATED_ITEMS_PUBLISHED_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_federated_items_published ON federated_items(published_at DESC)";
 
+/**
+ * Contadores de rate limit persistentes para endpoints publicos (votos,
+ * webmentions, newsletter). Misma forma que auth_rate_limits (ventana fija,
+ * window_start en ms desde epoch) pero con namespace por bucket y clave
+ * hasheada: `key_hash` guarda SHA-256 de la IP o identificador, nunca el
+ * valor en claro. Los stores D1/SQLite la crean al abrir (CREATE TABLE IF
+ * EXISTS) y la migracion numerada la registra en el libro mayor.
+ * Espeja schema-additions/public-rate-limits.sql.
+ */
+export const PUBLIC_RATE_LIMITS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS public_rate_limits (" +
+  "bucket TEXT NOT NULL, " +
+  "key_hash TEXT NOT NULL, " +
+  "window_start INTEGER NOT NULL, " +
+  "count INTEGER NOT NULL, " +
+  "PRIMARY KEY (bucket, key_hash, window_start))";
+
+export const PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_public_rate_limits_window ON public_rate_limits(window_start)";
+
 
 

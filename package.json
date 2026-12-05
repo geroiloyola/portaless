@@ -1,6 +1,6 @@
 {
   "name": "portaless",
-  "version": "0.7.11",
+  "version": "0.8.0",
   "description": "Portaless: CMS ligero open source basado en Astro, sin hosting pagado, con modulo de comercio opcional, Trust Layer para agentes de IA, dashboard modular con skins, Visual Elements",
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -66,6 +66,7 @@
     "@verared/spec": "$@verared/spec"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.64.0",
     "@portaless/templates": "https://github.com/geroiloyola/portaless-templates/releases/download/v0.1.0/portaless-templates-0.1.0.tgz",
     "@verared/spec": "https://github.com/verared/vera-trust-spec/releases/download/v0.1.0-draft.1/verared-spec-0.1.0-draft.1.tgz",

@@ -63,6 +63,7 @@ const SOURCES = [
   { path: "schema-additions/posse-syndications.sql", selfBanner: true },
   { path: "schema-additions/newsletter.sql", selfBanner: true },
   { path: "schema-additions/webmentions.sql", selfBanner: true },
+  { path: "schema-additions/public-rate-limits.sql", selfBanner: true },
   { path: "schema-additions/federation.sql", selfBanner: true },
   { path: "schema-additions/provenance.sql", selfBanner: true },
   { path: "schema-additions/voter-reputation.sql", selfBanner: true },

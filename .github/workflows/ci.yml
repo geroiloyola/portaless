@@ -36,6 +36,8 @@ jobs:
         run: npm run build
       - name: Validar manifiestos de plugins
         run: node node_modules/tsx/dist/cli.mjs scripts/validate-manifests.ts
+      - name: Verificar pipeline de release-manifest.json firmado (Ed25519 efimero, sin secretos)
+        run: node scripts/verify-release-manifest-ci.mjs
       - name: Verificar claims, paridad y fronteras (E-09)
         run: npm run verify:claims
       - name: Instalar Chromium para las regresiones del navegador

@@ -7,32 +7,22 @@ import { isPublicationLive } from "../../src/lib/publications.ts";
 import { normalizeTargetKey, verifyIncomingWebmention } from "../../src/lib/webmentions.ts";
 import { createPublicationsStore } from "../_shared/publications-store.js";
 import { publicOriginFromEnv } from "../_shared/public-origin.js";
+import { checkPublicRateLimit } from "../_shared/public-rate-limit-store.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
 import { createWebmentionsStore } from "../_shared/webmentions-store.js";
 
-const rateBuckets = new Map();
+const WEBMENTION_RATE_BUCKET = "webmentions";
+const WEBMENTION_RATE_WINDOW_MS = 15 * 60 * 1000;
 
-function checkRateLimit(ip, maxRequests = 20, windowMs = 15 * 60 * 1000) {
-  const now = Date.now();
-  const key = ip || "local";
-  const entry = rateBuckets.get(key);
-  if (!entry || now - entry.windowStart >= windowMs) {
-    rateBuckets.set(key, { windowStart: now, count: 1 });
-    return true;
-  }
-  if (entry.count >= maxRequests) return false;
-  entry.count += 1;
-  return true;
-}
-
-function json(body, status = 200) {
+function json(body, status = 200, extraHeaders = {}) {
   return withSecurityHeaders(
     new Response(JSON.stringify(body), {
       status,
       headers: {
         "content-type": "application/json; charset=utf-8",
         "cache-control": "no-store",
+        ...extraHeaders,
       },
     }),
   );
@@ -68,9 +58,20 @@ export async function onRequestPost(context) {
     request.headers.get("cf-connecting-ip") ||
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "local";
-  const maxReqs = Number(env.WEBMENTION_RATE_LIMIT_MAX || 20);
-  if (!checkRateLimit(clientIp, maxReqs)) {
-    return json({ error: "RATE_LIMITED", message: "Demasiadas solicitudes." }, 429);
+  const maxReqs = Math.max(1, Number(env.WEBMENTION_RATE_LIMIT_MAX || 20));
+  const rl = await checkPublicRateLimit({
+    env,
+    bucket: WEBMENTION_RATE_BUCKET,
+    key: clientIp,
+    max: maxReqs,
+    windowMs: WEBMENTION_RATE_WINDOW_MS,
+  });
+  if (!rl.allowed) {
+    return json(
+      { error: "RATE_LIMITED", message: "Demasiadas solicitudes." },
+      429,
+      { "retry-after": String(rl.retryAfterSec) }
+    );
   }
 
   let rawBody;

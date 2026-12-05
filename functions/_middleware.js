@@ -43,6 +43,8 @@ import {
   verifyWebBotAuthRequest,
   recordAgentAccess,
 } from "@verared/trust-layer";
+import { AuthService } from "@portaless/auth/service";
+import { createUsersStore, createSessionStore } from "@portaless/auth/store-factory";
 import { createUsageLedgerStore, createWebBotAuthNonceStore } from "@portaless/trust-storage-adapters";
 import { recordUnsignedBotRejection } from "@portaless/trust-storage-adapters";
 import { isPublicBotRoute } from "@verared/trust-layer/policy";
@@ -50,6 +52,8 @@ import { loadContentPolicy } from "@verared/trust-layer/policy";
 import { createAgentAccessPolicyStore } from "@portaless/trust-storage-adapters";
 import { resolveLegacyRedirect } from "../src/lib/routes.ts";
 import { publicOriginFromEnv } from "./_shared/public-origin.js";
+import { chargePublicEgressBytes, checkPublicEgressBudget } from "./_shared/preauth-public-budget.js";
+import { getCookie } from "./_shared/request-security.js";
 import { withSecurityHeaders } from "./_shared/security-headers.js";
 import { migrationStatus } from "@portaless/persistence-migrations/gate";
 import { resolvePayPerCrawl } from "@verared/trust-layer/billing";
@@ -69,6 +73,24 @@ import {
 function looksLikeAutomatedAgent(request) {
   const ua = request.headers.get("user-agent") || "";
   return /bot|crawler|spider|gpt|claude|scrapy|python-requests/i.test(ua);
+}
+
+/**
+ * E2: sesion admin valida (cookie portaless_session). Solo se valida cuando
+ * la cookie existe (los feeds publicos normalmente no la llevan); un error de
+ * store cuenta como NO autenticado (fail-closed: consume el cupo pre-auth).
+ */
+async function hasValidSessionCookie(request, env) {
+  const token = getCookie(request, "portaless_session");
+  if (!token) return false;
+  try {
+    const usersStore = await createUsersStore(env);
+    const sessionStore = await createSessionStore(env);
+    const session = await new AuthService(usersStore, sessionStore).validateSession(token);
+    return Boolean(session);
+  } catch {
+    return false;
+  }
 }
 
 function isGovernedRoute(pathname, env = {}) {
@@ -252,6 +274,29 @@ async function handleRequest(context) {
   }
   const gkCtx = resolveGatekeeperRequestContext(request, env);
   if (!gkCtx.ok) return gkCtx.errorResponse;
+
+  // E2 (v0.8.0, ADR #96): presupuesto de egreso pre-autenticacion para
+  // endpoints publicos pesados (feeds/JSON). Se cobra ANTES de que el
+  // endpoint haga trabajo. Los usuarios con sesion valida estan exentos:
+  // su trafico ya es post-autenticacion. Configuracion invalida => 503
+  // fail-closed; presupuesto agotado (en enforce) => 429 + Retry-After.
+  const publicEgress = checkPublicEgressBudget({
+    request,
+    env,
+    pathname: url.pathname,
+    authenticated: await hasValidSessionCookie(request, env),
+  });
+  if (!publicEgress.allowed && publicEgress.response) return publicEgress.response;
+  // Ruta pesada admitida: acreditar los bytes reales de la respuesta
+  // (content-length) contra el mismo presupuesto, sin consumir el body.
+  if (publicEgress.charged) {
+    const res = await next();
+    const len = Number(res?.headers?.get?.("content-length") || 0);
+    if (len > 0) {
+      chargePublicEgressBytes({ env, request, bytes: len });
+    }
+    return res;
+  }
 
   if (env.ENABLE_TRUST_LAYER !== "true" && gkCtx.mode === "off") return next();
   if (isPublicBotRoute(url.pathname)) return next();
