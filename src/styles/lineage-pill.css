@@ -39,8 +39,8 @@
 }
 
 .lp-trigger:hover {
-  color: var(--fg, #1f1d18);
-  background: color-mix(in srgb, var(--fg, #1f1d18) 5%, transparent);
+  color: var(--text, #1f1d18);
+  background: color-mix(in srgb, var(--text, #1f1d18) 5%, transparent);
   border-color: var(--panel-border, #d8d5c8);
 }
 
@@ -104,8 +104,8 @@
   padding: 0.75rem 0.95rem;
   border: 1px solid var(--panel-border, #d8d5c8);
   border-radius: 10px;
-  background: var(--panel, #faf9f5);
-  color: var(--fg, #1f1d18);
+  background: var(--panel-bg, #faf9f5);
+  color: var(--text, #1f1d18);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -165,7 +165,7 @@
   margin: 0;
   font-size: 0.88rem;
   line-height: 1.5;
-  color: var(--fg, #1f1d18);
+  color: var(--text, #1f1d18);
   overflow-wrap: anywhere;
 }
 
@@ -185,7 +185,10 @@
   font: inherit;
   font-size: 0.84rem;
   font-weight: 600;
-  color: var(--accent, #1d4ed8);
+  /* AA (WCAG 1.4.3): --accent-text es el companero textual del acento y pasa
+     4.5:1 sobre --panel-bg en claro (#5A6B24 s/ blanco) y en oscuro
+     (#C5D86D s/ #2F241B). */
+  color: var(--accent-text, #5A6B24);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -206,8 +209,8 @@
   padding: 0;
   border: 1px solid var(--panel-border, #d8d5c8);
   border-radius: 14px;
-  background: var(--bg, #ffffff);
-  color: var(--fg, #1f1d18);
+  background: var(--panel-bg, #ffffff);
+  color: var(--text, #1f1d18);
   width: min(640px, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22);
@@ -252,12 +255,12 @@
   align-items: center;
   justify-content: center;
   font-size: 1.1rem;
-  color: var(--fg, #1f1d18);
+  color: var(--text, #1f1d18);
   cursor: pointer;
 }
 
 .lp-dialog-close:hover {
-  background: color-mix(in srgb, var(--fg, #1f1d18) 6%, transparent);
+  background: color-mix(in srgb, var(--text, #1f1d18) 6%, transparent);
 }
 
 .lp-dialog-close:focus-visible {
@@ -270,7 +273,7 @@
   gap: 0.25rem;
   padding: 0.5rem 1.25rem 0;
   border-bottom: 1px solid var(--panel-border, #d8d5c8);
-  background: var(--panel, #faf9f5);
+  background: var(--panel-bg, #faf9f5);
 }
 
 .lp-tab {
@@ -288,7 +291,7 @@
 }
 
 .lp-tab[aria-selected="true"] {
-  color: var(--fg, #1f1d18);
+  color: var(--text, #1f1d18);
   border-bottom-color: var(--accent, #1d4ed8);
 }
 
@@ -323,7 +326,7 @@
 
 .lp-dl dd {
   margin: 0;
-  color: var(--fg, #1f1d18);
+  color: var(--text, #1f1d18);
   overflow-wrap: anywhere;
 }
 
@@ -334,7 +337,7 @@
   border-radius: 4px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.78rem;
-  background: color-mix(in srgb, var(--fg, #1f1d18) 8%, transparent);
+  background: color-mix(in srgb, var(--text, #1f1d18) 8%, transparent);
 }
 
 .lp-section {
@@ -356,7 +359,7 @@
   margin: 0;
   font-size: 0.86rem;
   line-height: 1.5;
-  color: var(--fg, #1f1d18);
+  color: var(--text, #1f1d18);
 }
 
 .lp-forensic-row {
@@ -372,16 +375,16 @@
   font-size: 0.84rem;
   padding: 0.45rem 0.65rem;
   border-radius: 6px;
-  background: var(--panel, #faf9f5);
+  background: var(--panel-bg, #faf9f5);
   border: 1px solid var(--panel-border, #d8d5c8);
-  color: var(--fg, #1f1d18);
+  color: var(--text, #1f1d18);
   overflow-wrap: anywhere;
   word-break: break-all;
 }
 
 .lp-btn {
   appearance: none;
-  background: var(--panel, #faf9f5);
+  background: var(--panel-bg, #faf9f5);
   border: 1px solid var(--panel-border, #d8d5c8);
   border-radius: 8px;
   padding: 0.5rem 0.85rem;
@@ -389,12 +392,12 @@
   font: inherit;
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--fg, #1f1d18);
+  color: var(--text, #1f1d18);
   cursor: pointer;
 }
 
 .lp-btn:hover {
-  background: color-mix(in srgb, var(--fg, #1f1d18) 6%, transparent);
+  background: color-mix(in srgb, var(--text, #1f1d18) 6%, transparent);
 }
 
 .lp-btn:focus-visible {
@@ -474,7 +477,7 @@
 .lp-eye-btn {
   appearance: none;
   flex: none;
-  background: var(--panel, #faf9f5);
+  background: var(--panel-bg, #faf9f5);
   border: 1px solid var(--panel-border, #d8d5c8);
   border-radius: 8px;
   min-width: 44px;
@@ -487,8 +490,8 @@
 }
 
 .lp-eye-btn:hover {
-  color: var(--fg, #1f1d18);
-  background: color-mix(in srgb, var(--fg, #1f1d18) 6%, transparent);
+  color: var(--text, #1f1d18);
+  background: color-mix(in srgb, var(--text, #1f1d18) 6%, transparent);
 }
 
 .lp-eye-btn:focus-visible {

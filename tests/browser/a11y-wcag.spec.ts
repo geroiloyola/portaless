@@ -13,8 +13,11 @@
 
 import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { createServer } from "node:http";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { extname, join, resolve } from "node:path";
 
 const dist = (rel: string) => readFileSync(join(process.cwd(), "dist", rel));
 const REPO = "https://api.github.com/repos/demo/demo.github.io";
@@ -36,6 +39,63 @@ async function expectAccessible(page: Page, label: string) {
 }
 
 const md = (lines: string[], body = "Cuerpo") => `---\n${lines.join("\n")}\n---\n\n${body}\n`;
+
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".mjs": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+};
+
+const STRICT_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+
+/** Static file server over an isolated build dir (pattern of public-lineage-pill.spec.ts). */
+async function startStaticDirServer(rootDir: string) {
+  const absRoot = resolve(rootDir);
+  const server = createServer((req, res) => {
+    const rawPath = (req.url ?? "/").split("?")[0];
+    if (rawPath === "/api/webmentions") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end('{"items":[]}');
+      return;
+    }
+    if (rawPath === "/api/votes" || rawPath === "/explore.json") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      res.end('{"items":[],"votes":{}}');
+      return;
+    }
+    const cleanPath = decodeURIComponent(rawPath).replace(/^\/+/, "");
+    let candidate = resolve(absRoot, cleanPath);
+    if (!candidate.startsWith(absRoot)) {
+      res.writeHead(403);
+      res.end("Forbidden");
+      return;
+    }
+    if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+      candidate = join(candidate, "index.html");
+    }
+    if (!existsSync(candidate) || !statSync(candidate).isFile()) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    const ct = MIME[extname(candidate)] ?? "application/octet-stream";
+    res.writeHead(200, { "Content-Type": ct, "Content-Security-Policy": STRICT_CSP });
+    res.end(readFileSync(candidate));
+  });
+  await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+  const addr = server.address();
+  const port = typeof addr === "object" && addr ? addr.port : 0;
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    close: () => new Promise<void>((ok) => server.close(() => ok())),
+  };
+}
 const FILES: Record<string, string> = {
   "pub-one.md": md([
     "title: Publicación uno",
@@ -191,22 +251,52 @@ test.describe("WCAG 2.2 AA (axe-core) - rutas publicas", () => {
   });
 
   test("articulo con LineagePill: Capa 1 (pill), Capa 2 (panel) y Capa 3 (modal)", async ({ page }) => {
-    // Capa 1: articulo con la pill visible
-    await page.goto("/blog/bienvenida/");
-    await expect(page.locator("[data-lineage-root]")).toBeVisible();
-    await expectAccessible(page, "/blog/bienvenida/ capa 1 (pill)");
+    // El perfil demo no incluye posts con pill interactiva: se construye un
+    // build starter aislado (welcome.md tiene apwc + provenance), patron de
+    // public-lineage-pill.spec.ts.
+    const stageDir = mkdtempSync(join(tmpdir(), "portaless-a11y-stage-"));
+    const outDir = mkdtempSync(join(tmpdir(), "portaless-a11y-out-"));
+    let staticServer: { baseUrl: string; close: () => Promise<void> } | null = null;
+    try {
+      cpSync(join(process.cwd(), "site-profiles/starter/pages"), join(stageDir, "pages"), { recursive: true });
+      cpSync(join(process.cwd(), "site-profiles/starter/posts"), join(stageDir, "posts"), { recursive: true });
+      execFileSync(
+        process.execPath,
+        ["node_modules/astro/bin/astro.mjs", "build", "--outDir", outDir],
+        {
+          cwd: process.cwd(),
+          env: {
+            ...process.env,
+            PORTALESS_SITE_PROFILE: "starter",
+            PORTALESS_STAGE_PROFILE_DIR: stageDir,
+          },
+          stdio: "pipe",
+        }
+      );
+      staticServer = await startStaticDirServer(outDir);
 
-    // Capa 2: panel expandido
-    await page.locator("[data-lineage-toggle]").click();
-    await expect(page.locator("[data-lineage-panel]")).toBeVisible();
-    await expectAccessible(page, "/blog/bienvenida/ capa 2 (panel)");
+      // Capa 1: articulo con la pill visible
+      const res = await page.goto(`${staticServer.baseUrl}/blog/welcome/`);
+      expect(res?.status()).toBe(200);
+      await expect(page.locator("[data-lineage-root]")).toBeVisible();
+      await expectAccessible(page, "/blog/welcome/ capa 1 (pill)");
 
-    // Capa 3: modal completo
-    const openModal = page.locator("[data-lineage-panel] [data-lineage-open-modal]");
-    if (await openModal.count()) {
-      await openModal.click();
-      await expect(page.locator("[data-lineage-modal]")).toBeVisible();
-      await expectAccessible(page, "/blog/bienvenida/ capa 3 (modal)");
+      // Capa 2: panel expandido
+      await page.locator("[data-lineage-toggle]").click();
+      await expect(page.locator("[data-lineage-panel]")).toBeVisible();
+      await expectAccessible(page, "/blog/welcome/ capa 2 (panel)");
+
+      // Capa 3: modal completo
+      const openModal = page.locator("[data-lineage-panel] [data-lineage-open-modal]");
+      if (await openModal.count()) {
+        await openModal.click();
+        await expect(page.locator("[data-lineage-modal]")).toBeVisible();
+        await expectAccessible(page, "/blog/welcome/ capa 3 (modal)");
+      }
+    } finally {
+      await staticServer?.close();
+      rmSync(stageDir, { recursive: true, force: true });
+      rmSync(outDir, { recursive: true, force: true });
     }
   });
 });

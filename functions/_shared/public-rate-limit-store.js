@@ -64,7 +64,15 @@ class D1PublicRateLimitStore {
       .prepare(UPSERT_SQL)
       .bind(bucket, keyHash, windowStart)
       .first();
-    return row ? Number(row.count) : 1;
+    const count = row ? Number(row.count) : 1;
+    if (count === 1) {
+      // Nueva ventana para esta clave: limpieza oportunista de ventanas expiradas.
+      await this.db
+        .prepare("DELETE FROM public_rate_limits WHERE window_start < ?")
+        .bind(windowStart)
+        .run();
+    }
+    return count;
   }
 
   async cleanupExpired(windowStart) {
@@ -89,7 +97,12 @@ class SqlitePublicRateLimitStore {
 
   async hit(bucket, keyHash, windowStart) {
     const row = this.db.prepare(UPSERT_SQL).get(bucket, keyHash, windowStart);
-    return row ? Number(row.count) : 1;
+    const count = row ? Number(row.count) : 1;
+    if (count === 1) {
+      // Nueva ventana para esta clave: limpieza oportunista de ventanas expiradas.
+      this.db.prepare("DELETE FROM public_rate_limits WHERE window_start < ?").run(windowStart);
+    }
+    return count;
   }
 
   async cleanupExpired(windowStart) {
@@ -169,15 +182,7 @@ export async function checkPublicRateLimit({
 
   if (store) {
     try {
-      let count = await store.hit(bucket, keyHash, windowStart);
-      if (count === 1) {
-        // New window for this key: opportunistically drop expired windows.
-        try {
-          await store.cleanupExpired(windowStart);
-        } catch {
-          // cleanup is best-effort; the limit itself already worked
-        }
-      }
+      const count = await store.hit(bucket, keyHash, windowStart);
       if (count > limit) {
         const retryAfterSec = Math.max(1, Math.ceil((windowStart + windowMsSafe - now) / 1000));
         await store.close();
