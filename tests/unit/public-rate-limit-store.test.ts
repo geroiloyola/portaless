@@ -104,6 +104,49 @@ describe("public_rate_limits: SQLite persistence across isolates", () => {
     db.close();
     expect(rows).toEqual([{ window_start: w2, count: 1 }]);
   });
+
+  it("una ventana corta no resetea el contador vivo de otro bucket con ventana larga", async () => {
+    const dbPath = tempDbPath("cross-bucket");
+    const env = { PORTALESS_SQLITE_PATH: dbPath };
+    const fifteenMin = 15 * 60 * 1000;
+    const oneMin = 60 * 1000;
+    const t0 = 8 * fifteenMin; // inicio exacto de la ventana de 15 min
+    const optsLong = { env, bucket: "ap-inbox", key: "203.0.113.77", max: 10, windowMs: fifteenMin };
+
+    // contador activo en el bucket de ventana larga (3 hits en el primer minuto)
+    for (let i = 1; i <= 3; i++) {
+      const hit = await checkPublicRateLimit({ ...optsLong, now: t0 + 1000 });
+      expect(hit.count).toBe(i);
+      expect(hit.allowed).toBe(true);
+    }
+
+    // 10 minutos despues arranca un bucket nuevo de ventana corta (1 min)
+    const shortNow = t0 + 10 * oneMin;
+    const short1 = await checkPublicRateLimit({
+      env,
+      bucket: "newsletter-subscribe",
+      key: "203.0.113.88",
+      max: 10,
+      windowMs: oneMin,
+      now: shortNow,
+    });
+    expect(short1.count).toBe(1);
+    expect(short1.persistent).toBe(true);
+
+    // el contador del bucket de 15 min sigue intacto (3, no 1)
+    const db = new Database(dbPath);
+    const rows = db
+      .prepare("SELECT bucket, window_start, count FROM public_rate_limits ORDER BY bucket")
+      .all() as Array<{ bucket: string; window_start: number; count: number }>;
+    db.close();
+    expect(rows.find((row) => row.bucket === "ap-inbox")).toEqual({
+      bucket: "ap-inbox",
+      window_start: t0,
+      count: 3,
+    });
+    const longNext = await checkPublicRateLimit({ ...optsLong, now: t0 + 11 * oneMin });
+    expect(longNext.count).toBe(4);
+  });
 });
 
 describe("public_rate_limits: D1 adapter parity", () => {
@@ -117,6 +160,27 @@ describe("public_rate_limits: D1 adapter parity", () => {
     expect(await storeB!.hit("webmentions", "d1k", w)).toBe(2);
     expect(await storeA!.hit("webmentions", "d1k", w)).toBe(3);
     db.close();
+  });
+
+  it("la limpieza de D1 tambien se acota al bucket que rota", async () => {
+    const dbPath = tempDbPath("d1-cross-bucket");
+    const db = new Database(dbPath);
+    const store = await createPublicRateLimitStore({ DB: fakeD1(db) as never });
+    const fifteenMin = 15 * 60 * 1000;
+    const t0 = 8 * fifteenMin;
+    expect(await store!.hit("ap-inbox", "d1k", t0)).toBe(1);
+    expect(await store!.hit("ap-inbox", "d1k", t0)).toBe(2);
+    // bucket distinto, ventana mas corta y posterior: no toca la larga
+    expect(await store!.hit("newsletter-subscribe", "d1k", t0 + 10 * 60 * 1000)).toBe(1);
+    const rows = db
+      .prepare("SELECT bucket, window_start, count FROM public_rate_limits ORDER BY bucket")
+      .all() as Array<{ bucket: string; window_start: number; count: number }>;
+    db.close();
+    expect(rows.find((row) => row.bucket === "ap-inbox")).toEqual({
+      bucket: "ap-inbox",
+      window_start: t0,
+      count: 2,
+    });
   });
 });
 

@@ -36,6 +36,7 @@ import {
 } from "../../functions/_shared/federation-pqc.js";
 import { FEDERATION_FEED_SCHEMA } from "../../src/lib/content-federation";
 import { buildProvenancePqc, verifyProvenancePqc } from "../../functions/_shared/provenance-pqc.js";
+import { formatGusTimestamp } from "../../src/lib/lineage-summary";
 import { createProvenanceStore } from "../../functions/_shared/provenance-store.js";
 import { createPublicationsStore } from "../../functions/_shared/publications-store.js";
 import {
@@ -322,7 +323,7 @@ describe("S3 — federación: feed firmado con sobre híbrido", () => {
 });
 
 describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentHash + gt-*)", { timeout: 120000 }, () => {
-  const GT = "gt-2026-12-03-06-19-00.0";
+  const GT = "gt-2031DY-09-22-M-06:19:00-SC-TCJ+0";
   const SUBJECT = "did:apw:node.example:publications:welcome:v1";
   const HASH = "sha256:6fe0da841a23457d5f4d8ff2e3e339b2789f8fc145bea32921bc7ff0a06d2106";
 
@@ -396,7 +397,7 @@ describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentH
       ed25519PublicKey: identity.ed25519.publicKeyJwk,
       mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
       slhPublicKeyB64u: slhKey.publicKeyB64u,
-      expected: { subjectDid: SUBJECT, contentHash: HASH, gusTimestamp: "gt-2026-12-03-06-19-01.0" },
+      expected: { subjectDid: SUBJECT, contentHash: HASH, gusTimestamp: "gt-2031DY-09-22-M-06:19:01-SC-TCJ+0" },
     });
     expect(shifted.ok).toBe(false);
     expect((shifted as any).reason).toBe("slh_gus_timestamp_mismatch");
@@ -423,6 +424,46 @@ describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentH
     });
     expect(wrongKey.ok).toBe(false);
     store!.db?.close?.();
+  });
+
+  it("el ciclo real buildProvenancePqc -> verifyProvenancePqc usa el gt-* canonico derivado", async () => {
+    // Sin `gusTimestamp` explicito: buildProvenancePqc lo deriva con
+    // formatGusTimestamp, y el verificador debe aceptar esa misma gramatica.
+    const identity = await makeHybridIdentity();
+    const slhKey = await generateSlhKeyPair("slh-node-1");
+    const utc = "2026-11-25T12:00:00.000Z";
+    const gt = formatGusTimestamp(utc);
+    expect(gt).toBe("gt-2031DY-09-14-L-12:00:00-SC-TCJ+0");
+    const eventHash = `sha256:${"a".repeat(64)}`;
+
+    const pqc = await buildProvenancePqc({
+      event: { event_hash: eventHash },
+      ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+      mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+      slh: {
+        subjectDid: SUBJECT,
+        contentHash: HASH,
+        utcTimestamp: utc,
+        version: 1,
+        keyId: slhKey.keyId,
+        secretKeyB64u: slhKey.secretKeyB64u,
+      },
+    });
+    expect(JSON.parse(pqc.slhSeal!).gusTimestamp).toBe(gt);
+
+    const verified = await verifyProvenancePqc({
+      evidence: {
+        eventHash,
+        hybridAlg: pqc.hybridAlg,
+        hybridSignature: pqc.hybridSignature,
+        slhSeal: pqc.slhSeal,
+      },
+      ed25519PublicKey: identity.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+      slhPublicKeyB64u: slhKey.publicKeyB64u,
+      expected: { subjectDid: SUBJECT, contentHash: HASH, gusTimestamp: gt! },
+    });
+    expect(verified).toEqual({ ok: true, hybrid: true, seal: true });
   });
 
   it("los eventos legados (sin evidencia PQC) siguen verificando como hoy", async () => {

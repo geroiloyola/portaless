@@ -90,10 +90,11 @@ row agrees with the reference calendar arithmetic.
 | `2026-11-25T12:00:00.000Z` | `gt-2031DY-09-14-L-12:00:00-SC-TCJ+0` |
 | `2026-12-31T23:59:59.000Z` | `gt-2031DY-10-20-M-23:59:59-LC-TCJ+0` |
 
-Two notations coexist and are not interchangeable: the canonical form
-(`gt-YYYYDY-MM-DD-W-hh:mm:ss-CYCLE-TCJ+0`) is what sites display, while the
-dotted form (`gt-YYYY-MM-DD-hh-mm-ss.d`) is the only one accepted as a seal
-binding.
+One notation is signed: the canonical form
+(`gt-YYYYDY-MM-DD-W-hh:mm:ss-CYCLE-TCJ+0`) is both what sites display and the
+only string accepted as a seal binding (`GUS_TIMESTAMP_RE`). The legacy dotted
+form (`gt-YYYY-MM-DD-hh-mm-ss.d`) is rejected — the seal vectors pin that
+rejection so an implementation cannot downgrade the grammar.
 
 ## Adding a vector
 

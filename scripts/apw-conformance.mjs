@@ -171,8 +171,12 @@ const GUS_GOLDEN_VECTORS = Object.freeze([
 
 const GUS_CANONICAL_RE = /^gt-[0-9]{4}(?:DY|AY)-[0-9]{2}-[0-9]{2}-[SLMATVB]-[0-9]{2}:[0-9]{2}:[0-9]{2}-(?:SC|LC)-TCJ\+0$/;
 
-/** Dotted gt-* form used by SLH-DSA seals (GUS_TIMESTAMP_RE). */
-const SEAL_GUS_TIMESTAMP = "gt-2031-09-14-12-00-00.0";
+/**
+ * Canonical gt-* form sealed by SLH-DSA: the exact string
+ * `formatGusCanonicalFromUtcDate` emits for 2026-11-25T12:00:00Z, which is the
+ * vector pinned above in GUS_GT_VECTORS.
+ */
+const SEAL_GUS_TIMESTAMP = "gt-2031DY-09-14-L-12:00:00-SC-TCJ+0";
 
 const SEAL_SUBJECT_DID = "did:apw:portaless.example:publications:hello-world:v2";
 
@@ -480,19 +484,21 @@ function gusVectors() {
     {
       id: "gus.reject.invalid_seal_timestamp",
       kind: "negative",
-      title: "the dotted seal form rejects missing or malformed gt-* values",
+      title: "the seal form rejects the legacy dotted gt-* and any non-canonical value",
       run: () => {
         assert(isValidGusTimestamp(SEAL_GUS_TIMESTAMP), "canonical seal gt-* must be accepted");
         for (const bad of [
-          "2031-09-14-12-00-00.0",
+          "2031DY-09-14-L-12:00:00-SC-TCJ+0",
+          "gt-2031-09-14-12-00-00.0",
           "gt-2031-09-14-12-00-00",
-          "gt-2031-9-14-12-00-00.0",
-          "gt-2031-09-14-12:00:00.0",
+          "gt-2031DY-09-14-12:00:00-SC-TCJ+0",
+          "gt-2031DY-09-14-L-12:00:00-XX-TCJ+0",
+          "gt-2031DY-09-14-L-12:00:00-SC-TCJ+1",
           "",
         ]) {
           assert(!isValidGusTimestamp(bad), `malformed seal gt-* must be rejected: ${JSON.stringify(bad)}`);
         }
-        return "5 malformed seal timestamps rejected";
+        return "7 malformed seal timestamps rejected";
       },
     },
   ];
@@ -851,7 +857,7 @@ function slhVectors(ctx) {
         const result = await verifySlhTimestampSeal({
           seal: ctx.seal,
           publicKeyB64u: ctx.slh.publicKeyB64u,
-          expected: { ...expected, gusTimestamp: "gt-2031-09-14-12-00-01.0" },
+          expected: { ...expected, gusTimestamp: "gt-2031DY-09-14-L-12:00:01-SC-TCJ+0" },
         });
         assertEqual(result.valid, false, "valid");
         assertEqual(result.reason, "gus_timestamp_mismatch", "reason");

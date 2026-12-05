@@ -80,12 +80,18 @@ export async function verifyProvenancePqc(input) {
     } catch {
       return { ok: false, reason: "hybrid_signature_unreadable" };
     }
+    // El evento esta marcado como hibrido: un sobre degradado a Ed25519-only
+    // (sin mlDsa65) no puede colarse como si la mitad PQC no existiera.
+    if (envelope?.alg !== PQC_HYBRID_ALG) {
+      return { ok: false, reason: "hybrid_alg_downgrade" };
+    }
     const verified = await verifyHybrid({
       domain: PROVENANCE_PQC_DOMAIN,
       payload: evidence.eventHash,
       envelope,
       ed25519PublicKey,
       mlDsa65PublicKeyB64u,
+      requirePqc: true,
     });
     if (!verified.valid) {
       return { ok: false, reason: `hybrid_${verified.reason}` };

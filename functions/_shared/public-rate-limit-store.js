@@ -66,10 +66,12 @@ class D1PublicRateLimitStore {
       .first();
     const count = row ? Number(row.count) : 1;
     if (count === 1) {
-      // Nueva ventana para esta clave: limpieza oportunista de ventanas expiradas.
+      // Nueva ventana para esta clave: limpieza oportunista de ventanas
+      // expiradas SOLO de este bucket. Una ventana corta (1 min) no puede
+      // borrar el contador vivo de una ventana larga (15 min) del mismo nodo.
       await this.db
-        .prepare("DELETE FROM public_rate_limits WHERE window_start < ?")
-        .bind(windowStart)
+        .prepare("DELETE FROM public_rate_limits WHERE bucket = ? AND window_start < ?")
+        .bind(bucket, windowStart)
         .run();
     }
     return count;
@@ -99,8 +101,9 @@ class SqlitePublicRateLimitStore {
     const row = this.db.prepare(UPSERT_SQL).get(bucket, keyHash, windowStart);
     const count = row ? Number(row.count) : 1;
     if (count === 1) {
-      // Nueva ventana para esta clave: limpieza oportunista de ventanas expiradas.
-      this.db.prepare("DELETE FROM public_rate_limits WHERE window_start < ?").run(windowStart);
+      // Nueva ventana para esta clave: limpieza oportunista de ventanas
+      // expiradas SOLO de este bucket (misma semantica que D1).
+      this.db.prepare("DELETE FROM public_rate_limits WHERE bucket = ? AND window_start < ?").run(bucket, windowStart);
     }
     return count;
   }
