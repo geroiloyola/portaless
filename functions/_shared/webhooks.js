@@ -22,6 +22,7 @@
 //     PORTALESS_WEBHOOK_SECRET_KEY. Sin esa variable el alta falla cerrada.
 
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { allowsInsecureTargets, assertSafeHttpsUrl } from "./url-guard.js";
 import { openSqlite } from "@portaless/sqlite-driver";
 import {
   WEBHOOKS_ENABLED_INDEX_DDL,
@@ -42,14 +43,6 @@ export const WEBHOOK_MAX_ATTEMPTS = 3; // 1 intento + 2 reintentos
 export const WEBHOOK_RETRY_DELAY_MS = 250;
 export const WEBHOOK_MAX_URL_LENGTH = 2048;
 
-export class WebhookUrlError extends Error {
-  constructor(reason) {
-    super(reason);
-    this.name = "WebhookUrlError";
-    this.reason = reason;
-  }
-}
-
 export function isValidWebhookEvent(event) {
   return typeof event === "string" && WEBHOOK_EVENTS.includes(event);
 }
@@ -57,161 +50,21 @@ export function isValidWebhookEvent(event) {
 // ---------------------------------------------------------------------------
 // Anti-SSRF
 // ---------------------------------------------------------------------------
+//
+// La implementacion vive en ./url-guard.js (compartida con el inbox
+// ActivityPub de v0.12.0). Aqui solo se mantienen los nombres historicos de la
+// API de webhooks para no romper a sus consumidores ni sus tests.
 
-const BLOCKED_HOSTNAMES = new Set([
-  "localhost",
-  "localhost.localdomain",
-  "ip6-localhost",
-  "ip6-loopback",
-  "metadata",
-  "metadata.google.internal",
-  "metadata.goog",
-  "instance-data",
-]);
+export { UnsafeUrlError as WebhookUrlError } from "./url-guard.js";
 
-const BLOCKED_HOST_SUFFIXES = [".localhost", ".local", ".localdomain", ".internal", ".home.arpa", ".invalid"];
-
-/**
- * Rangos IPv4 prohibidos (CIDR como [red, bits]). Cubre loopback, RFC 1918,
- * link-local (incluida la metadata 169.254.169.254), CGNAT, documentacion,
- * benchmark, multicast y reservados.
- */
-const BLOCKED_IPV4_RANGES = [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.0.0.0", 24],
-  ["192.0.2.0", 24],
-  ["192.168.0.0", 16],
-  ["198.18.0.0", 15],
-  ["198.51.100.0", 24],
-  ["203.0.113.0", 24],
-  ["224.0.0.0", 4],
-  ["240.0.0.0", 4],
-];
-
-function ipv4ToInt(address) {
-  const parts = address.split(".");
-  if (parts.length !== 4) return null;
-  let value = 0;
-  for (const part of parts) {
-    if (!/^\d{1,3}$/.test(part)) return null;
-    const octet = Number(part);
-    if (octet > 255) return null;
-    value = value * 256 + octet;
-  }
-  return value;
-}
-
-function inIpv4Range(value, base, bits) {
-  const baseValue = ipv4ToInt(base);
-  if (baseValue === null) return false;
-  const size = 2 ** (32 - bits);
-  const start = Math.floor(baseValue / size) * size;
-  return value >= start && value < start + size;
-}
-
-function isBlockedIpv4(address) {
-  const value = ipv4ToInt(address);
-  if (value === null) return false;
-  return BLOCKED_IPV4_RANGES.some(([base, bits]) => inIpv4Range(value, base, bits));
-}
-
-function parseIpv6(address) {
-  const lower = address.toLowerCase().replace(/^\[/, "").replace(/\]$/, "");
-  if (!lower.includes(":")) return null;
-  // IPv4-mapped en forma literal (::ffff:127.0.0.1): se evalua el IPv4 embebido.
-  const mapped = lower.match(/^(?:::ffff:|::)((?:\d{1,3}\.){3}\d{1,3})$/);
-  if (mapped) return { mapped: mapped[1] };
-  // IPv4-mapped en forma hex (el parser de URL normaliza [::ffff:127.0.0.1] a
-  // [::ffff:7f00:1]): se reconstruye el IPv4 desde los dos grupos de 16 bits.
-  const hexMapped = lower.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  if (hexMapped) {
-    const high = Number.parseInt(hexMapped[1], 16);
-    const low = Number.parseInt(hexMapped[2], 16);
-    return { mapped: [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".") };
-  }
-  return { groups: lower.split(":") };
-}
-
-function isBlockedIpv6(address) {
-  const parsed = parseIpv6(address);
-  if (!parsed) return false;
-  if (parsed.mapped) return isBlockedIpv4(parsed.mapped);
-  const groups = parsed.groups;
-  const first = groups[0] === "" ? "0" : groups[0];
-  const firstValue = Number.parseInt(first || "0", 16);
-  if (Number.isNaN(firstValue)) return false;
-  // ::1 loopback y :: sin especificar
-  if (groups.every((group) => group === "" || group === "0" || group === "1")) {
-    if (groups.filter((group) => group === "1").length <= 1) return true;
-  }
-  // fc00::/7 (unique local) y fe80::/10 (link-local)
-  if ((firstValue & 0xfe00) === 0xfc00) return true;
-  if ((firstValue & 0xffc0) === 0xfe80) return true;
-  // ff00::/8 multicast
-  if ((firstValue & 0xff00) === 0xff00) return true;
-  return false;
-}
-
-function isIpLiteral(hostname) {
-  return /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) || hostname.includes(":");
-}
-
-/**
- * Valida una URL de webhook. Devuelve la URL normalizada o lanza
- * WebhookUrlError con un motivo estable (nunca refleja la URL cruda en logs).
- *
- * `allowInsecure` existe SOLO para tests: permite http:// y hosts privados.
- * En produccion se activa con PORTALESS_WEBHOOK_ALLOW_INSECURE=1 y queda
- * registrado como override explicito del operador.
- */
-export function assertDeliverableWebhookUrl(rawUrl, { allowInsecure = false } = {}) {
-  if (typeof rawUrl !== "string" || !rawUrl.trim()) {
-    throw new WebhookUrlError("empty_url");
-  }
-  const trimmed = rawUrl.trim();
-  if (trimmed.length > WEBHOOK_MAX_URL_LENGTH) {
-    throw new WebhookUrlError("url_too_long");
-  }
-
-  let url;
-  try {
-    url = new URL(trimmed);
-  } catch {
-    throw new WebhookUrlError("invalid_url");
-  }
-
-  if (url.username || url.password) throw new WebhookUrlError("url_has_credentials");
-  if (url.protocol !== "https:" && !(allowInsecure && url.protocol === "http:")) {
-    throw new WebhookUrlError("insecure_scheme");
-  }
-  if (!url.hostname) throw new WebhookUrlError("missing_host");
-
-  const hostname = url.hostname.toLowerCase();
-
-  if (isIpLiteral(hostname)) {
-    const blocked = hostname.includes(":") ? isBlockedIpv6(hostname) : isBlockedIpv4(hostname);
-    if (blocked && !allowInsecure) throw new WebhookUrlError("private_address");
-  } else {
-    if (BLOCKED_HOSTNAMES.has(hostname) && !allowInsecure) throw new WebhookUrlError("internal_hostname");
-    if (BLOCKED_HOST_SUFFIXES.some((suffix) => hostname.endsWith(suffix)) && !allowInsecure) {
-      throw new WebhookUrlError("internal_hostname");
-    }
-    // Un hostname sin punto solo puede ser un alias interno.
-    if (!hostname.includes(".") && !allowInsecure) throw new WebhookUrlError("internal_hostname");
-  }
-
-  return url.toString();
-}
+/** Alias historico de assertSafeHttpsUrl (misma implementacion, un solo lugar). */
+export const assertDeliverableWebhookUrl = assertSafeHttpsUrl;
 
 /** True cuando el operador habilito explicitamente el override de test. */
 export function allowsInsecureWebhookTargets(env = {}) {
-  return String(env?.PORTALESS_WEBHOOK_ALLOW_INSECURE ?? "").trim() === "1";
+  return allowsInsecureTargets(env, "PORTALESS_WEBHOOK_ALLOW_INSECURE");
 }
+
 
 // ---------------------------------------------------------------------------
 // Firma HMAC-SHA256

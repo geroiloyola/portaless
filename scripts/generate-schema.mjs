@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Genera schema.sql (raiz) concatenando sus 34 fuentes reales en orden:
+// Genera schema.sql (raiz) concatenando sus 35 fuentes reales en orden:
 //   5 schema.sql de paquete (auth, permissions, trust-layer ledger,
-//   visual-elements, apw-resolver) + 29 addendums de schema-additions/*.sql.
+//   visual-elements, apw-resolver) + 30 addendums de schema-additions/*.sql.
 //
 //   node scripts/generate-schema.mjs   (o: npm run generate-schema)
 //
@@ -69,6 +69,7 @@ const SOURCES = [
   { path: "schema-additions/provenance.sql", selfBanner: true },
   { path: "schema-additions/voter-reputation.sql", selfBanner: true },
   { path: "schema-additions/webhooks-openapi-sessions-2fa.sql", selfBanner: true },
+  { path: "schema-additions/activitypub-inbox.sql", selfBanner: true },
 ];
 
 const BANNER_LINE = "-- -----------------------------------------------------------------------------";

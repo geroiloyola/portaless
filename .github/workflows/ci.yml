@@ -19,6 +19,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run tests
         run: npm test
+      - name: Conformance Suite publica APW / APWC (v0.12.0)
+        run: npm run conformance:apw
       - name: Verificar exportación pública con marcadores privados sintéticos
         run: node --import tsx scripts/test-public-export.mjs
       - name: Build del sitio (perfil starter por defecto)

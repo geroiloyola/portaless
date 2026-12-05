@@ -1,7 +1,7 @@
 {
   "schema": "portaless-core-manifest/v1",
   "upstreamRepo": "geroiloyola/portaless",
-  "appliedVersion": "0.11.0",
+  "appliedVersion": "0.12.0",
   "corePaths": [
     "src/components/",
     "src/content.config.ts",
@@ -11,6 +11,7 @@
     "src/pages/admin/",
     "src/pages/explore.astro",
     "src/pages/explore/",
+    "src/pages/explore.json.ts",
     "src/pages/search.astro",
     "src/pages/search-index.json.ts",
     "src/pages/publications.json.ts",
@@ -32,6 +33,7 @@
     "packages/trust-storage-adapters/",
     "packages/persistence-migrations/",
     "scripts/upgrade-core.mjs",
+    "scripts/apw-conformance.mjs",
     "tests/unit/static-sweep.test.ts",
     "core-manifest.json"
   ],
