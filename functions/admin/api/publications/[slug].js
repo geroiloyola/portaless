@@ -17,6 +17,7 @@ import { createPublicationsStore } from "../../../_shared/publications-store.js"
 import { recordPublicationProvenance } from "../../../_shared/provenance-hooks.js";
 import { readPublicationProvenance, savePublicationProvenance } from "../../../_shared/provenance-policy.js";
 import { adminPublicationView } from "../../../_shared/admin-publication-view.js";
+import { dispatchWebhookEventInBackground } from "../../../_shared/webhooks.js";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -128,6 +129,20 @@ export async function onRequestPut(context) {
       slug,
       publication.status === "published" && existing.status !== "published" ? "publish" : "edit",
       { metadata: publication.provenanceMetadata ?? {} }
+    );
+    // v0.11.0: edicion editorial -> webhook publish (si pasa a publicado) o
+    // update. No bloquea la respuesta del panel.
+    dispatchWebhookEventInBackground(
+      context,
+      env,
+      publication.status === "published" && existing.status !== "published" ? "publish" : "update",
+      {
+        slug: publication.slug,
+        title: publication.title,
+        status: publication.status,
+        lang: publication.lang,
+        updatedAt: publication.updatedAt,
+      }
     );
     return json({ ok: true, publication: adminPublicationView(publication, user) }, 200);
   } finally {

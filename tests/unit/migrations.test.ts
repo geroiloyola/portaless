@@ -14,6 +14,16 @@ import {
 } from "../../packages/persistence-migrations/src/index";
 import { PLUGIN_EMAIL_QUOTA_DDL, RESOLUTION_BUDGET_CONFIG_DDL } from "../../packages/persistence-migrations/src/ddl";
 import { SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL, SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL } from "../../packages/persistence-migrations/src/ddl";
+import {
+  API_KEYS_PREFIX_INDEX_DDL,
+  API_KEYS_TABLE_DDL,
+  TOTP_BACKUP_CODES_TABLE_DDL,
+  TOTP_BACKUP_CODES_USER_INDEX_DDL,
+  WEBHOOKS_ENABLED_INDEX_DDL,
+  WEBHOOKS_TABLE_DDL,
+  WEBHOOK_DELIVERIES_TABLE_DDL,
+  WEBHOOK_DELIVERIES_WEBHOOK_INDEX_DDL,
+} from "../../packages/persistence-migrations/src/ddl";
 import { MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL } from "../../packages/persistence-migrations/src/ddl";
 import { currentVersion, migrateSqlite } from "../../packages/persistence-migrations/src/runner";
 import { openSqlite } from "../../packages/sqlite-driver/src/open";
@@ -195,7 +205,11 @@ describe("upgrade histórico y recuperación", () => {
     const before = beforeDb.prepare("SELECT * FROM actors ORDER BY did").all();
     beforeDb.close();
     const result = await migrateSqlite(path);
-    expect(result).toMatchObject({ from: 21, to: 24, applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid"] });
+    expect(result).toMatchObject({
+      from: 21,
+      to: 25,
+      applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa"],
+    });
     expect(result.backupPath).toBeTruthy();
     const db = new Database(path);
     expect(db.prepare("SELECT did,type,display_name,verification,members_json,created_at,updated_at FROM actors ORDER BY did").all()).toEqual(before);
@@ -210,7 +224,7 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result.from).toBe(1);
     expect(result.to).toBe(schemaVersion());
-    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid"]);
+    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa"]);
     expect(result.backupPath).toBeTruthy();
 
     const upgraded = await openSqlite(path);
@@ -266,7 +280,7 @@ describe("upgrade histórico y recuperación", () => {
     const recovered = await migrateSqlite(restoredPath);
     expect(recovered.from).toBe(2);
     expect(recovered.to).toBe(schemaVersion());
-    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid"]);
+    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa"]);
     const finalDb = await openSqlite(restoredPath);
     expect(currentVersion(finalDb)).toBe(schemaVersion());
     expect(finalDb.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
@@ -571,8 +585,9 @@ describe("migracion v24: pqc_hybrid (FIPS 204/205)", () => {
     const path = tempDb();
     await makeHistoricalDb(path, 23);
     const migrated = await migrateSqlite(path);
-    expect(migrated.applied).toEqual(["pqc_hybrid"]);
-    expect(migrated.to).toBe(24);
+    // v24 corre sola: se comprueba su delta dentro de la cadena completa.
+    expect(migrated.applied).toContain("pqc_hybrid");
+    expect(migrated.applied.slice(0, 1)).toEqual(["pqc_hybrid"]);
     const db = new Database(path);
     try {
       const columns = (table: string) =>
@@ -613,5 +628,90 @@ describe("migracion v24: pqc_hybrid (FIPS 204/205)", () => {
       SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL,
       SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL,
     ]);
+  });
+});
+
+// v0.11.0 — migracion v25 (webhooks_openapi_sessions_2fa): webhooks salientes
+// firmados, API keys de scopes minimos, codigos de respaldo 2FA y las columnas
+// de sesiones que necesita el listado/revocacion.
+describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
+  const normalize = (sql: string) =>
+    sql.replace(/--[^\n]*/g, " ").replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim().replace(/;+$/, "");
+
+  it("crea las tablas nuevas y las columnas de sesiones sobre una base v24, preservando los datos", async () => {
+    const path = tempDb();
+    await makeHistoricalDb(path, 24);
+    const migrated = await migrateSqlite(path);
+    expect(migrated.applied).toEqual(["webhooks_openapi_sessions_2fa"]);
+    expect(migrated.to).toBe(25);
+
+    const db = new Database(path);
+    try {
+      const columns = (table: string) =>
+        db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all().map((row: any) => row.name);
+
+      for (const [table, expected] of [
+        ["webhooks", ["id", "url", "secret_enc", "secret_iv", "events_json", "enabled", "created_by", "created_at", "updated_at"]],
+        ["webhook_deliveries", ["id", "webhook_id", "event", "status_code", "attempts", "delivered_at", "error_code", "created_at"]],
+        ["api_keys", ["id", "name", "key_prefix", "key_hash", "scopes_json", "created_by", "created_at", "last_used_at", "expires_at", "revoked_at"]],
+        ["totp_backup_codes", ["id", "user_id", "code_hash", "used_at", "created_at"]],
+        ["sessions", ["id", "last_seen_at", "user_agent", "revoked_at"]],
+      ] as const) {
+        const actual = columns(table);
+        for (const column of expected) expect(actual, `${table}.${column}`).toContain(column);
+      }
+
+      expect(db.prepare("SELECT id FROM webhooks").all()).toEqual([]);
+      expect(db.prepare("SELECT id FROM api_keys").all()).toEqual([]);
+      expect(db.prepare("SELECT id FROM totp_backup_codes").all()).toEqual([]);
+      // los datos preexistentes sobreviven
+      expect(db.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
+      expect(db.prepare("SELECT slug FROM pages WHERE slug='historical-page'").get()).toBeTruthy();
+    } finally {
+      db.close();
+    }
+
+    // idempotente: reejecutar no aplica nada y no falla
+    expect((await migrateSqlite(path)).applied).toEqual([]);
+  });
+
+  it("la cadena completa llega a v25 y schemaVersion la refleja", () => {
+    expect(schemaVersion()).toBe(25);
+    expect(MIGRATIONS.map((migration) => migration.version)).toEqual(
+      Array.from({ length: 25 }, (_, index) => index + 1)
+    );
+    expect(pendingFrom(24)).toMatchObject([{ version: 25, name: "webhooks_openapi_sessions_2fa" }] as any);
+  });
+
+  it("migration v25 y schema-additions comparten una unica definicion de DDL", () => {
+    const root = join(__dirname, "../..");
+    const file = readFileSync(join(root, "schema-additions/webhooks-openapi-sessions-2fa.sql"), "utf8");
+    const creates = [...file.matchAll(/CREATE TABLE[\s\S]*?\)\s*;/g)].map((match) => normalize(match[0]));
+    expect(creates).toEqual([
+      normalize(WEBHOOKS_TABLE_DDL),
+      normalize(WEBHOOK_DELIVERIES_TABLE_DDL),
+      normalize(API_KEYS_TABLE_DDL),
+      normalize(TOTP_BACKUP_CODES_TABLE_DDL),
+    ]);
+    expect(MIGRATIONS.find((migration) => migration.version === 25)?.statements).toEqual([
+      WEBHOOKS_TABLE_DDL,
+      WEBHOOKS_ENABLED_INDEX_DDL,
+      WEBHOOK_DELIVERIES_TABLE_DDL,
+      WEBHOOK_DELIVERIES_WEBHOOK_INDEX_DDL,
+      API_KEYS_TABLE_DDL,
+      API_KEYS_PREFIX_INDEX_DDL,
+      TOTP_BACKUP_CODES_TABLE_DDL,
+      TOTP_BACKUP_CODES_USER_INDEX_DDL,
+    ]);
+  });
+
+  it("schema.sql regenerado declara las tablas nuevas y el contrato las exige", () => {
+    const root = join(__dirname, "../..");
+    const schema = readFileSync(join(root, "schema.sql"), "utf8");
+    for (const table of ["webhooks", "webhook_deliveries", "api_keys", "totp_backup_codes"]) {
+      expect(schema, `schema.sql debe declarar ${table}`).toContain(`CREATE TABLE IF NOT EXISTS ${table} (`);
+      expect(Object.keys(REQUIRED_SCHEMA_COLUMNS)).toContain(table);
+    }
+    expect(REQUIRED_SCHEMA_COLUMNS.sessions).toContain("revoked_at");
   });
 });

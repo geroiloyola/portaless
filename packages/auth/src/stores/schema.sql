@@ -26,10 +26,19 @@ CREATE TABLE IF NOT EXISTS sessions (
   role TEXT NOT NULL,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
-  mfa_verified INTEGER NOT NULL DEFAULT 0
+  mfa_verified INTEGER NOT NULL DEFAULT 0,
+  -- v0.11.0: id publico de la sesion (nunca el token ni su hash), ultima vez
+  -- visto, user agent saneado y revocacion inmediata. Las bases anteriores
+  -- reciben estas columnas de la migracion v25 o del ALTER del propio store.
+  id TEXT,
+  last_seen_at TEXT,
+  user_agent TEXT,
+  revoked_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_username ON sessions(username);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_id ON sessions(id);
 
 -- Challenges de 2FA emitidos por login() y consumidos por completeMfaLogin().
 -- expires_at en milisegundos desde epoch. TTL 5 min, maximo 5 fallos.

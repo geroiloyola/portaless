@@ -28,6 +28,20 @@ export interface SessionRecord {
   createdAt: string;
   expiresAt: string;
   mfaVerified?: boolean;   // true solo si el usuario tiene 2FA y ya paso el segundo factor en esta sesion.
+  id?: string;             // v0.11.0: id publico de la sesion para listar/revocar (nunca el token).
+  lastSeenAt?: string | null;
+  userAgent?: string | null;
+  revokedAt?: string | null;
+}
+
+/** Fila del listado de sesiones activas: sin token y sin su hash. */
+export interface SessionSummary {
+  id: string;
+  createdAt: string;
+  lastSeenAt: string | null;
+  expiresAt: string;
+  userAgent: string | null;
+  current: boolean;
 }
 
 export interface LoginResult {
