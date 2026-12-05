@@ -101,7 +101,10 @@ export const PROVENANCE_EVENTS_TABLE_DDL =
   "event_hash TEXT NOT NULL, " +
   "signature TEXT NOT NULL, " +
   "metadata_json TEXT, " +
-  "created_at TEXT NOT NULL)";
+  "created_at TEXT NOT NULL, " +
+  "hybrid_alg TEXT, " +
+  "hybrid_signature TEXT, " +
+  "slh_seal TEXT)";
 
 export const PROVENANCE_EVENTS_TARGET_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_provenance_events_target ON provenance_events(target_type, target_key, created_at)";
@@ -154,6 +157,8 @@ export const CONTENT_VOTES_TABLE_DDL =
   "issued_at TEXT NOT NULL, " +
   "signature TEXT NOT NULL, " +
   "updated_at TEXT NOT NULL, " +
+  "hybrid_alg TEXT, " +
+  "ml_dsa65_signature TEXT, " +
   "PRIMARY KEY (target_key, voter_did))";
 
 export const CONTENT_VOTES_TARGET_INDEX_DDL =
@@ -230,7 +235,9 @@ export const FEDERATED_PEERS_TABLE_DDL =
   "last_synced_at TEXT, " +
   "last_error TEXT, " +
   "created_at TEXT NOT NULL, " +
-  "updated_at TEXT NOT NULL)";
+  "updated_at TEXT NOT NULL, " +
+  "pqc_alg TEXT, " +
+  "ml_dsa65_public_key TEXT)";
 
 export const FEDERATED_ITEMS_TABLE_DDL =
   "CREATE TABLE IF NOT EXISTS federated_items (" +
@@ -269,6 +276,28 @@ export const PUBLIC_RATE_LIMITS_TABLE_DDL =
 
 export const PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_public_rate_limits_window ON public_rate_limits(window_start)";
+
+/**
+ * v0.9.0 (FIPS 205): sellos de timestamp de larga vida SLH-DSA sobre GUS
+ * gt-*. Cada sello liga {subjectDid, contentHash, gusTimestamp} y guarda la
+ * firma SLH-DSA y el keyId de la llave selladora. Espeja
+ * schema-additions/pqc-hybrid.sql.
+ */
+export const SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS slh_dsa_timestamp_seals (" +
+  "seal_id TEXT PRIMARY KEY, " +
+  "subject_did TEXT NOT NULL, " +
+  "content_hash TEXT NOT NULL, " +
+  "gus_timestamp TEXT NOT NULL, " +
+  "utc_timestamp TEXT NOT NULL, " +
+  "version INTEGER NOT NULL, " +
+  "alg TEXT NOT NULL, " +
+  "key_id TEXT NOT NULL, " +
+  "signature TEXT NOT NULL, " +
+  "created_at TEXT NOT NULL)";
+
+export const SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_slh_dsa_timestamp_seals_subject ON slh_dsa_timestamp_seals(subject_did, gus_timestamp)";
 
 
 

@@ -19,7 +19,7 @@
 // Modulo PURO (sin I/O, sin SQLite): lo importan el runner, el doctor y los
 // tests, y tambien `functions/` y `server/`.
 
-import { ACTORS_TABLE_DDL, CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, FEDERATED_ITEMS_PUBLISHED_INDEX_DDL, FEDERATED_ITEMS_TABLE_DDL, FEDERATED_PEERS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL, NEWSLETTER_DELIVERIES_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_CONFIRM_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_STATUS_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_UNSUB_INDEX_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PROVENANCE_EVENTS_HASH_INDEX_DDL, PROVENANCE_EVENTS_NO_DELETE_DDL, PROVENANCE_EVENTS_NO_UPDATE_DDL, PROVENANCE_EVENTS_TABLE_DDL, PROVENANCE_EVENTS_TARGET_INDEX_DDL, PUBLIC_RATE_LIMITS_TABLE_DDL, PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL, VOTER_REPUTATION_TABLE_DDL, VOTER_REPUTATION_WEIGHT_INDEX_DDL, WEBMENTIONS_TABLE_DDL, WEBMENTIONS_TARGET_STATUS_INDEX_DDL } from "./ddl";
+import { ACTORS_TABLE_DDL, CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, FEDERATED_ITEMS_PUBLISHED_INDEX_DDL, FEDERATED_ITEMS_TABLE_DDL, FEDERATED_PEERS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL, NEWSLETTER_DELIVERIES_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_CONFIRM_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_STATUS_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_UNSUB_INDEX_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PROVENANCE_EVENTS_HASH_INDEX_DDL, PROVENANCE_EVENTS_NO_DELETE_DDL, PROVENANCE_EVENTS_NO_UPDATE_DDL, PROVENANCE_EVENTS_TABLE_DDL, PROVENANCE_EVENTS_TARGET_INDEX_DDL, PUBLIC_RATE_LIMITS_TABLE_DDL, PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL, SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL, SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL, VOTER_REPUTATION_TABLE_DDL, VOTER_REPUTATION_WEIGHT_INDEX_DDL, WEBMENTIONS_TABLE_DDL, WEBMENTIONS_TARGET_STATUS_INDEX_DDL } from "./ddl";
 
 export interface Migration {
   version: number;
@@ -228,7 +228,7 @@ export const MIGRATIONS: readonly Migration[] = [
     name: "content_votes",
     statements: [CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL],
     createsTables: {
-      content_votes: ["target_key", "voter_did", "vote", "jti", "issued_at", "signature", "updated_at"],
+      content_votes: ["target_key", "voter_did", "vote", "jti", "issued_at", "signature", "updated_at", "hybrid_alg", "ml_dsa65_signature"],
       content_vote_jtis: ["jti", "used_at"],
     },
   },
@@ -416,6 +416,40 @@ export const MIGRATIONS: readonly Migration[] = [
     statements: [PUBLIC_RATE_LIMITS_TABLE_DDL, PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL],
     createsTables: {
       public_rate_limits: ["bucket", "key_hash", "window_start", "count"],
+  slh_dsa_timestamp_seals: ["seal_id", "subject_did", "content_hash", "gus_timestamp", "utc_timestamp", "version", "alg", "key_id", "signature", "created_at"],
+    },
+  },
+  {
+    // v0.9.0 PQC hibrido: claves publicas ML-DSA-65 junto a las Ed25519,
+    // evidencia de firmas hibridas en votos/provenance/federacion y sellos
+    // de timestamp de larga vida SLH-DSA (FIPS 205) sobre GUS gt-*.
+    version: 24,
+    name: "pqc_hybrid",
+    statements: [SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL, SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL],
+    addColumns: [
+      { table: "site_identity_keys", column: "ml_dsa65_public_key", type: "TEXT" },
+      { table: "site_identity_keys", column: "pqc_alg", type: "TEXT" },
+      { table: "content_votes", column: "hybrid_alg", type: "TEXT" },
+      { table: "content_votes", column: "ml_dsa65_signature", type: "TEXT" },
+      { table: "provenance_events", column: "hybrid_alg", type: "TEXT" },
+      { table: "provenance_events", column: "hybrid_signature", type: "TEXT" },
+      { table: "provenance_events", column: "slh_seal", type: "TEXT" },
+      { table: "federated_peers", column: "pqc_alg", type: "TEXT" },
+      { table: "federated_peers", column: "ml_dsa65_public_key", type: "TEXT" },
+    ],
+    createsTables: {
+      slh_dsa_timestamp_seals: [
+        "seal_id",
+        "subject_did",
+        "content_hash",
+        "gus_timestamp",
+        "utc_timestamp",
+        "version",
+        "alg",
+        "key_id",
+        "signature",
+        "created_at",
+      ],
     },
   },
 ];
@@ -436,7 +470,7 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "publish_at", "author_id", "repost_of_json", "provenance", "last_actor_did", "last_actor_type", "provenance_head", "updated_at", "updated_by"],
   actors: ["did", "type", "display_name", "verification", "members_json", "created_at", "updated_at", "org_handle", "did_doc_url", "verified_at", "verification_proof_json"],
   voter_reputation: ["did", "actor_type", "conduct_score", "witness_count", "verified_group", "reputation_weight", "computed_at"],
-  provenance_events: ["event_id", "target_type", "target_key", "actor_did", "actor_type", "action", "prev_hash", "event_hash", "signature", "metadata_json", "created_at"],
+  provenance_events: ["event_id", "target_type", "target_key", "actor_did", "actor_type", "action", "prev_hash", "event_hash", "signature", "metadata_json", "created_at", "hybrid_alg", "hybrid_signature", "slh_seal"],
   posse_syndications: ["id", "slug", "provider", "remote_uri", "remote_url", "status", "error_message", "created_at", "updated_at"],
   content_votes: ["target_key", "voter_did", "vote", "jti", "issued_at", "signature", "updated_at"],
   content_vote_jtis: ["jti", "used_at"],
@@ -444,7 +478,7 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   newsletter_deliveries: ["id", "slug", "provider", "subject", "recipient_count", "sent_count", "failed_count", "sent_by", "sent_at"],
   webmentions: ["id", "source_url", "target_url", "target_key", "mention_type", "author_name", "author_url", "excerpt", "status", "verified_at", "created_at", "updated_at"],
   public_rate_limits: ["bucket", "key_hash", "window_start", "count"],
-  federated_peers: ["id", "origin", "did", "public_key_b64", "display_name", "status", "last_synced_at", "last_error", "created_at", "updated_at"],
+  federated_peers: ["id", "origin", "did", "public_key_b64", "display_name", "status", "last_synced_at", "last_error", "created_at", "updated_at", "pqc_alg", "ml_dsa65_public_key"],
   federated_items: ["id", "peer_id", "peer_origin", "peer_did", "slug", "url", "title", "description", "flairs_json", "published_at", "verified_at"],
   page_revisions: ["revision_id", "publication_id", "slug", "revision_no", "parent_revision_id", "content_hash", "layout_json", "created_at", "created_by", "approved_at", "approved_by"],
   page_revision_evidence: ["evidence_id", "revision_id", "observed_at", "source", "rules_version", "sample_size", "weight", "calculation_json", "proof_json", "recorded_at"],
@@ -470,7 +504,7 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   plugin_artifact_chunks: ["publisher", "name", "version", "seq", "data"],
   plugin_storage: ["plugin_id", "key", "value_json", "size_bytes", "updated_at"],
   plugin_email_quota: ["plugin_id", "day", "count"],
-  site_identity_keys: ["kid", "site_id", "public_key_jwk", "private_key_encrypted", "private_key_encryption_iv", "key_algorithm", "valid_from", "valid_to", "key_id", "key_sequence"],
+  site_identity_keys: ["kid", "site_id", "public_key_jwk", "private_key_encrypted", "private_key_encryption_iv", "key_algorithm", "valid_from", "valid_to", "key_id", "key_sequence", "ml_dsa65_public_key", "pqc_alg"],
   site_attestation_log: ["site_id", "seq", "entry_jws", "entry_hash", "prev_hash", "att_hash", "kid", "ts", "att_jws"],
   site_trust_agent_verifications: ["site_id", "category", "verified", "detail_json", "agent_key_id", "verified_at", "attestation_jws", "attestation_jti"],
   site_trust_escrow_reports: ["site_id", "transaction_outcome", "escrow_provider", "amount_currency", "reported_at", "attestation_jws", "attestation_jti"],

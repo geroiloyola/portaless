@@ -197,6 +197,13 @@ export function canonicalReleaseManifestPayload(manifest) {
     throw new Error("release manifest must be a JSON object");
   }
   const { signature, ...rest } = manifest;
+  // v0.9.0 PQC: la firma ML-DSA-65 no puede cubrirse a si misma. El canon
+  // que firman AMBAS mitades excluye `signature` y el valor `pqc.mlDsa65`
+  // (conserva pqc.alg y pqc.mlDsa65PublicKey, que la mitad Ed25519 autentica).
+  if (rest.pqc && typeof rest.pqc === "object" && !Array.isArray(rest.pqc)) {
+    const { mlDsa65, ...pqcWithoutSig } = rest.pqc;
+    rest.pqc = pqcWithoutSig;
+  }
   return canonicalJson(rest);
 }
 
@@ -237,6 +244,24 @@ export function validateReleaseManifestShape(manifest, { repo, tag } = {}) {
   if (typeof manifest.signature !== "string" || !manifest.signature.trim()) {
     reasons.push("missing_signature");
   }
+  // v0.9.0 PQC: sobre hibrido opcional. Si existe, su forma debe ser exacta:
+  // alg "ed25519+ml-dsa-65" + firma ML-DSA-65 + clave publica. Un sobre
+  // hibrido malformado invalida el manifest (fail-closed, nunca downgrade).
+  if (manifest.pqc !== undefined && manifest.pqc !== null) {
+    const pqc = manifest.pqc;
+    if (
+      !pqc ||
+      typeof pqc !== "object" ||
+      Array.isArray(pqc) ||
+      pqc.alg !== "ed25519+ml-dsa-65" ||
+      typeof pqc.mlDsa65 !== "string" ||
+      !pqc.mlDsa65.trim() ||
+      typeof pqc.mlDsa65PublicKey !== "string" ||
+      !pqc.mlDsa65PublicKey.trim()
+    ) {
+      reasons.push("invalid_pqc_envelope");
+    }
+  }
   return { valid: reasons.length === 0, reasons };
 }
 
@@ -244,10 +269,19 @@ export function validateReleaseManifestShape(manifest, { repo, tag } = {}) {
  * Verifies the Ed25519 signature of a release manifest against a list of
  * trusted signer DIDs (official plugin signing DIDs by default, extensible
  * for forks). Returns { valid, reason, signerDid }.
+ *
+ * v0.9.0 PQC: this module is zero-deps (it ships to satellite sites inside
+ * corePaths), so it NEVER imports @noble/post-quantum. When a manifest
+ * declares a hybrid envelope (`pqc`), the ML-DSA-65 half is verified through
+ * the injected `options.verifyMlDsa65(payloadBytes, mlDsa65B64u,
+ * mlDsa65PublicKeyB64u) => boolean | null` callback (node-side callers in
+ * scripts/ build it from @noble/post-quantum). No verifier injected, or a
+ * null result => fail-closed "pqc_unavailable"; false => invalid signature.
  */
 export async function verifyReleaseManifestSignature(
   manifest,
-  trustedDids = OFFICIAL_PLUGIN_SIGNING_DIDS
+  trustedDids = OFFICIAL_PLUGIN_SIGNING_DIDS,
+  options = {}
 ) {
   const signerDid =
     manifest && typeof manifest.signerDid === "string" ? manifest.signerDid.trim() : "";
@@ -265,14 +299,49 @@ export async function verifyReleaseManifestSignature(
     return { valid: false, reason: "missing_signature", signerDid };
   }
   let ok = false;
+  let payloadBytes = null;
   try {
-    const payload = new TextEncoder().encode(canonicalReleaseManifestPayload(manifest));
-    ok = await verifyEd25519Signature(signerDid, payload, manifest.signature);
+    payloadBytes = new TextEncoder().encode(canonicalReleaseManifestPayload(manifest));
+    ok = await verifyEd25519Signature(signerDid, payloadBytes, manifest.signature);
   } catch {
     ok = false;
   }
   if (!ok) {
     return { valid: false, reason: "invalid_ed25519_signature", signerDid };
+  }
+  // v0.9.0 PQC: si el manifest declara sobre hibrido, la mitad ML-DSA-65
+  // tambien debe verificar sobre el MISMO payload canonico (que incluye el
+  // campo pqc, asi la firma Ed25519 autentica la clave ML-DSA publicada).
+  // Fail-closed: verificador PQC no disponible o firma invalida => rechaza.
+  if (manifest.pqc !== undefined && manifest.pqc !== null) {
+    const pqc = manifest.pqc;
+    if (
+      !pqc ||
+      typeof pqc !== "object" ||
+      pqc.alg !== "ed25519+ml-dsa-65" ||
+      typeof pqc.mlDsa65 !== "string" ||
+      !pqc.mlDsa65.trim() ||
+      typeof pqc.mlDsa65PublicKey !== "string" ||
+      !pqc.mlDsa65PublicKey.trim()
+    ) {
+      return { valid: false, reason: "pqc_envelope_incomplete", signerDid };
+    }
+    const verifier = options.verifyMlDsa65;
+    if (typeof verifier !== "function") {
+      return { valid: false, reason: "pqc_unavailable", signerDid };
+    }
+    let pqcOk;
+    try {
+      pqcOk = await verifier(payloadBytes, pqc.mlDsa65, pqc.mlDsa65PublicKey);
+    } catch {
+      pqcOk = false;
+    }
+    if (pqcOk === null || pqcOk === undefined) {
+      return { valid: false, reason: "pqc_unavailable", signerDid };
+    }
+    if (pqcOk !== true) {
+      return { valid: false, reason: "pqc_ml_dsa65_invalid", signerDid };
+    }
   }
   return { valid: true, reason: "ok", signerDid };
 }

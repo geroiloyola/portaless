@@ -142,7 +142,7 @@ class BaseProvenanceStore {
    * publication, actualiza sus columnas de provenance de forma consistente.
    * signer: { did, signBytes } con signer.did === actorDid.
    */
-  async appendProvenanceEvent({ targetType, targetKey, actorDid, actorType, action, signer, metadata, createdAt }) {
+  async appendProvenanceEvent({ targetType, targetKey, actorDid, actorType, action, signer, metadata, createdAt, pqc = null }) {
     // Central enforcement also covers MCP/L4 writers. Missing settings table
     // means the historical ON default; any other storage error fails closed.
     try {
@@ -164,9 +164,22 @@ class BaseProvenanceStore {
       { targetType, targetKey, actorDid, actorType, action, prevHash, metadata: metadata ?? null, createdAt },
       signer
     );
+    // v0.9.0 PQC (opcional): evidencia hibrida Ed25519+ML-DSA-65 y sello
+    // SLH-DSA (FIPS 205) sobre (contentHash + gt-*). `pqc` puede ser un
+    // objeto o un builder async que recibe el evento firmado (necesita su
+    // event_hash). Sin `pqc` las columnas quedan NULL y el evento es legado
+    // Ed25519-only (retrocompatible).
+    const pqcEvidence = typeof pqc === "function" ? await pqc(event) : (pqc ?? null);
+    const pqcHybridAlg = pqcEvidence?.hybridAlg ?? null;
+    const pqcHybridSignature = pqcEvidence?.hybridSignature
+      ? (typeof pqcEvidence.hybridSignature === "string" ? pqcEvidence.hybridSignature : JSON.stringify(pqcEvidence.hybridSignature))
+      : null;
+    const pqcSlhSeal = pqcEvidence?.slhSeal
+      ? (typeof pqcEvidence.slhSeal === "string" ? pqcEvidence.slhSeal : JSON.stringify(pqcEvidence.slhSeal))
+      : null;
     await this.run(
-      `INSERT INTO provenance_events (event_id, target_type, target_key, actor_did, actor_type, action, prev_hash, event_hash, signature, metadata_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO provenance_events (event_id, target_type, target_key, actor_did, actor_type, action, prev_hash, event_hash, signature, metadata_json, created_at, hybrid_alg, hybrid_signature, slh_seal)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         event.event_id,
         event.target_type,
@@ -179,6 +192,9 @@ class BaseProvenanceStore {
         event.signature,
         event.metadata ? JSON.stringify(event.metadata) : null,
         event.created_at,
+        pqcHybridAlg,
+        pqcHybridSignature,
+        pqcSlhSeal,
       ]
     );
     if (targetType === "publication") {
@@ -190,6 +206,26 @@ class BaseProvenanceStore {
       );
     }
     return rowToEvent({ ...event, metadata_json: event.metadata ? JSON.stringify(event.metadata) : null });
+  }
+
+  /**
+   * v0.9.0 PQC: evidencia hibrida (Ed25519+ML-DSA-65) y sello SLH-DSA de un
+   * evento, SIN tocar el evento canonico (los campos extra romperian el hash
+   * de la cadena). Devuelve nulls para eventos legados.
+   */
+  async getEventPqcEvidence(eventId) {
+    const row = await this.one(
+      "SELECT event_id, event_hash, hybrid_alg, hybrid_signature, slh_seal FROM provenance_events WHERE event_id = ? LIMIT 1",
+      [eventId]
+    );
+    if (!row) return null;
+    return {
+      eventId: row.event_id,
+      eventHash: row.event_hash,
+      hybridAlg: row.hybrid_alg ?? null,
+      hybridSignature: row.hybrid_signature ?? null,
+      slhSeal: row.slh_seal ?? null,
+    };
   }
 
   async getPublicationProvenance(slug) {

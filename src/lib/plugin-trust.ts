@@ -30,6 +30,23 @@ export {
 
 export const PLUGIN_SIGNATURE_SCHEMA = "portaless-plugin-signature/v1";
 
+/**
+ * Canonical payload of a portaless-plugin-signature/v1 envelope (the exact
+ * bytes the Ed25519 signature covers, and — for hybrid v0.9.0 envelopes —
+ * the same bytes the ML-DSA-65 half covers). Pure: no crypto, no deps.
+ */
+export function buildPluginSignatureCanonical(envelope: PluginSignatureEnvelope): string {
+  return canonicalJson({
+    schema: envelope.schema,
+    pluginId: envelope.pluginId,
+    version: envelope.version,
+    trustTier: envelope.trustTier,
+    publisherDid: envelope.publisherDid,
+    files: envelope.files,
+    signedAt: envelope.signedAt,
+  });
+}
+
 export type PluginTrustTier = "official" | "certified" | "verified" | "community" | "invalid";
 
 export interface PluginPublisherInfo {
@@ -57,6 +74,10 @@ export interface PluginSignatureEnvelope {
   signedAt?: string;
   algorithm?: string;
   signature?: string;
+  /** v0.9.0 hibrido: firma ML-DSA-65 sobre el MISMO canonico v1 (base64url). */
+  mlDsa65?: string;
+  /** Clave publica ML-DSA-65 del publicador (base64url). */
+  mlDsa65PublicKey?: string;
 }
 
 export interface VerifyPluginTrustInput {
@@ -190,8 +211,15 @@ export async function verifyPluginTrust(
   if (envelope.schema !== PLUGIN_SIGNATURE_SCHEMA) {
     return fail(["unsupported_signature_schema"], envelopeDid);
   }
-  if (envelope.algorithm && envelope.algorithm !== "Ed25519") {
+  if (envelope.algorithm && envelope.algorithm !== "Ed25519" && envelope.algorithm !== "ed25519+ml-dsa-65") {
     return fail(["unsupported_signature_algorithm"], envelopeDid);
+  }
+  // v0.9.0 PQC: un sobre hibrido NO puede declararse valido desde el nucleo
+  // satelite zero-deps (la mitad ML-DSA-65 exige @noble en el runtime del
+  // nodo). Fail-closed aqui; la verificacion completa (AMBAS mitades) vive
+  // en functions/admin/api/plugins/verify.js.
+  if (envelope.algorithm === "ed25519+ml-dsa-65") {
+    return fail(["pqc_requires_node_verification"], envelopeDid);
   }
   if (envelope.pluginId !== pluginId) {
     return fail(["plugin_id_mismatch"], envelopeDid);
@@ -238,16 +266,7 @@ export async function verifyPluginTrust(
   }
 
   // Reconstruct exact canonical payload from portaless-plugin-signature/v1
-  const payload = {
-    schema: envelope.schema,
-    pluginId: envelope.pluginId,
-    version: envelope.version,
-    trustTier: envelope.trustTier,
-    publisherDid: envelope.publisherDid,
-    files: envelope.files,
-    signedAt: envelope.signedAt,
-  };
-  const canonical = canonicalJson(payload);
+  const canonical = buildPluginSignatureCanonical(envelope);
 
   let sigOk = false;
   try {

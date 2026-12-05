@@ -26,6 +26,7 @@ import { buildDidDocument } from "@verared/apw/did-apw";
 import { publicJwkMembers } from "@verared/apw/did-apw";
 import { readProvenancePolicy } from "../_shared/provenance-policy.js";
 import { readNodeTrust } from "../_shared/node-certificates.js";
+import { appendHybridVerificationMethod, loadActiveKeyPqc } from "../_shared/pqc-node-keys.js";
 import { APWC_EPOCH_SECONDS, generateApwc } from "../../src/lib/apwc.ts";
 
 const SITE_ID = "default";
@@ -65,6 +66,10 @@ export async function onRequestGet(context) {
 
   const alsoKnownAs = await loadAlsoKnownAs(env);
   const didDocument = buildDidDocument(identity.did, publicKeyJwk, { alsoKnownAs });
+  // v0.9.0 PQC: si el nodo tiene clave ML-DSA-65 (v24), el documento DID
+  // publica el verificationMethod hibrido junto al Ed25519 clasico. Sin clave
+  // PQC el documento sale identico al de siempre.
+  appendHybridVerificationMethod(didDocument, identity.did, await loadActiveKeyPqc(env));
   const nodeTrust = await readNodeTrust(env);
   const createdSec = identity.createdAt
     ? Math.floor(Date.parse(identity.createdAt) / 1000)

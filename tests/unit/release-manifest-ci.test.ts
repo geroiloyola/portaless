@@ -24,6 +24,10 @@ describe("E3: release-manifest.json signing pipeline (CI, no production secrets)
     expect(lines.some((l) => /invalid signature rejected/.test(l))).toBe(true);
     expect(lines.some((l) => /untrusted signer DID rejected/.test(l))).toBe(true);
     expect(lines.some((l) => /tampered tarball rejected/.test(l))).toBe(true);
+    // v0.9.0: sobre híbrido Ed25519 + ML-DSA-65 (fail-closed en ambas mitades).
+    expect(lines.some((l) => /hybrid manifest with tampered Ed25519 half rejected/.test(l))).toBe(true);
+    expect(lines.some((l) => /hybrid manifest with tampered ML-DSA-65 half rejected/.test(l))).toBe(true);
+    expect(lines.some((l) => /hybrid manifest without its ML-DSA-65 half rejected/.test(l))).toBe(true);
   });
 
   it("the PR workflow runs the release-manifest CI check", () => {

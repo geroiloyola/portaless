@@ -53,6 +53,7 @@ import { createAgentAccessPolicyStore } from "@portaless/trust-storage-adapters"
 import { resolveLegacyRedirect } from "../src/lib/routes.ts";
 import { publicOriginFromEnv } from "./_shared/public-origin.js";
 import { chargePublicEgressBytes, checkPublicEgressBudget } from "./_shared/preauth-public-budget.js";
+import { isHybridAgentKeyJwk, verifyHybridBotAuth } from "./_shared/bot-auth-pqc.js";
 import { getCookie } from "./_shared/request-security.js";
 import { withSecurityHeaders } from "./_shared/security-headers.js";
 import { migrationStatus } from "@portaless/persistence-migrations/gate";
@@ -384,6 +385,23 @@ async function handleRequest(context) {
     })
   );
   if (context.data && typeof context.data === "object") context.data.webBotAuth = result;
+  // v0.9.0 PQC: clave hibrida declarada por el directorio del agente
+  // (alg "ed25519+ml-dsa-65" con x + pub) => la mitad ML-DSA-65 sobre el
+  // mismo signature base RFC 9421 (header Signature-Pqc) es OBLIGATORIA.
+  // Fail-closed: ausente o invalida => 401, igual que una firma Ed25519 rota.
+  if (result.verified && isHybridAgentKeyJwk(result.keyRecord?.publicKeyJwk)) {
+    const hybrid = await verifyHybridBotAuth({ request, keyRecordJwk: result.keyRecord.publicKeyJwk });
+    if (!hybrid.ok) {
+      await recordAgentAccess(ledgerStore, { operatorKeyId: "unverified", charged: false, amountUsd: 0, policyViolation: true });
+      return Response.json(
+        { error: "hybrid_bot_auth_failed", reason: hybrid.reason },
+        { status: 401, headers: { "cache-control": "no-store" } }
+      );
+    }
+    if (context.data && typeof context.data === "object") {
+      context.data.webBotAuth = { ...result, hybridPqcVerified: true };
+    }
+  }
   if (!result.verified) {
     if (result.failureType === "directory_redirect_disabled") {
       return Response.json({ error: "directory_redirect_disabled", reason: result.reason }, {
