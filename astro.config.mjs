@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 import { getSiteProfileConfig } from "./src/lib/site-profile.mjs";
+import { normalizeDeclaredRedirects } from "./src/lib/redirects-config.ts";
 
 const siteProfile = getSiteProfileConfig(process.env);
 
@@ -57,6 +58,22 @@ function externalizeCopiedDemoScripts(outDir) {
   }
 }
 
+// v0.10.0 (Fase 1A — E4): salida Cloudflare Pages del Redirect manager
+// declarativo. Escribe dist/_redirects con las reglas VALIDAS de
+// src/config/redirects.json (carga opcional: sin archivo no escribe nada).
+function writeCloudflareRedirectsFile(outDir) {
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "src/config/redirects.json"), "utf8"));
+  } catch {
+    return; // sin archivo de redirects declarados: sin _redirects.
+  }
+  const { redirects } = normalizeDeclaredRedirects(raw);
+  if (!redirects.length) return;
+  const body = redirects.map((rule) => `${rule.from} ${rule.to} ${rule.code}`).join("\n") + "\n";
+  fs.writeFileSync(path.join(outDir, "_redirects"), body, "utf8");
+}
+
 function siteProfileIntegration(profile) {
   return {
     name: `portaless-site-profile-${profile.id}`,
@@ -76,6 +93,7 @@ function siteProfileIntegration(profile) {
         const outDir = fileURLToPath(dir);
         copyDirRecursive(profilePublicDir, outDir);
         if (profile.isDemo) externalizeCopiedDemoScripts(outDir);
+        writeCloudflareRedirectsFile(outDir);
       },
     },
   };

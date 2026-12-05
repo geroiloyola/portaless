@@ -16,6 +16,11 @@ const posts = defineCollection({
     title: z.string(),
     description: z.string().optional(),
     lang: z.string().optional(),
+    // v0.10.0 (E1): vinculo entre traducciones de la misma publicacion.
+    // translationKey compartido por todas las versiones y/o mapa explicito
+    // lang -> slug de la traduccion. Opcionales y retrocompatibles.
+    translationKey: z.string().min(1).max(200).optional(),
+    translations: z.record(z.string().min(1).max(64), z.string().min(1).max(200)).optional(),
     pubDate: z.date(),
     publishAt: z.coerce.date().optional(),
     draft: z.boolean().default(false),
@@ -61,6 +66,9 @@ const posts = defineCollection({
         generatedAt: z.string().datetime().optional(),
         display: z.boolean().optional(),
         reviewedBy: z.string().optional(),
+        // v0.10.0 (E2): origen declarado del contenido importado
+        // (p. ej. "import:wordpress" / "import:ghost" via portaless import).
+        source: z.string().max(200).optional(),
         head: z.string().optional(),
       })
       .optional(),

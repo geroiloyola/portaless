@@ -4,6 +4,7 @@
 // share the exact same logic.
 import { shortenDid } from "./provenance-core";
 import { AGENT_RUNTIME_RE, validGeneratedAt } from "./provenance-policy-core.mjs";
+import { buildImageAttributes } from "./media-responsive";
 
 export const PUBLICATION_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const MAX_PUBLICATION_SLUG_LEN = 96;
@@ -598,7 +599,13 @@ function renderInlineMarkdown(escapedLine: string): string {
   text = text.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_m, alt: string, rawUrl: string) => {
     const safeUrl = sanitizeMarkdownUrl(rawUrl);
     if (!safeUrl) return escapeHtml(alt);
-    return `<img src="${escapeHtml(safeUrl)}" alt="${alt}" loading="lazy" />`;
+    // v0.10.0 (E3): atributos de media unificados (lazy + async) via el
+    // helper zero-deps; sin srcset automatico aqui porque las variantes
+    // responsivas deben existir en disco (convencion `<base>-<w>.<ext>`)
+    // y el markdown no puede verificarlo.
+    const attrs = buildImageAttributes({ src: safeUrl, alt });
+    if (!attrs) return escapeHtml(alt);
+    return `<img src="${escapeHtml(attrs.src)}" alt="${escapeHtml(attrs.alt)}" loading="${attrs.loading}" decoding="${attrs.decoding}" />`;
   });
 
   text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_m, label: string, rawUrl: string) => {
