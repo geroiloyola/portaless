@@ -1,0 +1,37 @@
+---
+// v0.10.0 (Fase 1A — E4): salida ESTATICA del Redirect manager declarativo.
+// Para cada regla de src/config/redirects.json (userOwnedPaths, cargado de
+// forma opcional) se emite una pagina HTML minima de redirect en la URL
+// legada: <meta http-equiv="refresh"> + <link rel="canonical"> al destino.
+// Es la unica capa posible en GitHub Pages (sin functions/); en Cloudflare
+// Pages el archivo dist/_redirects (scripts/generate-redirects-file.mjs)
+// aplica el status real, y en Modo Nodo lo aplica functions/_middleware.js.
+// 0 inline scripts, 0 atributos [style] (CSP A-07).
+import { loadDeclaredRedirects } from "../lib/redirects-config";
+
+const base = import.meta.env.BASE_URL;
+
+export async function getStaticPaths() {
+  const { redirects } = await loadDeclaredRedirects();
+  return redirects.map((rule) => ({
+    params: { redirectFrom: rule.from.replace(/^\/+/, "") },
+    props: { to: rule.to, code: rule.code },
+  }));
+}
+
+const { to, code } = Astro.props as { to: string; code: number };
+const destination = `${base.replace(/\/+$/, "")}${to}`;
+const canonical = destination;
+---
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{`Redirect (${code}): ${to}`}</title>
+    <link rel="canonical" href={canonical} />
+    <meta http-equiv="refresh" content={`0;url=${destination}`} />
+    <style>body { font-family: system-ui, sans-serif; margin: 3rem auto; max-width: 30rem; }</style>
+  </head>
+  <body>
+    <p>This page moved to <a href={destination}>{destination}</a>.</p>
+  </body>
+</html>
