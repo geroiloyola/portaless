@@ -70,7 +70,8 @@ describe("Publications schema validation & XSS-safe Markdown", () => {
     expect(html).not.toContain("data:text/html");
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
-    expect(html).toContain('<img src="/images/img-1" alt="ok" loading="lazy" />');
+    // v0.10.0 (E3): el renderer emite lazy + decoding async via media-responsive.
+    expect(html).toContain('<img src="/images/img-1" alt="ok" loading="lazy" decoding="async" />');
     expect(html).toContain('<a href="https://portaless.org" target="_blank" rel="noopener noreferrer">safe</a>');
   });
 });

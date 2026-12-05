@@ -103,6 +103,12 @@ const versionAlternates = page.versions.map((v) => ({
 const alternates = explicitAlt && !versionAlternates.some((a) => a.hreflang === explicitAlt.hreflang)
   ? [...versionAlternates, { hreflang: explicitAlt.hreflang, href: `${siteUrl}${explicitAlt.href}` }]
   : versionAlternates;
+// v0.10.0 (E1): x-default apunta a la version PRIMARIA de la pagina (su
+// idioma "de casa"), igual que el home hace con el locale por defecto.
+const alternatesWithDefault = [
+  ...alternates,
+  { hreflang: "x-default", href: `${siteUrl}${versionHref(page.primary, base)}` },
+];
 // La version en OTRO idioma, si existe: es el selector del header. Si no hay,
 // el header muestra el aviso (no un enlace a otro sitio).
 const other = page.versions.find((v) => v.locale !== version.locale);
@@ -124,7 +130,7 @@ const revisionHistory = layout.publicationId
   pageThemeModes={pageThemeModes}
   headerContext={headerContext}
   lang={version.locale}
-  alternates={alternates}
+  alternates={alternatesWithDefault}
   languageAlternate={languageAlternate}
 >
   <SeoHead

@@ -264,6 +264,26 @@ async function handleRequest(context) {
   const basePath = (env.PORTALESS_BASE_PATH || "/").replace(/\/+$/, "");
   const baseMatch = basePath === "/" || url.pathname === basePath || url.pathname.startsWith(`${basePath}/`);
   const sitePath = baseMatch ? url.pathname.slice(basePath.length) || "/" : url.pathname;
+  // v0.10.0 (E4): redirects DECLARADOS por el dueño del sitio
+  // (src/config/redirects.json, userOwnedPaths). Carga opcional y
+  // fail-closed: sin archivo o con reglas invalidas no redirige nada. El
+  // destino es siempre relativo (bloqueo de open redirect) y el status es
+  // el declarado (301/302/307/308). En GitHub Pages la capa equivalente son
+  // las paginas meta-refresh del build; en Cloudflare, dist/_redirects.
+  try {
+    const declaredModule = await import("../src/lib/redirects-config.ts");
+    const declared = await declaredModule.loadDeclaredRedirects();
+    const declaredMatch = declaredModule.resolveDeclaredRedirect(sitePath, declared.redirects);
+    if (declaredMatch) {
+      return new Response(null, {
+        status: declaredMatch.code,
+        headers: { location: `${basePath}${declaredMatch.to}${url.search}` },
+      });
+    }
+  } catch {
+    // Sin redirects declarados disponibles en este runtime: se sigue con el
+    // mapa fijo legado. Nunca un 500 por configuracion opcional.
+  }
   const legacyDestination = resolveLegacyRedirect(sitePath);
   if (legacyDestination) {
     // Relativo en vez de `${url.origin}`: Host manipulado no debe controlar

@@ -8,6 +8,8 @@
 // PR D (llms.txt): cada post declara su version markdown con rel="alternate".
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import { getCollection, render } from "astro:content";
+import { resolvePostLanguageVariants, postHreflangAlternates, postHref } from "../../lib/i18n-links";
+import { getSiteUrl } from "../../lib/seo";
 import { ecosystemPageTheme, ecosystemPageThemeModes } from "../../lib/ecosystem-theme";
 import { publishedPosts } from "../../lib/llms-txt";
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
@@ -68,8 +70,41 @@ const siteOwner = resolveSiteOwnerHandle({
   subjectDid: apwc?.subjectDid ?? null,
 });
 const gusDate = apwc ? formatGusTimestamp(post.data.pubDate) : null;
+// v0.10.0 (E1): variantes de idioma de ESTA publicacion (translationKey /
+// translations en el frontmatter). Solo versiones publicables: un draft
+// nunca se anuncia como traduccion. Emite hreflang + x-default y alimenta
+// el selector de idioma del header cuando existe traduccion enlazada.
+const allPosts = await getCollection("posts");
+const langVariants = resolvePostLanguageVariants(
+  allPosts.map((p) => ({
+    slug: p.id,
+    lang: p.data.lang,
+    translationKey: p.data.translationKey,
+    translations: p.data.translations,
+    draft: p.data.draft,
+    private: p.data.private,
+    publishAt: p.data.publishAt ?? null,
+  })),
+  post.id,
+  { siteLang: SITE_LANG },
+);
+const siteUrlForAlts = getSiteUrl(Astro.site);
+const baseForAlts = import.meta.env.BASE_URL;
+const hreflangAlternates = postHreflangAlternates(langVariants.variants, {
+  siteUrl: siteUrlForAlts,
+  base: baseForAlts,
+  siteLang: SITE_LANG,
+});
+const languageAlternate = langVariants.other
+  ? {
+      hreflang: langVariants.other.lang,
+      href: postHref(langVariants.other.slug, baseForAlts),
+      label: langVariants.other.lang.toUpperCase(),
+      compact: true,
+    }
+  : undefined;
 ---
-<BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes} lang={certLang}>
+<BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes} lang={certLang} alternates={hreflangAlternates} languageAlternate={languageAlternate}>
   <Fragment slot="head">
     <title>{`${post.data.title} — Portaless`}</title>
     <meta name="description" content={post.data.description} />
