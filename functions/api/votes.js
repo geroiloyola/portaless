@@ -21,6 +21,7 @@ import { checkPublicRateLimit, resetPublicRateLimitFallbackForTests } from "../_
 import { verifyHybrid } from "../_shared/pqc-hybrid.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
+import { dispatchWebhookEventInBackground } from "../_shared/webhooks.js";
 
 // 16 KiB: los votos legados caben holgado en 4 KiB, pero el sobre PQC hibrido
 // (Ed25519 + ML-DSA-65) anade ~7 KB (firma mlDsa65 ~4.4 KB b64u + clave
@@ -265,6 +266,14 @@ export async function onRequestPost(context) {
     if (!res.ok) {
       return json({ error: res.error, message: res.message }, res.status);
     }
+    // v0.11.0: el voto se despacha a los webhooks suscritos sin bloquear la
+    // respuesta del votante (waitUntil en Cloudflare, promesa suelta en Node).
+    dispatchWebhookEventInBackground(context, env, "vote", {
+      target: res.summary?.target ?? check.value.targetKey,
+      upvotes: res.summary?.upvotes ?? null,
+      downvotes: res.summary?.downvotes ?? null,
+      score: res.summary?.score ?? null,
+    });
     return json({ ok: true, ...res.summary }, 200);
   } finally {
     store.db?.close?.();

@@ -120,7 +120,9 @@ export async function onRequestPost(context) {
   // rechaza con 503 cuando su cola acotada se llena o espera demasiado.
   let result;
   try {
-    result = await runWithLoginConcurrency(env, () => authService.login(username, password));
+    result = await runWithLoginConcurrency(env, () =>
+      authService.login(username, password, { userAgent: request.headers.get("user-agent") })
+    );
   } catch (error) {
     if (error instanceof LoginBusyError) return serverBusyResponse();
     throw error;

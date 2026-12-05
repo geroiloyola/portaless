@@ -35,6 +35,7 @@ import {
 } from "../_shared/read-body-limited.js";
 import { isTrustedRequestOrigin } from "../_shared/request-origin.js";
 import { sessionCookie } from "../_shared/request-security.js";
+import { createBackupCodeVerifier } from "../_shared/totp-backup-codes.js";
 
 function json(body, status, extraHeaders = {}) {
   return new Response(JSON.stringify(body), {
@@ -92,7 +93,13 @@ export async function onRequestPost(context) {
   const mfaChallengeStore = await createMfaChallengeStore(env);
   const authService = new AuthService(usersStore, sessionStore, undefined, undefined, mfaChallengeStore);
 
-  const result = await authService.completeMfaLogin(challengeToken, code);
+  // v0.11.0: un codigo de respaldo de un solo uso vale como segundo factor
+  // cuando el usuario no tiene la app TOTP a mano. El consumo es atomico y el
+  // limite de intentos por IP (recordMfaVerifyAttempt, arriba) sigue aplicando.
+  const result = await authService.completeMfaLogin(challengeToken, code, {
+    userAgent: request.headers.get("user-agent"),
+    backupCodes: createBackupCodeVerifier(env),
+  });
 
   if (!result.success || !result.session) {
     return json({ success: false, error: result.error }, 401);

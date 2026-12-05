@@ -19,7 +19,7 @@
 // Modulo PURO (sin I/O, sin SQLite): lo importan el runner, el doctor y los
 // tests, y tambien `functions/` y `server/`.
 
-import { ACTORS_TABLE_DDL, CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, FEDERATED_ITEMS_PUBLISHED_INDEX_DDL, FEDERATED_ITEMS_TABLE_DDL, FEDERATED_PEERS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL, NEWSLETTER_DELIVERIES_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_CONFIRM_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_STATUS_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_UNSUB_INDEX_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PROVENANCE_EVENTS_HASH_INDEX_DDL, PROVENANCE_EVENTS_NO_DELETE_DDL, PROVENANCE_EVENTS_NO_UPDATE_DDL, PROVENANCE_EVENTS_TABLE_DDL, PROVENANCE_EVENTS_TARGET_INDEX_DDL, PUBLIC_RATE_LIMITS_TABLE_DDL, PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL, SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL, SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL, VOTER_REPUTATION_TABLE_DDL, VOTER_REPUTATION_WEIGHT_INDEX_DDL, WEBMENTIONS_TABLE_DDL, WEBMENTIONS_TARGET_STATUS_INDEX_DDL } from "./ddl";
+import { API_KEYS_PREFIX_INDEX_DDL, API_KEYS_TABLE_DDL, TOTP_BACKUP_CODES_TABLE_DDL, TOTP_BACKUP_CODES_USER_INDEX_DDL, WEBHOOKS_ENABLED_INDEX_DDL, WEBHOOKS_TABLE_DDL, WEBHOOK_DELIVERIES_TABLE_DDL, WEBHOOK_DELIVERIES_WEBHOOK_INDEX_DDL, ACTORS_TABLE_DDL, CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, FEDERATED_ITEMS_PUBLISHED_INDEX_DDL, FEDERATED_ITEMS_TABLE_DDL, FEDERATED_PEERS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL, NEWSLETTER_DELIVERIES_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_CONFIRM_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_STATUS_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_UNSUB_INDEX_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PROVENANCE_EVENTS_HASH_INDEX_DDL, PROVENANCE_EVENTS_NO_DELETE_DDL, PROVENANCE_EVENTS_NO_UPDATE_DDL, PROVENANCE_EVENTS_TABLE_DDL, PROVENANCE_EVENTS_TARGET_INDEX_DDL, PUBLIC_RATE_LIMITS_TABLE_DDL, PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL, SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL, SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL, VOTER_REPUTATION_TABLE_DDL, VOTER_REPUTATION_WEIGHT_INDEX_DDL, WEBMENTIONS_TABLE_DDL, WEBMENTIONS_TARGET_STATUS_INDEX_DDL } from "./ddl";
 
 export interface Migration {
   version: number;
@@ -452,6 +452,68 @@ export const MIGRATIONS: readonly Migration[] = [
       ],
     },
   },
+  {
+    // v0.11.0 Fase 1B: capa de integraciones y seguridad de cuentas en Modo
+    // Nodo -- webhooks salientes firmados, API keys de scopes minimos para la
+    // Content API, codigos de respaldo 2FA de un solo uso y las columnas que
+    // necesita el listado/revocacion de sesiones activas.
+    version: 25,
+    name: "webhooks_openapi_sessions_2fa",
+    statements: [
+      WEBHOOKS_TABLE_DDL,
+      WEBHOOKS_ENABLED_INDEX_DDL,
+      WEBHOOK_DELIVERIES_TABLE_DDL,
+      WEBHOOK_DELIVERIES_WEBHOOK_INDEX_DDL,
+      API_KEYS_TABLE_DDL,
+      API_KEYS_PREFIX_INDEX_DDL,
+      TOTP_BACKUP_CODES_TABLE_DDL,
+      TOTP_BACKUP_CODES_USER_INDEX_DDL,
+    ],
+    addColumns: [
+      // Sesiones activas: un id publico estable (nunca el token ni su hash),
+      // la ultima vez visto, el user agent saneado y la revocacion inmediata.
+      { table: "sessions", column: "id", type: "TEXT" },
+      { table: "sessions", column: "last_seen_at", type: "TEXT" },
+      { table: "sessions", column: "user_agent", type: "TEXT" },
+      { table: "sessions", column: "revoked_at", type: "TEXT" },
+    ],
+    createsTables: {
+      webhooks: [
+        "id",
+        "url",
+        "secret_enc",
+        "secret_iv",
+        "events_json",
+        "enabled",
+        "created_by",
+        "created_at",
+        "updated_at",
+      ],
+      webhook_deliveries: [
+        "id",
+        "webhook_id",
+        "event",
+        "status_code",
+        "attempts",
+        "delivered_at",
+        "error_code",
+        "created_at",
+      ],
+      api_keys: [
+        "id",
+        "name",
+        "key_prefix",
+        "key_hash",
+        "scopes_json",
+        "created_by",
+        "created_at",
+        "last_used_at",
+        "expires_at",
+        "revoked_at",
+      ],
+      totp_backup_codes: ["id", "user_id", "code_hash", "used_at", "created_at"],
+    },
+  },
 ];
 
 /**
@@ -462,7 +524,7 @@ export const MIGRATIONS: readonly Migration[] = [
  */
 export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   users: ["username", "password_hash", "role", "created_at", "email", "provider", "totp_secret", "totp_enabled_at", "oauth_provider", "oauth_subject"],
-  sessions: ["token", "username", "role", "created_at", "expires_at", "mfa_verified"],
+  sessions: ["token", "username", "role", "created_at", "expires_at", "mfa_verified", "id", "last_seen_at", "user_agent", "revoked_at"],
   auth_mfa_challenges: ["token", "username", "role", "expires_at", "failed_attempts"],
   auth_rate_limits: ["bucket", "window_start", "count"],
   permission_grants: ["subject_type", "subject_id", "capability_id", "granted", "granted_at", "granted_by"],
@@ -511,6 +573,10 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   site_trust_self_evaluations: ["site_id", "category", "declared_value", "evidence_url", "declared_by", "declared_at", "attestation_jws", "attestation_jti"],
   usage_ledger: ["period", "operator_key_id", "operator_name_claimed", "requests_total", "requests_charged", "requests_free_tier", "revenue_usd", "policy_violations_detected", "first_seen", "last_seen", "reader_did"],
   authorized_escrow_providers: ["provider_id", "api_key_hash", "display_name", "active", "authorized_at", "authorized_by", "public_key_jwk"],
+  webhooks: ["id", "url", "secret_enc", "secret_iv", "events_json", "enabled", "created_by", "created_at", "updated_at"],
+  webhook_deliveries: ["id", "webhook_id", "event", "status_code", "attempts", "delivered_at", "error_code", "created_at"],
+  api_keys: ["id", "name", "key_prefix", "key_hash", "scopes_json", "created_by", "created_at", "last_used_at", "expires_at", "revoked_at"],
+  totp_backup_codes: ["id", "user_id", "code_hash", "used_at", "created_at"],
 };
 
 export const BASELINE_REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {

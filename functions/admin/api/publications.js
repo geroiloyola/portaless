@@ -9,6 +9,7 @@ import {
   resolveUserId,
 } from "../../../src/lib/rbac.ts";
 import { withSecurityHeaders } from "../../_shared/security-headers.js";
+import { dispatchWebhookEventInBackground } from "../../_shared/webhooks.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../_shared/read-body-limited.js";
 import { validatePublicationInput } from "../../_shared/publications.js";
 import { createPublicationsStore, DUPLICATE_PUBLICATION_SLUG } from "../../_shared/publications-store.js";
@@ -104,6 +105,19 @@ export async function onRequestPost(context) {
       publication.slug,
       publication.status === "published" ? "publish" : "create",
       { metadata: check.value.provenance ?? {} }
+    );
+    // v0.11.0: alta editorial -> webhook publish/update (no bloqueante).
+    dispatchWebhookEventInBackground(
+      context,
+      env,
+      publication.status === "published" ? "publish" : "update",
+      {
+        slug: publication.slug,
+        title: publication.title,
+        status: publication.status,
+        lang: publication.lang,
+        updatedAt: publication.updatedAt,
+      }
     );
     return json({ ok: true, publication: adminPublicationView(publication, user) }, 201);
   } catch (err) {

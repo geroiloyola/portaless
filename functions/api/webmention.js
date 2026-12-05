@@ -10,6 +10,7 @@ import { publicOriginFromEnv } from "../_shared/public-origin.js";
 import { checkPublicRateLimit } from "../_shared/public-rate-limit-store.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
+import { dispatchWebhookEventInBackground } from "../_shared/webhooks.js";
 import { createWebmentionsStore } from "../_shared/webmentions-store.js";
 
 const WEBMENTION_RATE_BUCKET = "webmentions";
@@ -141,6 +142,16 @@ export async function onRequestPost(context) {
     }
 
     const record = await store.upsertVerifiedMention(verification);
+
+    // v0.11.0: la webmention verificada se despacha a los webhooks suscritos
+    // sin bloquear la respuesta al emisor.
+    dispatchWebhookEventInBackground(context, env, "webmention", {
+      id: record.id,
+      source: verification.sourceUrl,
+      target: record.targetKey,
+      status: record.status,
+    });
+
     return json(
       {
         ok: true,

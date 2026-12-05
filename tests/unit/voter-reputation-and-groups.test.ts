@@ -1,7 +1,7 @@
 // v22 — Fase 3: grupos (organizacion/comunidad), reputacion anti-Sybil F4.
 // La migracion se verifica contra la version vigente del schema (v23 tras
 // v0.8.0: public_rate_limits). Cubre:
-//   - migracion v1 -> v24 (incluye v22: voter_reputation + columnas de actors),
+//   - migracion v1 -> v25 (incluye v22: voter_reputation + columnas de actors),
 //   - verificacion de organizacion (mock HTTP GitHub: exito, ausente, fallo
 //     de red fail-closed -> pending) y de comunidad (members[] del did.json),
 //   - calculo F4: 5 did:key nuevos sin testigos NO superan el umbral
@@ -60,20 +60,20 @@ function makeDidDoc(did, githubLogin) {
   };
 }
 
-describe("migracion v1 -> v24", () => {
-  it("verify-upgrade migra v1->v24 y crea voter_reputation (v22) + columnas v22 de actors", () => {
+describe("migracion v1 -> v25", () => {
+  it("verify-upgrade migra v1->v25 y crea voter_reputation (v22) + columnas v22 de actors", () => {
     const dir = mkdtempSync(join(tmpdir(), "portaless-v22-"));
     cleanup.push(dir);
     const db = join(dir, "snap.db");
     execFileSync(process.execPath, [tsx, join(root, "scripts/make-db-snapshot.mjs"), db], { stdio: "pipe" });
     const out = execFileSync(process.execPath, [tsx, join(root, "scripts/verify-upgrade.mjs"), db], { encoding: "utf8" });
-    expect(out).toContain("v1 -> v24");
+    expect(out).toContain("v1 -> v25");
     expect(out).toContain("[upgrade] OK");
-    expect(schemaVersion()).toBe(24);
+    expect(schemaVersion()).toBe(25);
 
     const conn = new Database(db, { readonly: true });
     try {
-      expect(conn.prepare("SELECT MAX(version) v FROM schema_migrations").get().v).toBe(24);
+      expect(conn.prepare("SELECT MAX(version) v FROM schema_migrations").get().v).toBe(25);
       const tables = conn
         .prepare("SELECT name FROM sqlite_master WHERE name IN ('voter_reputation','actors')")
         .all()

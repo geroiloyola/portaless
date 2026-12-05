@@ -15,10 +15,27 @@ import { isPublicAdminPath } from "@portaless/auth/public-admin-paths";
 import { isTrustedRequestOrigin } from "../_shared/request-origin.js";
 import { assertBodySizeLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { getCookie } from "../_shared/request-security.js";
+import { hasApiKeyBearer } from "../_shared/api-auth.js";
 
 import { isValidRole, resolveUserId } from "../../src/lib/rbac.ts";
 
 const MAX_ADMIN_MUTATION_BODY_BYTES = 8 * 1024 * 1024;
+
+/**
+ * v0.11.0: rutas de /admin/api/ que tambien aceptan API key con scope
+ * `webhooks:manage`. La lista es explicita y corta a proposito: cualquier otra
+ * ruta de /admin/ sigue exigiendo cookie de sesion. El endpoint de cada ruta
+ * valida la API key y su scope (requireNodeAdminOrApiKey), asi que omitir aqui
+ * el redirect no abre nada: solo traslada la decision al handler, que falla
+ * cerrado.
+ */
+const API_KEY_CAPABLE_ADMIN_PATHS = Object.freeze(["/admin/api/webhooks"]);
+
+function isApiKeyCapablePath(pathname) {
+  return API_KEY_CAPABLE_ADMIN_PATHS.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
 
 function jsonError(error, status) {
   return new Response(JSON.stringify({ error }), {
@@ -38,7 +55,12 @@ export async function onRequest(context) {
     return next();
   }
 
-  if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method.toUpperCase())) {
+  // Una API key no puede ser CSRF-able (no viaja en cookie), asi que en estas
+  // rutas el chequeo de Origin no aplica y la credencial se valida en el
+  // handler contra el scope requerido.
+  const apiKeyRequest = isApiKeyCapablePath(url.pathname) && hasApiKeyBearer(request);
+
+  if (!apiKeyRequest && ["POST", "PUT", "PATCH", "DELETE"].includes(request.method.toUpperCase())) {
     if (!isTrustedRequestOrigin(request, env, { requireOrigin: true })) {
       return jsonError("invalid_request_origin", 403);
     }
@@ -60,6 +82,8 @@ export async function onRequest(context) {
   const session = await authService.validateSession(token);
 
   if (!session) {
+    // Sin sesion pero con API key: el handler decide (401/403/200).
+    if (apiKeyRequest) return next();
     return new Response(null, {
       status: 302,
       headers: {
@@ -71,6 +95,17 @@ export async function onRequest(context) {
 
   if (!isValidRole(session.role)) {
     return jsonError("forbidden", 403);
+  }
+
+  // v0.11.0: registra last_seen_at y el user agent de la sesion para el
+  // listado de sesiones activas. El store lo acota a una escritura por minuto
+  // y un fallo aqui nunca invalida la sesion.
+  if (typeof sessionStore.touch === "function" && token) {
+    try {
+      await sessionStore.touch(token, { userAgent: request.headers.get("user-agent") });
+    } catch {
+      // best-effort
+    }
   }
 
   const enrichedUser = {

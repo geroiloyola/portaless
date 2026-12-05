@@ -62,6 +62,25 @@ import { verifyTotpCode, generateTotpSecret, buildTotpUri } from "./totp";
 const MFA_CHALLENGE_TTL_MS = 5 * 60 * 1000;
 export const MFA_MAX_ATTEMPTS = 5;
 
+/**
+ * v0.11.0: verificador de codigos de respaldo 2FA. Lo implementa
+ * functions/_shared/totp-backup-codes.js sobre `totp_backup_codes` (un solo
+ * uso, atomico, guardado como SHA-256). Inyectarlo es opcional: sin
+ * verificador, el flujo TOTP se comporta igual que antes.
+ */
+export interface BackupCodeVerifier {
+  consume(username: string, code: string): Promise<boolean>;
+}
+
+export interface LoginOptions {
+  /** User agent saneado de la request, para el listado de sesiones activas. */
+  userAgent?: string | null;
+}
+
+export interface MfaLoginOptions extends LoginOptions {
+  backupCodes?: BackupCodeVerifier;
+}
+
 // M-02: un usuario inexistente debe costar lo mismo que uno existente con
 // password incorrecta. El hash dummy se calcula una vez por proceso.
 let dummyPasswordHashPromise: Promise<string> | null = null;
@@ -137,7 +156,7 @@ export class AuthService {
     private emailStepUpStore?: EmailStepUpStore
   ) {}
 
-  async login(username: string, plainPassword: string): Promise<LoginResult> {
+  async login(username: string, plainPassword: string, options: LoginOptions = {}): Promise<LoginResult> {
     const user = await this.users.findByUsername(username);
     const passwordHash = user?.passwordHash ?? await dummyPasswordHash();
     const valid = await verifyPassword(plainPassword, passwordHash);
@@ -161,11 +180,17 @@ export class AuthService {
       return { success: false, mfaRequired: true, mfaChallengeToken: challengeToken };
     }
 
-    const session = await this.sessions.create(user.username, user.role);
+    const session = await this.sessions.create(user.username, user.role, {
+      userAgent: options.userAgent,
+    });
     return { success: true, session };
   }
 
-  async completeMfaLogin(challengeToken: string, totpCode: string): Promise<LoginResult> {
+  async completeMfaLogin(
+    challengeToken: string,
+    totpCode: string,
+    options: MfaLoginOptions = {}
+  ): Promise<LoginResult> {
     const challenge = await this.mfaChallenges.get(challengeToken, Date.now());
     if (!challenge || challenge.failedAttempts >= MFA_MAX_ATTEMPTS) {
       await this.mfaChallenges.delete(challengeToken);
@@ -179,15 +204,21 @@ export class AuthService {
     }
 
     if (!verifyTotpCode(user.totpSecret, totpCode)) {
-      const failures = await this.mfaChallenges.recordFailure(challengeToken, Date.now());
-      if (failures === null) {
-        return { success: false, error: MFA_EXPIRED_ERROR };
+      // v0.11.0: un codigo de respaldo de un solo uso vale como segundo factor
+      // cuando el usuario no tiene la app TOTP a mano. El verificador consume
+      // el codigo de forma atomica; si ya se uso, devuelve false.
+      const backupAccepted = await this.consumeBackupCode(options, user.username, totpCode);
+      if (!backupAccepted) {
+        const failures = await this.mfaChallenges.recordFailure(challengeToken, Date.now());
+        if (failures === null) {
+          return { success: false, error: MFA_EXPIRED_ERROR };
+        }
+        if (failures >= MFA_MAX_ATTEMPTS) {
+          await this.mfaChallenges.delete(challengeToken);
+          return { success: false, error: "Demasiados códigos incorrectos. Inicia sesión de nuevo." };
+        }
+        return { success: false, error: "Código de verificación incorrecto." };
       }
-      if (failures >= MFA_MAX_ATTEMPTS) {
-        await this.mfaChallenges.delete(challengeToken);
-        return { success: false, error: "Demasiados códigos incorrectos. Inicia sesión de nuevo." };
-      }
-      return { success: false, error: "Código de verificación incorrecto." };
     }
 
     // consume() es atomico: si otra request ya uso este challenge (o agoto los
@@ -197,8 +228,26 @@ export class AuthService {
       return { success: false, error: MFA_EXPIRED_ERROR };
     }
 
-    const session = await this.sessions.create(user.username, user.role, { mfaVerified: true });
+    const session = await this.sessions.create(user.username, user.role, {
+      mfaVerified: true,
+      userAgent: options.userAgent,
+    });
     return { success: true, session };
+  }
+
+  private async consumeBackupCode(
+    options: MfaLoginOptions,
+    username: string,
+    code: string
+  ): Promise<boolean> {
+    const verifier = options.backupCodes;
+    if (!verifier) return false;
+    try {
+      return await verifier.consume(username, code);
+    } catch {
+      // Fail-closed: un verificador roto nunca concede el segundo factor.
+      return false;
+    }
   }
 
   async beginTotpEnrollment(username: string): Promise<{ secret: string; uri: string }> {

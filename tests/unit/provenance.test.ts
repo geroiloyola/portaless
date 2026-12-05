@@ -317,19 +317,19 @@ describe("provenance store (SQLite) + endpoints fail-closed", () => {
   });
 });
 
-describe("migración v1 -> v24 y backfill de publications", () => {
-  it("verify-upgrade migra v1->v24 y las publicaciones nuevas quedan en 'manual'", () => {
+describe("migración v1 -> v25 y backfill de publications", () => {
+  it("verify-upgrade migra v1->v25 y las publicaciones nuevas quedan en 'manual'", () => {
     const dir = mkdtempSync(join(tmpdir(), "portaless-v21-"));
     cleanup.push(dir);
     const db = join(dir, "snap.db");
     execFileSync(process.execPath, [tsx, join(root, "scripts/make-db-snapshot.mjs"), db], { stdio: "pipe" });
     const out = execFileSync(process.execPath, [tsx, join(root, "scripts/verify-upgrade.mjs"), db], { encoding: "utf8" });
-    expect(out).toContain("v1 -> v24");
+    expect(out).toContain("v1 -> v25");
     expect(out).toContain("[upgrade] OK");
 
     const conn = new Database(db, { readonly: true });
     try {
-      expect(conn.prepare("SELECT MAX(version) v FROM schema_migrations").get().v).toBe(24);
+      expect(conn.prepare("SELECT MAX(version) v FROM schema_migrations").get().v).toBe(25);
       const tables = conn.prepare("SELECT name FROM sqlite_master WHERE name IN ('actors','provenance_events')").all().map((r: any) => r.name);
       expect(tables.sort()).toEqual(["actors", "provenance_events"]);
       const cols = conn.prepare("SELECT name FROM pragma_table_info('publications')").all().map((r: any) => r.name);

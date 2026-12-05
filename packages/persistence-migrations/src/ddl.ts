@@ -299,5 +299,79 @@ export const SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL =
 export const SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_slh_dsa_timestamp_seals_subject ON slh_dsa_timestamp_seals(subject_did, gus_timestamp)";
 
+/**
+ * v0.11.0: webhooks salientes firmados. El secreto de firma HMAC nunca se
+ * guarda en claro: `secret_enc` es el ciphertext AES-256-GCM sellado con la
+ * llave derivada de PORTALESS_WEBHOOK_SECRET_KEY y `secret_iv` su nonce.
+ * Espeja schema-additions/webhooks-openapi-sessions-2fa.sql.
+ */
+export const WEBHOOKS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS webhooks (" +
+  "id TEXT PRIMARY KEY, " +
+  "url TEXT NOT NULL, " +
+  "secret_enc TEXT NOT NULL, " +
+  "secret_iv TEXT NOT NULL, " +
+  "events_json TEXT NOT NULL, " +
+  "enabled INTEGER NOT NULL DEFAULT 1, " +
+  "created_by TEXT, " +
+  "created_at TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL)";
+
+export const WEBHOOKS_ENABLED_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_webhooks_enabled ON webhooks(enabled)";
+
+/** Trazabilidad de entregas: nunca guarda el secreto ni la firma enviada. */
+export const WEBHOOK_DELIVERIES_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS webhook_deliveries (" +
+  "id TEXT PRIMARY KEY, " +
+  "webhook_id TEXT NOT NULL REFERENCES webhooks(id) ON DELETE CASCADE, " +
+  "event TEXT NOT NULL, " +
+  "status_code INTEGER, " +
+  "attempts INTEGER NOT NULL DEFAULT 0, " +
+  "delivered_at TEXT, " +
+  "error_code TEXT, " +
+  "created_at TEXT NOT NULL)";
+
+export const WEBHOOK_DELIVERIES_WEBHOOK_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_webhook ON webhook_deliveries(webhook_id, created_at DESC)";
+
+/**
+ * v0.11.0: API keys de scopes minimos para la Content API. En la base solo
+ * viven el prefijo publico (`key_prefix`, sirve para identificar la key en el
+ * panel) y `key_hash` = SHA-256 del token completo. El token se devuelve una
+ * unica vez al crearlo.
+ */
+export const API_KEYS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS api_keys (" +
+  "id TEXT PRIMARY KEY, " +
+  "name TEXT NOT NULL, " +
+  "key_prefix TEXT NOT NULL, " +
+  "key_hash TEXT NOT NULL UNIQUE, " +
+  "scopes_json TEXT NOT NULL, " +
+  "created_by TEXT, " +
+  "created_at TEXT NOT NULL, " +
+  "last_used_at TEXT, " +
+  "expires_at TEXT, " +
+  "revoked_at TEXT)";
+
+export const API_KEYS_PREFIX_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_api_keys_prefix ON api_keys(key_prefix)";
+
+/**
+ * v0.11.0: codigos de respaldo 2FA de un solo uso. `code_hash` es SHA-256 del
+ * codigo normalizado (mayusculas, sin guiones); `used_at` marca el consumo
+ * atomico y es lo que impide reutilizarlo.
+ */
+export const TOTP_BACKUP_CODES_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS totp_backup_codes (" +
+  "id TEXT PRIMARY KEY, " +
+  "user_id TEXT NOT NULL, " +
+  "code_hash TEXT NOT NULL UNIQUE, " +
+  "used_at TEXT, " +
+  "created_at TEXT NOT NULL)";
+
+export const TOTP_BACKUP_CODES_USER_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_totp_backup_codes_user ON totp_backup_codes(user_id, used_at)";
+
 
 
