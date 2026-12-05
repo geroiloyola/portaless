@@ -380,6 +380,75 @@ describe("inbox: admision fail-closed", () => {
     expect((await response.json()).error).toBe("actor_mismatch");
   });
 
+  it("rechaza un documento de actor que se declara otro id (actorUri spoofing)", async () => {
+    // Vector: el atacante controla https://evil.example/actor y sirve ahi un
+    // documento con "id": "https://victima.example/users/alice" y SU PROPIA
+    // clave publica. La firma verifica, pero el actor no es quien dice ser.
+    const spoofed = rsaFixture();
+    const evilActor = "https://evil.example/actor";
+    const evilKeyId = `${evilActor}#main-key`;
+    const victim = "https://victima.example/users/alice";
+    env.__apFetch = vi.fn(async (url, init) => {
+      if (init?.method === "POST") {
+        deliveries.push({ url: String(url), headers: init.headers, body: init.body });
+        return new Response("", { status: 202 });
+      }
+      if (String(url).startsWith(evilActor)) {
+        return new Response(
+          JSON.stringify({
+            id: victim,
+            type: "Person",
+            inbox: "https://victima.example/ap/inbox",
+            publicKey: { id: evilKeyId, owner: victim, publicKeyPem: spoofed.publicPem },
+          }),
+          { status: 200, headers: { "content-type": "application/activity+json" } }
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+
+    const privateKey = await rsaSigner(spoofed.privateDer);
+    const attempts = [
+      followActivity({ id: `${victim}#follows/1`, actor: victim }),
+      {
+        "@context": "https://www.w3.org/ns/activitystreams",
+        id: `${victim}#undo/1`,
+        type: "Undo",
+        actor: victim,
+        object: { id: `${victim}#follows/1`, type: "Follow", actor: victim },
+      },
+      {
+        "@context": "https://www.w3.org/ns/activitystreams",
+        id: `${victim}/notes/1`,
+        type: "Create",
+        actor: victim,
+        object: { id: `${victim}/notes/1`, type: "Note", attributedTo: victim, content: "spoof" },
+      },
+      {
+        "@context": "https://www.w3.org/ns/activitystreams",
+        id: `${victim}/notes/1#delete`,
+        type: "Delete",
+        actor: victim,
+        object: { id: `${victim}/notes/1`, type: "Tombstone" },
+      },
+    ];
+
+    for (const activity of attempts) {
+      const request = await signedInboxRequest({
+        activity,
+        privateKey,
+        keyId: evilKeyId,
+        algorithm: "rsa-sha256",
+      });
+      const response = await onRequestPost(contextWith(request));
+      expect(response.status, activity.type).toBe(401);
+      expect((await response.json()).error, activity.type).toBe("actor_id_mismatch");
+    }
+    // Ninguna actividad suplantada produjo un Accept ni toco el store.
+    await flushPending();
+    expect(deliveries).toHaveLength(0);
+  });
+
   it("GET no revela nada (405)", async () => {
     const response = await onRequestGet();
     expect(response.status).toBe(405);

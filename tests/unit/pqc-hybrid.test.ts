@@ -232,7 +232,7 @@ describe("PQC hybrid: sign & verify (fail-closed)", () => {
 describe("SLH-DSA: long-lived GUS timestamp seals (FIPS 205)", { timeout: 90000 }, () => {
   const SUBJECT = "did:apw:portaless.local:publications:welcome:v1";
   const HASH = "sha256:6fe0da841a23457d5f4d8ff2e3e339b2789f8fc145bea32921bc7ff0a06d2106";
-  const GT = "gt-2026-12-03-06-19-00.0";
+  const GT = "gt-2031DY-09-22-M-06:19:00-SC-TCJ+0";
   const UTC = "2026-12-03T06:19:00.000Z";
 
   it("builds a deterministic canonical payload and validates gt-* format", () => {
@@ -286,7 +286,7 @@ describe("SLH-DSA: long-lived GUS timestamp seals (FIPS 205)", { timeout: 90000 
     const shifted = await verifySlhTimestampSeal({
       seal,
       publicKeyB64u: key.publicKeyB64u,
-      expected: { subjectDid: SUBJECT, contentHash: HASH, gusTimestamp: "gt-2026-12-03-06-19-01.0" },
+      expected: { subjectDid: SUBJECT, contentHash: HASH, gusTimestamp: "gt-2031DY-09-22-M-06:19:01-SC-TCJ+0" },
     });
     expect(shifted).toEqual({ valid: false, reason: "gus_timestamp_mismatch" });
   });

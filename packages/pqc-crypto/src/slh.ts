@@ -1,24 +1,36 @@
 // SLH-DSA (FIPS 205) long-lived timestamp seals over Gerarion GUS `gt-*`
-// timestamps. Stateful-hash signatures are the conservative choice for
+// timestamps. Stateless-hash signatures are the conservative choice for
 // artifacts that must stay verifiable for decades: their security does not
 // rely on lattice assumptions.
 //
 // The seal binds a canonical, deterministic payload:
 //   { subjectDid, contentHash, gusTimestamp: "gt-...", utcTimestamp, version }
-// and is signed with slh-dsa-sha2-128s. Verification is fail-closed: the
-// expected subjectDid/contentHash/gusTimestamp must match byte-for-byte —
-// a 1-second shift in gt-* or a 1-byte change in contentHash rejects.
+// and is signed with slh-dsa-sha2-128s over an explicitly domain-separated
+// message (`portaless-slh-dsa-timestamp/v1` + NUL + payload), so a signature
+// produced for another Portaless surface can never be replayed as a seal.
+// Verification is fail-closed: the expected subjectDid/contentHash/gusTimestamp
+// must match byte-for-byte — a 1-second shift in gt-* or a 1-byte change in
+// contentHash rejects.
 
 import { bytesToBase64Url, base64UrlToBytes, PqcUnavailableError } from "./hybrid.js";
 
 export const SLH_DSA_ALG = "slh-dsa-sha2-128s";
 export const SLH_SEAL_SCHEMA = "portaless-gus-seal/v1";
-export const GUS_TIMESTAMP_RE = /^gt-[0-9]{4}(-[0-9]{2}){5}\.[0-9]$/;
+/** Prefijo de dominio explicito del mensaje firmado por SLH-DSA. */
+export const SLH_SEAL_DOMAIN = "portaless-slh-dsa-timestamp/v1";
+/**
+ * Gramatica canonica de un `gt-*` de Gerarion, identica a
+ * `formatGusCanonicalFromUtcDate` (src/lib/gus-time.ts) y a la que publica la
+ * Conformance Suite:
+ *   gt-<YYYY><DY|AY>-<MM>-<DD>-<S|L|M|A|T|V|B>-<hh>:<mm>:<ss>-<SC|LC>-TCJ+0
+ */
+export const GUS_TIMESTAMP_RE =
+  /^gt-[0-9]{4}(?:DY|AY)-[0-9]{2}-[0-9]{2}-[SLMATVB]-[0-9]{2}:[0-9]{2}:[0-9]{2}-(?:SC|LC)-TCJ\+0$/;
 
 export interface GusSealInput {
   subjectDid: string;
   contentHash: string;
-  /** Canonical GUS timestamp, e.g. "gt-2026-12-03-06-19-00.0". */
+  /** Canonical GUS timestamp, e.g. "gt-2031DY-09-14-L-12:00:00-SC-TCJ+0". */
   gusTimestamp: string;
   /** ISO-8601 UTC instant the seal was emitted at. */
   utcTimestamp: string;
@@ -55,6 +67,11 @@ export function canonicalGusSealPayload(input: GusSealInput): string {
     utcTimestamp: input.utcTimestamp,
     version: input.version,
   });
+}
+
+/** Bytes realmente firmados/verificados: dominio + NUL + payload canonico. */
+function sealedMessage(input: GusSealInput): Uint8Array {
+  return textEncoder.encode(`${SLH_SEAL_DOMAIN}\u0000${canonicalGusSealPayload(input)}`);
 }
 
 export function isValidGusTimestamp(value: unknown): value is string {
@@ -103,12 +120,14 @@ export async function generateSlhKeyPair(keyId = "slh-seal-1"): Promise<SlhKeyPa
 /** Emits a long-lived SLH-DSA seal over (contentHash + gt-* + subject). */
 export async function sealGusTimestamp(input: GusSealInput & { keyId: string; secretKeyB64u: string }): Promise<SlhDsaTimestampSeal> {
   if (!isValidGusTimestamp(input.gusTimestamp)) {
-    throw new Error(`Invalid canonical GUS timestamp: "${input.gusTimestamp}" (expected gt-YYYY-MM-DD-hh-mm-ss.d)`);
+    throw new Error(
+      `Invalid canonical GUS timestamp: "${input.gusTimestamp}" (expected gt-YYYYMMDD-hh:mm:ss-TCJ+0)`
+    );
   }
   const secretKey = base64UrlToBytes(input.secretKeyB64u);
   if (!secretKey) throw new Error("Invalid SLH-DSA secret key (base64url expected)");
   const slh = await loadSlh();
-  const message = textEncoder.encode(canonicalGusSealPayload(input));
+  const message = sealedMessage(input);
   const signature = slh.sign(message, secretKey);
   return {
     schema: SLH_SEAL_SCHEMA,
@@ -163,15 +182,13 @@ export async function verifySlhTimestampSeal(input: VerifySealInput): Promise<Ve
   const pub = base64UrlToBytes(input.publicKeyB64u);
   const sig = base64UrlToBytes(seal.signature);
   if (!pub || !sig) return { valid: false, reason: "invalid_seal" };
-  const message = textEncoder.encode(
-    canonicalGusSealPayload({
-      subjectDid: seal.subjectDid,
-      contentHash: seal.contentHash,
-      gusTimestamp: seal.gusTimestamp,
-      utcTimestamp: seal.utcTimestamp,
-      version: seal.version,
-    })
-  );
+  const message = sealedMessage({
+    subjectDid: seal.subjectDid,
+    contentHash: seal.contentHash,
+    gusTimestamp: seal.gusTimestamp,
+    utcTimestamp: seal.utcTimestamp,
+    version: seal.version,
+  });
   try {
     const slh = await loadSlh();
     if (!slh.verify(sig, message, pub)) {

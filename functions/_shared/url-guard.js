@@ -10,10 +10,13 @@
 //   - Sin credenciales en la URL (user:pass@).
 //   - Rechaza loopback, RFC 1918, link-local (incluida la metadata de nube
 //     169.254.169.254), CGNAT, documentacion, benchmark, multicast y
-//     reservados en IPv4; y ::1, fc00::/7, fe80::/10, multicast y IPv4-mapped
-//     en IPv6.
+//     reservados en IPv4; en IPv6 rechaza ::1, fc00::/7, fe80::/10, multicast,
+//     IPv4-mapped (::ffff:0:0/96), IPv4-compatible (::/96) y NAT64
+//     (64:ff9b::/96 y 64:ff9b:1::/48), que son traducciones a IPv4.
 //   - Rechaza hostnames internos (localhost, *.local, *.internal, *.home.arpa)
-//     y cualquier hostname sin punto, que solo puede ser un alias interno.
+//     y cualquier hostname sin punto, que solo puede ser un alias interno. El
+//     hostname se normaliza antes de comparar: minusculas y sin puntos finales
+//     (`https://localhost./` es el mismo host que `https://localhost/`).
 //
 // Limite honesto: un hostname publico que resuelva a una IP privada (DNS
 // rebinding) no se puede detectar aqui sin resolver DNS. El runtime Node ya
@@ -89,40 +92,72 @@ export function isBlockedIpv4(address) {
   return BLOCKED_IPV4_RANGES.some(([base, bits]) => inIpv4Range(value, base, bits));
 }
 
+/**
+ * Expande una IPv6 a sus 8 grupos de 16 bits. Acepta la forma comprimida (`::`),
+ * el IPv4 embebido (`::ffff:127.0.0.1`, `64:ff9b::169.254.169.254`, que el
+ * parser de URL normaliza a grupos hex) y los corchetes. Null si no es valida.
+ */
 function parseIpv6(address) {
-  const lower = address.toLowerCase().replace(/^\[/, "").replace(/\]$/, "");
-  if (!lower.includes(":")) return null;
-  // IPv4-mapped en forma literal (::ffff:127.0.0.1): se evalua el IPv4 embebido.
-  const mapped = lower.match(/^(?:::ffff:|::)((?:\d{1,3}\.){3}\d{1,3})$/);
-  if (mapped) return { mapped: mapped[1] };
-  // IPv4-mapped en forma hex (el parser de URL normaliza [::ffff:127.0.0.1] a
-  // [::ffff:7f00:1]): se reconstruye el IPv4 desde los dos grupos de 16 bits.
-  const hexMapped = lower.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-  if (hexMapped) {
-    const high = Number.parseInt(hexMapped[1], 16);
-    const low = Number.parseInt(hexMapped[2], 16);
-    return { mapped: [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".") };
+  let text = String(address ?? "")
+    .toLowerCase()
+    .replace(/^\[/, "")
+    .replace(/\]$/, "")
+    .split("%")[0];
+  if (!text.includes(":")) return null;
+  const embedded = text.match(/^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (embedded) {
+    const value = ipv4ToInt(embedded[2]);
+    if (value === null) return null;
+    text = `${embedded[1]}${(value >>> 16).toString(16)}:${(value & 0xffff).toString(16)}`;
   }
-  return { groups: lower.split(":") };
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...Array(missing).fill("0"), ...tail];
+  if (groups.length !== 8) return null;
+  const values = [];
+  for (const group of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(group)) return null;
+    values.push(Number.parseInt(group, 16));
+  }
+  return values;
+}
+
+/** Reconstruye el IPv4 de los dos ultimos grupos de 16 bits. */
+function ipv4FromGroups(high, low) {
+  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".");
 }
 
 export function isBlockedIpv6(address) {
-  const parsed = parseIpv6(address);
-  if (!parsed) return false;
-  if (parsed.mapped) return isBlockedIpv4(parsed.mapped);
-  const groups = parsed.groups;
-  const first = groups[0] === "" ? "0" : groups[0];
-  const firstValue = Number.parseInt(first || "0", 16);
-  if (Number.isNaN(firstValue)) return false;
-  // ::1 loopback y :: sin especificar
-  if (groups.every((group) => group === "" || group === "0" || group === "1")) {
-    if (groups.filter((group) => group === "1").length <= 1) return true;
+  const groups = parseIpv6(address);
+  if (!groups) return false;
+  const first = groups[0];
+
+  // ::ffff:0:0/96 (IPv4-mapped): manda el IPv4 embebido.
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff) {
+    return isBlockedIpv4(ipv4FromGroups(groups[6], groups[7]));
+  }
+  // ::/96 (IPv4-compatible). WHATWG normaliza [::127.0.0.1] a [::7f00:1] y
+  // [::169.254.169.254] a [::a9fe:a9fe]: mismo criterio que IPv4-mapped. Cubre
+  // tambien `::` y `::1`, que son 0.0.0.0 y 0.0.0.1.
+  if (groups.slice(0, 6).every((group) => group === 0)) {
+    return isBlockedIpv4(ipv4FromGroups(groups[6], groups[7]));
+  }
+  // NAT64: 64:ff9b::/96 y 64:ff9b:1::/48 traducen a IPv4.
+  if (first === 0x64 && groups[1] === 0xff9b) {
+    if (groups[2] === 0x1) return true;
+    if (groups.slice(2, 6).every((group) => group === 0)) {
+      return isBlockedIpv4(ipv4FromGroups(groups[6], groups[7]));
+    }
   }
   // fc00::/7 (unique local) y fe80::/10 (link-local)
-  if ((firstValue & 0xfe00) === 0xfc00) return true;
-  if ((firstValue & 0xffc0) === 0xfe80) return true;
+  if ((first & 0xfe00) === 0xfc00) return true;
+  if ((first & 0xffc0) === 0xfe80) return true;
   // ff00::/8 multicast
-  if ((firstValue & 0xff00) === 0xff00) return true;
+  if ((first & 0xff00) === 0xff00) return true;
   return false;
 }
 
@@ -156,7 +191,9 @@ export function assertSafeHttpsUrl(rawUrl, { allowInsecure = false } = {}) {
   }
   if (!url.hostname) throw new UnsafeUrlError("missing_host");
 
-  const hostname = url.hostname.toLowerCase();
+  // `url.hostname` conserva el punto final DNS (`localhost.`), que resuelve al
+  // mismo host que `localhost`: se normaliza antes de comparar.
+  const hostname = url.hostname.toLowerCase().replace(/\.+$/, "");
 
   if (isIpLiteral(hostname)) {
     const blocked = hostname.includes(":") ? isBlockedIpv6(hostname) : isBlockedIpv4(hostname);

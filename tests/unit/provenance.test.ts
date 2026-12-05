@@ -19,6 +19,13 @@ import {
 } from "../../src/lib/provenance-core";
 import { rawEd25519ToDidKey } from "../../src/lib/ed25519-signing-core";
 import { createProvenanceStore } from "../../functions/_shared/provenance-store.js";
+import { verifyProvenancePqc } from "../../functions/_shared/provenance-pqc.js";
+import {
+  PQC_HYBRID_ALG,
+  generateHybridKeyPair,
+  signEd25519Only,
+  signHybrid,
+} from "@portaless/pqc-crypto";
 import { createPublicationsStore } from "../../functions/_shared/publications-store.js";
 import { onRequestGet as provenanceApiGet } from "../../functions/api/provenance.js";
 import { onRequestGet as historyGet } from "../../functions/blog/[slug]/history.js";
@@ -406,5 +413,55 @@ describe("github-direct-commit: round-trip de frontmatter provenance", () => {
     expect(parsed.provenance?.type).toBe("auto");
     expect(parsed.provenance?.dids).toEqual(["did:key:z6Mkuno"]);
     expect(parsed.provenance?.agentName).toBe("agente-x");
+  });
+});
+
+// v0.12.1 — El evento que declara `hybridAlg` hibrido no puede degradarse a un
+// sobre Ed25519-only valido: la mitad ML-DSA-65 es obligatoria (fail-closed).
+describe("verifyProvenancePqc: sin downgrade silencioso a Ed25519-only", () => {
+  const EVENT_HASH = "sha256:6fe0da841a23457d5f4d8ff2e3e339b2789f8fc145bea32921bc7ff0a06d2106";
+
+  it("rechaza un sobre Ed25519-only valido en un evento marcado hibrido", async () => {
+    const kp = await generateHybridKeyPair();
+    const legacy = await signEd25519Only({
+      domain: "apw-provenance",
+      payload: EVENT_HASH,
+      ed25519PrivateKeyJwk: kp.ed25519.privateKeyJwk,
+    });
+    expect(legacy.alg).toBe("ed25519");
+
+    const result = await verifyProvenancePqc({
+      evidence: {
+        eventHash: EVENT_HASH,
+        hybridAlg: PQC_HYBRID_ALG,
+        hybridSignature: JSON.stringify(legacy),
+        slhSeal: null,
+      },
+      ed25519PublicKey: kp.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: kp.mlDsa65.publicKeyB64u,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe("hybrid_alg_downgrade");
+  });
+
+  it("sigue aceptando el sobre hibrido real sobre el mismo evento", async () => {
+    const kp = await generateHybridKeyPair();
+    const envelope = await signHybrid({
+      domain: "apw-provenance",
+      payload: EVENT_HASH,
+      ed25519PrivateKeyJwk: kp.ed25519.privateKeyJwk,
+      mlDsa65SecretKeyB64u: kp.mlDsa65.secretKeyB64u,
+    });
+    const result = await verifyProvenancePqc({
+      evidence: {
+        eventHash: EVENT_HASH,
+        hybridAlg: PQC_HYBRID_ALG,
+        hybridSignature: JSON.stringify(envelope),
+        slhSeal: null,
+      },
+      ed25519PublicKey: kp.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: kp.mlDsa65.publicKeyB64u,
+    });
+    expect(result).toEqual({ ok: true, hybrid: true, seal: false });
   });
 });

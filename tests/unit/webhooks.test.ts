@@ -145,6 +145,44 @@ describe("webhooks: proteccion anti-SSRF", () => {
     }
   });
 
+  it("bloquea los bypasses: punto final, IPv4-compatible y NAT64", () => {
+    const blocked = [
+      // punto final DNS: mismo host que localhost/metadata
+      "https://localhost./hook",
+      "https://localhost.../hook",
+      "https://metadata.google.internal./hook",
+      "https://intranet./hook",
+      "https://printer.local./hook",
+      // IPv4-compatible ::/96 (WHATWG lo normaliza a grupos hex)
+      "https://[::127.0.0.1]/hook",
+      "https://[::7f00:1]/hook",
+      "https://[::a00:1]/hook",
+      "https://[::169.254.169.254]/hook",
+      // NAT64 64:ff9b::/96 y 64:ff9b:1::/48
+      "https://[64:ff9b::7f00:1]/hook",
+      "https://[64:ff9b::169.254.169.254]/hook",
+      "https://[64:ff9b::a9fe:a9fe]/hook",
+      "https://[64:ff9b:1::7f00:1]/hook",
+    ];
+    for (const url of blocked) {
+      expect(() => assertDeliverableWebhookUrl(url), url).toThrow(WebhookUrlError);
+    }
+  });
+
+  it("sigue aceptando hosts y literales IPv6 publicos legitimos", () => {
+    const allowed = [
+      "https://example.com/hook",
+      "https://metadata.example.com/hook",
+      "https://localhost.example.com/hook",
+      "https://[2001:4860:4860::8888]/hook",
+      "https://[2606:4700:4700::1111]/hook",
+      "https://[64:ff9b::808:808]/hook",
+    ];
+    for (const url of allowed) {
+      expect(() => assertDeliverableWebhookUrl(url), url).not.toThrow();
+    }
+  });
+
   it("rechaza esquemas distintos de https, credenciales en la URL y URLs invalidas", () => {
     for (const url of [
       "http://example.com/hook",

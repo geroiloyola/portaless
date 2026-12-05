@@ -8,7 +8,10 @@
 //   4. `Date` esta dentro de +/- 300 s (anti-replay de ventana).
 //   5. El actor remoto se resuelve por su keyId con la guarda anti-SSRF
 //      compartida (functions/_shared/url-guard.js) y con timeout y tope de
-//      bytes.
+//      bytes. El documento servido en la URL del keyId debe declararse a si
+//      mismo con ese mismo `id` (y, si la clave declara `owner`/`controller`,
+//      debe apuntar al mismo actor): un documento que reclame ser otro actor
+//      se rechaza con `actor_id_mismatch`.
 //   6. La firma verifica con Web Crypto sobre la cadena canonica de firma:
 //        (request-target): post /ap/inbox
 //        host: example.com
@@ -171,6 +174,16 @@ export function ed25519FromMultibase(multibase) {
 }
 
 /**
+ * Normaliza una URI de actor para compararla consigo misma: recorta espacios,
+ * fragmento y barras finales (los peers publican `id` con y sin `/`, y algunos
+ * sirven el documento de clave en la propia URL del actor con `#main-key`).
+ */
+function normalizeActorUri(value) {
+  if (typeof value !== "string") return "";
+  return value.trim().split("#")[0].replace(/\/+$/, "");
+}
+
+/**
  * Busca el material de clave publica del actor remoto para el keyId dado.
  * Prioriza `publicKey` (formato ActivityPub clasico) y cae a
  * `assertionMethod`/`verificationMethod` (Multikey).
@@ -195,12 +208,18 @@ export function extractActorPublicKey(actorDocument, keyId) {
   const pool = direct.length > 0 ? direct : candidates;
 
   for (const entry of pool) {
+    // `owner`/`controller` ligan la clave a un actor concreto; se normalizan
+    // aqui para poder contrastarlos con la URL desde la que se resolvio.
+    const binding = {
+      owner: normalizeActorUri(entry.owner),
+      controller: normalizeActorUri(entry.controller),
+    };
     if (typeof entry.publicKeyPem === "string" && entry.publicKeyPem.includes("PUBLIC KEY")) {
-      return { form: "rsa-pem", pem: entry.publicKeyPem };
+      return { form: "rsa-pem", pem: entry.publicKeyPem, ...binding };
     }
     if (typeof entry.publicKeyMultibase === "string") {
       const raw = ed25519FromMultibase(entry.publicKeyMultibase);
-      if (raw) return { form: "ed25519-multibase", raw };
+      if (raw) return { form: "ed25519-multibase", raw, ...binding };
     }
     // Referencia indirecta: la clave vive en su propio documento.
     if (typeof entry === "string" && /^https:\/\//i.test(entry)) {
@@ -247,6 +266,16 @@ async function fetchActorDocument({ url, fetchImpl, allowInsecure, timeoutMs, ma
 }
 
 /**
+ * Comprueba que la clave no se atribuya a otro actor via `owner`/`controller`.
+ * Devuelve el motivo de rechazo o null si el binding es coherente.
+ */
+function keyBindingError(key, actorUrl) {
+  const declared = key?.owner || key?.controller;
+  if (!declared) return null;
+  return declared === normalizeActorUri(actorUrl) ? null : "actor_key_owner_mismatch";
+}
+
+/**
  * Resuelve el actor remoto por keyId y devuelve su clave publica.
  * `keyId` es `<actorUrl>#<fragment>`: el documento se pide sin el fragmento.
  */
@@ -269,6 +298,16 @@ export async function resolveActorKey({
   const fetched = await fetchActorDocument({ url: actorUrl, fetchImpl, allowInsecure, timeoutMs, maxBytes });
   if (!fetched.ok) return fetched;
 
+  // El documento servido en la URL del keyId debe declararse a si mismo con esa
+  // misma URL. Sin este binding, un actor malicioso publica su clave en
+  // https://evil.example/actor declarando "id": "https://victima.example/..."
+  // y firma actividades en nombre de la victima: la firma verifica, pero el
+  // actor no es quien dice ser.
+  const declaredActorId = normalizeActorUri(fetched.document?.id);
+  if (declaredActorId !== normalizeActorUri(actorUrl)) {
+    return { ok: false, error: "actor_id_mismatch" };
+  }
+
   const key = extractActorPublicKey(fetched.document, keyId);
   if (!key) return { ok: false, error: "actor_key_not_found" };
 
@@ -283,10 +322,15 @@ export async function resolveActorKey({
     if (!refFetched.ok) return refFetched;
     const nested = extractActorPublicKey({ publicKey: refFetched.document }, keyId);
     if (!nested || nested.form === "ref") return { ok: false, error: "actor_key_not_found" };
-    return { ok: true, key: nested, actorUri: fetched.document?.id ?? actorUrl, document: fetched.document };
+    const nestedBindingError = keyBindingError(nested, actorUrl);
+    if (nestedBindingError) return { ok: false, error: nestedBindingError };
+    return { ok: true, key: nested, actorUri: actorUrl, document: fetched.document };
   }
 
-  return { ok: true, key, actorUri: fetched.document?.id ?? actorUrl, document: fetched.document };
+  const bindingError = keyBindingError(key, actorUrl);
+  if (bindingError) return { ok: false, error: bindingError };
+
+  return { ok: true, key, actorUri: actorUrl, document: fetched.document };
 }
 
 async function importPublicKey(key) {
