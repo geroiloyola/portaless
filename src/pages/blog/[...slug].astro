@@ -70,14 +70,18 @@ const siteOwner = resolveSiteOwnerHandle({
 const gusDate = apwc ? formatGusTimestamp(post.data.pubDate) : null;
 ---
 <BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes} lang={certLang}>
-  {apwc && (
-    <Fragment slot="head">
-      <meta name="apwc:code" content={apwc.code} />
-      <meta name="apwc:subject-did" content={apwc.subjectDid} />
-      <meta name="apwc:content-hash" content={apwc.contentHash} />
-      {gusDate && <meta name="apwc:gus-date" content={gusDate} />}
-    </Fragment>
-  )}
+  <Fragment slot="head">
+    <title>{`${post.data.title} — Portaless`}</title>
+    <meta name="description" content={post.data.description} />
+    {apwc && (
+      <Fragment>
+        <meta name="apwc:code" content={apwc.code} />
+        <meta name="apwc:subject-did" content={apwc.subjectDid} />
+        <meta name="apwc:content-hash" content={apwc.contentHash} />
+        {gusDate && <meta name="apwc:gus-date" content={gusDate} />}
+      </Fragment>
+    )}
+  </Fragment>
   <article class="h-entry">
     <h1 class="p-name">{post.data.title}</h1>
     <LineagePill

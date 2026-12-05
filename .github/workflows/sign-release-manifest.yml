@@ -69,3 +69,11 @@ jobs:
             --manifest release-manifest.json
           gh release upload "${TAG}" release-manifest.json --clobber
           echo "Uploaded release-manifest.json to release ${TAG}"
+          # v0.8.0 E3 (#184/#185): the job FAILS if the signed asset is not
+          # actually attached to the release. Fail-closed, no silent skip.
+          ASSETS="$(gh release view "${TAG}" --json assets --jq '.assets[].name')"
+          echo "${ASSETS}" | grep -qx 'release-manifest.json' || {
+            echo "::error::release-manifest.json is missing from release ${TAG} (assets: ${ASSETS:-none})"
+            exit 1
+          }
+          echo "Verified: release-manifest.json is attached to release ${TAG}"
