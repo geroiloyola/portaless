@@ -35,6 +35,38 @@ Read this table first; every row links to the section that justifies it. A row i
 | A real network: second operator, second implementation, external domain in an Index | `[ ]` **blocked on people, not on code** | [External](#external-depends-on-a-third-party) |
 | Edge sandbox adapters verified against real accounts; independent security review | `[~]` one command / one guide away, needs an operator and a reviewer | [External](#external-depends-on-a-third-party) |
 | SVRI projection fidelity | `[x]` normative E-16, five tiers, qualitative public level and admin HSVR | [Trust Layer](#trust-layer-identity-and-protocol-apw) |
+| **v1.0.0 release milestones** (ADM `v0.7.7–v0.7.11`, SE `v0.8.0–v0.12.0`, PQC/VERAPQC `v0.12.1–v0.14.0`) | `[x]` shipped — **71/71** APW/APWC conformance vectors (incl. 26 cross-language JSON vectors), migrations v1 → v27, ActivityPub inbox, OpenAPI 3.1, C2PA bridge | [Completed in v1.0.0](#completed-in-v100-adm-v077v0711--se-v080v0120--pqc--verapqc-v0121v0140) |
+| **Post-v1.0.0 standard graduation** (external audit, 2nd implementer, C2PA CA, multi-maintainer) | `[ ]` external / post-v1.0.0 | [Post-v1.0.0](#post-v100-road-to-a-multi-implementer-standard) |
+
+---
+
+## Completed in v1.0.0 (ADM v0.7.7–v0.7.11 · SE v0.8.0–v0.12.0 · PQC / VERAPQC v0.12.1–v0.14.0)
+
+All core engineering work through `v0.14.0` is shipped and consolidated into **`v1.0.0`** (see [`docs/ecosystem-architecture.md`](./docs/ecosystem-architecture.md) for the canonical architecture and glossary):
+
+- `[x]` **ADM Phases (`v0.7.7–v0.7.11`) — Executive Desk, CSP A-07 & Satellite resilience:** Strict CSP A-07 (`0 [style]`, `0 inline scripts`, `0 innerHTML`) across the migrated `/admin/` shell and studio; optional `site-skin.json` loading via `import.meta.glob` (`v0.7.8`); zero-dependency pure GUS `gt-*` formatter in `src/lib/gus-time.ts` for satellite builds (`v0.7.9`); ES/EN admin i18n, 5 editorial views, and bulk Flairs manager (`v0.7.10`); Executive Desk, APWC smart search, and smart onboarding (`v0.7.11`).
+- `[x]` **SE Phases (`v0.8.0–v0.12.0`) — Hardening, Publishing, Integrations & ActivityPub:**
+  - `v0.8.0` — Persistent rate limits (`public_rate_limits`, migration v23), pre-auth public egress budgets (`functions/_shared/preauth-public-budget.js`), CI release-manifest verification, and WCAG 2.2 AA accessibility hardening.
+  - `v0.9.0` — Hybrid PQC (**Ed25519 + ML-DSA-65**, FIPS 204) across all 7 domain-separated surfaces (`did:apw`, votes, federation, provenance/APWC, plugins, `release-manifest.json`, and Web Bot Auth RFC 9421) + long-lived **SLH-DSA** (FIPS 205, `slh-dsa-sha2-128s`) seals over GUS `gt-*` (migration v24, `packages/pqc-crypto/`).
+  - `v0.10.0` — Multi-language `hreflang` routing, WordPress/Ghost CLI importers (`npm run import`), responsive media (`srcset`/AVIF/PDF), and declarative redirect manager (`src/config/redirects.json` + [`docs/redirects-manager.md`](./docs/redirects-manager.md)).
+  - `v0.11.0` — Signed outbound webhooks (AES-256-GCM at rest, HMAC-SHA256 delivery), OpenAPI 3.1 (`functions/_shared/openapi.js` + `public/openapi.json` with 0 drift), Content API v1 with scoped `pk_live_*` API keys, active session management with immediate revocation, and single-use 2FA backup codes (migration v25).
+  - `v0.12.0` — Native ActivityPub inbox (`POST /ap/inbox`: `Follow`/`Undo`/`Create`/`Delete` with `deleted_at` tombstones, HTTP Signatures, shared anti-SSRF guard `functions/_shared/url-guard.js`, migration v26), federation caps, static `/explore.json` degradation, and executable APW/APWC Conformance Suite (`scripts/apw-conformance.mjs`).
+- `[x]` **PQC Hardening & VERAPQC Reference Level (`v0.12.1–v0.14.0`):**
+  - `v0.12.1` — Closure of all pre-v1.0.0 audit findings: strict ActivityPub `actorUri`/origin binding, SSRF trailing-dot + IPv4-compatible/NAT64 IPv6 hardening, `requirePqc: true` enforcement in provenance/votes/federation, unified canonical GUS `gt-*` grammar in `slh.ts`, bucket-scoped rate-limit pruning, CSRF checks on Content API v1 session writes, and salted/HMAC 2FA backup codes.
+  - `v0.13.0` — Opt-in ML-DSA-65 public-key pinning in trust anchors (`src/lib/pqc-key-pins.mjs`) and PQC verification hardening across satellite and node boundaries.
+  - `v0.14.0` — RFC 9421 standard multi-label Web Bot Auth (`sig1`/`sig2` + `Signature-Pqc`), SLH-DSA Witnessing / RFC 6962 Merkle Transparency Log (`apw-witness/v1`), verifiable `did:apw` Key Event Log (`did_key_events`, migration v27, `GET /api/did/key-log`, pre-rotation + revocation), **26 cross-language normative JSON vectors** (`spec/conformance-vectors/apw-apwc-1.0.json`, bringing the suite to **71/71 vectors**), and the unsigned C2PA 2.x / JUMBF export bridge (`scripts/export-c2pa.mjs` + [`docs/c2pa-interoperability.md`](./docs/c2pa-interoperability.md)).
+
+---
+
+## Post-v1.0.0 (Road to a multi-implementer standard)
+
+Portaless `v1.0.0` is an open reference implementation with 71/71 passing APW/APWC conformance vectors. Graduating from a reference implementation to an industry-adopted standard depends on external milestones tracked honestly here:
+
+- `[ ]` **Independent third-party cryptographic and security audit** covering `packages/pqc-crypto`, `@noble/post-quantum` integration, auth/session flows, and the plugin sandbox.
+- `[ ]` **Second independent implementation** (e.g. Rust, Go, or Python) passing all 26 language-neutral normative vectors in `spec/conformance-vectors/apw-apwc-1.0.json` without executing JavaScript.
+- `[ ]` **CA-backed C2PA COSE_Sign1 / X.509 signing** (via `c2patool` integration or an external C2PA-trusted signing service) on top of the unsigned C2PA 2.x / JUMBF bridge shipped in `v0.14.0`.
+- `[ ]` **IETF LAMPS & Web Bot Auth draft alignment:** track `draft-ietf-lamps-pq-composite-sigs` and `draft-meunier-web-bot-auth-architecture` as wire identifiers and composite signature formats finalize.
+- `[ ]` **Multi-maintainer governance (bus factor > 1):** onboard at least one additional maintainer with real review and merge permissions before lifting the invite-only Beta notice for third-party hosted deployments ([`SECURITY.md`](./SECURITY.md#bus-factor-single-maintainer-risk)).
 
 ---
 
