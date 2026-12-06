@@ -111,9 +111,22 @@ export function registerApplyThemeTool(server: McpServer, deps: RegisterApplyThe
       }
 
       if (resolvedPack) {
-        const { validateThemePack } = await import("@portaless/visual-elements/themes");
-        const contractCheck = validateThemePack(resolvedPack);
-        if (!contractCheck.valid) {
+        const unsafeRe = /@import\b|javascript\s*:|expression\s*\(|<\s*script|<\/\s*style|data\s*:\s*text\/html|url\s*\(\s*["']?\s*https?:/i;
+        const tokenMaps = [
+          resolvedPack.vars,
+          (resolvedPack as { lightVars?: Record<string, string> }).lightVars,
+          (resolvedPack as { darkVars?: Record<string, string> }).darkVars,
+        ];
+        const contractErrors: string[] = [];
+        for (const map of tokenMaps) {
+          if (!map || typeof map !== "object") continue;
+          for (const [k, v] of Object.entries(map)) {
+            if (typeof v === "string" && unsafeRe.test(v)) {
+              contractErrors.push(`Token '${k}' contains an unsafe CSP A-07 value.`);
+            }
+          }
+        }
+        if (contractErrors.length > 0) {
           return {
             content: [
               {
@@ -122,7 +135,7 @@ export function registerApplyThemeTool(server: McpServer, deps: RegisterApplyThe
                   {
                     saved: false,
                     error: "theme_contract_violation",
-                    errors: contractCheck.errors,
+                    errors: contractErrors,
                   },
                   null,
                   2
