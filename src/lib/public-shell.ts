@@ -2,6 +2,11 @@ import { homeLabel, postsLabel, exploreLabel } from "./site-lang";
 import { isMultilingual, localePath, otherLocales, t, type Locale } from "./i18n";
 import { normalizeNavLinks, type HeaderNavLink } from "./header-config";
 import {
+  renderPublicLocaleSwitcherHtml,
+  type PageHreflangAlternate,
+  type PublicLocaleEntry,
+} from "./public-locales";
+import {
   headerContextActionHtml,
   headerMenuButtonHtml,
   headerMoreButtonHtml,
@@ -30,6 +35,10 @@ export interface PublicHeaderOptions {
   navLinks?: HeaderNavLink[];
   /** Enlaces configurables del menu (=) para locale === "en" (opcional). */
   navLinksEn?: HeaderNavLink[];
+  /** Optional visitor-facing locales configured by the admin (renders only when >= 2). */
+  publicLocales?: PublicLocaleEntry[];
+  /** Optional hreflang alternates for the current page. */
+  pageAlternates?: PageHreflangAlternate[];
 }
 
 function escapeHtml(value: unknown): string {
@@ -151,7 +160,12 @@ export function renderPublicHeaderHtml(options: PublicHeaderOptions): string {
   const more = popoverItems
     ? `<div class="header-more">${headerMoreButtonHtml(moreId, moreLabel)}<div class="header-popover" id="${moreId}" role="menu" aria-label="${escapeHtml(moreLabel)}" data-header-popover>${popoverItems}</div></div>`
     : "";
-  const actions = [headerContextActionHtml(headerCtx, base), primaryHtml, more].join("");
+  const publicLocaleSwitcherHtml = renderPublicLocaleSwitcherHtml(
+    options.publicLocales ?? [],
+    locale,
+    options.pageAlternates
+  );
+  const actions = [publicLocaleSwitcherHtml, headerContextActionHtml(headerCtx, base), primaryHtml, more].join("");
   const unpinnedAttr = hasUnpinned ? ' data-has-unpinned="true"' : "";
 
   return `<header class="site-header"><div class="site-header-row"><div class="header-left">${headerMenuButtonHtml(menuId, menuLabel)}${brand}${pinnedNav}<nav class="site-nav" id="${menuId}" aria-label="${escapeHtml(es ? "Navegación principal" : "Primary navigation")}" data-header-menu${unpinnedAttr}>${navContent}</nav></div><div class="header-right" role="group" aria-label="${escapeHtml(es ? "Acciones del sitio" : "Site actions")}">${actions}</div></div>${showNotice ? langNoticeHtml({ text: t(locale, "lang.notice") }) : ""}</header>`;

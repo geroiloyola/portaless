@@ -8,29 +8,47 @@ const error = Astro.url.searchParams.get("error");
 ---
 <BaseLayout title="Sign in — Portaless Admin">
   <div class="ad-login-card">
-    <h1 class="ad-login-title">Portaless Admin</h1>
-    <p class="ad-login-subtitle">
+    <div class="ad-login-head">
+      <h1 class="ad-login-title" data-i18n="login.title">Portaless Admin</h1>
+      <select
+        class="ad-login-lang"
+        data-portaless-admin-lang
+        data-i18n-aria="lang.selectLabel"
+        aria-label="Admin language"
+      >
+        <option value="en">English</option>
+        <option value="es">Español</option>
+        <option value="zh">中文</option>
+        <option value="pt">Português</option>
+      </select>
+    </div>
+    <p class="ad-login-subtitle" data-i18n="login.subtitle">
       Sign in with your administrator username and password.
     </p>
 
     {error && (
-      <p class="ad-login-error" role="alert">
+      <p class="ad-login-error" role="alert" data-i18n="login.error">
         Incorrect username or password. Check your credentials and try again.
       </p>
     )}
 
     <form method="POST" action="/admin/login">
       <label class="ad-login-field">
-        <span class="ad-login-label">Username</span>
+        <span class="ad-login-label" data-i18n="login.username">Username</span>
         <input class="ad-login-input" name="username" type="text" autocomplete="username" required />
       </label>
       <label class="ad-login-field">
-        <span class="ad-login-label">Password</span>
+        <span class="ad-login-label" data-i18n="login.password">Password</span>
         <input class="ad-login-input" name="password" type="password" autocomplete="current-password" required />
       </label>
-      <button class="ad-login-submit" type="submit">
+      <button class="ad-login-submit" type="submit" data-i18n="login.submit">
         Sign in
       </button>
     </form>
   </div>
 </BaseLayout>
+
+<script>
+  import { initAdminUiLang } from "../../lib/admin/i18n";
+  initAdminUiLang();
+</script>

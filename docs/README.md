@@ -39,6 +39,7 @@ If this is your first time with Portaless, follow the 4 linear missions in order
 | [`ecosystem-architecture.md`](./ecosystem-architecture.md) | English | **Canonical v1.0.x ecosystem guide**: Static Core (\$0) vs Node Mode, Core vs Satellites, VERAPQC (Ed25519+ML-DSA-65, SLH-DSA+GUS+Witnessing, `vera-trust`), technical glossary, and declared boundaries |
 | [`apw-conformance.md`](./apw-conformance.md) · [`c2pa-interoperability.md`](./c2pa-interoperability.md) · [`redirects-manager.md`](./redirects-manager.md) | English | Executable APW/APWC conformance suite (71/71 vectors + 26 cross-language JSON vectors), unsigned C2PA 2.x/JUMBF export bridge, and declarative redirect manager |
 | [`../README.md`](../README.md) | English | Project overview, 4-mission onboarding path, and advanced reference |
+| [`ai-theme-guide.md`](./ai-theme-guide.md) | English | **AI, MCP & Skills Theme Guide**: customizable CSS tokens, CSP A-07 boundaries, WCAG AA contrast, and `validateThemeDefinition()` contract |
 | [`glossary.md`](./glossary.md) | English | Shared vocabulary: APW, LTP, SVRI, HSVR, T1–T5, Veracier, Cloudum and the evidence-first terms |
 | [`../ROADMAP.md`](../ROADMAP.md) | English (concise) | Source of truth for current status. Spanish long-form archive: [`es/ROADMAP_es.md`](es/ROADMAP_es.md) |
 | [`../AGENTS.md`](../AGENTS.md) | English | Entry point & conventions for AI agents working on this repo. Spanish archive: [`es/AGENT_es.md`](es/AGENT_es.md) |

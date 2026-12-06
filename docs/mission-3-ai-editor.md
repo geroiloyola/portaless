@@ -98,6 +98,7 @@ Type a clear request in your AI chat, for example:
 Your assistant will create the draft and report back. Open [http://localhost:3000/admin/pages](http://localhost:3000/admin/pages) in your browser: you will see the new `hello` draft ready for you to review and publish.
 
 > **Honest note:** the local MCP flow (`stdio` and HTTP on `127.0.0.1`) is verified by the repository test suite. Hosted cloud MCP clients (such as ChatGPT custom MCP) require exposing HTTPS and remain marked as externally unverified in [`ROADMAP.md`](../ROADMAP.md).
+> **Designing custom themes with AI?** Share [`docs/ai-theme-guide.md`](./ai-theme-guide.md) with your AI assistant or Skill so generated themes respect Portaless tokens, WCAG AA contrast, and strict CSP A-07.
 
 ---
 

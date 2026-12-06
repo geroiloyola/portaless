@@ -131,29 +131,29 @@ const base = import.meta.env.BASE_URL;
     <section class="pub-editor-pane" aria-label="Editor de publicación">
       <form id="pub-form" class="pub-form">
         <label class="pub-field">
-          <span>Title</span>
-          <input type="text" id="pub-title" maxlength="160" required placeholder="Article title" />
+          <span data-i18n="pub.title">Title</span>
+          <input type="text" id="pub-title" maxlength="160" required placeholder="Article title" data-i18n-placeholder="pub.titlePlaceholder" />
         </label>
 
         <label class="pub-field">
-          <span>Summary</span>
-          <input type="text" id="pub-description" maxlength="320" placeholder="Short summary for listings and search previews" />
+          <span data-i18n="pub.summary">Summary</span>
+          <input type="text" id="pub-description" maxlength="320" placeholder="Short summary for listings and search previews" data-i18n-placeholder="pub.summaryPlaceholder" />
         </label>
 
         <div class="pub-row-3">
           <label class="pub-field">
-            <span>Topics / tags (comma-separated)</span>
-            <input type="text" id="pub-flairs" placeholder="guide, news, notes" />
+            <span data-i18n="pub.topics">Topics / tags (comma-separated)</span>
+            <input type="text" id="pub-flairs" placeholder="guide, news, notes" data-i18n-placeholder="pub.topicsPlaceholder" />
           </label>
           <label class="pub-field">
-            <span>Status</span>
+            <span data-i18n="pub.status">Status</span>
             <select id="pub-status">
-              <option value="draft">Draft</option>
-              <option value="published">Published</option>
+              <option value="draft" data-i18n="pub.statusDraft">Draft</option>
+              <option value="published" data-i18n="pub.statusPublished">Published</option>
             </select>
           </label>
           <label class="pub-field">
-            <span>Language</span>
+            <span data-i18n="pub.language">Language</span>
             <select id="pub-lang">
               <option value="en">English (en)</option>
               <option value="es">Español (es)</option>
@@ -162,27 +162,27 @@ const base = import.meta.env.BASE_URL;
         </div>
 
         <details class="admin-advanced-options" id="pub-advanced-options">
-          <summary>Advanced options</summary>
+          <summary data-i18n="pub.advancedOptions">Advanced options</summary>
           <div class="admin-advanced-options__body">
             <label class="pub-field">
-              <span>URL path (slug)</span>
+              <span data-i18n="pub.slug">URL path (slug)</span>
               <input type="text" id="pub-slug" maxlength="96" required placeholder="my-article" pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$" />
             </label>
 
             <div class="pub-schedule-box">
               <div class="pub-schedule-row">
                 <label class="pub-field pub-schedule-field">
-                  <span>Schedule publication (optional)</span>
+                  <span data-i18n="pub.schedule">Schedule publication (optional)</span>
                   <input type="datetime-local" id="pub-publish-at" />
                 </label>
-                <button type="button" id="pub-clear-schedule" class="pub-btn pub-btn-secondary">Clear schedule</button>
-                <span id="pub-editor-status-badge" class="pub-badge pub-badge-draft">Draft</span>
+                <button type="button" id="pub-clear-schedule" class="pub-btn pub-btn-secondary" data-i18n="pub.clearSchedule">Clear schedule</button>
+                <span id="pub-editor-status-badge" class="pub-badge pub-badge-draft" data-i18n="pub.statusDraft">Draft</span>
               </div>
               <p id="pub-schedule-note" class="pub-muted" role="status" aria-live="polite"></p>
             </div>
 
             <details id="pub-repost-details" class="gh-direct-panel">
-              <summary>Repost / Quote / Reply (optional)</summary>
+              <summary data-i18n="pub.repostSummary">Repost / Quote / Reply (optional)</summary>
               <div class="pub-grid-2">
                 <label class="pub-field">
                   <span>Publication type</span>

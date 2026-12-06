@@ -10,10 +10,36 @@
   box-sizing: border-box;
 }
 
+.ad-login-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
 .ad-login-title {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 1.5rem;
   line-height: 1.25;
+}
+
+.ad-login-lang {
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--portaless-border, #d8d3c8);
+  background: var(--bg, #ffffff);
+  color: var(--text, #1c1917);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ad-login-lang:focus-visible {
+  outline: 2px solid var(--accent, #5a6b24);
+  outline-offset: 2px;
 }
 
 .ad-login-subtitle {

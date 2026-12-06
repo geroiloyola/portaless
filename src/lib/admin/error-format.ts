@@ -2,10 +2,14 @@
  * Actionable, CSP-safe error and publish-status helpers for /admin/ screens.
  *
  * - Parses `{ error, message, hint }` JSON payloads (matching functions/_shared/config-errors.js).
+ * - Translates known machine error codes and publish banners using src/lib/admin/i18n.ts
+ *   (en, es, zh, pt), falling back cleanly to server `message` + `hint` for unknown codes.
  * - Renders accessible `role="alert"` and `role="status"` blocks using safe DOM APIs only
  *   (createElement, textContent, replaceChildren; zero inline style attributes).
  * - Never echoes or exposes secret values.
  */
+
+import { hasAdminUiKey, readAdminUiLang, tAdmin, type AdminUiLang } from "./i18n";
 
 export interface AdminErrorView {
   code: string | null;
@@ -18,19 +22,11 @@ export interface GitHubPublishBannerOptions {
   repo?: string | null;
   filePath?: string | null;
   statusClass?: string;
+  lang?: AdminUiLang;
 }
 
 export const NETWORK_ERROR_MESSAGE =
   "Could not connect to the server. Check your internet connection and try again.";
-
-const CODE_FALLBACKS: Record<string, string> = {
-  unauthorized: "Your session expired. Sign in again to continue.",
-  forbidden: "Your account does not have permission to perform this action.",
-  not_found: "The requested item could not be found.",
-  conflict: "This item changed since you opened it. Reload or save a copy before retrying.",
-  rate_limited: "Too many requests right now. Wait a moment and try again.",
-  invalid_credentials: "Incorrect username or password.",
-};
 
 function cleanText(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -50,31 +46,58 @@ function isNetworkFailure(err: unknown): boolean {
   );
 }
 
+function resolveLang(lang?: AdminUiLang): AdminUiLang {
+  return lang ?? readAdminUiLang();
+}
+
+function translateKnownCode(code: string, lang: AdminUiLang): { message: string; hint: string | null } | null {
+  const msgKey = `error.${code}.message`;
+  if (!hasAdminUiKey(msgKey)) return null;
+  const hintKey = `error.${code}.hint`;
+  return {
+    message: tAdmin(msgKey, lang),
+    hint: hasAdminUiKey(hintKey) ? tAdmin(hintKey, lang) : null,
+  };
+}
+
 /**
  * Extracts a clear `{ code, message, hint }` object from an API JSON body, Error, or HTTP status.
  */
-export function extractAdminError(input: unknown, status?: number): AdminErrorView {
+export function extractAdminError(input: unknown, status?: number, lang?: AdminUiLang): AdminErrorView {
+  const activeLang = resolveLang(lang);
+
   if (input && typeof input === "object" && !(input instanceof Error)) {
     const record = input as Record<string, unknown>;
     const code = cleanText(record.error);
-    const message = cleanText(record.message);
-    const hint = cleanText(record.hint);
+    const serverMessage = cleanText(record.message);
+    const serverHint = cleanText(record.hint);
 
-    if (message) {
-      return { code, message, hint };
+    if (code) {
+      const translated = translateKnownCode(code, activeLang);
+      if (translated) {
+        return {
+          code,
+          message: activeLang === "en" && serverMessage ? serverMessage : translated.message,
+          hint: activeLang === "en" && serverHint ? serverHint : (translated.hint ?? serverHint),
+        };
+      }
+    }
+
+    if (serverMessage) {
+      return { code, message: serverMessage, hint: serverHint };
     }
     if (code) {
       return {
         code,
-        message: CODE_FALLBACKS[code] ?? `Request failed (${code}).`,
-        hint,
+        message: `Request failed (${code}).`,
+        hint: serverHint,
       };
     }
   }
 
   if (input instanceof Error) {
     if (isNetworkFailure(input)) {
-      return { code: "network_error", message: NETWORK_ERROR_MESSAGE, hint: null };
+      return { code: "network_error", message: tAdmin("error.network.message", activeLang), hint: null };
     }
     const msg = cleanText(input.message);
     if (msg) {
@@ -91,13 +114,13 @@ export function extractAdminError(input: unknown, status?: number): AdminErrorVi
 
   if (typeof status === "number" && status > 0) {
     if (status === 401) {
-      return { code: "unauthorized", message: CODE_FALLBACKS.unauthorized, hint: null };
+      return { code: "unauthorized", message: tAdmin("error.unauthorized.message", activeLang), hint: null };
     }
     if (status === 403) {
-      return { code: "forbidden", message: CODE_FALLBACKS.forbidden, hint: null };
+      return { code: "forbidden", message: tAdmin("error.forbidden.message", activeLang), hint: null };
     }
     if (status === 404) {
-      return { code: "not_found", message: CODE_FALLBACKS.not_found, hint: null };
+      return { code: "not_found", message: tAdmin("error.not_found.message", activeLang), hint: null };
     }
     if (status >= 500) {
       return {
@@ -113,24 +136,24 @@ export function extractAdminError(input: unknown, status?: number): AdminErrorVi
     };
   }
 
-  return { code: "network_error", message: NETWORK_ERROR_MESSAGE, hint: null };
+  return { code: "network_error", message: tAdmin("error.network.message", activeLang), hint: null };
 }
 
 /**
  * Safely parses an unsuccessful Fetch Response into an `AdminErrorView`.
  */
-export async function parseAdminErrorResponse(res: Response): Promise<AdminErrorView> {
+export async function parseAdminErrorResponse(res: Response, lang?: AdminUiLang): Promise<AdminErrorView> {
   try {
     const body = await res.clone().json();
-    return extractAdminError(body, res.status);
+    return extractAdminError(body, res.status, lang);
   } catch {
-    return extractAdminError(null, res.status);
+    return extractAdminError(null, res.status, lang);
   }
 }
 
 /**
  * Renders an accessible `role="alert"` block with primary `message` and optional `hint`.
- * Uses DOM APIs exclusively (strict CSP A-07).
+ * Uses safe DOM APIs exclusively (strict CSP A-07).
  */
 export function renderAdminErrorAlert(container: HTMLElement, err: AdminErrorView): void {
   const doc = container.ownerDocument;
@@ -176,6 +199,7 @@ export function renderGitHubPublishBanner(
   container: HTMLElement,
   opts: GitHubPublishBannerOptions = {}
 ): void {
+  const activeLang = resolveLang(opts.lang);
   const doc = container.ownerDocument;
   container.setAttribute("role", "status");
   container.setAttribute("aria-live", "polite");
@@ -189,8 +213,9 @@ export function renderGitHubPublishBanner(
 
   const textEl = doc.createElement("span");
   textEl.className = "ad-gh-publish-banner__text";
-  const suffix = opts.filePath ? ` (${opts.filePath})` : "";
-  textEl.textContent = `Saved to GitHub${suffix}. Your live site updates automatically in about 1 minute.`;
+  textEl.textContent = opts.filePath
+    ? tAdmin("publish.savedToGithubWithFile", activeLang, { filePath: opts.filePath })
+    : tAdmin("publish.savedToGithub", activeLang);
   nodes.push(textEl);
 
   const actions = doc.createElement("span");
@@ -202,7 +227,7 @@ export function renderGitHubPublishBanner(
     liveLink.href = opts.liveUrl;
     liveLink.target = "_blank";
     liveLink.rel = "noopener noreferrer";
-    liveLink.textContent = "View live page";
+    liveLink.textContent = tAdmin("publish.viewLivePage", activeLang);
     actions.appendChild(liveLink);
   }
 
@@ -212,7 +237,7 @@ export function renderGitHubPublishBanner(
     actionsLink.href = `https://github.com/${opts.repo}/actions`;
     actionsLink.target = "_blank";
     actionsLink.rel = "noopener noreferrer";
-    actionsLink.textContent = "Watch publish progress on GitHub Actions";
+    actionsLink.textContent = tAdmin("publish.watchActions", activeLang);
     actions.appendChild(actionsLink);
   }
 

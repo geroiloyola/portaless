@@ -8,33 +8,33 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 <BaseLayout title="Authorized Agents — Portaless Admin">
   <div class="aa-page">
     <div class="aa-page-header">
-      <h1 class="aa-page-title">Authorized Agents</h1>
-      <p class="aa-page-subtitle">
+      <h1 class="aa-page-title" data-i18n="agents.title">Authorized Agents</h1>
+      <p class="aa-page-subtitle" data-i18n="agents.subtitle">
         Manage AI agents allowed to report verification checks for your site.
         Proving identity (Web Bot Auth) is separate from authorization — an agent
         can only report here after you approve it below.
       </p>
     </div>
 
-    <div id="aa-loading" class="aa-loading" role="status">Loading authorized agents…</div>
+    <div id="aa-loading" class="aa-loading" role="status" data-i18n="agents.loading">Loading authorized agents…</div>
     <div id="aa-load-error" hidden></div>
 
     <div id="aa-root" hidden>
       <form id="aa-grant-form" class="aa-form">
-        <h2 class="aa-form-title">Authorize an agent</h2>
+        <h2 class="aa-form-title" data-i18n="agents.formTitle">Authorize an agent</h2>
         <label class="aa-field">
-          <span>Agent Key ID</span>
+          <span data-i18n="agents.keyId">Agent Key ID</span>
           <input type="text" id="aa-input-key" placeholder="agent.example.com" required autocomplete="off" />
         </label>
         <label class="aa-field">
-          <span>Signature Agent URL</span>
+          <span data-i18n="agents.signatureUrl">Signature Agent URL</span>
           <input type="url" id="aa-input-url" placeholder="https://agent.example.com/.well-known/http-message-signatures-directory" required autocomplete="off" />
         </label>
         <label class="aa-field">
-          <span>Display name</span>
+          <span data-i18n="agents.displayName">Display name</span>
           <input type="text" id="aa-input-name" placeholder="Agent or provider name" required autocomplete="off" />
         </label>
-        <button type="submit" id="aa-submit-btn" class="aa-submit">Authorize agent</button>
+        <button type="submit" id="aa-submit-btn" class="aa-submit" data-i18n="agents.submit">Authorize agent</button>
         <div id="aa-form-error" hidden></div>
       </form>
 
@@ -57,6 +57,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 </BaseLayout>
 
 <script>
+  import { initAdminUiLang } from "../../lib/admin/i18n";
   import {
     clearAdminErrorAlert,
     extractAdminError,
@@ -64,6 +65,8 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     renderAdminErrorAlert,
     type AdminErrorView,
   } from "../../lib/admin/error-format";
+
+  initAdminUiLang();
 
   interface AuthorizedAgent {
     agentKeyId: string;

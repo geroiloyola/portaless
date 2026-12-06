@@ -447,3 +447,27 @@
   }
 }
 
+.ad-lang-select {
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: var(--ad-r-md, 8px);
+  border: 1px solid var(--ad-line, #d8d3c8);
+  background: var(--ad-surface, #ffffff);
+  color: var(--ad-ink, #1c1917);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ad-lang-select:focus-visible {
+  outline: 2px solid var(--ad-accent, #5a6b24);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .ad-lang-select {
+    min-height: 44px;
+  }
+}
+

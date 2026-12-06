@@ -1,0 +1,586 @@
+/**
+ * Native 4-language i18n for /admin/ (en, es, zh, pt) — zero dependencies.
+ *
+ * - Default language: "en" (English).
+ * - Persists user choice in localStorage ("portaless_admin_lang").
+ * - First visit detects navigator.language (es* -> es, zh* -> zh, pt* -> pt, else en).
+ * - Flat dictionary structure: adding another language (fr, de, ja, ...) is copying `en`
+ *   and translating its values.
+ * - Safe DOM updates only (textContent and setAttribute, strict CSP A-07).
+ */
+
+export const ADMIN_UI_LANG_STORAGE_KEY = "portaless_admin_lang";
+export const ADMIN_UI_LANG_EVENT = "portaless:admin-ui-lang-changed";
+
+export const ADMIN_UI_LANGS = ["en", "es", "zh", "pt"] as const;
+export type AdminUiLang = (typeof ADMIN_UI_LANGS)[number];
+
+export const ADMIN_UI_LANG_LABELS: Record<AdminUiLang, string> = {
+  en: "English",
+  es: "Español",
+  zh: "中文",
+  pt: "Português",
+};
+
+const EN_DICT = {
+  "lang.selectLabel": "Admin language",
+
+  "daily.heading": "Daily tasks",
+  "daily.writePost": "Write a post",
+  "daily.writePostDesc": "Draft or publish articles and updates.",
+  "daily.editPages": "Edit pages",
+  "daily.editPagesDesc": "Update your home page and site sections.",
+  "daily.customizeLook": "Customize look & menu",
+  "daily.customizeLookDesc": "Change colors, theme, and top navigation.",
+  "daily.viewSite": "View my site",
+  "daily.viewSiteDesc": "Open your live website in a new tab.",
+  "daily.advancedSummary": "Advanced & site settings",
+  "daily.plugins": "Plugins",
+  "daily.agentPolicy": "Agent Policy",
+  "daily.authorizedAgents": "Authorized Agents",
+  "daily.updates": "Updates",
+  "daily.permissionsApiKeys": "Permissions & API Keys",
+  "daily.federationWebhooks": "Federation & Webhooks",
+  "daily.security2fa": "Security / 2FA",
+  "daily.trustDid": "Trust / DID",
+
+  "pub.title": "Title",
+  "pub.titlePlaceholder": "Article title",
+  "pub.summary": "Summary",
+  "pub.summaryPlaceholder": "Short summary for listings and search previews",
+  "pub.topics": "Topics / tags (comma-separated)",
+  "pub.topicsPlaceholder": "guide, news, notes",
+  "pub.status": "Status",
+  "pub.statusDraft": "Draft",
+  "pub.statusPublished": "Published",
+  "pub.language": "Language",
+  "pub.advancedOptions": "Advanced options",
+  "pub.slug": "URL path (slug)",
+  "pub.schedule": "Schedule publication (optional)",
+  "pub.clearSchedule": "Clear schedule",
+  "pub.repostSummary": "Repost / Quote / Reply (optional)",
+  "pub.provenanceSummary": "Declared provenance & execution metadata",
+  "pub.insertImage": "Insert image (PNG, JPEG, WebP · max 4 MiB)",
+
+  "login.title": "Portaless Admin",
+  "login.subtitle": "Sign in with your administrator username and password.",
+  "login.username": "Username",
+  "login.password": "Password",
+  "login.submit": "Sign in",
+  "login.error": "Incorrect username or password. Check your credentials and try again.",
+
+  "agents.title": "Authorized Agents",
+  "agents.subtitle":
+    "Manage AI agents allowed to report verification checks for your site. Proving identity (Web Bot Auth) is separate from authorization — an agent can only report here after you approve it below.",
+  "agents.loading": "Loading authorized agents…",
+  "agents.formTitle": "Authorize an agent",
+  "agents.keyId": "Agent Key ID",
+  "agents.signatureUrl": "Signature Agent URL",
+  "agents.displayName": "Display name",
+  "agents.submit": "Authorize agent",
+  "agents.empty": "No authorized agents yet.",
+  "agents.active": "Active",
+  "agents.revoked": "Revoked",
+  "agents.revoke": "Revoke",
+
+  "appearance.publicLocalesTitle": "Public site languages",
+  "appearance.publicLocalesDesc":
+    "Add 2 or more languages to show a language switcher in your public header. Leave empty or with 1 language to keep the header unchanged.",
+  "appearance.publicLocalesAdd": "+ Add language",
+  "appearance.publicLocalesCode": "Code (e.g. en, es, fr, zh, pt)",
+  "appearance.publicLocalesLabel": "Visible label (e.g. Français)",
+  "appearance.publicLocalesUrl": "Base URL (e.g. /fr/)",
+  "appearance.publicLocalesRemove": "Remove",
+  "appearance.themeValidationError": "Theme settings did not pass safety validation.",
+
+  "publish.savingToGithub": "Saving to GitHub…",
+  "publish.savedToGithub": "Saved to GitHub. Your live site updates automatically in about 1 minute.",
+  "publish.savedToGithubWithFile":
+    "Saved to GitHub ({filePath}). Your live site updates automatically in about 1 minute.",
+  "publish.viewLivePage": "View live page",
+  "publish.watchActions": "Watch publish progress on GitHub Actions",
+
+  "error.network.message": "Could not connect to the server. Check your internet connection and try again.",
+  "error.unauthorized.message": "Your session expired. Sign in again to continue.",
+  "error.forbidden.message": "Your account does not have permission to perform this action.",
+  "error.not_found.message": "The requested item could not be found.",
+  "error.conflict.message": "This item changed since you opened it. Reload or save a copy before retrying.",
+  "error.rate_limited.message": "Too many requests right now. Wait a moment and try again.",
+  "error.invalid_credentials.message": "Incorrect username or password.",
+
+  "error.not_configured.message":
+    "This feature requires a connected database (local Docker/Node or Cloudflare Pages with D1).",
+  "error.not_configured.hint":
+    "Locally, add PORTALESS_SQLITE_PATH=./portaless.db to your .env file and restart. On Cloudflare Pages, bind a D1 database named DB under Settings -> Functions -> D1 database bindings.",
+  "error.storage_not_configured.message": "No database is configured to save data on this site.",
+  "error.storage_not_configured.hint":
+    "Set PORTALESS_SQLITE_PATH=./portaless.db in your .env file (local/Docker) or bind a D1 database as DB on Cloudflare Pages.",
+  "error.webhook_secret_key_not_configured.message":
+    "The encryption key for storing webhook secrets is not configured.",
+  "error.webhook_secret_key_not_configured.hint":
+    "Set PORTALESS_WEBHOOK_SECRET_KEY (at least 32 characters) in your .env file or Cloudflare Pages Secrets. Generate a random 32+ character string with Node or a password manager.",
+  "error.backup_code_secret_not_configured.message":
+    "The server secret for 2FA backup codes is not configured.",
+  "error.backup_code_secret_not_configured.hint":
+    "Set PORTALESS_BACKUP_CODE_SECRET (at least 32 characters) in your .env file or Cloudflare Pages Secrets. Generate a random 32+ character string with Node or a password manager.",
+  "error.public_origin_not_configured.message": "Your site's public URL is not configured.",
+  "error.public_origin_not_configured.hint":
+    "Add PORTALESS_PUBLIC_URL=https://your-site.example (or http://localhost:3000 locally) to your .env file or Cloudflare Pages Environment variables.",
+  "error.server_misconfigured.message": "A required server environment variable is missing.",
+  "error.server_misconfigured.hint":
+    "Check your .env file or Cloudflare Pages Environment variables for required values such as IP_HASH_SALT (used for anonymous community voting) or PORTALESS_PUBLIC_URL.",
+} as const;
+
+export type AdminUiKey = keyof typeof EN_DICT;
+
+const ES_DICT: Record<AdminUiKey, string> = {
+  "lang.selectLabel": "Idioma del panel",
+
+  "daily.heading": "Tareas diarias",
+  "daily.writePost": "Escribir una publicación",
+  "daily.writePostDesc": "Redacta o publica artículos y novedades.",
+  "daily.editPages": "Editar páginas",
+  "daily.editPagesDesc": "Actualiza tu portada y las secciones del sitio.",
+  "daily.customizeLook": "Personalizar apariencia y menú",
+  "daily.customizeLookDesc": "Cambia colores, tema y navegación superior.",
+  "daily.viewSite": "Ver mi sitio",
+  "daily.viewSiteDesc": "Abre tu sitio público en una pestaña nueva.",
+  "daily.advancedSummary": "Opciones avanzadas y ajustes del sitio",
+  "daily.plugins": "Plugins",
+  "daily.agentPolicy": "Política de agentes",
+  "daily.authorizedAgents": "Agentes autorizados",
+  "daily.updates": "Actualizaciones",
+  "daily.permissionsApiKeys": "Permisos y API Keys",
+  "daily.federationWebhooks": "Federación y Webhooks",
+  "daily.security2fa": "Seguridad / 2FA",
+  "daily.trustDid": "Confianza / DID",
+
+  "pub.title": "Título",
+  "pub.titlePlaceholder": "Título del artículo",
+  "pub.summary": "Resumen",
+  "pub.summaryPlaceholder": "Resumen breve para listados y buscadores",
+  "pub.topics": "Temas / etiquetas (separadas por comas)",
+  "pub.topicsPlaceholder": "guia, noticias, notas",
+  "pub.status": "Estado",
+  "pub.statusDraft": "Borrador",
+  "pub.statusPublished": "Publicada",
+  "pub.language": "Idioma",
+  "pub.advancedOptions": "Opciones avanzadas",
+  "pub.slug": "Ruta URL (slug)",
+  "pub.schedule": "Programar publicación (opcional)",
+  "pub.clearSchedule": "Quitar programación",
+  "pub.repostSummary": "Repost / Cita / Respuesta (opcional)",
+  "pub.provenanceSummary": "Provenance declarada y metadatos de ejecución",
+  "pub.insertImage": "Insertar imagen (PNG, JPEG, WebP · máx. 4 MiB)",
+
+  "login.title": "Portaless Admin",
+  "login.subtitle": "Inicia sesión con tu usuario y contraseña de administrador.",
+  "login.username": "Usuario",
+  "login.password": "Contraseña",
+  "login.submit": "Iniciar sesión",
+  "login.error": "Usuario o contraseña incorrectos. Revisa tus datos e inténtalo de nuevo.",
+
+  "agents.title": "Agentes autorizados",
+  "agents.subtitle":
+    "Administra los agentes de IA con permiso para reportar verificaciones de tu sitio. Demostrar identidad (Web Bot Auth) es distinto de tener autorización: un agente solo puede reportar después de aprobarlo aquí.",
+  "agents.loading": "Cargando agentes autorizados…",
+  "agents.formTitle": "Autorizar un agente",
+  "agents.keyId": "ID de clave del agente",
+  "agents.signatureUrl": "URL de Signature Agent",
+  "agents.displayName": "Nombre visible",
+  "agents.submit": "Autorizar agente",
+  "agents.empty": "Todavía no hay agentes autorizados.",
+  "agents.active": "Activo",
+  "agents.revoked": "Revocado",
+  "agents.revoke": "Revocar",
+
+  "appearance.publicLocalesTitle": "Idiomas del sitio público",
+  "appearance.publicLocalesDesc":
+    "Añade 2 o más idiomas para mostrar un selector de idioma en la cabecera pública. Con 0 o 1 idioma la cabecera no cambia.",
+  "appearance.publicLocalesAdd": "+ Añadir idioma",
+  "appearance.publicLocalesCode": "Código (ej. en, es, fr, zh, pt)",
+  "appearance.publicLocalesLabel": "Etiqueta visible (ej. Español)",
+  "appearance.publicLocalesUrl": "URL base (ej. /es/)",
+  "appearance.publicLocalesRemove": "Quitar",
+  "appearance.themeValidationError": "Los ajustes del tema no pasaron la validación de seguridad.",
+
+  "publish.savingToGithub": "Guardando en GitHub…",
+  "publish.savedToGithub": "Guardado en GitHub. Tu sitio público se actualiza automáticamente en ~1 minuto.",
+  "publish.savedToGithubWithFile":
+    "Guardado en GitHub ({filePath}). Tu sitio público se actualiza automáticamente en ~1 minuto.",
+  "publish.viewLivePage": "Ver página pública",
+  "publish.watchActions": "Ver progreso en GitHub Actions",
+
+  "error.network.message": "No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.",
+  "error.unauthorized.message": "Tu sesión venció. Inicia sesión de nuevo para continuar.",
+  "error.forbidden.message": "Tu cuenta no tiene permisos para realizar esta acción.",
+  "error.not_found.message": "No se encontró el elemento solicitado.",
+  "error.conflict.message": "Este elemento cambió desde que lo abriste. Recarga o guarda una copia antes de reintentar.",
+  "error.rate_limited.message": "Demasiadas solicitudes en este momento. Espera unos segundos e inténtalo de nuevo.",
+  "error.invalid_credentials.message": "Usuario o contraseña incorrectos.",
+
+  "error.not_configured.message":
+    "Esta función requiere una base de datos conectada (Docker/Node local o Cloudflare Pages con D1).",
+  "error.not_configured.hint":
+    "En local, añade PORTALESS_SQLITE_PATH=./portaless.db en tu archivo .env y reinicia. En Cloudflare Pages, vincula una base D1 llamada DB en Settings -> Functions -> D1 database bindings.",
+  "error.storage_not_configured.message": "No hay una base de datos configurada para guardar datos en este sitio.",
+  "error.storage_not_configured.hint":
+    "Define PORTALESS_SQLITE_PATH=./portaless.db en .env (local/Docker) o vincula una base D1 como DB en Cloudflare Pages.",
+  "error.webhook_secret_key_not_configured.message":
+    "La clave de cifrado para guardar secretos de webhooks no está configurada.",
+  "error.webhook_secret_key_not_configured.hint":
+    "Define PORTALESS_WEBHOOK_SECRET_KEY (al menos 32 caracteres) en .env o en Secrets de Cloudflare Pages. Genera una cadena aleatoria de 32+ caracteres con Node o un gestor de contraseñas.",
+  "error.backup_code_secret_not_configured.message":
+    "El secreto del servidor para códigos de respaldo 2FA no está configurado.",
+  "error.backup_code_secret_not_configured.hint":
+    "Define PORTALESS_BACKUP_CODE_SECRET (al menos 32 caracteres) en .env o en Secrets de Cloudflare Pages. Genera una cadena aleatoria de 32+ caracteres con Node o un gestor de contraseñas.",
+  "error.public_origin_not_configured.message": "La URL pública de tu sitio no está configurada.",
+  "error.public_origin_not_configured.hint":
+    "Añade PORTALESS_PUBLIC_URL=https://tu-sitio.example (o http://localhost:3000 en local) en .env o en Environment variables de Cloudflare Pages.",
+  "error.server_misconfigured.message": "Falta una variable de entorno obligatoria del servidor.",
+  "error.server_misconfigured.hint":
+    "Revisa .env o Environment variables en Cloudflare Pages para variables como IP_HASH_SALT (usada para votación comunitaria anónima) o PORTALESS_PUBLIC_URL.",
+};
+
+const ZH_DICT: Record<AdminUiKey, string> = {
+  "lang.selectLabel": "管理后台语言",
+
+  "daily.heading": "日常操作",
+  "daily.writePost": "撰写文章",
+  "daily.writePostDesc": "起草或发布文章与更新。",
+  "daily.editPages": "编辑页面",
+  "daily.editPagesDesc": "更新首页和站点各个版块。",
+  "daily.customizeLook": "自定义外观与菜单",
+  "daily.customizeLookDesc": "调整配色、主题和顶部导航。",
+  "daily.viewSite": "查看我的网站",
+  "daily.viewSiteDesc": "在新标签页中打开公开网站。",
+  "daily.advancedSummary": "高级与站点设置",
+  "daily.plugins": "插件",
+  "daily.agentPolicy": "代理策略",
+  "daily.authorizedAgents": "已授权代理",
+  "daily.updates": "系统更新",
+  "daily.permissionsApiKeys": "权限与 API 密钥",
+  "daily.federationWebhooks": "联邦与 Webhooks",
+  "daily.security2fa": "安全 / 两步验证",
+  "daily.trustDid": "信任 / DID",
+
+  "pub.title": "标题",
+  "pub.titlePlaceholder": "文章标题",
+  "pub.summary": "摘要",
+  "pub.summaryPlaceholder": "用于列表和搜索预览的简短说明",
+  "pub.topics": "主题 / 标签（用逗号分隔）",
+  "pub.topicsPlaceholder": "指南, 动态, 笔记",
+  "pub.status": "状态",
+  "pub.statusDraft": "草稿",
+  "pub.statusPublished": "已发布",
+  "pub.language": "语言",
+  "pub.advancedOptions": "高级选项",
+  "pub.slug": "URL 路径 (slug)",
+  "pub.schedule": "定时发布（可选）",
+  "pub.clearSchedule": "清除定时",
+  "pub.repostSummary": "转发 / 引用 / 回复（可选）",
+  "pub.provenanceSummary": "声明来源与执行元数据",
+  "pub.insertImage": "插入图片（PNG、JPEG、WebP · 最大 4 MiB）",
+
+  "login.title": "Portaless 管理后台",
+  "login.subtitle": "请使用管理员用户名和密码登录。",
+  "login.username": "用户名",
+  "login.password": "密码",
+  "login.submit": "登录",
+  "login.error": "用户名或密码不正确。请检查后重试。",
+
+  "agents.title": "已授权代理",
+  "agents.subtitle":
+    "管理允许为你的网站提交验证报告的 AI 代理。身份验证（Web Bot Auth）与授权不同，代理只有在下方批准后才能提交报告。",
+  "agents.loading": "正在加载已授权代理…",
+  "agents.formTitle": "授权新代理",
+  "agents.keyId": "代理密钥 ID",
+  "agents.signatureUrl": "Signature Agent URL",
+  "agents.displayName": "显示名称",
+  "agents.submit": "授权代理",
+  "agents.empty": "暂无已授权代理。",
+  "agents.active": "已启用",
+  "agents.revoked": "已撤销",
+  "agents.revoke": "撤销",
+
+  "appearance.publicLocalesTitle": "公开站点语言",
+  "appearance.publicLocalesDesc":
+    "添加 2 种或更多语言后，网站顶部将显示语言切换器。留空或仅 1 种语言时不会改动现有顶部导航。",
+  "appearance.publicLocalesAdd": "+ 添加语言",
+  "appearance.publicLocalesCode": "语言代码（如 en、es、fr、zh、pt）",
+  "appearance.publicLocalesLabel": "显示名称（如 中文）",
+  "appearance.publicLocalesUrl": "基础路径（如 /zh/）",
+  "appearance.publicLocalesRemove": "移除",
+  "appearance.themeValidationError": "主题设置未通过安全校验。",
+
+  "publish.savingToGithub": "正在保存到 GitHub…",
+  "publish.savedToGithub": "已保存到 GitHub。公开网站将在约 1 分钟内自动更新。",
+  "publish.savedToGithubWithFile": "已保存到 GitHub（{filePath}）。公开网站将在约 1 分钟内自动更新。",
+  "publish.viewLivePage": "查看公开页面",
+  "publish.watchActions": "在 GitHub Actions 查看发布进度",
+
+  "error.network.message": "无法连接到服务器。请检查网络连接后重试。",
+  "error.unauthorized.message": "登录会话已过期，请重新登录。",
+  "error.forbidden.message": "当前账号没有执行此操作的权限。",
+  "error.not_found.message": "未找到请求的内容。",
+  "error.conflict.message": "该内容在你打开后已被修改。请重新加载或另存副本后再试。",
+  "error.rate_limited.message": "当前请求过多，请稍后再试。",
+  "error.invalid_credentials.message": "用户名或密码不正确。",
+
+  "error.not_configured.message": "此功能需要连接数据库（本地 Docker/Node 或 Cloudflare Pages + D1）。",
+  "error.not_configured.hint":
+    "本地请在 .env 中添加 PORTALESS_SQLITE_PATH=./portaless.db 并重启；在 Cloudflare Pages 请在 Settings -> Functions -> D1 database bindings 中绑定名为 DB 的数据库。",
+  "error.storage_not_configured.message": "此站点尚未配置用于保存数据的数据库。",
+  "error.storage_not_configured.hint":
+    "在 .env 中设置 PORTALESS_SQLITE_PATH=./portaless.db（本地/Docker），或在 Cloudflare Pages 绑定名为 DB 的 D1 数据库。",
+  "error.webhook_secret_key_not_configured.message": "尚未配置用于加密存储 Webhook 密钥的密钥。",
+  "error.webhook_secret_key_not_configured.hint":
+    "请在 .env 或 Cloudflare Pages Secrets 中设置至少 32 位字符的 PORTALESS_WEBHOOK_SECRET_KEY（可用 Node 或密码管理器生成随机字符串）。",
+  "error.backup_code_secret_not_configured.message": "尚未配置用于两步验证备用码的服务器密钥。",
+  "error.backup_code_secret_not_configured.hint":
+    "请在 .env 或 Cloudflare Pages Secrets 中设置至少 32 位字符的 PORTALESS_BACKUP_CODE_SECRET（可用 Node 或密码管理器生成随机字符串）。",
+  "error.public_origin_not_configured.message": "尚未配置站点的公开访问 URL。",
+  "error.public_origin_not_configured.hint":
+    "请在 .env 或 Cloudflare Pages 环境变量中添加 PORTALESS_PUBLIC_URL=https://your-site.example（本地可用 http://localhost:3000）。",
+  "error.server_misconfigured.message": "缺少必需的服务器环境变量。",
+  "error.server_misconfigured.hint":
+    "请检查 .env 或 Cloudflare Pages 环境变量，确认已设置 IP_HASH_SALT（用于匿名社区投票）或 PORTALESS_PUBLIC_URL 等必需项。",
+};
+
+const PT_DICT: Record<AdminUiKey, string> = {
+  "lang.selectLabel": "Idioma do painel",
+
+  "daily.heading": "Tarefas diárias",
+  "daily.writePost": "Escrever uma publicação",
+  "daily.writePostDesc": "Crie rascunhos ou publique artigos e novidades.",
+  "daily.editPages": "Editar páginas",
+  "daily.editPagesDesc": "Atualize a página inicial e as seções do site.",
+  "daily.customizeLook": "Personalizar visual e menu",
+  "daily.customizeLookDesc": "Altere cores, tema e navegação superior.",
+  "daily.viewSite": "Ver meu site",
+  "daily.viewSiteDesc": "Abra seu site público em uma nova aba.",
+  "daily.advancedSummary": "Configurações avançadas do site",
+  "daily.plugins": "Plugins",
+  "daily.agentPolicy": "Política de agentes",
+  "daily.authorizedAgents": "Agentes autorizados",
+  "daily.updates": "Atualizações",
+  "daily.permissionsApiKeys": "Permissões e chaves de API",
+  "daily.federationWebhooks": "Federação e Webhooks",
+  "daily.security2fa": "Segurança / 2FA",
+  "daily.trustDid": "Confiança / DID",
+
+  "pub.title": "Título",
+  "pub.titlePlaceholder": "Título do artigo",
+  "pub.summary": "Resumo",
+  "pub.summaryPlaceholder": "Resumo curto para listagens e buscadores",
+  "pub.topics": "Temas / tags (separados por vírgula)",
+  "pub.topicsPlaceholder": "guia, novidades, notas",
+  "pub.status": "Status",
+  "pub.statusDraft": "Rascunho",
+  "pub.statusPublished": "Publicado",
+  "pub.language": "Idioma",
+  "pub.advancedOptions": "Opções avançadas",
+  "pub.slug": "Caminho URL (slug)",
+  "pub.schedule": "Agendar publicação (opcional)",
+  "pub.clearSchedule": "Limpar agendamento",
+  "pub.repostSummary": "Repost / Citação / Resposta (opcional)",
+  "pub.provenanceSummary": "Proveniência declarada e metadados de execução",
+  "pub.insertImage": "Inserir imagem (PNG, JPEG, WebP · máx. 4 MiB)",
+
+  "login.title": "Portaless Admin",
+  "login.subtitle": "Entre com seu usuário e senha de administrador.",
+  "login.username": "Usuário",
+  "login.password": "Senha",
+  "login.submit": "Entrar",
+  "login.error": "Usuário ou senha incorretos. Verifique seus dados e tente novamente.",
+
+  "agents.title": "Agentes autorizados",
+  "agents.subtitle":
+    "Gerencie agentes de IA autorizados a enviar verificações para o seu site. Provar identidade (Web Bot Auth) é diferente de autorização — um agente só pode reportar após sua aprovação abaixo.",
+  "agents.loading": "Carregando agentes autorizados…",
+  "agents.formTitle": "Autorizar um agente",
+  "agents.keyId": "ID da chave do agente",
+  "agents.signatureUrl": "URL do Signature Agent",
+  "agents.displayName": "Nome visível",
+  "agents.submit": "Autorizar agente",
+  "agents.empty": "Nenhum agente autorizado ainda.",
+  "agents.active": "Ativo",
+  "agents.revoked": "Revogado",
+  "agents.revoke": "Revogar",
+
+  "appearance.publicLocalesTitle": "Idiomas do site público",
+  "appearance.publicLocalesDesc":
+    "Adicione 2 ou mais idiomas para exibir um seletor de idioma no cabeçalho público. Com 0 ou 1 idioma o cabeçalho permanece inalterado.",
+  "appearance.publicLocalesAdd": "+ Adicionar idioma",
+  "appearance.publicLocalesCode": "Código (ex. en, es, fr, zh, pt)",
+  "appearance.publicLocalesLabel": "Rótulo visível (ex. Português)",
+  "appearance.publicLocalesUrl": "URL base (ex. /pt/)",
+  "appearance.publicLocalesRemove": "Remover",
+  "appearance.themeValidationError": "As configurações do tema não passaram na validação de segurança.",
+
+  "publish.savingToGithub": "Salvando no GitHub…",
+  "publish.savedToGithub": "Salvo no GitHub. Seu site público será atualizado automaticamente em cerca de 1 minuto.",
+  "publish.savedToGithubWithFile":
+    "Salvo no GitHub ({filePath}). Seu site público será atualizado automaticamente em cerca de 1 minuto.",
+  "publish.viewLivePage": "Ver página pública",
+  "publish.watchActions": "Acompanhar publicação no GitHub Actions",
+
+  "error.network.message": "Não foi possível conectar ao servidor. Verifique sua conexão com a internet e tente novamente.",
+  "error.unauthorized.message": "Sua sessão expirou. Faça login novamente para continuar.",
+  "error.forbidden.message": "Sua conta não tem permissão para realizar esta ação.",
+  "error.not_found.message": "O item solicitado não foi encontrado.",
+  "error.conflict.message": "Este item mudou desde que você o abriu. Recarregue ou salve uma cópia antes de tentar novamente.",
+  "error.rate_limited.message": "Muitas solicitações no momento. Aguarde um instante e tente novamente.",
+  "error.invalid_credentials.message": "Usuário ou senha incorretos.",
+
+  "error.not_configured.message":
+    "Este recurso requer um banco de dados conectado (Docker/Node local ou Cloudflare Pages com D1).",
+  "error.not_configured.hint":
+    "Localmente, adicione PORTALESS_SQLITE_PATH=./portaless.db ao arquivo .env e reinicie. No Cloudflare Pages, vincule um banco D1 chamado DB em Settings -> Functions -> D1 database bindings.",
+  "error.storage_not_configured.message": "Nenhum banco de dados está configurado para salvar dados neste site.",
+  "error.storage_not_configured.hint":
+    "Defina PORTALESS_SQLITE_PATH=./portaless.db no .env (local/Docker) ou vincule um banco D1 como DB no Cloudflare Pages.",
+  "error.webhook_secret_key_not_configured.message":
+    "A chave de criptografia para armazenar segredos de webhooks não está configurada.",
+  "error.webhook_secret_key_not_configured.hint":
+    "Defina PORTALESS_WEBHOOK_SECRET_KEY (pelo menos 32 caracteres) no .env ou em Secrets no Cloudflare Pages. Gere uma sequência aleatória de 32+ caracteres com Node ou um gerenciador de senhas.",
+  "error.backup_code_secret_not_configured.message":
+    "O segredo do servidor para códigos de backup 2FA não está configurado.",
+  "error.backup_code_secret_not_configured.hint":
+    "Defina PORTALESS_BACKUP_CODE_SECRET (pelo menos 32 caracteres) no .env ou em Secrets no Cloudflare Pages. Gere uma sequência aleatória de 32+ caracteres com Node ou um gerenciador de senhas.",
+  "error.public_origin_not_configured.message": "A URL pública do seu site não está configurada.",
+  "error.public_origin_not_configured.hint":
+    "Adicione PORTALESS_PUBLIC_URL=https://seu-site.example (ou http://localhost:3000 localmente) ao .env ou às variáveis de ambiente do Cloudflare Pages.",
+  "error.server_misconfigured.message": "Falta uma variável de ambiente obrigatória do servidor.",
+  "error.server_misconfigured.hint":
+    "Verifique o .env ou Environment variables no Cloudflare Pages para variáveis obrigatórias como IP_HASH_SALT (usada na votação comunitária anônima) ou PORTALESS_PUBLIC_URL.",
+};
+
+export const ADMIN_UI_DICTIONARY: Record<AdminUiLang, Record<AdminUiKey, string>> = {
+  en: EN_DICT,
+  es: ES_DICT,
+  zh: ZH_DICT,
+  pt: PT_DICT,
+};
+
+export function resolveAdminUiLang(raw?: string | null): AdminUiLang {
+  if (!raw || typeof raw !== "string") return "en";
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === "es" || normalized.startsWith("es-")) return "es";
+  if (normalized === "zh" || normalized.startsWith("zh-")) return "zh";
+  if (normalized === "pt" || normalized.startsWith("pt-")) return "pt";
+  return "en";
+}
+
+export function detectBrowserAdminLang(navLang?: string | null): AdminUiLang {
+  if (typeof navLang === "string") return resolveAdminUiLang(navLang);
+  if (typeof navigator !== "undefined" && typeof navigator.language === "string") {
+    return resolveAdminUiLang(navigator.language);
+  }
+  return "en";
+}
+
+function safeStorage(): Pick<Storage, "getItem" | "setItem"> | null {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    // ignore storage access restrictions
+  }
+  return null;
+}
+
+export function readAdminUiLang(
+  storage: Pick<Storage, "getItem"> | null = safeStorage(),
+  navLang?: string | null
+): AdminUiLang {
+  try {
+    const stored = storage?.getItem(ADMIN_UI_LANG_STORAGE_KEY);
+    if (stored && (ADMIN_UI_LANGS as readonly string[]).includes(stored)) {
+      return stored as AdminUiLang;
+    }
+  } catch {
+    // fallback to browser language
+  }
+  return detectBrowserAdminLang(navLang);
+}
+
+export function writeAdminUiLang(
+  lang: string,
+  storage: Pick<Storage, "setItem"> | null = safeStorage()
+): AdminUiLang {
+  const resolved = resolveAdminUiLang(lang);
+  try {
+    storage?.setItem(ADMIN_UI_LANG_STORAGE_KEY, resolved);
+  } catch {
+    // ignore quota/private-mode errors
+  }
+  return resolved;
+}
+
+export function tAdmin(
+  key: string,
+  lang: AdminUiLang = readAdminUiLang(),
+  params?: Record<string, string>
+): string {
+  const dict = ADMIN_UI_DICTIONARY[lang] ?? ADMIN_UI_DICTIONARY.en;
+  let value = (dict as Record<string, string>)[key] ?? (ADMIN_UI_DICTIONARY.en as Record<string, string>)[key] ?? key;
+  if (params) {
+    for (const [paramKey, paramValue] of Object.entries(params)) {
+      value = value.replaceAll(`{${paramKey}}`, paramValue);
+    }
+  }
+  return value;
+}
+
+export function hasAdminUiKey(key: string): key is AdminUiKey {
+  return Object.prototype.hasOwnProperty.call(ADMIN_UI_DICTIONARY.en, key);
+}
+
+export function applyAdminUiTranslations(root: ParentNode, lang: AdminUiLang): void {
+  for (const el of root.querySelectorAll<HTMLElement>("[data-i18n]")) {
+    const key = el.getAttribute("data-i18n");
+    if (key && hasAdminUiKey(key)) {
+      el.textContent = tAdmin(key, lang);
+    }
+  }
+  for (const el of root.querySelectorAll<HTMLElement>("[data-i18n-placeholder]")) {
+    const key = el.getAttribute("data-i18n-placeholder");
+    if (key && hasAdminUiKey(key)) {
+      el.setAttribute("placeholder", tAdmin(key, lang));
+    }
+  }
+  for (const el of root.querySelectorAll<HTMLElement>("[data-i18n-aria]")) {
+    const key = el.getAttribute("data-i18n-aria");
+    if (key && hasAdminUiKey(key)) {
+      el.setAttribute("aria-label", tAdmin(key, lang));
+    }
+  }
+}
+
+export function initAdminUiLang(root: Document = document): AdminUiLang {
+  const initial = readAdminUiLang();
+  const selects = Array.from(root.querySelectorAll<HTMLSelectElement>("[data-portaless-admin-lang]"));
+
+  function syncAll(next: AdminUiLang, persist: boolean): void {
+    const resolved = persist ? writeAdminUiLang(next) : resolveAdminUiLang(next);
+    for (const sel of selects) {
+      if (sel.value !== resolved) sel.value = resolved;
+    }
+    applyAdminUiTranslations(root, resolved);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent(ADMIN_UI_LANG_EVENT, { detail: { lang: resolved } }));
+    }
+  }
+
+  for (const sel of selects) {
+    sel.value = initial;
+    sel.addEventListener("change", () => {
+      syncAll(resolveAdminUiLang(sel.value), true);
+    });
+  }
+
+  syncAll(initial, false);
+  return initial;
+}

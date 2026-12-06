@@ -88,7 +88,8 @@ export function registerApplyThemeTool(server: McpServer, deps: RegisterApplyThe
       }
 
       const catalog = deps.themes ?? [...BUILTIN_THEMES];
-      if (theme !== null && !resolveThemePack(catalog, theme)) {
+      const resolvedPack = theme !== null ? resolveThemePack(catalog, theme) : null;
+      if (theme !== null && !resolvedPack) {
         return {
           content: [
             {
@@ -107,6 +108,30 @@ export function registerApplyThemeTool(server: McpServer, deps: RegisterApplyThe
           ],
           isError: true,
         };
+      }
+
+      if (resolvedPack) {
+        const { validateThemePack } = await import("@portaless/visual-elements/themes");
+        const contractCheck = validateThemePack(resolvedPack);
+        if (!contractCheck.valid) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(
+                  {
+                    saved: false,
+                    error: "theme_contract_violation",
+                    errors: contractCheck.errors,
+                  },
+                  null,
+                  2
+                ),
+              },
+            ],
+            isError: true,
+          };
+        }
       }
 
       const updated = { ...existing };
