@@ -60,20 +60,20 @@ function makeDidDoc(did, githubLogin) {
   };
 }
 
-describe("migracion v1 -> v26", () => {
-  it("verify-upgrade migra v1->v26 y crea voter_reputation (v22) + columnas v22 de actors", () => {
+describe("migracion v1 -> v27", () => {
+  it("verify-upgrade migra v1->v27 y crea voter_reputation (v22) + columnas v22 de actors", () => {
     const dir = mkdtempSync(join(tmpdir(), "portaless-v22-"));
     cleanup.push(dir);
     const db = join(dir, "snap.db");
     execFileSync(process.execPath, [tsx, join(root, "scripts/make-db-snapshot.mjs"), db], { stdio: "pipe" });
     const out = execFileSync(process.execPath, [tsx, join(root, "scripts/verify-upgrade.mjs"), db], { encoding: "utf8" });
-    expect(out).toContain("v1 -> v26");
+    expect(out).toContain("v1 -> v27");
     expect(out).toContain("[upgrade] OK");
-    expect(schemaVersion()).toBe(26);
+    expect(schemaVersion()).toBe(27);
 
     const conn = new Database(db, { readonly: true });
     try {
-      expect(conn.prepare("SELECT MAX(version) v FROM schema_migrations").get().v).toBe(26);
+      expect(conn.prepare("SELECT MAX(version) v FROM schema_migrations").get().v).toBe(27);
       const tables = conn
         .prepare("SELECT name FROM sqlite_master WHERE name IN ('voter_reputation','actors')")
         .all()

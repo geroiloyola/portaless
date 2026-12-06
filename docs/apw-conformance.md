@@ -37,6 +37,77 @@ those modules stay free of external dependencies (the satellite rule).
 | `lineage-provenance` | 7 | v1 has version 1 and no parent; v2 chains through `parentApwc` + `previousHash` and carries the new `contentHash`; unchanged content does not bump the version; a one-byte change produces a different `sha256:` hash; declared provenance states match the published enum and unknown labels are not silently accepted. |
 | `hybrid-signatures` | 8 | A `ed25519+ml-dsa-65` envelope with both halves valid verifies; a tampered Ed25519 half, a tampered ML-DSA-65 half, a missing half, a one-byte payload change, an unknown algorithm and an Ed25519-only downgrade are all rejected fail-closed. |
 | `slh-dsa-seals` | 8 | A `portaless-gus-seal/v1` SLH-DSA seal verifies against its exact binding; a one-second shift in `gt-*`, a one-byte change in `contentHash`, a foreign subject DID, a foreign key and a wrong schema or algorithm are rejected; sealing a malformed `gt-*` throws instead of producing a seal. |
+| `rfc9421-multilabel` | 4 normative | The RFC 9421 signature base is byte-exact for a single label and for the Ed25519 label inside a two-member dictionary; labels containing `.` and `*` are literal and a label never matches partially inside another entry. |
+| `witness-merkle` | 3 normative | The canonical `sealHash` of a SLH-DSA seal, the RFC 6962 Merkle inclusion proof for its leaf and the rejection of a proof with one altered sibling hash. |
+
+The two new areas are pinned exclusively by the cross-language vector set
+described below (v0.14.0), so they are reproducible from any language.
+
+## Cross-language vector set
+
+`spec/conformance-vectors/apw-apwc-1.0.json` is the normative, language-neutral
+half of the suite (v0.14.0). An implementer in Rust, Go or Python validates it
+without executing any JavaScript: every vector carries its exact input, the
+canonical bytes (hex/UTF-8), public keys only, verifiable signatures and the
+expected result.
+
+```json
+{
+  "vectorSet": "apw-apwc-1.0.cross-language",
+  "version": "1.0.0",
+  "suite": "apw-apwc-1.0",
+  "vectorCount": 26,
+  "vectors": [
+    {
+      "id": "hybrid.verify.one-byte-tamper",
+      "area": "hybrid-signatures",
+      "kind": "negative",
+      "title": "un byte alterado en la mitad ML-DSA-65",
+      "check": "hybrid.verify",
+      "input": {
+        "domain": "apw-provenance",
+        "payload": "sha256:...",
+        "envelope": { "alg": "ed25519+ml-dsa-65", "ed25519": "...", "mlDsa65": "..." },
+        "ed25519PublicKeyJwk": { "kty": "OKP", "crv": "Ed25519", "x": "..." },
+        "mlDsa65PublicKeyB64u": "...",
+        "requirePqc": true
+      },
+      "expected": { "valid": false, "reason": "hybrid_ml_dsa65_invalid" }
+    }
+  ]
+}
+```
+
+`check` names the operation an implementer must perform; `expected` is the value
+the reference implementation returns for `input`. Supported checks:
+
+| `check` | Meaning |
+| --- | --- |
+| `apwc.validate` | Validate a 21-character APWC 1.0 code. |
+| `apwc.contentHash` | `sha256:` content hash of a UTF-8 body. |
+| `apwc.canonicalJson` | Stable canonical JSON (sorted keys, no whitespace). |
+| `gus.format` | UTC instant to canonical `gt-*`. |
+| `gus.valid` | Whether a string is the canonical `gt-*` grammar. |
+| `did.keylog.verify` | Verify a `did:apw` key event log (`inception`/`rotation`/`revocation`). |
+| `rfc9421.signatureBase` | Exact RFC 9421 signature base (optional `label` selects a dictionary member). |
+| `rfc9421.signatureValue` | Signature bytes of a label, base64url, or `null`. |
+| `hybrid.verify` | Verify a hybrid Ed25519 + ML-DSA-65 envelope under a domain. |
+| `slh.verifySeal` | Verify a SLH-DSA seal against its `(subjectDid, contentHash, gt-*)` binding. |
+| `witness.sealHash` | Canonical `sealHash` of a seal (the only value sent to a witness). |
+| `witness.inclusionProof` | Verify an RFC 6962 Merkle inclusion proof. |
+
+The set carries **public material only**: public keys, canonical messages,
+hashes, signatures and expected results. It never contains a private key, a
+secret key or a seed — `npm run conformance:apw` enforces that with the
+`vectorset.public.material.only` guard, and `tests/unit/apw-conformance.test.ts`
+asserts the same on the raw file.
+
+Regenerate it after changing any implementation behaviour:
+
+```bash
+npm run generate:conformance-vectors   # rewrites the JSON from the reference implementation
+npm run conformance:apw                # every normative vector must still pass
+```
 
 ## Machine-readable output
 
@@ -45,11 +116,11 @@ those modules stay free of external dependencies (the satellite rule).
 ```json
 {
   "suite": "apw-apwc-1.0",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "generatedAt": "2026-11-25T12:00:00.000Z",
-  "passed": 44,
+  "passed": 71,
   "failed": 0,
-  "total": 44,
+  "total": 71,
   "ok": true,
   "vectors": [
     {
@@ -100,7 +171,9 @@ rejection so an implementation cannot downgrade the grammar.
 
 1. Add the vector to the matching group function in `scripts/apw-conformance.mjs`
    (`apwcVectors`, `gusVectors`, `didApwVectors`, `lineageVectors`,
-   `hybridVectorVectors`, `slhVectors`).
+   `hybridVectorVectors`, `slhVectors`) for runtime vectors, or to
+   `scripts/generate-conformance-vectors.mjs` (then regenerate the JSON) when
+   the vector must be verifiable from another language.
 2. Give it a stable dotted `id`, a `kind` of `positive` or `negative`, a
    one-sentence `title`, and a `run` that throws on failure.
 3. Return a short `detail` string with the observed reason code.

@@ -27,6 +27,7 @@ import { publicJwkMembers } from "@verared/apw/did-apw";
 import { readProvenancePolicy } from "../_shared/provenance-policy.js";
 import { readNodeTrust } from "../_shared/node-certificates.js";
 import { appendHybridVerificationMethod, loadActiveKeyPqc } from "../_shared/pqc-node-keys.js";
+import { describeDidKeyState } from "../_shared/did-key-log.js";
 import { APWC_EPOCH_SECONDS, generateApwc } from "../../src/lib/apwc.ts";
 
 const SITE_ID = "default";
@@ -90,6 +91,11 @@ export async function onRequestGet(context) {
   };
   didDocument.portalessClaims = { provenancePolicy: await readProvenancePolicy(env), nodeTrust };
   didDocument.nodeCertificates = nodeTrust.certificates;
+  // v0.14.0: el DID publica los metadatos de su Key Event Log (claves activas,
+  // revocadas y hash de la ultima transicion). Sin log (o con la migracion v27
+  // pendiente) el documento sale exactamente como antes.
+  const keyHistory = await describeDidKeyState(env, identity.did);
+  if (keyHistory) didDocument.keyHistory = keyHistory;
   return new Response(JSON.stringify(didDocument), {
     status: 200,
     headers: {

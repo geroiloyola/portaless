@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Portaless API",
-    "version": "0.13.0",
+    "version": "0.14.0",
     "summary": "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks y sesiones.",
     "license": {
       "name": "AGPL-3.0-or-later",
@@ -103,6 +103,7 @@
         ],
         "operationId": "getSiteDidDocument",
         "summary": "Documento DID del sitio",
+        "description": "Cuando el nodo tiene Key Event Log (v27), el documento incluye ademas `keyHistory` con las claves activas, las revocadas y la longitud del historial.",
         "responses": {
           "200": {
             "description": "Documento DID",
@@ -110,6 +111,59 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DidDocument"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/did/key-log": {
+      "get": {
+        "tags": [
+          "public"
+        ],
+        "operationId": "getDidKeyLog",
+        "summary": "Key Event Log publico de did:apw (inception, rotation, revocation)",
+        "description": "Log append-only del DID de ESTE nodo: cadena de hashes, cumplimiento de `nextKeyCommitment` y firmas por transicion. Solo material publico (claves publicas, hashes y firmas). Un `?did=` distinto del DID del nodo responde 404; un log que no verifica responde 409 fail-closed.",
+        "parameters": [
+          {
+            "name": "did",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "DID solicitado; debe coincidir con el DID del nodo."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Key Event Log verificado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DidKeyLog"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sin identidad de sitio, DID ajeno o sin eventos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El log no verifica (cadena, commitment o firma)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -1299,6 +1353,125 @@
             "type": "array",
             "items": {
               "type": "object"
+            }
+          },
+          "keyHistory": {
+            "type": "object",
+            "description": "Metadatos del Key Event Log (solo cuando el nodo tiene historial).",
+            "properties": {
+              "historyLength": {
+                "type": "integer"
+              },
+              "activeKeys": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "revokedKeys": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "DidKeyLog": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "string",
+            "enum": [
+              "apw-did-key-log/v1"
+            ]
+          },
+          "did": {
+            "type": "string"
+          },
+          "historyLength": {
+            "type": "integer"
+          },
+          "lastEventHash": {
+            "type": "string",
+            "nullable": true
+          },
+          "activeKeys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ed25519PublicKey": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "mlDsa65PublicKey": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "seq": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "revokedKeys": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seq": {
+                  "type": "integer"
+                },
+                "did": {
+                  "type": "string"
+                },
+                "eventType": {
+                  "type": "string",
+                  "enum": [
+                    "inception",
+                    "rotation",
+                    "revocation"
+                  ]
+                },
+                "eventHash": {
+                  "type": "string"
+                },
+                "prevEventHash": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "ed25519PublicKey": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "mlDsa65PublicKey": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "nextKeyCommitment": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "reason": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "signatureJson": {
+                  "type": "string"
+                },
+                "occurredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
             }
           }
         }

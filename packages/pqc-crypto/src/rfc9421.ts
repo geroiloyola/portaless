@@ -16,11 +16,41 @@ export interface ParsedSignatureInput {
   signatureParams: string;
 }
 
-export function parseSignatureInput(headerValue: string): ParsedSignatureInput | null {
-  if (typeof headerValue !== "string") return null;
-  const match = headerValue.trim().match(/^([a-zA-Z0-9_*.-]+)=(\(([^)]*)\)(.*))$/);
-  if (!match) return null;
-  const [, label, signatureParams, componentsRaw, paramsRaw] = match;
+/** Un miembro del diccionario `Signature-Input` (RFC 9421 §4.2). */
+function parseSignatureInputMember(raw: string): ParsedSignatureInput | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const eq = trimmed.indexOf("=");
+  if (eq <= 0) return null;
+  const label = trimmed.slice(0, eq).trim();
+  if (!/^[a-zA-Z0-9_*.-]+$/.test(label)) return null;
+  const rest = trimmed.slice(eq + 1).trim();
+  if (!rest.startsWith("(")) return null;
+  // Cierra el parentesis de la lista de componentes respetando comillas: los
+  // parametros pueden contener `)` dentro de un valor entrecomillado.
+  let depth = 0;
+  let inQuotes = false;
+  let end = -1;
+  for (let i = 0; i < rest.length; i += 1) {
+    const ch = rest[i] as string;
+    if (inQuotes) {
+      if (ch === "\\") i += 1;
+      else if (ch === '"') inQuotes = false;
+      continue;
+    }
+    if (ch === '"') inQuotes = true;
+    else if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        end = i;
+        break;
+      }
+    }
+  }
+  if (end < 0) return null;
+  const componentsRaw = rest.slice(1, end);
+  const paramsRaw = rest.slice(end + 1);
   const coveredComponents = componentsRaw
     .split(" ")
     .map((c) => c.trim().replace(/^"|"$/g, ""))
@@ -40,8 +70,63 @@ export function parseSignatureInput(headerValue: string): ParsedSignatureInput |
     created: params.created ? Number(params.created) : undefined,
     expires: params.expires ? Number(params.expires) : undefined,
     nonce: params.nonce,
-    signatureParams: (signatureParams ?? "").trim(),
+    signatureParams: `(${componentsRaw})${paramsRaw}`.trim(),
   };
+}
+
+/**
+ * Un unico miembro exacto (contrato historico de esta superficie). Un
+ * diccionario con varios labels NO se reduce aqui: para eso esta
+ * `parseSignatureInputList`, y devolver el primero construiria un signature
+ * base con los parametros de otro label.
+ */
+export function parseSignatureInput(headerValue: string): ParsedSignatureInput | null {
+  const members = parseSignatureInputList(headerValue);
+  return members.length === 1 ? (members[0] as ParsedSignatureInput) : null;
+}
+
+/**
+ * Miembros del diccionario `Signature-Input` (v0.14.0): habilita la firma
+ * multiple estandar de RFC 9421, p. ej.
+ *   sig1=("@method" "@authority");alg="ed25519";keyid="k1",
+ *   sig2=("@method" "@authority");alg="ml-dsa-65";keyid="k1"
+ * Fail-closed: un solo miembro malformado invalida el diccionario entero.
+ */
+export function parseSignatureInputList(headerValue: string): ParsedSignatureInput[] {
+  if (typeof headerValue !== "string" || !headerValue.trim()) return [];
+  const members: string[] = [];
+  let current = "";
+  let depth = 0;
+  let inQuotes = false;
+  for (let i = 0; i < headerValue.length; i += 1) {
+    const ch = headerValue[i] as string;
+    if (inQuotes) {
+      current += ch;
+      if (ch === "\\") {
+        i += 1;
+        current += headerValue[i] ?? "";
+      } else if (ch === '"') inQuotes = false;
+      continue;
+    }
+    if (ch === '"') inQuotes = true;
+    else if (ch === "(") depth += 1;
+    else if (ch === ")") depth -= 1;
+    if (ch === "," && depth === 0) {
+      members.push(current);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  members.push(current);
+
+  const parsed: ParsedSignatureInput[] = [];
+  for (const member of members) {
+    const one = parseSignatureInputMember(member);
+    if (!one) return [];
+    parsed.push(one);
+  }
+  return parsed;
 }
 
 /**

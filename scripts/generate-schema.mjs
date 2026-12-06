@@ -70,6 +70,7 @@ const SOURCES = [
   { path: "schema-additions/voter-reputation.sql", selfBanner: true },
   { path: "schema-additions/webhooks-openapi-sessions-2fa.sql", selfBanner: true },
   { path: "schema-additions/activitypub-inbox.sql", selfBanner: true },
+  { path: "schema-additions/did-key-events.sql", selfBanner: true },
 ];
 
 const BANNER_LINE = "-- -----------------------------------------------------------------------------";
