@@ -2,7 +2,7 @@
 
 ## Plain-language glossary
 
-If you have never opened a terminal or published a website before, here are the everyday meanings of the terms used in the 5 getting-started missions:
+If you have never opened a terminal or published a website before, here are the everyday meanings of the terms used in the 4 getting-started missions:
 
 | Term | Plain-language meaning |
 |---|---|

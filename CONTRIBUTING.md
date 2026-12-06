@@ -6,7 +6,7 @@ Thanks for your interest in contributing! You do not need to know the entire cod
 
 ## Pull Requests we welcome
 
-- **Clarity and usability:** fixing confusing steps in the 5 getting-started missions, improving error messages so they state what is missing and how to fix it, or fixing broken links.
+- **Clarity and usability:** fixing confusing steps in the 4 getting-started missions, improving error messages so they state what is missing and how to fix it, or fixing broken links.
 - **Focused bug fixes with tests:** reproducing an issue with a unit test in `tests/unit/` and fixing it with the smallest safe change.
 - **Security reviews:** auditing authentication, permissions, or plugin isolation using [`docs/security-review-guide.md`](./docs/security-review-guide.md) (no commit rights required).
 - **Specification ambiguity reports:** opening a [Specification ambiguity](./.github/ISSUE_TEMPLATE/spec_ambiguity.md) issue whenever a rule or conformance vector forced you to guess.
@@ -24,7 +24,7 @@ Thanks for your interest in contributing! You do not need to know the entire cod
 1. Pick a small, concrete improvement (for example: *"Add expected command output to a step in `docs/DEPLOY_GITHUB_PAGES.md`"* or *"Add a unit test for a missing environment variable error"*).
 2. Create a branch from `main`: `git checkout -b fix/clear-error-hint origin/main`.
 3. Make the smallest change needed and run local checks (`npm run check:boundaries`, `npm run verify:claims`, `npm test`).
-4. Commit with DCO sign-off: `git commit -s -m "docs: add expected output for Mission 2"`.
+4. Commit with DCO sign-off: `git commit -s -m "docs: add expected output for Mission 1"`.
 5. Open a Pull Request explaining **what problem it solves**, **how you tested it**, and **any known limits**.
 
 ## General engineering rules

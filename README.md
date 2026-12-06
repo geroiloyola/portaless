@@ -17,22 +17,27 @@ Your own website, hosted for free, built so anyone can run and edit it without d
 
 ---
 
-## Start Here — 5 missions to launch your site today
+## Start Here — 4 missions to launch your site today
 
-You do not need prior programming experience to use Portaless. Follow these **5 missions in order**. Each step builds only on the previous one:
+You do not need prior programming experience, Docker, or a terminal to publish your site. Follow these **4 missions in order**. Each step builds only on the previous one:
 
 | Mission | What you will achieve | Time | Guide |
 |---|---|---|---|
-| **Mission 1** | **Run your site on your computer** (Docker + browser, with `/admin` panel) | ~10 min | [`docs/START_HERE.md#mission-1`](./docs/START_HERE.md#mission-1--run-your-site-on-your-computer) *(Spanish guide: [`docs/first-steps.md`](./docs/first-steps.md))* |
-| **Mission 2** | **Put it on the internet for free** on GitHub Pages (`fork` → `push` → live HTTPS URL) | ~10 min | [`docs/DEPLOY_GITHUB_PAGES.md`](./docs/DEPLOY_GITHUB_PAGES.md) |
+| **Mission 1** | **Put your site on the internet for free** on GitHub Pages (100% in your browser, live HTTPS URL) | ~10 min | [`docs/DEPLOY_GITHUB_PAGES.md`](./docs/DEPLOY_GITHUB_PAGES.md) |
+| **Mission 2** | **Make it yours** in the `/admin/` visual editor on the clean `starter` profile (zero marketing filler) | ~15 min | [`docs/mission-2-visual-editor.md`](./docs/mission-2-visual-editor.md) |
 | **Mission 3** | **Edit it by talking** with your AI assistant (built-in MCP server, 20 tools) | ~10 min | [`docs/mission-3-ai-editor.md`](./docs/mission-3-ai-editor.md) |
-| **Mission 4** | **Make it yours** with the visual editor and the clean `starter` profile (zero marketing filler) | ~15 min | [`docs/mission-4-make-it-yours.md`](./docs/mission-4-make-it-yours.md) |
-| **Mission 5** | **Extend it (optional):** build your first plugin in an afternoon or self-host | 1 afternoon | [`docs/mission-5-extend.md`](./docs/mission-5-extend.md) |
+| **Mission 4 (Optional)** | **Run locally with Docker, self-host, or build a plugin** | 15 min – 1 afternoon | [`docs/mission-4-local-and-extend.md`](./docs/mission-4-local-and-extend.md) |
 
 > **New to words like *repository*, *fork*, or *token*?** Read the [**Plain-language Glossary**](./docs/glossary.md#plain-language-glossary) first.  
-> **Want to preview Portaless without installing anything?** Visit the [official live demo](https://geroiloyola.github.io/portaless-templates/).
+> **Want to preview Portaless without creating an account?** Visit the [official live demo](https://geroiloyola.github.io/portaless-templates/).
 
-### Quick start for Node 24+ users
+### Next step
+
+→ [**Start Here — Launch your Portaless site in 4 missions**](./docs/START_HERE.md)
+
+---
+
+### Quick start for Node 24+ developers
 
 ```bash
 git clone https://github.com/geroiloyola/portaless.git
@@ -51,7 +56,7 @@ npm run self-host:dev
 
 ## Advanced / Architecture & Security
 
-> This section is for developers, security reviewers, and node operators. You do not need to read any of it to complete the 5 missions above.
+> This section is for developers, security reviewers, and node operators. You do not need to read any of it to complete the 4 missions above.
 
 **Vera Trust Stack** is APW + Local Trust Protocol + SVRI + HSVR. **Local Trust Protocol** means each node applies its own policy to verified evidence.
 

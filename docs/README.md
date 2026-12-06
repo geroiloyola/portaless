@@ -18,15 +18,16 @@ Each document and each piece of code has one owner. Anything else is a short poi
 
 Historical planning lives in [`archive/`](./archive/README.md); Spanish archives of the root documents live in [`es/`](./es/). Status is tracked only in [`../ROADMAP.md`](../ROADMAP.md).
 
-## Start Here — 5 missions (no technical jargon)
+## Start Here — 4 missions (no technical jargon)
 
-If this is your first time with Portaless, follow the 5 linear missions in order (see [`START_HERE.md`](./START_HERE.md) and the [Plain-language Glossary](./glossary.md#plain-language-glossary)):
+If this is your first time with Portaless, follow the 4 linear missions in order (see [`START_HERE.md`](./START_HERE.md) and the [Plain-language Glossary](./glossary.md#plain-language-glossary)):
 
-1. [**Mission 1 — Run your site on your computer**](./START_HERE.md#mission-1--run-your-site-on-your-computer) (~10 min, Docker + browser; Spanish guide: [`first-steps.md`](./first-steps.md))
-2. [**Mission 2 — Put it on the internet for free**](./DEPLOY_GITHUB_PAGES.md) (~10 min, GitHub Pages)
+1. [**Mission 1 — Put your site on the internet for free**](./DEPLOY_GITHUB_PAGES.md) (~10 min, GitHub Pages — 100% in your browser)
+2. [**Mission 2 — Make it yours**](./mission-2-visual-editor.md) (~15 min, `/admin/` visual editor + `starter` profile)
 3. [**Mission 3 — Edit it by talking**](./mission-3-ai-editor.md) (~10 min, AI assistant + MCP)
-4. [**Mission 4 — Make it yours**](./mission-4-make-it-yours.md) (~15 min, visual editor + `starter` profile)
-5. [**Mission 5 — Extend it (optional)**](./mission-5-extend.md) (1 afternoon, your first plugin or self-hosting)
+4. [**Mission 4 — Run locally with Docker, self-host, or build a plugin (optional)**](./mission-4-local-and-extend.md) (15 min – 1 afternoon)
+
+*Optional Spanish local Docker guide (outside the main English flow): [`first-steps.md`](./first-steps.md).*
 
 ---
 
@@ -34,10 +35,10 @@ If this is your first time with Portaless, follow the 5 linear missions in order
 
 | Document | Language | What it is |
 |---|---|---|
-| [`START_HERE.md`](./START_HERE.md) | English | **Beginner entry point**: 5 linear missions to launch and edit Portaless without prior technical experience |
+| [`START_HERE.md`](./START_HERE.md) | English | **Beginner entry point**: 4 linear browser-first missions to launch and edit Portaless without prior technical experience |
 | [`ecosystem-architecture.md`](./ecosystem-architecture.md) | English | **Canonical v1.0.x ecosystem guide**: Static Core (\$0) vs Node Mode, Core vs Satellites, VERAPQC (Ed25519+ML-DSA-65, SLH-DSA+GUS+Witnessing, `vera-trust`), technical glossary, and declared boundaries |
 | [`apw-conformance.md`](./apw-conformance.md) · [`c2pa-interoperability.md`](./c2pa-interoperability.md) · [`redirects-manager.md`](./redirects-manager.md) | English | Executable APW/APWC conformance suite (71/71 vectors + 26 cross-language JSON vectors), unsigned C2PA 2.x/JUMBF export bridge, and declarative redirect manager |
-| [`../README.md`](../README.md) | English | Project overview, 5-mission onboarding path, and advanced reference |
+| [`../README.md`](../README.md) | English | Project overview, 4-mission onboarding path, and advanced reference |
 | [`glossary.md`](./glossary.md) | English | Shared vocabulary: APW, LTP, SVRI, HSVR, T1–T5, Veracier, Cloudum and the evidence-first terms |
 | [`../ROADMAP.md`](../ROADMAP.md) | English (concise) | Source of truth for current status. Spanish long-form archive: [`es/ROADMAP_es.md`](es/ROADMAP_es.md) |
 | [`../AGENTS.md`](../AGENTS.md) | English | Entry point & conventions for AI agents working on this repo. Spanish archive: [`es/AGENT_es.md`](es/AGENT_es.md) |
@@ -103,7 +104,8 @@ Mostly Spanish (design-era documents); verify claims against `ROADMAP.md` — so
 
 - [`self-hosting.md`](./self-hosting.md) · [`self-hosting-verification.md`](./self-hosting-verification.md) (ES) — self-host guides.
 - [`testing/disposable-staging.md`](./testing/disposable-staging.md) (English) — isolated local staging fixture, synthetic data and ownership-checked cleanup.
-- [`DEPLOY_CLOUDFLARE_PAGES.md`](./DEPLOY_CLOUDFLARE_PAGES.md) · [`DEPLOY_GITHUB_PAGES.md`](./DEPLOY_GITHUB_PAGES.md) · [`COMMERCE_SETUP.md`](./COMMERCE_SETUP.md) (ES) — deployment/commerce setup.
+- [`DEPLOY_GITHUB_PAGES.md`](./DEPLOY_GITHUB_PAGES.md) (English) — static GitHub Pages setup (Mission 1).
+- [`DEPLOY_CLOUDFLARE_PAGES.md`](./DEPLOY_CLOUDFLARE_PAGES.md) · [`COMMERCE_SETUP.md`](./COMMERCE_SETUP.md) · [`first-steps.md`](./first-steps.md) (ES) — Cloudflare Pages, commerce, and optional Spanish local Docker guide.
 - [`archive/ROADMAP-ARCHIVE.md`](./archive/ROADMAP-ARCHIVE.md) (ES) — PR-by-PR roadmap history (#1..#75).
 - [`archive/v0.0.9.30-estado.md`](./archive/v0.0.9.30-estado.md) (ES) — historical release-state note.
 
