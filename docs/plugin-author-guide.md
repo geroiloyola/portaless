@@ -1,5 +1,7 @@
 # Portaless plugin author guide
 
+> **Afternoon mission:** build your first isolated plugin importing **only** `@portaless/plugin-sdk` (MIT license), validate its manifest with `validateManifest`, and design around the 7 active capabilities. At the end you will see `{ valid: true, errors: [] }` in your terminal without touching any core internals.
+
 For a developer who wants to write a **plugin** for a Portaless site — a closed
 module that runs inside the sandbox and can only touch what an administrator
 grants it, one capability at a time. This guide is honest about what is real
@@ -8,6 +10,7 @@ today and what is not; where it and the code disagree, the code governs.
 - The public, MIT-licensed contract you import: [`@portaless/plugin-sdk`](https://github.com/geroiloyola/portaless-plugin-sdk#readme).
 - The sandbox internals (how the isolate works): [`PLUGIN_SANDBOXING.md`](../packages/plugin-sandbox/docs/PLUGIN_SANDBOXING.md).
 - The permission model: [`PERMISSIONS_CENTER.md`](../packages/permissions/docs/PERMISSIONS_CENTER.md).
+- Back to the onboarding path: [`Mission 4 — Run locally with Docker, self-host, or build a plugin (optional)`](./mission-4-local-and-extend.md).
 
 ## 1. What a plugin is
 
@@ -34,14 +37,14 @@ The manifest is the plugin's declaration. It is validated by `validateManifest`
 import { validateManifest, type PluginManifest } from "@portaless/plugin-sdk";
 
 const manifest: PluginManifest = {
-  name: "resumen-diario",
+  name: "daily-summary",
   version: "1.0.0",
   entry: "index.js",              // path inside your package
   runtime: "javascript",          // "javascript" (or "wasm", not exercised yet)
   requestedCapabilities: [
-    { id: "content:read", reason: "Lee las páginas para resumirlas." },
-    { id: "storage:write", reason: "Guarda el estado entre corridas." },
-    { id: "storage:read",  reason: "Lee el estado entre corridas." },
+    { id: "content:read", reason: "Read pages to summarize them." },
+    { id: "storage:write", reason: "Store state between runs." },
+    { id: "storage:read",  reason: "Read stored state between runs." },
   ],
 };
 
@@ -102,17 +105,18 @@ import type { PluginEntry } from "@portaless/plugin-sdk";
 
 // `entry` is your code evaluated by the sandbox; these are the globals in scope.
 const myPlugin: PluginEntry = async (payload, { capabilities, fetchAllowed, console }) => {
-  const page = await capabilities.readContent({ slug: "inicio" });
-  await capabilities.storageWrite({ key: "visto", value: { at: Date.now() } });
-  const estado = await capabilities.storageRead({ key: "visto" });
-  console.log("estado", estado);
+  const page = await capabilities.readContent({ slug: "home" });
+  await capabilities.storageWrite({ key: "seen", value: { at: Date.now() } });
+  const state = await capabilities.storageRead({ key: "seen" });
+  console.log("state", state);
   return { ok: true, page };
 };
 ```
 
 - `payload` — the per-invocation input (whatever the caller passed).
 - `capabilities` — the typed handlers; calling one you were not granted throws
-  `Capacidad '<id>' no concedida`; a missing record is a normal outcome
+  `Capacidad '<id>' no concedida` *(the runtime currently throws this message in Spanish)*;
+  a missing record is a normal outcome
   (`content:read` of an unknown slug answers `404 PAGE_NOT_FOUND`, not a `501`).
 - `fetchAllowed(url, opts)` — network, gated by `network:fetch` + `allowedHosts`.
 - `console.log` — forwarded to the host log.
@@ -132,7 +136,7 @@ artifact.
 # self-host: put your plugin under a dir, point the server at it, then
 curl -X POST https://your-site/admin/api/plugins/run \
   -H 'content-type: application/json' --cookie "$SESSION" \
-  -d '{"plugin":"resumen-diario","payload":{"desde":"2026-10-01"}}'
+  -d '{"plugin":"daily-summary","payload":{"since":"2026-10-01"}}'
 ```
 
 For pure unit testing of the logic, call your entry the way the sandbox does —

@@ -1,14 +1,42 @@
-# Desplegar Portaless en GitHub Pages (gratis)
+# Mission 1 — Put your site on the internet for free (GitHub Pages)
 
-1. Sube este proyecto a un repositorio de GitHub.
-2. Ve a **Settings → Pages** y en "Build and deployment" selecciona
-   **Source: GitHub Actions**.
-3. (Opcional) Ve a **Settings → Environments → github-pages → Variables**
-   o **Settings → Secrets and variables → Actions → Variables** y define:
-   - `PORTALESS_SITE_URL`: la URL final de tu sitio, ej. `https://tu-usuario.github.io`.
-   - `PORTALESS_BASE_PATH`: `/nombre-del-repo/` si el repo no es `tu-usuario.github.io`.
-   - `ENABLE_COMMERCE`: `true` si quieres activar la tienda (ver `COMMERCE_SETUP.md`).
-4. Crea `.github/workflows/deploy-pages.yml` en tu repositorio con este workflow mínimo listo para copiar y pegar (Node 24 + perfil limpio `starter` por defecto):
+> **Estimated time:** 10 minutes.  
+> **What you need:** a free GitHub account and a web browser. No Docker, no terminal, and no paid hosting required.  
+> **Visible success signal:** at the end, your live site opens over HTTPS at `https://<your-username>.github.io/portaless/`.
+
+---
+
+## Step 1 — Make your own copy on GitHub (2 minutes)
+
+1. Sign in to GitHub and open [github.com/geroiloyola/portaless](https://github.com/geroiloyola/portaless).
+2. Select **Fork** in the top-right corner, then select **Create fork** to create your own independent [fork](./glossary.md#plain-language-glossary) in your account.
+3. Inside your new [repository](./glossary.md#plain-language-glossary), select **Settings** (top tab) → **Pages** (left sidebar).
+4. Under **Build and deployment → Source**, choose **GitHub Actions**.
+
+---
+
+## Step 2 — Set your site address (2 minutes)
+
+When you fork Portaless, your repository is named `portaless`, so your site address will be `https://<your-username>.github.io/portaless/`. Tell GitHub Pages that address so styles and links load properly:
+
+1. In your repository, select **Settings → Secrets and variables → Actions**.
+2. Open the **Variables** tab and select **New repository variable**.
+3. Add these two variables one by one (replace `<your-username>` with your GitHub username):
+   - Name: `PORTALESS_SITE_URL` — Value: `https://<your-username>.github.io`
+   - Name: `PORTALESS_BASE_PATH` — Value: `/portaless/` *(include both leading and trailing slashes; if you renamed your repository, use `/<your-repo-name>/`; if your repository is named `<your-username>.github.io`, leave `PORTALESS_BASE_PATH` unset)*.
+
+---
+
+## Step 3 — Add the automatic publish workflow in your browser (4 minutes)
+
+1. Go back to the **Code** tab of your repository.
+2. Select **Add file → Create new file**.
+3. In the **Name your file…** box at the top, type:
+   ```text
+   .github/workflows/deploy-pages.yml
+   ```
+   *(GitHub creates the `.github` and `workflows` folders automatically as you type the slashes.)*
+4. Paste this workflow into the editor:
 
 ```yaml
 name: Deploy Portaless to GitHub Pages
@@ -59,37 +87,37 @@ jobs:
         uses: actions/deploy-pages@v4
 ```
 
-   *(El demo oficial de Portaless se despliega aparte desde [`geroiloyola/portaless-templates`](https://github.com/geroiloyola/portaless-templates) en [geroiloyola.github.io/portaless-templates](https://geroiloyola.github.io/portaless-templates/).)*
-5. Tu sitio queda disponible en la URL que configuraste, con HTTPS
-   automático provisto por GitHub. Ten en cuenta que GitHub Pages sirve solo el
-   sitio estático (sin `/admin`, sin base de datos y sin Trust Layer dinámico;
-   ver [`architecture/runtime-parity-matrix.md`](./architecture/runtime-parity-matrix.md)).
+5. Select **Commit changes…** in the top-right corner.
+6. Confirm **Commit directly to the `main` branch** and select **Commit changes**.
 
-## Dominio propio
+---
 
-Si quieres usar tu propio dominio en vez de `*.github.io`:
+## Step 4 — Open your live site (2 minutes)
 
-1. Agrega un archivo `public/CNAME` con tu dominio (ej. `midominio.com`).
-2. En tu proveedor de DNS, crea los registros que indica la
-   [documentación oficial de GitHub Pages para dominios personalizados](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site)
-   (normalmente un registro `A`/`ALIAS` hacia la infraestructura de GitHub,
-   o un `CNAME` si usas un subdominio).
-3. Activa "Enforce HTTPS" en Settings → Pages una vez que el DNS propague.
+1. Select the **Actions** tab at the top of your GitHub repository.
+2. You will see a workflow run named **Deploy Portaless to GitHub Pages** with a spinning yellow icon. Wait about 1–2 minutes until it turns into a green checkmark (`✔`).
+3. Click the run name, then click the live `https://<your-username>.github.io/portaless/` link shown under the **deploy** job. Your clean starter site is now live on the internet over HTTPS.
 
-Este es exactamente el patrón de "hosting delegado" descrito en el
-documento del Protocol APW: tu dominio es tuyo, el hosting lo provee GitHub
-gratis, y puedes migrarlo a otro proveedor cambiando solo los registros DNS.
+> **Honest note:** [GitHub Pages](./glossary.md#plain-language-glossary) hosts the static version of your site for \$0 (fast and zero servers to operate). You can edit pages directly from `/admin/` using GitHub Direct Mode in Mission 2. Database-backed features (such as multi-user login or server-side webhooks) require Cloudflare Pages or a local Docker/Node node ([see the runtime parity matrix](./architecture/runtime-parity-matrix.md)).
 
-## Actualizar (no hay base de datos)
+### Custom domain (optional)
 
-GitHub Pages sirve solo el sitio estático: **no hay base que migrar**, así que
-actualizar es traer los cambios del upstream. En un fork, copiá
-[`infra/github-pages/update-upstream.yml`](../infra/github-pages/update-upstream.yml) a
-`.github/workflows/` de tu repo: un botón manual (**Actions → Update upstream →
-Run workflow**) abre un PR *"Update to vX"* desde el tag publicado más reciente
-del upstream. Revisás el PR, corre el CI como filtro, y mergeás.
+To use `mydomain.com` instead of `*.github.io`, add a file named `public/CNAME` (via **Add file → Create new file**) containing only your domain name, configure your DNS records following the [official GitHub Pages custom domain guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site), and turn on **Enforce HTTPS** under **Settings → Pages**.
 
-Si el contenido y el código viven en el mismo repo, el merge puede tocar tus
-archivos: mantené tu contenido en `site-profiles/starter/**` y `public/**` y protegelos en
-tu `.gitattributes` con `merge=ours` para que una actualización no los pise.
+---
 
+## Common errors
+
+| If you see this | What it means | What to do |
+|---|---|---|
+| `404` when opening your GitHub Pages URL | **Source: GitHub Actions** is not enabled yet, or the workflow has not finished. | Check **Settings → Pages → Source: GitHub Actions**, then open **Actions → Deploy Portaless to GitHub Pages → Run workflow**. |
+| The page loads without styles or colors | `PORTALESS_BASE_PATH` is missing or does not match your repository name. | Open **Settings → Secrets and variables → Actions → Variables**, set `PORTALESS_BASE_PATH` to `/portaless/` (with both slashes), and re-run the workflow. |
+| `Invalid PORTALESS_SITE_PROFILE` in Actions logs | `PORTALESS_SITE_PROFILE` was set to an unknown value. | Set it to `starter` (clean default profile) or `demo`. |
+| `Resource not accessible by integration` | The `permissions:` block is missing from the workflow file. | Confirm that the entire `permissions:` block (`contents: read`, `pages: write`, `id-token: write`) is present in `.github/workflows/deploy-pages.yml`. |
+
+---
+
+## Next step
+
+Your site is live on the internet for free. Continue to **Mission 2**:  
+→ [**Mission 2 — Make it yours (visual editor and starter profile)**](./mission-2-visual-editor.md)

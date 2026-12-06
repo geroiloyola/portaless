@@ -13,6 +13,7 @@
 //     atomica: un segundo intento con el mismo codigo falla.
 
 import { canReadAdmin, resolveUserId } from "../../../../src/lib/rbac.ts";
+import { configErrorPayload } from "../../../_shared/config-errors.js";
 import { withSecurityHeaders } from "../../../_shared/security-headers.js";
 import {
   BACKUP_CODE_COUNT,
@@ -46,7 +47,7 @@ export async function onRequestGet(context) {
   if (!target) return json({ error: "unauthenticated" }, 401);
 
   const store = await createTotpBackupCodesStore(context?.env ?? {});
-  if (!store) return json({ error: "not_configured" }, 501);
+  if (!store) return json(configErrorPayload("not_configured"), 501);
 
   const remaining = await store.remaining(target.userId);
   return json({ remaining, total: BACKUP_CODE_COUNT });
@@ -57,7 +58,7 @@ export async function onRequestPost(context) {
   if (!target) return json({ error: "unauthenticated" }, 401);
 
   const store = await createTotpBackupCodesStore(context?.env ?? {});
-  if (!store) return json({ error: "not_configured" }, 501);
+  if (!store) return json(configErrorPayload("not_configured"), 501);
 
   const codes = generateBackupCodes(BACKUP_CODE_COUNT);
   await store.replaceForUser(target.userId, codes);
