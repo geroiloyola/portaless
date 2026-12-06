@@ -7,6 +7,8 @@
 //   sobre el MISMO mensaje canonico del voto (dominio apw-vote). Fail-closed:
 //   si el sobre declara hibrido, AMBAS firmas deben verificar; sin sobre pqc
 //   el voto Ed25519 clasico sigue verificando igual (retrocompatible).
+//   v0.13.0: con clave ML-DSA-65 pineada para el DID (PORTALESS_PQC_KEY_PINS)
+//   la mitad PQC es obligatoria y se verifica contra la clave registrada.
 
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
 import {
@@ -18,7 +20,12 @@ import {
 import { isPublicationLive } from "../../src/lib/publications.ts";
 import { createContentVotesStore } from "../_shared/content-votes-store.js";
 import { checkPublicRateLimit, resetPublicRateLimitFallbackForTests } from "../_shared/public-rate-limit-store.js";
-import { verifyHybrid } from "../_shared/pqc-hybrid.js";
+import { PQC_HYBRID_ALG, verifyHybrid } from "../_shared/pqc-hybrid.js";
+import {
+  PqcKeyPinConfigError,
+  normalizeMlDsa65PublicKey,
+  resolvePinnedMlDsa65PublicKey,
+} from "../../src/lib/pqc-key-pins.mjs";
 import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
 import { dispatchWebhookEventInBackground } from "../_shared/webhooks.js";
@@ -48,15 +55,40 @@ function ed25519PublicKeyB64uFromDidKey(voterDid) {
  * Verifica el sobre PQC hibrido del voto (fail-closed). Devuelve
  * { ok, hybridAlg, mlDsa65Signature, error } — sin sobre pqc es un voto
  * legado Ed25519 y pasa sin cambios.
+ *
+ * v0.13.0 pinning: si el DID del votante tiene una clave ML-DSA-65 pineada en
+ * el trust anchor del nodo (`PORTALESS_PQC_KEY_PINS`), la firma se verifica
+ * contra ESA clave y un voto sin mitad PQC se rechaza: un CRQC que rompa
+ * Ed25519 no puede votar con una clave ML-DSA-65 auto-afirmada.
  */
-async function verifyVotePqcEnvelope(body, vote) {
+async function verifyVotePqcEnvelope(body, vote, env = {}) {
   const pqc = body?.pqc;
+  let pinned = null;
+  try {
+    pinned = resolvePinnedMlDsa65PublicKey(env, vote.voterDid);
+  } catch (error) {
+    if (error instanceof PqcKeyPinConfigError) {
+      return { ok: false, status: 503, error: "pqc_key_pins_misconfigured" };
+    }
+    throw error;
+  }
+
   if (pqc === undefined || pqc === null) {
+    if (pinned) return { ok: false, status: 401, error: "pqc_required_for_pinned_did" };
     return { ok: true, hybridAlg: null, mlDsa65Signature: null };
   }
   if (!pqc || typeof pqc !== "object") {
     return { ok: false, error: "invalid_pqc_envelope" };
   }
+
+  const declaredKey = normalizeMlDsa65PublicKey(pqc.mlDsa65PublicKey);
+  if (pinned && declaredKey && declaredKey !== pinned) {
+    return { ok: false, status: 401, error: "pqc_pinned_key_mismatch" };
+  }
+  // Un sobre que declara hibrido (o un DID con clave pineada) exige AMBAS
+  // mitades: un `{alg:"ed25519"}` no puede colarse como PQC.
+  const requirePqc = pqc.alg === PQC_HYBRID_ALG || Boolean(pinned);
+
   const message = canonicalVoteMessage({
     targetKey: vote.targetKey,
     vote: vote.vote,
@@ -69,12 +101,10 @@ async function verifyVotePqcEnvelope(body, vote) {
     payload: message,
     envelope: pqc,
     ed25519PublicKey: ed25519PublicKeyB64uFromDidKey(vote.voterDid),
-    mlDsa65PublicKeyB64u: typeof pqc.mlDsa65PublicKey === "string" ? pqc.mlDsa65PublicKey : null,
+    mlDsa65PublicKeyB64u: pinned ?? declaredKey,
+    requirePqc,
   });
-  if (!result.valid) {
-    return { ok: false, error: `pqc_${result.reason}` };
-  }
-  if (result.reason !== "ok") {
+  if (!result.valid || result.reason !== "ok") {
     return { ok: false, error: `pqc_${result.reason}` };
   }
   return {
@@ -234,7 +264,9 @@ export async function onRequestPost(context) {
   }
 
   // v0.9.0: sobre PQC hibrido opcional (Ed25519 + ML-DSA-65, fail-closed).
-  const pqcCheck = await verifyVotePqcEnvelope(body, check.value);
+  // v0.13.0: si el DID tiene clave ML-DSA-65 pineada, la mitad PQC es
+  // obligatoria y se verifica contra la clave registrada.
+  const pqcCheck = await verifyVotePqcEnvelope(body, check.value, env);
   if (!pqcCheck.ok) {
     return json(
       {
@@ -242,7 +274,7 @@ export async function onRequestPost(context) {
         message:
           "El sobre PQC del voto es inválido o incompleto: una firma híbrida declarada exige ambas mitades válidas.",
       },
-      401
+      pqcCheck.status ?? 401
     );
   }
 

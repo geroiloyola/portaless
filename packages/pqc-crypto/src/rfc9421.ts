@@ -44,9 +44,21 @@ export function parseSignatureInput(headerValue: string): ParsedSignatureInput |
   };
 }
 
+/**
+ * Escapa un label para interpolarlo en un RegExp. Sin esto, un label con `.`
+ * casaria cualquier caracter y uno con `*`/`+`/`?` casaria de mas: el label es
+ * dato del atacante (viene de la cabecera `Signature-Input`).
+ */
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export function parseSignatureHeader(headerValue: string | null, label: string): Uint8Array | null {
-  if (typeof headerValue !== "string") return null;
-  const regex = new RegExp(`${label}=:([A-Za-z0-9+/=]+):`);
+  if (typeof headerValue !== "string" || typeof label !== "string" || !label) return null;
+  // Diccionario RFC 9421 (`sig1=:..., sig2=:...`): se ancla al inicio del
+  // diccionario o a una coma, para que `label = "sig"` no case con
+  // `mysig=:...:` (match parcial) ni con un label que solo lo contiene.
+  const regex = new RegExp(`(?:^|,\\s*)${escapeRegExp(label)}=:([A-Za-z0-9+/=]+):`);
   const match = headerValue.match(regex);
   if (!match) return null;
   try {

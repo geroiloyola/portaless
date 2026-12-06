@@ -12,6 +12,10 @@ import {
 
 const ROOT = process.cwd();
 const SUITE_TIMEOUT = 180_000;
+// El CLI genera claves ML-DSA-65 y SLH-DSA en runtime (~9 s en frio); con 343
+// ficheros en paralelo el limite por defecto de 15 s se quedaba corto y el test
+// hacia timeout de forma intermitente.
+const CLI_TIMEOUT = 30_000;
 const SUITE_PATH = resolve(ROOT, "scripts/apw-conformance.mjs");
 
 function runCli(args: string[]): { status: number; stdout: string; stderr: string } {
@@ -110,7 +114,7 @@ describe("apw-conformance (v0.12.0 public Conformance Suite)", () => {
     expect(text).not.toContain("FAIL  ");
   });
 
-  it("emits valid JSON on --json and exits 0", () => {
+  it("emits valid JSON on --json and exits 0", { timeout: CLI_TIMEOUT }, () => {
     const result = runCli(["--json", "--area", "gus-gt"]);
 
     expect(result.stderr).toBe("");
@@ -127,7 +131,7 @@ describe("apw-conformance (v0.12.0 public Conformance Suite)", () => {
     expect(parsed.vectors.every((vector: { status: string }) => vector.status === "pass")).toBe(true);
   });
 
-  it("lists the areas on --list and rejects unknown options", () => {
+  it("lists the areas on --list and rejects unknown options", { timeout: CLI_TIMEOUT }, () => {
     const listed = runCli(["--list"]);
     expect(listed.status).toBe(0);
     expect(listed.stdout.trim().split("\n")).toHaveLength(CONFORMANCE_AREAS.length);

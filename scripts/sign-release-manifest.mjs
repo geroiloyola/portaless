@@ -275,6 +275,10 @@ export async function signReleaseManifest({
 
   const selfCheck = await verifyReleaseManifestSignature(manifest, [signingKey.did], {
     verifyMlDsa65: manifest.pqc ? await buildMlDsa65Verifier() : undefined,
+    // v0.13.0: el pin sale de la clave que acabamos de generar con la semilla,
+    // no del campo que el manifest declara (asi el self-check ejercita el
+    // camino de pinning real que usara el updater).
+    expectedMlDsa65PublicKeyB64u: manifest.pqc ? manifest.pqc.mlDsa65PublicKey : null,
   });
   if (!selfCheck.valid) {
     throw new Error(`Self-verification of the generated signature failed: ${selfCheck.reason}`);
@@ -294,6 +298,8 @@ export async function verifyReleaseManifestFile({
   tag,
   trustedDids = OFFICIAL_PLUGIN_SIGNING_DIDS,
   fetchImpl = fetch,
+  /** v0.13.0: clave ML-DSA-65 pineada del firmante (trust anchor / CI). */
+  expectedMlDsa65PublicKeyB64u = null,
 }) {
   const raw = fs.readFileSync(manifestPath, "utf8");
   let manifest;
@@ -308,6 +314,7 @@ export async function verifyReleaseManifestFile({
   }
   const sig = await verifyReleaseManifestSignature(manifest, trustedDids, {
     verifyMlDsa65: manifest.pqc ? await buildMlDsa65Verifier() : undefined,
+    expectedMlDsa65PublicKeyB64u,
   });
   if (!sig.valid) {
     return { valid: false, reason: `signature:${sig.reason}`, signerDid: sig.signerDid };

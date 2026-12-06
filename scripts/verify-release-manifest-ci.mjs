@@ -24,6 +24,8 @@ import {
   signReleaseManifest,
   verifyReleaseManifestFile,
 } from "./sign-release-manifest.mjs";
+import { keygenMlDsa65 } from "./pqc-ml-dsa-impl.mjs";
+import { encodeBase64Url } from "../src/lib/ed25519-signing-core.mjs";
 
 export const CI_RELEASE_TAG = "v0.0.0-ci";
 
@@ -168,7 +170,55 @@ export async function runReleaseManifestCiCheck({
       failures.push("hybrid manifest with a tampered ML-DSA-65 half was ACCEPTED (fail-open!)");
     }
 
-    // 2g) Hybrid declared but ML-DSA-65 half missing -> REJECT (fail-closed).
+    // 2g) v0.13.0 pinning: the trust anchor's pinned ML-DSA-65 key must be the
+    //     one the manifest declares. A substituted key -> REJECT.
+    const pinnedKey = encodeBase64Url(keygenMlDsa65(Buffer.alloc(32, 7)).publicKey);
+    const otherSeed = Buffer.alloc(32, 9);
+    const foreignPin = encodeBase64Url(keygenMlDsa65(otherSeed).publicKey);
+    const pinnedOk = await verify({
+      trustedDids: [signingDid],
+      expectedMlDsa65PublicKeyB64u: pinnedKey,
+    });
+    if (pinnedOk.valid) {
+      stdout("[release-manifest-ci] OK: manifest verified against the pinned ML-DSA-65 key");
+    } else {
+      failures.push(`manifest rejected with its own pinned ML-DSA-65 key: ${pinnedOk.reason}`);
+    }
+    const substituted = await verify({
+      trustedDids: [signingDid],
+      expectedMlDsa65PublicKeyB64u: foreignPin,
+    });
+    if (!substituted.valid && String(substituted.reason).includes("pqc_pinned_key_mismatch")) {
+      stdout(`[release-manifest-ci] OK: substituted ML-DSA-65 key rejected (fail-closed): ${substituted.reason}`);
+    } else {
+      failures.push(
+        `manifest with a substituted ML-DSA-65 key was ACCEPTED or rejected for the wrong reason: ${substituted.reason}`
+      );
+    }
+
+    // 2h) v0.13.0 pinning: a pinned signer cannot ship an Ed25519-only manifest.
+    const legacyManifest = await signReleaseManifest({
+      tag: CI_RELEASE_TAG,
+      tarball: tarballPath,
+      repo: DEFAULT_UPSTREAM_REPO,
+      signingKey,
+    });
+    const legacyPath = join(dir, "release-manifest.ed-only.json");
+    writeFileSync(legacyPath, JSON.stringify(legacyManifest, null, 2) + "\n", "utf8");
+    const pinnedMissing = await verify({
+      manifestPath: legacyPath,
+      trustedDids: [signingDid],
+      expectedMlDsa65PublicKeyB64u: pinnedKey,
+    });
+    if (!pinnedMissing.valid && String(pinnedMissing.reason).includes("pqc_pin_missing_envelope")) {
+      stdout(`[release-manifest-ci] OK: Ed25519-only manifest rejected for a pinned signer: ${pinnedMissing.reason}`);
+    } else {
+      failures.push(
+        `Ed25519-only manifest for a pinned signer was ACCEPTED or rejected for the wrong reason: ${pinnedMissing.reason}`
+      );
+    }
+
+    // 2i) Hybrid declared but ML-DSA-65 half missing -> REJECT (fail-closed).
     const noMl = JSON.parse(JSON.stringify(manifest));
     delete noMl.pqc.mlDsa65;
     const noMlPath = join(dir, "release-manifest.no-ml.json");

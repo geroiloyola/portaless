@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Portaless API",
-    "version": "0.12.1",
+    "version": "0.13.0",
     "summary": "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks y sesiones.",
     "license": {
       "name": "AGPL-3.0-or-later",

@@ -229,7 +229,10 @@ export const MIGRATIONS: readonly Migration[] = [
     name: "content_votes",
     statements: [CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL],
     createsTables: {
-      content_votes: ["target_key", "voter_did", "vote", "jti", "issued_at", "signature", "updated_at", "hybrid_alg", "ml_dsa65_signature"],
+      // Las columnas PQC (hybrid_alg, ml_dsa65_signature) las agrega v24 por
+      // ALTER TABLE: declararlas aqui duplicaba el contrato y hacia que una
+      // base v15 "pareciera" tener columnas que su DDL no crea.
+      content_votes: ["target_key", "voter_did", "vote", "jti", "issued_at", "signature", "updated_at"],
       content_vote_jtis: ["jti", "used_at"],
     },
   },
@@ -386,6 +389,9 @@ export const MIGRATIONS: readonly Migration[] = [
       { table: "actors", column: "verified_at", type: "TEXT" },
       { table: "actors", column: "verification_proof_json", type: "TEXT" },
     ],
+    // `actors` la crea v21: aqui solo se le agregan las 4 columnas de
+    // verificacion de grupos por ALTER TABLE (v0.13.0 quita la re-declaracion,
+    // que duplicaba el contrato con la misma tabla en dos versiones).
     createsTables: {
       voter_reputation: [
         "did",
@@ -396,28 +402,16 @@ export const MIGRATIONS: readonly Migration[] = [
         "reputation_weight",
         "computed_at",
       ],
-      actors: [
-        "did",
-        "type",
-        "display_name",
-        "verification",
-        "members_json",
-        "created_at",
-        "updated_at",
-        "org_handle",
-        "did_doc_url",
-        "verified_at",
-        "verification_proof_json",
-      ],
     },
   },
   {
     version: 23,
     name: "public_rate_limits",
     statements: [PUBLIC_RATE_LIMITS_TABLE_DDL, PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL],
+    // `slh_dsa_timestamp_seals` se declara solo en v24, que es la migracion
+    // que la crea: tenerla aqui atribuia la tabla a la version equivocada.
     createsTables: {
       public_rate_limits: ["bucket", "key_hash", "window_start", "count"],
-  slh_dsa_timestamp_seals: ["seal_id", "subject_did", "content_hash", "gus_timestamp", "utc_timestamp", "version", "alg", "key_id", "signature", "created_at"],
     },
   },
   {

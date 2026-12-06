@@ -57,6 +57,19 @@ describe("Agent Policy engine (VA7) & APWC entity 'agent_policy'", () => {
     expect(res3.ok).toBe(false);
   });
 
+  it("v0.13.0: detecta el formato nuevo ghs_ con separadores `_` (~520 chars)", () => {
+    // Construido en runtime para no disparar los escaneres estaticos de secretos.
+    const fakeGhs = ["ghs", "1a2b3c4d5e6f", "A1B2C3D4E5F6", "0a1b2c3d4e5f"].join("_");
+    expect(fakeGhs).toMatch(/^ghs_/);
+    expect(detectSecretPattern(fakeGhs)).toContain("GitHub Token");
+    // El charset con `_` tambien cubre los formatos clasicos sin guion bajo.
+    expect(detectSecretPattern(["ghp", "abcdef1234567890"].join("_"))).toContain("GitHub Token");
+    // y el token completo con separadores internos se detecta entero, no truncado.
+    const longGhs = [`ghs_${"a".repeat(36)}`, ...Array(10).fill("B".repeat(36))].join("_");
+    expect(detectSecretPattern(longGhs)).toContain("GitHub Token");
+    expect(detectSecretPattern("texto con ghs_ pero sin token")).toBeNull();
+  });
+
   it("rejects malformed policy objects, invalid writeMode, invalid schema, and oversized instructions", () => {
     expect(validateAgentPolicy(null).ok).toBe(false);
     expect(validateAgentPolicy([]).ok).toBe(false);

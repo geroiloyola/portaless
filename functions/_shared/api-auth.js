@@ -12,8 +12,24 @@ import { createUsersStore, createSessionStore } from "@portaless/auth/store-fact
 import { canManageNodeAdmin, canPublishOrSchedule } from "../../src/lib/rbac.ts";
 import { bearerTokenFromRequest, parseApiKeyToken, verifyApiKey } from "./api-keys.js";
 import { getCookie } from "./request-security.js";
+import { isTrustedRequestOrigin } from "./request-origin.js";
 
 export const SESSION_COOKIE_NAME = "portaless_session";
+
+/** Metodos que mutan estado: la cookie de sesion los expone a CSRF. */
+const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * v0.13.0: una mutacion autenticada por COOKIE es CSRF-able; una por
+ * `Authorization: Bearer pk_live_...` no (el navegador no la adjunta sola).
+ * Se exige el mismo chequeo de origen que functions/admin/_middleware.js y se
+ * falla cerrado (403) ante un origen cross-site o ausente.
+ */
+export function isCrossSiteCookieMutation(request, env = {}) {
+  const method = String(request?.method ?? "GET").toUpperCase();
+  if (!MUTATING_METHODS.has(method)) return false;
+  return !isTrustedRequestOrigin(request, env, { requireOrigin: true });
+}
 
 /** True cuando la request trae un Bearer con forma de API key de Portaless. */
 export function hasApiKeyBearer(request) {
@@ -44,6 +60,9 @@ export async function requireContentActor(context, requiredScope) {
   const { request, env = {} } = context;
   const session = await readSessionActor(request, env);
   if (session) {
+    if (isCrossSiteCookieMutation(request, env)) {
+      return { ok: false, status: 403, error: "invalid_request_origin" };
+    }
     if (!canPublishOrSchedule(session.role)) {
       return { ok: false, status: 403, error: "forbidden" };
     }

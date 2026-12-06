@@ -124,9 +124,11 @@ export function createPublicEgressBudgetGuard({ maxKeys = DEFAULT_MAX_BUDGET_KEY
 
   /**
    * Evalua (y si `commit`, consume) el presupuesto de una respuesta pre-auth.
-   * Chequea los 4 topes (respuestas/bytes, ip/global) sin incrementar nada
-   * cuando alguno ya esta agotado. `responses: 0` permite acreditar solo
-   * bytes (contabilidad post-admision del tamano real de la respuesta).
+   * Chequea los 4 topes (respuestas/bytes, ip/global). Un tope de respuestas
+   * agotado no consume nada (la peticion se rechaza antes de emitir nada), pero
+   * un tope de BYTES cruzado si acredita los bytes ya emitidos: la siguiente
+   * peticion debe ver el consumo acumulado real.
+   * `responses: 0` permite acreditar solo bytes (contabilidad post-admision).
    */
   function charge({ ipHash, bytes = 0, responses = 1, now = Date.now(), limits, commit = true } = {}) {
     const windowStart = Math.floor(now / limits.windowMs) * limits.windowMs;
@@ -145,6 +147,14 @@ export function createPublicEgressBudgetGuard({ maxKeys = DEFAULT_MAX_BUDGET_KEY
     ];
     const violated = scopes.find((s) => s.exceeded);
     if (violated) {
+      // v0.13.0 contabilidad post-admision: los bytes de una respuesta que YA
+      // se emitio son reales aunque crucen el tope. Si no se acreditan aqui, la
+      // siguiente peticion ve el contador como si no hubiera pasado nada y el
+      // presupuesto se resetea solo (el bloqueo dura una sola peticion).
+      if (commit && violated.scope.endsWith("_bytes") && bytes > 0) {
+        ipEntry.bytes += bytes;
+        globalEntry.bytes += bytes;
+      }
       return {
         allowed: false,
         scope: violated.scope,

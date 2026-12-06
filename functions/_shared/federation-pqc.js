@@ -61,6 +61,10 @@ export async function signFederationFeedHybrid(input) {
  * existente), luego — solo si el sobre declara `signature.pqc` hibrido — la
  * mitad ML-DSA-65 sobre el mismo payload canonico. Un sobre hibrido con la
  * mitad PQC ausente, alterada o con clave no coincidente RECHAZA el feed.
+ *
+ * v0.13.0 pinning: cuando el peer ya tiene clave ML-DSA-65 registrada
+ * (`expectedMlDsa65PublicKeyB64u`), un feed sin `signature.pqc` tambien
+ * RECHAZA: aceptar solo Ed25519 permitiria a un CRQC sustituir el feed.
  */
 export async function verifyFederationFeedHybrid(input) {
   const base = await verifyFederationFeed(
@@ -76,7 +80,17 @@ export async function verifyFederationFeedHybrid(input) {
   const pqc = feed.signature?.pqc;
 
   if (!pqc) {
-    // Feed legado Ed25519-only: retrocompatible, no degrada nada.
+    // v0.13.0 pinning: si el peer ya tiene una clave ML-DSA-65 registrada (trust
+    // anchor), un feed sin sobre PQC es un downgrade: se rechaza fail-closed en
+    // vez de "verificar" solo la mitad Ed25519, que un CRQC podria haber roto.
+    if (input.expectedMlDsa65PublicKeyB64u) {
+      return {
+        ok: false,
+        code: "INVALID_SIGNATURE",
+        message: "El peer tiene una clave ML-DSA-65 pineada y el feed no trae sobre PQC: fail-closed.",
+      };
+    }
+    // Feed legado Ed25519-only de un peer sin clave PQC registrada.
     return { ok: true, feed, hybridVerified: false };
   }
 

@@ -86,7 +86,9 @@ export type AgentPolicyValidationResult =
 
 const SECRET_PATTERNS: ReadonlyArray<{ label: string; re: RegExp }> = [
   { label: "GitHub Personal Access Token (github_pat_)", re: /\bgithub_pat_[A-Za-z0-9_]{8,}/i },
-  { label: "GitHub Token (ghp_/gho_/ghu_/ghs_)", re: /\bgh[pous]_[A-Za-z0-9]{8,}/ },
+  // v0.13.0: el formato nuevo (ghs_) usa `_` como separador interno (~520
+  // chars), asi que el charset debe incluir `_` o el token se detecta a medias.
+  { label: "GitHub Token (ghp_/gho_/ghu_/ghs_)", re: /\bgh[pous]_[A-Za-z0-9_]{8,}/ },
   { label: "API Key (sk-...)", re: /\bsk-[A-Za-z0-9_-]{12,}/ },
   { label: "AWS Access Key (AKIA...)", re: /\bAKIA[0-9A-Z]{16}\b/ },
   { label: "Clave privada PEM", re: /BEGIN\s+[A-Z0-9 ]*PRIVATE KEY/i },

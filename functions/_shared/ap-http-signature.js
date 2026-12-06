@@ -229,6 +229,58 @@ export function extractActorPublicKey(actorDocument, keyId) {
   return null;
 }
 
+/**
+ * Lee el cuerpo de una respuesta con tope duro de bytes, en streaming.
+ * `response.text()` materializaba el documento entero antes de comparar el
+ * tamano: un peer hostil podia forzar memoria sin limite. Aqui se corta y se
+ * cancela el stream en cuanto se supera `maxBytes`. Si un mock de test no
+ * expone `body.getReader`, se cae al `text()` acotado (mismo limite).
+ */
+async function readDocumentBytes(response, maxBytes) {
+  const body = response?.body;
+  if (body && typeof body.getReader === "function") {
+    const reader = body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || typeof value.byteLength !== "number") continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            // el stream ya esta cerrado
+          }
+          return { ok: false, error: "actor_document_too_large" };
+        }
+        chunks.push(value);
+      }
+    } finally {
+      try {
+        reader.releaseLock?.();
+      } catch {
+        // liberar el lock es best-effort
+      }
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return { ok: true, bytes };
+  }
+
+  const text = await response.text();
+  if (typeof text !== "string") return { ok: false, error: "actor_document_invalid" };
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.byteLength > maxBytes) return { ok: false, error: "actor_document_too_large" };
+  return { ok: true, bytes };
+}
+
 async function fetchActorDocument({ url, fetchImpl, allowInsecure, timeoutMs, maxBytes }) {
   let safeUrl;
   try {
@@ -249,11 +301,11 @@ async function fetchActorDocument({ url, fetchImpl, allowInsecure, timeoutMs, ma
       signal: controller?.signal,
     });
     if (!response || !response.ok) return { ok: false, error: "actor_unreachable" };
-    const text = await response.text();
-    if (typeof text !== "string" || text.length > maxBytes) return { ok: false, error: "actor_document_too_large" };
+    const limited = await readDocumentBytes(response, maxBytes);
+    if (!limited.ok) return limited;
     let document;
     try {
-      document = JSON.parse(text);
+      document = JSON.parse(new TextDecoder().decode(limited.bytes));
     } catch {
       return { ok: false, error: "actor_document_invalid" };
     }
