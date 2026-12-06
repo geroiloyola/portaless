@@ -1,71 +1,70 @@
-# Misión 4 — Hacerlo tuyo (editor visual y perfil starter)
+# Mission 4 — Make it yours (visual editor and starter profile)
 
-> **Metodología Portaless-Linsall** (*Linsall* = «enlace para todos» en idioma Nuvid).  
-> **Tiempo estimado:** 15 minutos.  
-> **Qué necesitas:** tu sitio encendido de la [Misión 1](./first-steps.md) (o tu sitio en GitHub Pages de la [Misión 2](./DEPLOY_GITHUB_PAGES.md)).  
-> **Señal de éxito:** al terminar verás tu propia portada personalizada con tus colores y textos, sin ninguna página de demostración ni textos de relleno.
+> **Estimated time:** 15 minutes.  
+> **What you need:** your local site running from [Mission 1](./START_HERE.md#mission-1--run-your-site-on-your-computer) (or your GitHub Pages site from [Mission 2](./DEPLOY_GITHUB_PAGES.md)).  
+> **Visible success signal:** at the end, you will see your own customized home page with your chosen colors and text, with zero demo or marketing pages.
 
 ---
 
-## Paso 1 — Verifica que usas el perfil limpio `starter` (2 minutos)
+## Step 1 — Confirm you are on the clean `starter` profile (2 minutes)
 
-Portaless arranca por defecto con el [perfil starter](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall): un sitio limpio sin páginas de marketing ni ejemplos ficticios.
+Portaless defaults to the [`starter` profile](./glossary.md#plain-language-glossary): a clean site with zero demo pages and zero marketing filler.
 
-Si compilas tu sitio en local para comprobarlo, ejecuta:
+To verify a clean local build, run:
 
 ```bash
 PORTALESS_SITE_PROFILE=starter npm run build
 ```
 
-Verás algo como:
+You will see output like:
 
 ```text
-[build] 35 page(s) built in ...
+[build] 50 page(s) built in ...
 [build] Complete!
 ```
 
-Si por error escribes un nombre de perfil que no existe, Portaless detiene la compilación de inmediato y nunca publica páginas de demo por accidente.
+If an unknown profile name is provided by mistake, Portaless stops the build immediately and never falls back to `demo`.
 
 ---
 
-## Paso 2 — Edita tu portada en el Editor Visual (6 minutos)
+## Step 2 — Edit your home page in the Visual Editor (6 minutes)
 
-1. Abre [http://localhost:3000/admin](http://localhost:3000/admin) en tu navegador.
-2. En el bloque **Tu sitio**, pulsa **Editar portada (`/`)** para abrir el [editor visual](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall).
-3. Arrastra bloques desde la columna izquierda (títulos, texto, botones, preguntas frecuentes, formularios de contacto, galerías o videos) hasta el centro.
-4. Haz clic en cualquier bloque para cambiar su texto, enlace o imagen desde el panel derecho.
-5. Pulsa **Publicar** y luego abre el enlace **Ver portada pública (`/`)** para confirmar el cambio al instante.
-
----
-
-## Paso 3 — Cambia los colores y el estilo en Apariencia (4 minutos)
-
-1. Entra a **Apariencia** (`/admin/appearance`).
-2. Elige un tema visual (como `base`, `portafolio` o `lanzamiento`) o ajusta el color principal.
-3. Guarda los cambios: el nuevo estilo se aplica a tu sitio público y a tu panel desde un mismo lugar.
+1. Open [http://localhost:3000/admin](http://localhost:3000/admin) in your browser.
+2. In your site panel, open the home page in the [visual editor](./glossary.md#plain-language-glossary) (`/admin/editor?slug=home`).
+3. Drag blocks from the left palette (headings, text, buttons, FAQs, contact forms, galleries, or videos) into the center canvas.
+4. Select any block to edit its text, link, or image in the right panel.
+5. Select **Publish**, then open the public link to see your updated home page live right away.
 
 ---
 
-## Paso 4 — Crea tu segunda página (3 minutos)
+## Step 3 — Choose your colors and style in Appearance (4 minutes)
 
-1. Entra a **Páginas** (`/admin/pages`) y crea una página nueva (por ejemplo `contacto` o `sobre-mi`).
-2. Añade un bloque de texto y un formulario de contacto.
-3. Pulsa **Publicar** y comprueba el resultado en `/pages/contacto`.
+1. Open **Appearance** (`/admin/appearance`).
+2. Pick a built-in theme (such as `base`, `portafolio`, or `lanzamiento`) or adjust the accent color.
+3. Save your changes: the updated style applies to both your public site and your admin panel from one place.
 
 ---
 
-## Errores frecuentes
+## Step 4 — Create your second page (3 minutes)
 
-| Si ves esto | Qué significa | Qué hacer |
+1. Open **Pages** (`/admin/pages`) and create a new page (for example `contact` or `about`).
+2. Add a text block and a contact form block.
+3. Select **Publish** and open `/pages/contact` to confirm it is live.
+
+---
+
+## Common errors
+
+| If you see this | What it means | What to do |
 |---|---|---|
-| `Invalid PORTALESS_SITE_PROFILE="..."` | Se indicó un perfil desconocido en la variable de entorno. | Usa `PORTALESS_SITE_PROFILE=starter` (recomendado) o `demo`. |
-| Los cambios en `/admin/editor` no aparecen en GitHub Pages | En GitHub Pages el sitio es estático; las ediciones en vivo se ven en tu nodo local o Cloudflare Pages hasta que envíes el commit a GitHub. | Usa el botón de guardado en GitHub Directo con tu [token](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall) o publica desde `/admin/publish` en tu nodo local. |
-| El bloque de formulario muestra un aviso en lugar de enviar correos | Aún no configuraste la dirección de destino del formulario. | Haz clic en el bloque de formulario y pega el enlace de tu servicio de formularios (por ejemplo Formspree o Basin). |
-| No ves el menú de edición | Tu sesión caducó o entraste con un usuario con rol `viewer`. | Inicia sesión de nuevo en `/admin/login` con tu cuenta `admin`. |
+| `Invalid PORTALESS_SITE_PROFILE="..."` | An unknown profile name was set in the environment variable. | Set `PORTALESS_SITE_PROFILE=starter` (recommended) or `demo`. |
+| Edits in `/admin/editor` do not appear on GitHub Pages | GitHub Pages serves static files; live database edits appear on your local node or Cloudflare Pages until you push a commit to GitHub. | Commit changes via GitHub Direct Mode using your [token](./glossary.md#plain-language-glossary), or publish from `/admin/publish` on your local node. |
+| The contact form block shows a placeholder notice instead of sending mail | No form endpoint URL is configured yet. | Select the form block and enter your form provider URL (such as Formspree or Basin). |
+| The edit controls do not appear | Your session expired or you signed in with a `viewer` account. | Sign in again at `/admin/login` using your `admin` account. |
 
 ---
 
-## Siguiente paso
+## Next step
 
-Tu sitio ya tiene tu diseño y tu contenido propio. Si deseas ir más allá (opcional), continúa con la **Misión 5**:  
-→ [**Misión 5 — Extenderlo (opcional: tu primer plugin, self-hosting o arquitectura avanzada)**](./mission-5-extend.md)
+Your site now has your own design and content. If you want to go further (optional), continue to **Mission 5**:  
+→ [**Mission 5 — Extend it (optional: your first plugin or self-hosting)**](./mission-5-extend.md)

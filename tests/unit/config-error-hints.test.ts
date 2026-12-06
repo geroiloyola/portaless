@@ -1,6 +1,6 @@
-// v1.0.1 (Portaless-Linsall) — Verifica que los errores de configuracion en
-// endpoints del nodo conservan el codigo maquina `error`, incluyen orientacion
-// humana accionable (`message` + `hint`) y jamas filtran secretos del entorno.
+// v1.0.1 — Verifies that node configuration errors preserve their machine
+// `error` code, include actionable English `message` + `hint` guidance, and
+// never leak environment secret values.
 
 import { describe, expect, it } from "vitest";
 import { CONFIG_ERROR_GUIDANCE, configErrorPayload } from "../../functions/_shared/config-errors.js";
@@ -18,8 +18,8 @@ const adminContext = (env = {}, method = "GET") => ({
   data: { user: { username: "admin", role: "admin" } },
 });
 
-describe("Portaless-Linsall: errores de configuracion accionables y sin fuga de secretos", () => {
-  it("configErrorPayload conserva el codigo maquina e incluye que variable falta y donde configurarla", () => {
+describe("Portaless config error guidance: actionable hints without secret leakage", () => {
+  it("configErrorPayload preserves the machine error code and explains where to set the variable", () => {
     for (const [code, expected] of Object.entries(CONFIG_ERROR_GUIDANCE)) {
       const payload = configErrorPayload(code);
       expect(payload.error).toBe(code);
@@ -29,8 +29,8 @@ describe("Portaless-Linsall: errores de configuracion accionables y sin fuga de 
     }
   });
 
-  it("POST /admin/api/webhooks sin PORTALESS_WEBHOOK_SECRET_KEY indica la variable, donde ponerla y como generarla sin filtrar valores cortos", async () => {
-    const shortInput = ["valor", "corto", "prueba"].join("-");
+  it("POST /admin/api/webhooks without PORTALESS_WEBHOOK_SECRET_KEY names the variable, where to set it, and how to generate it without leaking short values", async () => {
+    const shortInput = ["short", "test", "value"].join("-");
     const res = await createWebhook(adminContext({ PORTALESS_WEBHOOK_SECRET_KEY: shortInput }, "POST"));
     expect(res.status).toBe(501);
     const body = await res.json();
@@ -43,7 +43,7 @@ describe("Portaless-Linsall: errores de configuracion accionables y sin fuga de 
     expect(JSON.stringify(body)).not.toContain(shortInput);
   });
 
-  it("GET /admin/api/webhooks, /admin/api/2fa/backup-codes y /admin/api/api-keys sin DB devuelven 501 not_configured con hint accionable", async () => {
+  it("GET /admin/api/webhooks, /admin/api/2fa/backup-codes, and /admin/api/api-keys without DB return 501 not_configured with an actionable hint", async () => {
     for (const handler of [listWebhooks, getBackupCodes, createBackupCodes, listApiKeys]) {
       const res = await handler(adminContext({}, "GET"));
       expect(res.status).toBe(501);

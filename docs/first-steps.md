@@ -1,6 +1,5 @@
-# Misión 1 — Tener tu sitio en tu computadora
+# Misión 1 — Tener tu sitio en tu computadora (Guía en español)
 
-> **Metodología Portaless-Linsall** (*Linsall* = «enlace para todos» en idioma Nuvid).  
 > **Tiempo estimado:** 10 minutos.  
 > **Qué necesitas:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado y abierto, más un navegador web. No necesitas experiencia previa con programación.  
 > **Señal de éxito:** al terminar verás tu sitio funcionando en `http://localhost:3000` y podrás entrar a tu panel en `http://localhost:3000/admin`.
@@ -9,7 +8,7 @@
 
 ## Paso 1 — Enciende Portaless en tu computadora (2 minutos)
 
-Abre la [terminal](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall) en la carpeta donde descargaste el [repositorio](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall) de Portaless y copia estos tres comandos:
+Abre la [terminal](./glossary.md#plain-language-glossary) en la carpeta donde descargaste el [repositorio](./glossary.md#plain-language-glossary) de Portaless y copia estos tres comandos:
 
 ```bash
 touch .env
@@ -25,7 +24,7 @@ Verás algo como:
  ✔ Container portaless        Started
 ```
 
-Si [Docker](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall) pide permiso de red en tu sistema operativo, acéptalo.
+Si [Docker](./glossary.md#plain-language-glossary) pide permiso de red en tu sistema operativo, acéptalo.
 
 ---
 
@@ -70,11 +69,11 @@ Ahora haz esto en tu navegador:
 | `Cannot connect to the Docker daemon` | Docker Desktop no está abierto. | Abre Docker Desktop, espera a que aparezca el ícono en verde y vuelve a ejecutar `docker compose up -d`. |
 | `port is already allocated` o `address already in use` | Otro programa ya está usando el puerto `3000`. | Cierra el otro programa o cambia el puerto en `docker-compose.yml` (por ejemplo `3001:3000`) y actualiza `PORTALESS_PUBLIC_URL=http://localhost:3001` en `.env`. |
 | `Invalid setup code` o código vencido | Pasaron más de 60 minutos desde que arrancó el contenedor. | Ejecuta `docker compose restart` y lee el código nuevo con `docker compose logs portaless`. |
-| `PORTALESS_PUBLIC_URL` faltante al arrancar | El archivo [`.env`](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall) no tiene la dirección local. | Ejecuta de nuevo el comando del Paso 1 para añadir `PORTALESS_PUBLIC_URL=http://localhost:3000` en `.env`. |
+| `PORTALESS_PUBLIC_URL` faltante al arrancar | El archivo [`.env`](./glossary.md#plain-language-glossary) no tiene la dirección local. | Ejecuta de nuevo el comando del Paso 1 para añadir `PORTALESS_PUBLIC_URL=http://localhost:3000` en `.env`. |
 
 ---
 
 ## Siguiente paso
 
 Ya tienes tu sitio funcionando en tu computadora. Continúa con la **Misión 2**:  
-→ [**Misión 2 — Verlo en internet gratis (GitHub Pages)**](./DEPLOY_GITHUB_PAGES.md)
+→ [**Mission 2 — Put it on the internet for free (GitHub Pages)**](./DEPLOY_GITHUB_PAGES.md)

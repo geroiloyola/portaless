@@ -1,65 +1,64 @@
-# Misión 3 — Editarlo conversando (agente IA + MCP)
+# Mission 3 — Edit your site by talking (AI assistant + MCP)
 
-> **Metodología Portaless-Linsall** (*Linsall* = «enlace para todos» en idioma Nuvid).  
-> **Tiempo estimado:** 10 minutos.  
-> **Qué necesitas:** tu sitio local encendido de la [Misión 1](./first-steps.md) y un cliente de IA compatible con [MCP](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall) (por ejemplo Claude Desktop o Cursor).  
-> **Señal de éxito:** al terminar le pedirás a tu asistente de IA en lenguaje natural que cree una página borrador y verás la página lista en tu panel `/admin`.
+> **Estimated time:** 10 minutes.  
+> **What you need:** your local Portaless site running from [Mission 1](./START_HERE.md#mission-1--run-your-site-on-your-computer) and an AI client that supports [MCP](./glossary.md#plain-language-glossary) (such as Claude Desktop or Cursor).  
+> **Visible success signal:** at the end, you will ask your AI assistant in plain language to create a draft page and see that new page waiting in `/admin/pages`.
 
 ---
 
-## Paso 1 — Inicia el puente MCP de Portaless (3 minutos)
+## Step 1 — Start the Portaless MCP bridge (3 minutes)
 
-Portaless incluye un servidor [MCP](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall) con **20 tools** para que tu asistente de IA pueda leer páginas, crear borradores, añadir bloques y proponer cambios respetando los permisos que tú apruebes.
+Portaless includes a built-in [MCP](./glossary.md#plain-language-glossary) server with **20 tools** so your AI assistant can read pages, create drafts, add blocks, and propose updates strictly within the permissions you approve.
 
-En la carpeta de tu proyecto, inicia el puente HTTP en tu computadora:
+In your project folder, start the local HTTP bridge:
 
 ```bash
-MCP_AGENT_KEY=mi-clave-local PORTALESS_SQLITE_PATH=./portaless.db npm run mcp:http
+MCP_AGENT_KEY=my-local-key PORTALESS_SQLITE_PATH=./portaless.db npm run mcp:http
 ```
 
-Verás algo como:
+You will see output like:
 
 ```text
 [portaless-mcp] HTTP transport listening on http://127.0.0.1:8788/mcp
 ```
 
-*(Si usas un cliente de escritorio que prefiere modo local directo `stdio`, el comando equivalente es `MCP_AGENT_KEY=mi-clave-local PORTALESS_SQLITE_PATH=./portaless.db npm run mcp`.)*
+*(If your desktop AI client prefers local `stdio` mode, the equivalent command is `MCP_AGENT_KEY=my-local-key PORTALESS_SQLITE_PATH=./portaless.db npm run mcp`.)*
 
 ---
 
-## Paso 2 — Conecta tu cliente de IA (4 minutos)
+## Step 2 — Connect your AI client (4 minutes)
 
-1. Abre la configuración de servidores MCP en tu cliente de IA (por ejemplo Claude Desktop o Cursor).
-2. Si conectas por **HTTP**, indica la dirección `http://127.0.0.1:8788/mcp` y añade la cabecera `Authorization: Bearer <token>` con el [token](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall) generado desde tu panel (`/admin`).
-3. Si conectas por **stdio**, indica el comando `npm run mcp` apuntando a la carpeta de tu proyecto Portaless.
-4. Reinicia el cliente de IA para que cargue las **20 tools** de Portaless.
-
----
-
-## Paso 3 — Pídele tu primera página conversando (3 minutos)
-
-Escribe una instrucción clara en el chat de tu IA, por ejemplo:
-
-> «Crea una página borrador llamada `hola` con un título de bienvenida, un párrafo corto sobre mi proyecto y una sección de preguntas frecuentes.»
-
-Verás que el asistente propone la página y te confirma el resultado. Abre [http://localhost:3000/admin/pages](http://localhost:3000/admin/pages) en tu navegador: verás la nueva página creada y lista para revisar antes de publicarla.
-
-> **Nota honesta:** el flujo MCP local (`stdio` y HTTP en `127.0.0.1`) está verificado en pruebas del proyecto. La conexión desde clientes externos alojados en la nube (como ChatGPT custom MCP) requiere exponer HTTPS y permanece marcada como no verificada externamente en [`ROADMAP.md`](../ROADMAP.md).
+1. Open the MCP server settings in your AI client (for example Claude Desktop or Cursor).
+2. For **HTTP**, enter `http://127.0.0.1:8788/mcp` and add the header `Authorization: Bearer <token>` using a [token](./glossary.md#plain-language-glossary) created in your `/admin` panel.
+3. For **stdio**, point the client configuration to `npm run mcp` inside your Portaless folder.
+4. Restart your AI client so it loads all **20 tools** from Portaless.
 
 ---
 
-## Errores frecuentes
+## Step 3 — Ask for your first page in plain language (3 minutes)
 
-| Si ves esto | Qué significa | Qué hacer |
+Type a clear request in your AI chat, for example:
+
+> "Create a draft page called `hello` with a welcome heading, a short paragraph about my project, and a frequently asked questions section."
+
+Your assistant will create the draft and report back. Open [http://localhost:3000/admin/pages](http://localhost:3000/admin/pages) in your browser: you will see the new page ready for you to review and publish.
+
+> **Honest note:** the local MCP flow (`stdio` and HTTP on `127.0.0.1`) is verified by the repository test suite. Hosted cloud MCP clients (such as ChatGPT custom MCP) require exposing HTTPS and remain marked as externally unverified in [`ROADMAP.md`](../ROADMAP.md).
+
+---
+
+## Common errors
+
+| If you see this | What it means | What to do |
 |---|---|---|
-| `ECONNREFUSED 127.0.0.1:8788` | El servidor MCP no está encendido todavía. | Ejecuta el comando del Paso 1 y deja esa ventana abierta mientras editas. |
-| `401 Unauthorized` | Falta el token o la cabecera `Authorization: Bearer <token>` no coincide. | Genera un token nuevo en tu panel `/admin` y pégalo sin espacios extra. |
-| `403 capability_denied` | El asistente intentó hacer una acción para la que no tiene permiso concedido. | Abre `/admin/permissions` y concede el permiso mínimo necesario para esa tarea. |
-| `portaless.db` no encontrado | No se ha inicializado la base de datos local. | Ejecuta `npm run setup` (o completa la [Misión 1](./first-steps.md)) antes de iniciar el servidor MCP. |
+| `ECONNREFUSED 127.0.0.1:8788` | The MCP server is not running yet. | Run the command from Step 1 and leave that window open while editing. |
+| `401 Unauthorized` | The bearer token is missing or does not match. | Generate a new token in `/admin` and paste it without extra spaces. |
+| `403 capability_denied` | The assistant tried an action you have not granted permission for. | Open `/admin/permissions` and grant the minimum permission required for that task. |
+| `portaless.db` not found | The local database has not been initialized yet. | Run `npm run setup` (or complete [Mission 1](./START_HERE.md#mission-1--run-your-site-on-your-computer)) before starting MCP. |
 
 ---
 
-## Siguiente paso
+## Next step
 
-Ya puedes editar tu sitio conversando con un asistente de IA. Continúa con la **Misión 4**:  
-→ [**Misión 4 — Hacerlo tuyo (editor visual y perfil starter)**](./mission-4-make-it-yours.md)
+You can now edit your site by talking to an AI assistant. Continue to **Mission 4**:  
+→ [**Mission 4 — Make it yours (visual editor and starter profile)**](./mission-4-make-it-yours.md)

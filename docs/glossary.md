@@ -1,28 +1,27 @@
-# Glosario — Portaless-Linsall y vocabulario técnico
+# Glossary
 
-## Glosario en lenguaje humano (Portaless-Linsall)
+## Plain-language glossary
 
-Si nunca abriste una terminal ni creaste una página web antes, aquí tienes en lenguaje cotidiano las palabras que aparecen en las 5 misiones de entrada:
+If you have never opened a terminal or published a website before, here are the everyday meanings of the terms used in the 5 getting-started missions:
 
-| Palabra | Qué significa en lenguaje sencillo |
+| Term | Plain-language meaning |
 |---|---|
-| **Portaless-Linsall** | *Linsall* significa **«enlace para todos»** en idioma Nuvid. Es la metodología de facilidad de Portaless para que cualquier persona (niños, jóvenes o mayores) pueda tener su sitio sin conocimientos técnicos previos. |
-| **Repositorio** | Una carpeta guardada en internet (en GitHub) que contiene los archivos de tu sitio y recuerda el historial de cada cambio que haces. |
-| **Fork** | Una copia propia e independiente de un repositorio de otra persona dentro de tu cuenta de GitHub, donde puedes editar libremente sin pedir permiso. |
-| **Pull Request (PR)** | Una propuesta formal para incorporar tus cambios a un repositorio. Permite revisar qué archivos cambiaron y correr pruebas automáticas antes de aprobarlos. |
-| **GitHub Pages** | Un servicio gratuito de GitHub que convierte los archivos de tu repositorio en una página web pública con dirección `https://...` sin pagar hosting. |
-| **Token (PAT)** | Una contraseña especial de larga duración que creas en GitHub para permitir que una herramienta (como el panel `/admin`) guarde cambios en tu repositorio sin compartir tu contraseña principal. |
-| **Terminal** | La ventana de texto de tu computadora (Terminal en macOS/Linux o PowerShell en Windows) donde pegas comandos cortos para encender programas como Docker. |
-| **Docker** | Un programa que empaqueta Portaless con todo lo que necesita en una caja lista para usar, para que funcione igual en cualquier computadora sin instalar configuraciones manuales. |
-| **Archivo `.env` (variable de entorno)** | Un archivo de texto privado en tu computadora donde guardas ajustes de tu sitio (como tu dirección `PORTALESS_PUBLIC_URL` o claves secretas). Nunca se sube a GitHub. |
-| **Perfil `starter`** | El modo limpio por defecto de Portaless: crea tu sitio sin páginas de demostración ni textos de marketing. |
-| **Editor visual** | La pantalla `/admin/editor` donde armas tu página arrastrando bloques (títulos, botones, galerías, formularios) con el ratón, sin escribir código. |
-| **MCP** | Un puente estándar que permite que un asistente de IA (como Claude Desktop o Cursor) lea y edite borradores de tu sitio conversando contigo, respetando los permisos que tú apruebes. |
-| **Plugin** | Un módulo opcional que agrega una función extra a tu sitio dentro de un entorno aislado, con permisos explícitos que el administrador concede uno por uno. |
+| **Repository** | A project folder stored online (on GitHub) that holds your website's files and keeps a full history of every change. |
+| **Fork** | Your own independent copy of someone else's repository inside your GitHub account, where you can edit freely. |
+| **Pull Request (PR)** | A formal proposal to merge your changes into a repository, allowing review and automated checks before approval. |
+| **GitHub Pages** | A free GitHub hosting service that turns the files in your repository into a public `https://...` website with zero hosting bills. |
+| **Token (PAT)** | A dedicated long-lived password you create in GitHub so a tool (such as `/admin`) can save edits to your repository without sharing your main account password. |
+| **Terminal** | The text command window on your computer (Terminal on macOS/Linux, PowerShell on Windows) where you paste short commands to start tools like Docker. |
+| **Docker** | A program that packages Portaless together with everything it needs into one ready-to-run box so it behaves identically on any computer. |
+| **`.env` file (environment variable)** | A private text file on your computer that stores site settings (such as `PORTALESS_PUBLIC_URL` or secret keys). Never commit `.env` to GitHub. |
+| **`starter` profile** | Portaless's clean default build mode: creates your site with zero demo pages and zero marketing filler. |
+| **Visual editor** | The `/admin/editor` screen where you build pages by dragging blocks (headings, buttons, galleries, forms) with your mouse instead of writing code. |
+| **MCP** | A standard bridge that lets an AI assistant (such as Claude Desktop or Cursor) read and draft edits to your site in conversation, strictly within permissions you grant. |
+| **Plugin** | An optional add-on module that extends your site inside an isolated environment, with explicit permissions approved one by one by an administrator. |
 
 ---
 
-## Glosario técnico avanzado (Vera Trust Stack)
+## Technical glossary (Vera Trust Stack)
 
 This is the shared technical vocabulary for the **Vera Trust Stack** and its Portaless reference runtime. It exists because
 the same concepts appear in the README, the changelog, the spec and the admin

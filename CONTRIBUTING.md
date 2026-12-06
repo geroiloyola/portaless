@@ -1,39 +1,39 @@
-# Contributing to Portaless (Guía para tu primera contribución)
+# Contributing to Portaless
 
-> Canonical guide (v1.0.x, Portaless-Linsall). The frozen Spanish archive is [`CONTRIBUTING_es.md`](./docs/es/CONTRIBUTING_es.md).
+> Canonical English version (`v1.0.x`). The frozen Spanish archive is [`CONTRIBUTING_es.md`](./docs/es/CONTRIBUTING_es.md).
 
-¡Gracias por querer ayudar! No necesitas conocer todo el repositorio para aportar. Antes de empezar, revisa el estado real por módulo en [`ROADMAP.md`](./ROADMAP.md) y el [glosario en lenguaje humano](./docs/glossary.md#glosario-en-lenguaje-humano-portaless-linsall).
+Thanks for your interest in contributing! You do not need to know the entire codebase to help. Before starting, check the real per-module status in [`ROADMAP.md`](./ROADMAP.md) and the [Plain-language Glossary](./docs/glossary.md#plain-language-glossary).
 
-## Qué Pull Requests buscamos
+## Pull Requests we welcome
 
-- **Claridad y facilidad (Portaless-Linsall):** corregir pasos confusos en las 5 misiones, mejorar mensajes de error para que digan qué falta y cómo resolverlo, o corregir enlaces rotos.
-- **Pruebas y correcciones acotadas:** reproducir un fallo con un test en `tests/unit/` y corregirlo con el cambio mínimo necesario.
-- **Revisión de seguridad:** auditar flujos de autenticación, permisos o aislamiento siguiendo [`docs/security-review-guide.md`](./docs/security-review-guide.md) (no requiere permisos de escritura).
-- **Ambigüedades de especificación:** abrir un issue de [Specification ambiguity](./.github/ISSUE_TEMPLATE/spec_ambiguity.md) si un vector o regla no queda claro.
-- **Plugins externos:** construir plugins independientes importando **únicamente** `@portaless/plugin-sdk` (ver [`docs/plugin-author-guide.md`](./docs/plugin-author-guide.md)).
+- **Clarity and usability:** fixing confusing steps in the 5 getting-started missions, improving error messages so they state what is missing and how to fix it, or fixing broken links.
+- **Focused bug fixes with tests:** reproducing an issue with a unit test in `tests/unit/` and fixing it with the smallest safe change.
+- **Security reviews:** auditing authentication, permissions, or plugin isolation using [`docs/security-review-guide.md`](./docs/security-review-guide.md) (no commit rights required).
+- **Specification ambiguity reports:** opening a [Specification ambiguity](./.github/ISSUE_TEMPLATE/spec_ambiguity.md) issue whenever a rule or conformance vector forced you to guess.
+- **Third-party plugins:** building external plugins that import **only** `@portaless/plugin-sdk` (see [`docs/plugin-author-guide.md`](./docs/plugin-author-guide.md)).
 
-## Qué Pull Requests se rechazan (y por qué)
+## Pull Requests we reject (and why)
 
-- **Romper la regla de módulos opcionales:** activar o desactivar `ENABLE_COMMERCE` o `ENABLE_TRUST_LAYER` nunca puede romper el sitio base.
-- **Importar internos del core desde un plugin o meter dependencias pesadas en `src/`:** el sitio estático de satélites debe mantenerse ligero y compatible con CSP A-07.
-- **Ocultar limitaciones o declarar implementado algo con `TODO` pendiente:** Portaless documenta con honestidad lo que devuelve `501` o sigue pendiente.
-- **Commits sin DCO (`git commit -s`)** o cambios directos sobre archivos protegidos (`SPEC-PIN.json`, archivos congelados en `docs/archive/` o `docs/es/`).
+- **Breaking optional modules:** toggling `ENABLE_COMMERCE` or `ENABLE_TRUST_LAYER` off must never break the base site.
+- **Importing core internals from a plugin or adding heavy dependencies to `src/`:** static satellite sites must remain lightweight and compliant with strict CSP A-07.
+- **Hiding limitations or marking unfinished `TODO` work as shipped:** Portaless documents `501` capabilities and open gates honestly.
+- **Commits without a DCO sign-off (`git commit -s`)** or edits to protected files (`SPEC-PIN.json`, frozen archives in `docs/archive/` or `docs/es/`).
 
-## Ejemplo concreto de un buen primer PR
+## Example of a great first PR
 
-1. Abres un issue corto o eliges una mejora puntual (por ejemplo: *"Añadir ejemplo de salida esperada en un paso de `docs/first-steps.md`"* o *"Añadir test unitario para un mensaje de error de configuración"*).
-2. Creas una rama desde `main`: `git checkout -b fix/mensaje-claro origin/main`.
-3. Haces el cambio mínimo y corres las verificaciones locales (`npm run check:boundaries`, `npm run verify:claims`, `npm test`).
-4. Haces commit firmado con DCO: `git commit -s -m "docs: agrega salida esperada en Misión 1"`.
-5. Abres el Pull Request explicando **qué problema resuelve**, **cómo lo probaste** y **qué límites tiene**.
+1. Pick a small, concrete improvement (for example: *"Add expected command output to a step in `docs/DEPLOY_GITHUB_PAGES.md`"* or *"Add a unit test for a missing environment variable error"*).
+2. Create a branch from `main`: `git checkout -b fix/clear-error-hint origin/main`.
+3. Make the smallest change needed and run local checks (`npm run check:boundaries`, `npm run verify:claims`, `npm test`).
+4. Commit with DCO sign-off: `git commit -s -m "docs: add expected output for Mission 2"`.
+5. Open a Pull Request explaining **what problem it solves**, **how you tested it**, and **any known limits**.
 
-## Reglas técnicas generales
+## General engineering rules
 
-1. Abre un Issue antes de un PR grande para alinear el enfoque.
-2. Todo módulo nuevo debe ser opcional por defecto.
-3. Todo `TODO` resuelto debe incluir su test en `tests/unit/` o `tests/e2e/`.
-4. Los plugins deben declarar sus capacidades en el manifiesto y nunca añadir acceso implícito a red, almacenamiento o datos de usuario.
-5. Revisa las fronteras de licencia (Core AGPL-3.0, especificación CC BY 4.0, `@verared/*` Apache-2.0, Plugin SDK MIT) en [`docs/architecture/licensing-boundaries.md`](./docs/architecture/licensing-boundaries.md) y la sección de abajo antes de enviar código nuevo.
+1. Open an Issue before a large PR to align on the approach.
+2. Every new module must be optional by default.
+3. Any `TODO` you resolve must include a test in `tests/unit/` or `tests/e2e/`.
+4. Plugins must declare their capabilities in a manifest and never add implicit access to network, storage, or user data.
+5. Respect the license boundaries (Core AGPL-3.0, specification CC BY 4.0, `@verared/*` Apache-2.0, Plugin SDK MIT) documented in [`docs/architecture/licensing-boundaries.md`](./docs/architecture/licensing-boundaries.md) and the section below.
 
 ## Licensing, the Plugin SDK, and the DCO
 

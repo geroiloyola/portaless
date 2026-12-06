@@ -4,56 +4,54 @@
 
 **Less Portals, More Simplicity**
 
-Tu sitio web propio, sin hosting pagado y sin depender de terceros.
+Your own website, hosted for free, built so anyone can run and edit it without depending on a paid platform.
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-5A6B24?style=flat&labelColor=261C15)](./LICENSE)
 [![Release: v1.0.1](https://img.shields.io/badge/release-v1.0.1-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
 [![Status: Beta, invite-only](https://img.shields.io/badge/status-beta%20%2F%20invite--only-6E6653?style=flat&labelColor=261C15)](./ROADMAP.md)
 [![Astro](https://img.shields.io/badge/built%20with-Astro-6E6653?style=flat&labelColor=261C15)](https://astro.build)
 
-[Empieza aquí (Linsall)](./docs/START_HERE.md) · [Misión 1: En tu computadora](./docs/first-steps.md) · [Glosario humano](./docs/glossary.md) · [Demo en vivo](https://geroiloyola.github.io/portaless-templates/) · [Contribuir](./CONTRIBUTING.md)
+[Start Here](./docs/START_HERE.md) · [Plain-language Glossary](./docs/glossary.md#plain-language-glossary) · [Live Demo](https://geroiloyola.github.io/portaless-templates/) · [Contributing](./CONTRIBUTING.md) · [Security](./SECURITY.md)
 
 </div>
 
 ---
 
-## Empieza aquí — Portaless-Linsall (5 misiones para tener tu sitio hoy)
+## Start Here — 5 missions to launch your site today
 
-**Portaless-Linsall** (*Linsall* significa **«enlace para todos»** en idioma Nuvid) es el sistema de facilidad de Portaless para que cualquier persona —desde jóvenes hasta personas mayores, sin saber qué es una [terminal](./docs/glossary.md#glosario-en-lenguaje-humano-portaless-linsall)— pueda crear, publicar y editar su propio sitio web paso a paso.
+You do not need prior programming experience to use Portaless. Follow these **5 missions in order**. Each step builds only on the previous one:
 
-Sigue estas **5 misiones en orden**. Cada una asume únicamente lo que lograste en la anterior:
-
-| Misión | Qué vas a lograr | Tiempo | Guía |
+| Mission | What you will achieve | Time | Guide |
 |---|---|---|---|
-| **Misión 1** | **Tener tu sitio en tu computadora** (navegador + Docker, con panel `/admin`) | ~10 min | [`docs/first-steps.md`](./docs/first-steps.md) |
-| **Misión 2** | **Verlo en internet gratis** en GitHub Pages (`fork` → `push` → URL con HTTPS) | ~10 min | [`docs/DEPLOY_GITHUB_PAGES.md`](./docs/DEPLOY_GITHUB_PAGES.md) |
-| **Misión 3** | **Editarlo conversando** con tu asistente de IA (servidor MCP, 20 tools) | ~10 min | [`docs/mission-3-ai-editor.md`](./docs/mission-3-ai-editor.md) |
-| **Misión 4** | **Hacerlo tuyo** con el editor visual y el perfil limpio `starter` (cero marketing) | ~15 min | [`docs/mission-4-make-it-yours.md`](./docs/mission-4-make-it-yours.md) |
-| **Misión 5** | **Extenderlo (opcional):** tu primer plugin en una tarde o servidor propio | 1 tarde | [`docs/mission-5-extend.md`](./docs/mission-5-extend.md) |
+| **Mission 1** | **Run your site on your computer** (Docker + browser, with `/admin` panel) | ~10 min | [`docs/START_HERE.md#mission-1`](./docs/START_HERE.md#mission-1--run-your-site-on-your-computer) *(Spanish guide: [`docs/first-steps.md`](./docs/first-steps.md))* |
+| **Mission 2** | **Put it on the internet for free** on GitHub Pages (`fork` → `push` → live HTTPS URL) | ~10 min | [`docs/DEPLOY_GITHUB_PAGES.md`](./docs/DEPLOY_GITHUB_PAGES.md) |
+| **Mission 3** | **Edit it by talking** with your AI assistant (built-in MCP server, 20 tools) | ~10 min | [`docs/mission-3-ai-editor.md`](./docs/mission-3-ai-editor.md) |
+| **Mission 4** | **Make it yours** with the visual editor and the clean `starter` profile (zero marketing filler) | ~15 min | [`docs/mission-4-make-it-yours.md`](./docs/mission-4-make-it-yours.md) |
+| **Mission 5** | **Extend it (optional):** build your first plugin in an afternoon or self-host | 1 afternoon | [`docs/mission-5-extend.md`](./docs/mission-5-extend.md) |
 
-> **¿Primera vez viendo palabras como *repositorio*, *fork* o *token*?** Abre el [**Glosario en lenguaje humano**](./docs/glossary.md#glosario-en-lenguaje-humano-portaless-linsall) antes de empezar.  
-> **¿Quieres ver cómo se ve sin instalar nada?** Abre la [demo pública oficial](https://geroiloyola.github.io/portaless-templates/).
+> **New to words like *repository*, *fork*, or *token*?** Read the [**Plain-language Glossary**](./docs/glossary.md#plain-language-glossary) first.  
+> **Want to preview Portaless without installing anything?** Visit the [official live demo](https://geroiloyola.github.io/portaless-templates/).
 
-### Inicio rápido si ya usas Node 24+
+### Quick start for Node 24+ users
 
 ```bash
 git clone https://github.com/geroiloyola/portaless.git
 cd portaless
 npm ci
 
-# Sitio estático limpio (perfil starter, 35 páginas)
+# Clean static site (starter profile)
 npm run dev
 
-# Nodo local completo (panel /admin, inicio de sesión y base de datos SQLite)
+# Full local node (/admin panel, login, and SQLite database)
 npm run setup
 npm run self-host:dev
 ```
 
 ---
 
-## Avanzado / Arquitectura y Seguridad
+## Advanced / Architecture & Security
 
-> Esta sección es para desarrolladores, auditores de seguridad y operadores de nodos. No necesitas leer nada de esto para completar las 5 misiones anteriores.
+> This section is for developers, security reviewers, and node operators. You do not need to read any of it to complete the 5 missions above.
 
 **Vera Trust Stack** is APW + Local Trust Protocol + SVRI + HSVR. **Local Trust Protocol** means each node applies its own policy to verified evidence.
 
@@ -83,8 +81,8 @@ npm run verify:claims                                      # boundaries + claims
 npm run conformance:apw                                    # 71/71 APW/APWC conformance vectors
 npm run verify:design                                      # CSS-first, tokens, static sweep & headers
 npm test                                                   # Vitest unit + e2e suite
-npm run build                                              # starter profile build (35 pages)
-PORTALESS_SITE_PROFILE=demo npm run build                  # demo profile build (79 pages)
+npm run build                                              # starter profile build
+PORTALESS_SITE_PROFILE=demo npm run build                  # demo profile build
 node node_modules/tsx/dist/cli.mjs scripts/validate-manifests.ts
 ```
 
