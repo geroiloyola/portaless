@@ -502,7 +502,7 @@ test.describe("Block D — Publish Drawer, State Machine, Diff, Conflict & Offli
     await expect(commitDialog).toBeVisible();
     await commitDialog.locator("[data-commit-confirm]").click();
     await expect(commitDialog).toBeHidden();
-    await expect(page.locator("#pub-feedback")).toContainText("Guardado en GitHub", { timeout: 10_000 });
+    await expect(page.locator("#pub-feedback")).toContainText("Saved to GitHub", { timeout: 10_000 });
 
     expect(committedBodies).toHaveLength(1);
     expect(committedBodies[0]).toMatch(/^draft:\s*false$/m);
@@ -517,7 +517,7 @@ test.describe("Block D — Publish Drawer, State Machine, Diff, Conflict & Offli
     await expect(commitDialog).toBeVisible();
     await commitDialog.locator("[data-commit-confirm]").click();
     await expect(commitDialog).toBeHidden();
-    await expect(page.locator("#pub-feedback")).toContainText("Guardado en GitHub", { timeout: 10_000 });
+    await expect(page.locator("#pub-feedback")).toContainText("Saved to GitHub", { timeout: 10_000 });
 
     expect(committedBodies).toHaveLength(2);
     expect(committedBodies[1]).toMatch(/^draft:\s*true$/m);
