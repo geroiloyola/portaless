@@ -8,6 +8,7 @@
 // que el panel no la consulta y no se generan 404 en consola.
 
 import { canReadAdmin } from "../../../src/lib/rbac.ts";
+import { configErrorPayload } from "../../_shared/config-errors.js";
 import { withSecurityHeaders } from "../../_shared/security-headers.js";
 import { createSessionStore } from "@portaless/auth/store-factory";
 import { SESSION_COOKIE_NAME } from "../../_shared/api-auth.js";
@@ -43,7 +44,7 @@ export async function onRequestGet(context) {
 
   const store = await createSessionStore(env);
   if (typeof store.listForUser !== "function") {
-    return json({ error: "not_configured" }, 501);
+    return json(configErrorPayload("not_configured"), 501);
   }
 
   const token = getCookie(request, SESSION_COOKIE_NAME);

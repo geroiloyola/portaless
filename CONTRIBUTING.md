@@ -1,26 +1,39 @@
-# Contributing to Portaless
+# Contributing to Portaless (Guía para tu primera contribución)
 
-> Canonical English version. The Spanish archive is [`CONTRIBUTING_es.md`](./docs/es/CONTRIBUTING_es.md).
+> Canonical guide (v1.0.x, Portaless-Linsall). The frozen Spanish archive is [`CONTRIBUTING_es.md`](./docs/es/CONTRIBUTING_es.md).
 
-Thanks for your interest in contributing. Portaless is a young project (v0.0.x, MVP phase) — most modules are functional; check the real status table in [`AGENTS.md`](./AGENTS.md) and [`ROADMAP.md`](./ROADMAP.md) before assuming anything. Before contributing, read [`CHANGELOG.md`](./CHANGELOG.md) to understand what is really implemented and what is still design.
+¡Gracias por querer ayudar! No necesitas conocer todo el repositorio para aportar. Antes de empezar, revisa el estado real por módulo en [`ROADMAP.md`](./ROADMAP.md) y el [glosario en lenguaje humano](./docs/glossary.md#glosario-en-lenguaje-humano-portaless-linsall).
 
-## How to contribute
+## Qué Pull Requests buscamos
 
-1. Open an Issue before a large PR, to align on the approach.
-2. Every new module must follow the "optional, not mandatory" principle — enabling a module (commerce, Trust Layer, sandboxing) must never break the site's behavior when it is disabled.
-3. Any `TODO` you resolve must come with a test in `tests/unit/` or `tests/e2e/`.
-4. Plugins must declare their capabilities in a manifest — never add implicit access to network, storage, or user data.
-5. The Portaless core is licensed AGPL-3.0. The Protocol APW specification (`docs/protocol-apw/`) is published under CC BY 4.0 — spec changes are proposed as an issue or PR and follow the "Licencia y gobernanza" process of `APW-SPEC-v1.3.md` (errata vs. new version). The Plugin SDK (`packages/plugin-sdk`) is licensed separately under MIT, so third-party plugins consuming it are not restricted. See `docs/architecture/licensing-boundaries.md` for the exact boundary, and the "Licensing, the Plugin SDK, and the DCO" section below before contributing new code to either.
+- **Claridad y facilidad (Portaless-Linsall):** corregir pasos confusos en las 5 misiones, mejorar mensajes de error para que digan qué falta y cómo resolverlo, o corregir enlaces rotos.
+- **Pruebas y correcciones acotadas:** reproducir un fallo con un test en `tests/unit/` y corregirlo con el cambio mínimo necesario.
+- **Revisión de seguridad:** auditar flujos de autenticación, permisos o aislamiento siguiendo [`docs/security-review-guide.md`](./docs/security-review-guide.md) (no requiere permisos de escritura).
+- **Ambigüedades de especificación:** abrir un issue de [Specification ambiguity](./.github/ISSUE_TEMPLATE/spec_ambiguity.md) si un vector o regla no queda claro.
+- **Plugins externos:** construir plugins independientes importando **únicamente** `@portaless/plugin-sdk` (ver [`docs/plugin-author-guide.md`](./docs/plugin-author-guide.md)).
 
-## Areas where help is most needed today
+## Qué Pull Requests se rechazan (y por qué)
 
-- **Report specification ambiguity** — if you implement Protocol APW (or LTP) and the text forced you to guess, open a [Specification ambiguity](./.github/ISSUE_TEMPLATE/spec_ambiguity.md) issue citing the section and the vectors. [`docs/VISION.md`](./docs/VISION.md) asks implementers to "say where the specification was ambiguous, because that is how a specification improves"; this channel is for exactly that, and it claims nothing more.
-- **Be a reviewer** — the two highest-damage surfaces (how a person proves who they are, and how third-party code is contained) need a second pair of eyes; [`docs/security-review-guide.md`](./docs/security-review-guide.md) maps where they live and how to break them, and needs no commit rights. A second maintainer with real merge authority is the project's biggest structural gap ([`SECURITY.md`](./SECURITY.md)).
-- Completing real integration of the edge sandboxing adapters (`packages/plugin-sandbox/src/adapters/deno-deploy.ts` and `cloudflare-workers-for-platforms.ts`) against real test accounts — today they are only verified with mocked `fetch`. The self-hosted `isolated-vm` adapter has run real code since v0.0.6.
-- Testing `npm run setup` locally against a real SQLite file before trusting the install flow documented in `scripts/SETUP.md`.
-- MCP server per-invocation agent identity (today it is per-process — see the known limitation in `AGENTS.md`).
-- AT Protocol identity (`packages/identity-atproto/` is still an empty stub — the only such package left).
-- Documentation: English is now canonical; `*_es.md` archives stay frozen. If you touch a module, update the English docs first.
+- **Romper la regla de módulos opcionales:** activar o desactivar `ENABLE_COMMERCE` o `ENABLE_TRUST_LAYER` nunca puede romper el sitio base.
+- **Importar internos del core desde un plugin o meter dependencias pesadas en `src/`:** el sitio estático de satélites debe mantenerse ligero y compatible con CSP A-07.
+- **Ocultar limitaciones o declarar implementado algo con `TODO` pendiente:** Portaless documenta con honestidad lo que devuelve `501` o sigue pendiente.
+- **Commits sin DCO (`git commit -s`)** o cambios directos sobre archivos protegidos (`SPEC-PIN.json`, archivos congelados en `docs/archive/` o `docs/es/`).
+
+## Ejemplo concreto de un buen primer PR
+
+1. Abres un issue corto o eliges una mejora puntual (por ejemplo: *"Añadir ejemplo de salida esperada en un paso de `docs/first-steps.md`"* o *"Añadir test unitario para un mensaje de error de configuración"*).
+2. Creas una rama desde `main`: `git checkout -b fix/mensaje-claro origin/main`.
+3. Haces el cambio mínimo y corres las verificaciones locales (`npm run check:boundaries`, `npm run verify:claims`, `npm test`).
+4. Haces commit firmado con DCO: `git commit -s -m "docs: agrega salida esperada en Misión 1"`.
+5. Abres el Pull Request explicando **qué problema resuelve**, **cómo lo probaste** y **qué límites tiene**.
+
+## Reglas técnicas generales
+
+1. Abre un Issue antes de un PR grande para alinear el enfoque.
+2. Todo módulo nuevo debe ser opcional por defecto.
+3. Todo `TODO` resuelto debe incluir su test en `tests/unit/` o `tests/e2e/`.
+4. Los plugins deben declarar sus capacidades en el manifiesto y nunca añadir acceso implícito a red, almacenamiento o datos de usuario.
+5. Revisa las fronteras de licencia (Core AGPL-3.0, especificación CC BY 4.0, `@verared/*` Apache-2.0, Plugin SDK MIT) en [`docs/architecture/licensing-boundaries.md`](./docs/architecture/licensing-boundaries.md) y la sección de abajo antes de enviar código nuevo.
 
 ## Licensing, the Plugin SDK, and the DCO
 

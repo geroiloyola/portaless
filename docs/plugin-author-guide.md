@@ -1,5 +1,7 @@
 # Portaless plugin author guide
 
+> **Misión rápida (Portaless-Linsall — 1 tarde):** crea tu primer plugin aislado importando **únicamente** `@portaless/plugin-sdk` (licencia MIT), valida su manifiesto con `validateManifest`, y pruébalo con las 7 capacidades activas. Al terminar verás `{ valid: true, errors: [] }` en tu terminal y sabrás empaquetar un plugin sin tocar ningún archivo interno del núcleo.
+
 For a developer who wants to write a **plugin** for a Portaless site — a closed
 module that runs inside the sandbox and can only touch what an administrator
 grants it, one capability at a time. This guide is honest about what is real
@@ -8,6 +10,7 @@ today and what is not; where it and the code disagree, the code governs.
 - The public, MIT-licensed contract you import: [`@portaless/plugin-sdk`](https://github.com/geroiloyola/portaless-plugin-sdk#readme).
 - The sandbox internals (how the isolate works): [`PLUGIN_SANDBOXING.md`](../packages/plugin-sandbox/docs/PLUGIN_SANDBOXING.md).
 - The permission model: [`PERMISSIONS_CENTER.md`](../packages/permissions/docs/PERMISSIONS_CENTER.md).
+- Back to the linear path: [`Misión 5 — Extenderlo`](./mission-5-extend.md).
 
 ## 1. What a plugin is
 

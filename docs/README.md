@@ -18,14 +18,26 @@ Each document and each piece of code has one owner. Anything else is a short poi
 
 Historical planning lives in [`archive/`](./archive/README.md); Spanish archives of the root documents live in [`es/`](./es/). Status is tracked only in [`../ROADMAP.md`](../ROADMAP.md).
 
-## Start here
+## Empieza aquí — Portaless-Linsall (5 misiones, sin jerga técnica)
+
+Si es tu primera vez con Portaless, sigue las 5 misiones en orden lineal (ver [`START_HERE.md`](./START_HERE.md) y el [Glosario en lenguaje humano](./glossary.md#glosario-en-lenguaje-humano-portaless-linsall)):
+
+1. [**Misión 1 — Tener tu sitio en tu computadora**](./first-steps.md) (~10 min, Docker + navegador)
+2. [**Misión 2 — Verlo en internet gratis**](./DEPLOY_GITHUB_PAGES.md) (~10 min, GitHub Pages)
+3. [**Misión 3 — Editarlo conversando**](./mission-3-ai-editor.md) (~10 min, agente IA + MCP)
+4. [**Misión 4 — Hacerlo tuyo**](./mission-4-make-it-yours.md) (~15 min, editor visual + perfil `starter`)
+5. [**Misión 5 — Extenderlo (opcional)**](./mission-5-extend.md) (1 tarde, tu primer plugin o servidor propio)
+
+---
+
+## Start here (Technical & Architecture Index)
 
 | Document | Language | What it is |
 |---|---|---|
-| [`START_HERE.md`](./START_HERE.md) | English | **The shortest path**: three free accounts (GitHub + an AI with MCP + Cloudflare) from zero to a verifiable site you edit with an agent |
-| [`ecosystem-architecture.md`](./ecosystem-architecture.md) | English | **Canonical v1.0.0 ecosystem guide**: Static Core (\$0) vs Node Mode, Core vs Satellites, VERAPQC (Ed25519+ML-DSA-65, SLH-DSA+GUS+Witnessing, `vera-trust`), technical glossary, and declared boundaries |
+| [`START_HERE.md`](./START_HERE.md) | Español | **Puerta 1 (Portaless-Linsall)**: las 5 misiones lineales para empezar sin conocimientos técnicos |
+| [`ecosystem-architecture.md`](./ecosystem-architecture.md) | English | **Canonical v1.0.x ecosystem guide**: Static Core (\$0) vs Node Mode, Core vs Satellites, VERAPQC (Ed25519+ML-DSA-65, SLH-DSA+GUS+Witnessing, `vera-trust`), technical glossary, and declared boundaries |
 | [`apw-conformance.md`](./apw-conformance.md) · [`c2pa-interoperability.md`](./c2pa-interoperability.md) · [`redirects-manager.md`](./redirects-manager.md) | English | Executable APW/APWC conformance suite (71/71 vectors + 26 cross-language JSON vectors), unsigned C2PA 2.x/JUMBF export bridge, and declarative redirect manager |
-| [`../README.md`](../README.md) | English | Project overview, features, install |
+| [`../README.md`](../README.md) | Español / English | Project overview, 5-mission Linsall path, and advanced reference |
 | [`glossary.md`](./glossary.md) | English | Shared vocabulary: APW, LTP, SVRI, HSVR, T1–T5, Veracier, Cloudum and the evidence-first terms |
 | [`../ROADMAP.md`](../ROADMAP.md) | English (concise) | Source of truth for current status. Spanish long-form archive: [`es/ROADMAP_es.md`](es/ROADMAP_es.md) |
 | [`../AGENTS.md`](../AGENTS.md) | English | Entry point & conventions for AI agents working on this repo. Spanish archive: [`es/AGENT_es.md`](es/AGENT_es.md) |
