@@ -1,4 +1,5 @@
 import type { HeaderPrimaryAction } from "./atomic-responsive-icons";
+import { normalizePublicLocales, type PublicLocaleEntry } from "./public-locales";
 
 export interface HeaderNavLink {
   label: string;
@@ -23,6 +24,7 @@ export interface HeaderConfig {
   ecosystemTheme: string;
   navLinks: HeaderNavLink[];
   navLinksEn: HeaderNavLink[];
+  publicLocales: PublicLocaleEntry[];
 }
 
 export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
@@ -36,6 +38,7 @@ export const DEFAULT_HEADER_CONFIG: HeaderConfig = {
   ecosystemTheme: "",
   navLinks: [],
   navLinksEn: [],
+  publicLocales: [],
 };
 
 export const MAX_HEADER_NAV_LINKS = 10;
@@ -141,5 +144,6 @@ export function normalizeHeaderConfig(input: unknown): HeaderConfig {
     ecosystemTheme: cleanThemeSlug(raw.ecosystemTheme),
     navLinks: normalizeNavLinks(raw.navLinks),
     navLinksEn: normalizeNavLinks(raw.navLinksEn),
+    publicLocales: normalizePublicLocales(raw.publicLocales),
   };
 }

@@ -128,7 +128,13 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
         window.location.href = "/admin/login?error=1";
         return;
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const { parseAdminErrorResponse, renderAdminErrorAlert } = await import("../../../lib/admin/error-format");
+        loading.style.display = "none";
+        renderAdminErrorAlert(error, await parseAdminErrorResponse(res));
+        error.style.display = "";
+        return;
+      }
       const status = (await res.json()) as GatekeeperStatus;
       loading.style.display = "none";
       const modeEl = document.getElementById("sec-gk-mode")!;
@@ -150,8 +156,9 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
         warn.style.display = "";
       }
     } catch (err) {
+      const { extractAdminError, renderAdminErrorAlert } = await import("../../../lib/admin/error-format");
       loading.style.display = "none";
-      error.textContent = `No se pudo cargar el estado de Gatekeeper: ${(err as Error).message}`;
+      renderAdminErrorAlert(error, extractAdminError(err));
       error.style.display = "";
     }
   }
@@ -166,7 +173,12 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
         window.location.href = "/admin/login?error=1";
         return;
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const { parseAdminErrorResponse, renderAdminErrorAlert } = await import("../../../lib/admin/error-format");
+        renderAdminErrorAlert(error, await parseAdminErrorResponse(res));
+        error.style.display = "";
+        return;
+      }
       const { events } = (await res.json()) as { events: PasswordEvent[] };
       if (!events.length) {
         empty.style.display = "";
@@ -187,7 +199,8 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
       }
       table.style.display = "";
     } catch (err) {
-      error.textContent = `No se pudo cargar el historial: ${(err as Error).message}`;
+      const { extractAdminError, renderAdminErrorAlert } = await import("../../../lib/admin/error-format");
+      renderAdminErrorAlert(error, extractAdminError(err));
       error.style.display = "";
     }
   }

@@ -1,68 +1,73 @@
 ---
-// UI de administracion para la allowlist de agentes autorizados a
-// reportar sobre la fuente "agent" de SiteTrustScore. Requiere sesion
-// valida -- protegido por functions/admin/_middleware.js.
-//
-// Antes de esta pagina, la UNICA forma de dar de alta un agente era
-// scripts/onboard-agent.mjs (CLI, self-hosted only, sin cobertura D1) --
-// ver ROADMAP.md. Los datos vienen de functions/admin/api/
-// authorized-agents.js (GET/POST/PATCH), que a su vez usa
-// createAuthorizedAgentsStore(env) (D1/SQLite reales).
-//
-// Mismo patron que src/pages/admin/permissions.astro: fetch client-side
-// desde el <script>, estados de carga/error como <div> conmutados por
-// display, redirect a /admin/login?error=1 en 401.
+// Admin UI for the allowlist of authorized AI agents permitted to submit
+// SiteTrustScore "agent" reports. Protected by functions/admin/_middleware.js.
+import "../../styles/admin/components.css";
+import "../../styles/admin/authorized-agents.css";
 import BaseLayout from "../../layouts/BaseLayout.astro";
 ---
-<BaseLayout title="Agentes autorizados — Portaless Admin">
-  <div class="aa-page-header">
-    <h1 class="aa-page-title">Agentes autorizados (SiteTrustScore)</h1>
-    <p class="aa-page-subtitle">
-      Allowlist de agentes de IA con permiso para reportar verificaciones
-      sobre la fuente "agent" del Site Trust Score. Identidad verificada
-      (Web Bot Auth) no es lo mismo que autorizacion -- un agente puede
-      probar quien es sin tener permiso para reportar aqui.
-    </p>
-  </div>
+<BaseLayout title="Authorized Agents — Portaless Admin">
+  <div class="aa-page">
+    <div class="aa-page-header">
+      <h1 class="aa-page-title" data-i18n="agents.title">Authorized Agents</h1>
+      <p class="aa-page-subtitle" data-i18n="agents.subtitle">
+        Manage AI agents allowed to report verification checks for your site.
+        Proving identity (Web Bot Auth) is separate from authorization — an agent
+        can only report here after you approve it below.
+      </p>
+    </div>
 
-  <div id="aa-loading" class="aa-loading">Cargando agentes autorizados…</div>
-  <div id="aa-load-error" class="aa-load-error" style="display:none;"></div>
+    <div id="aa-loading" class="aa-loading" role="status" data-i18n="agents.loading">Loading authorized agents…</div>
+    <div id="aa-load-error" hidden></div>
 
-  <div id="aa-root" style="display:none;">
-    <form id="aa-grant-form" class="aa-form">
-      <h2 class="aa-form-title">Dar de alta un agente</h2>
-      <label class="aa-field">
-        <span>Agent Key ID</span>
-        <input type="text" id="aa-input-key" placeholder="agent.example.com" required autocomplete="off" />
-      </label>
-      <label class="aa-field">
-        <span>Signature Agent URL</span>
-        <input type="url" id="aa-input-url" placeholder="https://agent.example.com/.well-known/http-message-signatures-directory" required autocomplete="off" />
-      </label>
-      <label class="aa-field">
-        <span>Nombre visible</span>
-        <input type="text" id="aa-input-name" placeholder="Nombre del agente o proveedor" required autocomplete="off" />
-      </label>
-      <button type="submit" class="aa-submit">Autorizar agente</button>
-      <p id="aa-form-error" class="aa-form-error" style="display:none;"></p>
-    </form>
+    <div id="aa-root" hidden>
+      <form id="aa-grant-form" class="aa-form">
+        <h2 class="aa-form-title" data-i18n="agents.formTitle">Authorize an agent</h2>
+        <label class="aa-field">
+          <span data-i18n="agents.keyId">Agent Key ID</span>
+          <input type="text" id="aa-input-key" placeholder="agent.example.com" required autocomplete="off" />
+        </label>
+        <label class="aa-field">
+          <span data-i18n="agents.signatureUrl">Signature Agent URL</span>
+          <input type="url" id="aa-input-url" placeholder="https://agent.example.com/.well-known/http-message-signatures-directory" required autocomplete="off" />
+        </label>
+        <label class="aa-field">
+          <span data-i18n="agents.displayName">Display name</span>
+          <input type="text" id="aa-input-name" placeholder="Agent or provider name" required autocomplete="off" />
+        </label>
+        <button type="submit" id="aa-submit-btn" class="aa-submit" data-i18n="agents.submit">Authorize agent</button>
+        <div id="aa-form-error" hidden></div>
+      </form>
 
-    <table class="aa-table">
-      <thead>
-        <tr>
-          <th>Agent Key ID</th>
-          <th>Nombre</th>
-          <th>Estado</th>
-          <th>Autorizado</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody id="aa-table-body"></tbody>
-    </table>
+      <div class="aa-table-wrap">
+        <table class="aa-table">
+          <thead>
+            <tr>
+              <th>Agent Key ID</th>
+              <th>Name</th>
+              <th>Status</th>
+              <th>Authorized</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="aa-table-body"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </BaseLayout>
 
 <script>
+  import { initAdminUiLang } from "../../lib/admin/i18n";
+  import {
+    clearAdminErrorAlert,
+    extractAdminError,
+    parseAdminErrorResponse,
+    renderAdminErrorAlert,
+    type AdminErrorView,
+  } from "../../lib/admin/error-format";
+
+  initAdminUiLang();
+
   interface AuthorizedAgent {
     agentKeyId: string;
     signatureAgentUrl: string;
@@ -73,88 +78,93 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     keyAlgorithm: string;
   }
 
-  const loadingEl = document.getElementById("aa-loading")!;
-  const errorEl = document.getElementById("aa-load-error")!;
-  const rootEl = document.getElementById("aa-root")!;
-  const tableBody = document.getElementById("aa-table-body")!;
+  const loadingEl = document.getElementById("aa-loading") as HTMLElement;
+  const errorEl = document.getElementById("aa-load-error") as HTMLElement;
+  const rootEl = document.getElementById("aa-root") as HTMLElement;
+  const tableBody = document.getElementById("aa-table-body") as HTMLTableSectionElement;
   const form = document.getElementById("aa-grant-form") as HTMLFormElement;
-  const formError = document.getElementById("aa-form-error")!;
+  const submitBtn = document.getElementById("aa-submit-btn") as HTMLButtonElement;
+  const formError = document.getElementById("aa-form-error") as HTMLElement;
 
-  async function parseErrorMessage(res: Response): Promise<string> {
-    let message = `HTTP ${res.status}`;
-    try {
-      const body = await res.json();
-      if (body?.message) message = body.message;
-      else if (body?.error) message = body.error;
-    } catch {
-      // Respuesta sin body JSON -- se usa el mensaje generico de arriba.
-    }
-    return message;
+  function makeCell(text: string): HTMLTableCellElement {
+    const td = document.createElement("td");
+    td.textContent = text;
+    return td;
   }
 
   function renderTable(agents: AuthorizedAgent[]): void {
-    tableBody.innerHTML = "";
-
     if (agents.length === 0) {
       const row = document.createElement("tr");
-      row.innerHTML = `<td colspan="5" class="aa-empty-row">Sin agentes autorizados todavia.</td>`;
-      tableBody.appendChild(row);
+      const emptyCell = document.createElement("td");
+      emptyCell.colSpan = 5;
+      emptyCell.className = "aa-empty-row";
+      emptyCell.textContent = "No authorized agents yet.";
+      row.appendChild(emptyCell);
+      tableBody.replaceChildren(row);
       return;
     }
 
+    const rows: HTMLTableRowElement[] = [];
     for (const agent of agents) {
       const row = document.createElement("tr");
-      const statusLabel = agent.active ? "Activo" : "Revocado";
-      const statusClass = agent.active ? "aa-status-active" : "aa-status-revoked";
-      const authorizedDate = new Date(agent.authorizedAt).toLocaleString();
+      const statusCell = document.createElement("td");
+      const statusBadge = document.createElement("span");
+      statusBadge.className = agent.active ? "aa-status-active" : "aa-status-revoked";
+      statusBadge.textContent = agent.active ? "Active" : "Revoked";
+      statusCell.appendChild(statusBadge);
 
-      row.innerHTML = `
-        <td>${escapeHtml(agent.agentKeyId)}</td>
-        <td>${escapeHtml(agent.displayName)}</td>
-        <td><span class="${statusClass}">${statusLabel}</span></td>
-        <td>${escapeHtml(authorizedDate)}</td>
-        <td></td>
-      `;
-
+      const actionCell = document.createElement("td");
       if (agent.active) {
         const revokeBtn = document.createElement("button");
-        revokeBtn.textContent = "Revocar";
+        revokeBtn.type = "button";
+        revokeBtn.textContent = "Revoke";
         revokeBtn.className = "aa-revoke-btn";
-        revokeBtn.addEventListener("click", () => revokeAgent(agent.agentKeyId));
-        row.lastElementChild!.appendChild(revokeBtn);
+        revokeBtn.addEventListener("click", () => {
+          void revokeAgent(agent.agentKeyId);
+        });
+        actionCell.appendChild(revokeBtn);
       }
 
-      tableBody.appendChild(row);
+      row.append(
+        makeCell(agent.agentKeyId),
+        makeCell(agent.displayName),
+        statusCell,
+        makeCell(new Date(agent.authorizedAt).toLocaleString()),
+        actionCell
+      );
+      rows.push(row);
     }
+
+    tableBody.replaceChildren(...rows);
   }
 
-  function escapeHtml(value: string): string {
-    const div = document.createElement("div");
-    div.textContent = value;
-    return div.innerHTML;
-  }
+  async function loadAgents(): Promise<AdminErrorView | null> {
+    try {
+      const res = await fetch("/admin/api/authorized-agents");
 
-  async function loadAgents(): Promise<void> {
-    const res = await fetch("/admin/api/authorized-agents");
+      if (res.status === 401) {
+        window.location.href = "/admin/login?error=1";
+        return null;
+      }
 
-    if (res.status === 401) {
-      window.location.href = "/admin/login?error=1";
-      return;
+      if (!res.ok) {
+        return await parseAdminErrorResponse(res);
+      }
+
+      const data = (await res.json()) as { agents?: AuthorizedAgent[] };
+      renderTable(data.agents ?? []);
+      return null;
+    } catch (err) {
+      return extractAdminError(err);
     }
-
-    if (!res.ok) {
-      throw new Error(await parseErrorMessage(res));
-    }
-
-    const data = await res.json();
-    renderTable(data.agents ?? []);
   }
 
   async function revokeAgent(agentKeyId: string): Promise<void> {
-    if (!confirm(`¿Revocar el agente "${agentKeyId}"? Esto no borra su historial, solo desactiva su autorizacion.`)) {
+    if (!confirm(`Revoke agent "${agentKeyId}"? Its history stays intact, but it can no longer submit new reports.`)) {
       return;
     }
 
+    clearAdminErrorAlert(formError);
     try {
       const res = await fetch("/admin/api/authorized-agents", {
         method: "PATCH",
@@ -167,18 +177,20 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
         return;
       }
       if (!res.ok) {
-        throw new Error(await parseErrorMessage(res));
+        renderAdminErrorAlert(formError, await parseAdminErrorResponse(res));
+        return;
       }
 
-      await loadAgents();
+      const reloadErr = await loadAgents();
+      if (reloadErr) renderAdminErrorAlert(formError, reloadErr);
     } catch (err) {
-      alert(`Error al revocar: ${(err as Error).message}`);
+      renderAdminErrorAlert(formError, extractAdminError(err));
     }
   }
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    formError.style.display = "none";
+    clearAdminErrorAlert(formError);
 
     const agentKeyId = (document.getElementById("aa-input-key") as HTMLInputElement).value.trim();
     const signatureAgentUrl = (document.getElementById("aa-input-url") as HTMLInputElement).value.trim();
@@ -186,6 +198,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
     if (!agentKeyId || !signatureAgentUrl || !displayName) return;
 
+    submitBtn.disabled = true;
     try {
       const res = await fetch("/admin/api/authorized-agents", {
         method: "POST",
@@ -198,88 +211,29 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
         return;
       }
       if (!res.ok) {
-        throw new Error(await parseErrorMessage(res));
+        renderAdminErrorAlert(formError, await parseAdminErrorResponse(res));
+        return;
       }
 
       form.reset();
-      await loadAgents();
+      const reloadErr = await loadAgents();
+      if (reloadErr) renderAdminErrorAlert(formError, reloadErr);
     } catch (err) {
-      formError.style.display = "";
-      formError.textContent = (err as Error).message;
+      renderAdminErrorAlert(formError, extractAdminError(err));
+    } finally {
+      submitBtn.disabled = false;
     }
   });
 
   async function init(): Promise<void> {
-    try {
-      await loadAgents();
-      loadingEl.style.display = "none";
-      rootEl.style.display = "";
-    } catch (err) {
-      loadingEl.style.display = "none";
-      errorEl.style.display = "";
-      errorEl.textContent = `Error al cargar agentes autorizados: ${(err as Error).message}`;
+    const err = await loadAgents();
+    loadingEl.hidden = true;
+    if (err) {
+      renderAdminErrorAlert(errorEl, err);
+      return;
     }
+    rootEl.hidden = false;
   }
 
-  init();
+  void init();
 </script>
-
-<style>
-  .aa-page-header { margin-bottom: 28px; }
-  .aa-page-title { margin: 0 0 6px; font-size: 1.4rem; }
-  .aa-page-subtitle { margin: 0; color: var(--portaless-muted); font-size: 0.9rem; max-width: 640px; line-height: 1.5; }
-
-  .aa-loading, .aa-load-error { font-size: 0.9rem; color: var(--portaless-muted); }
-  .aa-load-error { color: var(--danger-fg); }
-
-  .aa-form {
-    max-width: 480px;
-    margin-bottom: 32px;
-    padding: 20px;
-    border: 1px solid var(--portaless-border);
-    border-radius: 12px;
-    background: var(--panel-bg);
-  }
-  .aa-form-title { margin: 0 0 16px; font-size: 1rem; }
-  .aa-field { display: block; margin-bottom: 14px; }
-  .aa-field span { display: block; font-size: 0.8rem; color: var(--portaless-muted); margin-bottom: 5px; }
-  .aa-field input {
-    width: 100%;
-    background: var(--bg);
-    border: 1px solid var(--portaless-border);
-    border-radius: var(--radius-input, 6px);
-    color: var(--portaless-fg);
-    padding: 8px 10px;
-    font-size: 0.85rem;
-  }
-  .aa-submit {
-    border: 1px solid var(--accent-text);
-    background: var(--portaless-accent);
-    color: #261C15;
-    border-radius: var(--radius-button, 8px);
-    padding: 8px 18px;
-    font-size: 0.85rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .aa-form-error { color: var(--danger-fg); font-size: 0.8rem; margin-top: 10px; }
-
-  .aa-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-  .aa-table th, .aa-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--portaless-border); }
-  .aa-table th { color: var(--portaless-muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
-  .aa-empty-row { text-align: center; color: var(--portaless-muted); padding: 24px; }
-
-  .aa-status-active { color: var(--success-fg); }
-  .aa-status-revoked { color: var(--portaless-muted); }
-
-  .aa-revoke-btn {
-    border: 1px solid var(--danger-fg);
-    background: transparent;
-    color: var(--danger-fg);
-    border-radius: var(--radius-button, 8px);
-    padding: 4px 12px;
-    font-size: 0.78rem;
-    cursor: pointer;
-  }
-  .aa-revoke-btn:hover { background: var(--danger-fg); color: var(--bg); }
-</style>

@@ -1,0 +1,116 @@
+/* Strict CSP A-07 external stylesheet for /admin/login */
+
+.ad-login-card {
+  max-width: 380px;
+  margin: 64px auto;
+  padding: 24px;
+  border: 1px solid var(--portaless-border, #d8d3c8);
+  border-radius: 12px;
+  background: var(--panel-bg, #ffffff);
+  box-sizing: border-box;
+}
+
+.ad-login-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.ad-login-title {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.ad-login-lang {
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--portaless-border, #d8d3c8);
+  background: var(--bg, #ffffff);
+  color: var(--text, #1c1917);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ad-login-lang:focus-visible {
+  outline: 2px solid var(--accent, #5a6b24);
+  outline-offset: 2px;
+}
+
+.ad-login-subtitle {
+  margin: 0 0 24px;
+  color: var(--portaless-muted, #5c5649);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.ad-login-error {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--danger-fg, #b42318);
+  background: var(--danger-bg, #fef3f2);
+  color: var(--danger-fg, #b42318);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.ad-login-field {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.ad-login-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--portaless-muted, #5c5649);
+}
+
+.ad-login-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--portaless-border, #d8d3c8);
+  background: var(--bg, #ffffff);
+  color: var(--text, #1c1917);
+  font-size: 1rem;
+  box-sizing: border-box;
+}
+
+.ad-login-input:focus-visible {
+  outline: 2px solid var(--accent, #5a6b24);
+  outline-offset: 2px;
+}
+
+.ad-login-submit {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: var(--radius-button, 8px);
+  border: none;
+  background: var(--accent, #5a6b24);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ad-login-submit:focus-visible {
+  outline: 2px solid var(--accent, #5a6b24);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .ad-login-card {
+    margin: 24px 12px;
+    padding: 20px 16px;
+  }
+}

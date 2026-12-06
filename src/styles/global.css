@@ -993,3 +993,46 @@ header.site-header .site-nav-pinned {
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+/* Configurable public language switcher (renders only when >= 2 locales are configured) */
+.public-locale-switcher {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--border, #d8d3c8);
+  border-radius: 999px;
+  background: var(--surface, transparent);
+}
+
+.public-locale-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--muted, inherit);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.public-locale-link:hover,
+.public-locale-link--active {
+  color: var(--fg, inherit);
+  background: color-mix(in srgb, var(--accent, #5a6b24) 16%, transparent);
+}
+
+.public-locale-link:focus-visible {
+  outline: 2px solid var(--accent, #5a6b24);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .public-locale-link {
+    min-height: 44px;
+  }
+}
+

@@ -142,7 +142,7 @@ const { effectivePageTheme: pageTheme, effectivePageThemeModes: pageThemeModes }
   </head>
   <body>
     {chrome !== "admin" && (
-      <Header context={headerContext} locale={isLocale(lang) ? lang : SITE_LANG} alternatePath={alternatePath} languageAlternate={languageAlternate} />
+      <Header context={headerContext} locale={isLocale(lang) ? lang : SITE_LANG} alternatePath={alternatePath} languageAlternate={languageAlternate} alternates={alternates} />
     )}
     <main class="container">
       <slot />

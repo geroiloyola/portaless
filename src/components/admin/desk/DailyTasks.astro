@@ -1,0 +1,91 @@
+---
+import AdminIcon from "../icons/AdminIcon.astro";
+
+interface Props {
+  base: string;
+}
+
+const { base } = Astro.props;
+const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+const siteHref = base || "/";
+---
+<section class="ad-daily-section" aria-labelledby="ad-daily-heading" data-desk-daily-tasks>
+  <h2 id="ad-daily-heading" class="ad-daily-heading" data-i18n="daily.heading">Daily tasks</h2>
+  <div class="ad-daily-grid">
+    <a class="ad-daily-card" href={`${cleanBase}/admin/publications`} data-daily-task="write-post">
+      <span class="ad-daily-card__icon" aria-hidden="true">
+        <AdminIcon name="publications" size={22} />
+      </span>
+      <span class="ad-daily-card__body">
+        <span class="ad-daily-card__title" data-i18n="daily.writePost">Write a post</span>
+        <span class="ad-daily-card__desc" data-i18n="daily.writePostDesc">Draft or publish articles and updates.</span>
+      </span>
+    </a>
+
+    <a class="ad-daily-card" href={`${cleanBase}/admin/pages`} data-daily-task="edit-pages">
+      <span class="ad-daily-card__icon" aria-hidden="true">
+        <AdminIcon name="pages" size={22} />
+      </span>
+      <span class="ad-daily-card__body">
+        <span class="ad-daily-card__title" data-i18n="daily.editPages">Edit pages</span>
+        <span class="ad-daily-card__desc" data-i18n="daily.editPagesDesc">Update your home page and site sections.</span>
+      </span>
+    </a>
+
+    <a class="ad-daily-card" href={`${cleanBase}/admin/appearance`} data-daily-task="customize-look">
+      <span class="ad-daily-card__icon" aria-hidden="true">
+        <AdminIcon name="appearance" size={22} />
+      </span>
+      <span class="ad-daily-card__body">
+        <span class="ad-daily-card__title" data-i18n="daily.customizeLook">Customize look &amp; menu</span>
+        <span class="ad-daily-card__desc" data-i18n="daily.customizeLookDesc">Change colors, theme, and top navigation.</span>
+      </span>
+    </a>
+
+    <a
+      class="ad-daily-card"
+      href={siteHref}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-daily-task="view-site"
+    >
+      <span class="ad-daily-card__icon" aria-hidden="true">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="22"
+          height="22"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+          class="ad-icon"
+        >
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </svg>
+      </span>
+      <span class="ad-daily-card__body">
+        <span class="ad-daily-card__title" data-i18n="daily.viewSite">View my site</span>
+        <span class="ad-daily-card__desc" data-i18n="daily.viewSiteDesc">Open your live website in a new tab.</span>
+      </span>
+    </a>
+  </div>
+
+  <details class="ad-advanced-settings" id="ad-advanced-settings">
+    <summary class="ad-advanced-settings__summary" data-i18n="daily.advancedSummary">Advanced &amp; site settings</summary>
+    <div class="ad-advanced-settings__grid">
+      <a class="ad-advanced-link" href={`${cleanBase}/admin/plugins`} data-i18n="daily.plugins">Plugins</a>
+      <a class="ad-advanced-link" href={`${cleanBase}/admin/agent-policy`} data-i18n="daily.agentPolicy">Agent Policy</a>
+      <a class="ad-advanced-link" href={`${cleanBase}/admin/authorized-agents`} data-i18n="daily.authorizedAgents">Authorized Agents</a>
+      <a class="ad-advanced-link" href={`${cleanBase}/admin/updates`} data-i18n="daily.updates">Updates</a>
+      <a class="ad-advanced-link" href={`${cleanBase}/admin/permissions`} data-i18n="daily.permissionsApiKeys">Permissions &amp; API Keys</a>
+      <a class="ad-advanced-link" href={`${cleanBase}/admin/federation`} data-i18n="daily.federationWebhooks">Federation &amp; Webhooks</a>
+      <a class="ad-advanced-link" href={`${cleanBase}/admin/security`} data-i18n="daily.security2fa">Security / 2FA</a>
+      <a class="ad-advanced-link" href={`${cleanBase}/admin/trust-svri`} data-i18n="daily.trustDid">Trust / DID</a>
+    </div>
+  </details>
+</section>

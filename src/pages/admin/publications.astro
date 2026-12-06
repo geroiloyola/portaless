@@ -130,117 +130,121 @@ const base = import.meta.env.BASE_URL;
 
     <section class="pub-editor-pane" aria-label="Editor de publicación">
       <form id="pub-form" class="pub-form">
-        <div class="pub-row-2">
-          <label class="pub-field">
-            <span>Título</span>
-            <input type="text" id="pub-title" maxlength="160" required placeholder="Título del artículo" />
-          </label>
-          <label class="pub-field">
-            <span>Slug</span>
-            <input type="text" id="pub-slug" maxlength="96" required placeholder="mi-articulo" pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$" />
-          </label>
-        </div>
+        <label class="pub-field">
+          <span data-i18n="pub.title">Title</span>
+          <input type="text" id="pub-title" maxlength="160" required placeholder="Article title" data-i18n-placeholder="pub.titlePlaceholder" />
+        </label>
 
         <label class="pub-field">
-          <span>Resumen (description)</span>
-          <input type="text" id="pub-description" maxlength="320" placeholder="Breve descripción para listados y SEO" />
+          <span data-i18n="pub.summary">Summary</span>
+          <input type="text" id="pub-description" maxlength="320" placeholder="Short summary for listings and search previews" data-i18n-placeholder="pub.summaryPlaceholder" />
         </label>
 
         <div class="pub-row-3">
           <label class="pub-field">
-            <span>Flairs / Temas (separados por comas)</span>
-            <input type="text" id="pub-flairs" placeholder="guia, apw, arquitectura" />
+            <span data-i18n="pub.topics">Topics / tags (comma-separated)</span>
+            <input type="text" id="pub-flairs" placeholder="guide, news, notes" data-i18n-placeholder="pub.topicsPlaceholder" />
           </label>
           <label class="pub-field">
-            <span>Estado</span>
+            <span data-i18n="pub.status">Status</span>
             <select id="pub-status">
-              <option value="draft">Borrador</option>
-              <option value="published">Publicada</option>
+              <option value="draft" data-i18n="pub.statusDraft">Draft</option>
+              <option value="published" data-i18n="pub.statusPublished">Published</option>
             </select>
           </label>
           <label class="pub-field">
-            <span>Idioma</span>
+            <span data-i18n="pub.language">Language</span>
             <select id="pub-lang">
-              <option value="es">Español (es)</option>
               <option value="en">English (en)</option>
+              <option value="es">Español (es)</option>
             </select>
           </label>
         </div>
 
-        <div class="pub-schedule-box">
-          <div class="pub-schedule-row">
-            <label class="pub-field pub-schedule-field">
-              <span>Programar publicación (opcional)</span>
-              <input type="datetime-local" id="pub-publish-at" />
-            </label>
-            <button type="button" id="pub-clear-schedule" class="pub-btn pub-btn-secondary">Quitar programación</button>
-            <span id="pub-editor-status-badge" class="pub-badge pub-badge-draft">Borrador</span>
-          </div>
-          <p id="pub-schedule-note" class="pub-muted" role="status" aria-live="polite"></p>
-        </div>
-
-        <details id="pub-repost-details" class="gh-direct-panel">
-          <summary>Repost / Cita / Opinión (opcional)</summary>
-          <div class="pub-grid-2">
+        <details class="admin-advanced-options" id="pub-advanced-options">
+          <summary data-i18n="pub.advancedOptions">Advanced options</summary>
+          <div class="admin-advanced-options__body">
             <label class="pub-field">
-              <span>Tipo de publicación</span>
-              <select id="pub-repost-kind">
-                <option value="">Publicación original (sin repost)</option>
-                <option value="repost">Repost</option>
-                <option value="quote">Cita / Opinión (POV)</option>
-                <option value="reply">Respuesta</option>
-                <option value="reaction">Reacción</option>
-              </select>
+              <span data-i18n="pub.slug">URL path (slug)</span>
+              <input type="text" id="pub-slug" maxlength="96" required placeholder="my-article" pattern="^[a-z0-9]+(?:-[a-z0-9]+)*$" />
             </label>
-          </div>
-          <div id="pub-repost-fields" hidden>
-            <div class="pub-grid-2">
-              <label class="pub-field">
-                <span>URL original (https://...)</span>
-                <input type="url" id="pub-repost-url" placeholder="https://verared.github.io/nota" />
-              </label>
-              <label class="pub-field">
-                <span>Título original (opcional)</span>
-                <input type="text" id="pub-repost-title" maxlength="200" placeholder="Título del artículo citado" />
-              </label>
-              <label class="pub-field">
-                <span>Autor o sitio (opcional)</span>
-                <input type="text" id="pub-repost-author" maxlength="120" placeholder="Verared" />
-              </label>
-              <label class="pub-field">
-                <span>DID original (opcional)</span>
-                <input type="text" id="pub-repost-did" maxlength="200" placeholder="did:apw:..." />
-              </label>
+
+            <div class="pub-schedule-box">
+              <div class="pub-schedule-row">
+                <label class="pub-field pub-schedule-field">
+                  <span data-i18n="pub.schedule">Schedule publication (optional)</span>
+                  <input type="datetime-local" id="pub-publish-at" />
+                </label>
+                <button type="button" id="pub-clear-schedule" class="pub-btn pub-btn-secondary" data-i18n="pub.clearSchedule">Clear schedule</button>
+                <span id="pub-editor-status-badge" class="pub-badge pub-badge-draft" data-i18n="pub.statusDraft">Draft</span>
+              </div>
+              <p id="pub-schedule-note" class="pub-muted" role="status" aria-live="polite"></p>
             </div>
-            <label class="pub-field">
-              <span>Extracto citado (opcional)</span>
-              <input type="text" id="pub-repost-excerpt" maxlength="400" placeholder="Cita breve en texto plano…" />
-            </label>
-            <p id="pub-repost-body-hint" class="pub-muted">
-              El cuerpo Markdown pasa a ser tu punto de vista / comentario (opcional).
-            </p>
+
+            <details id="pub-repost-details" class="gh-direct-panel">
+              <summary data-i18n="pub.repostSummary">Repost / Quote / Reply (optional)</summary>
+              <div class="pub-grid-2">
+                <label class="pub-field">
+                  <span>Publication type</span>
+                  <select id="pub-repost-kind">
+                    <option value="">Original post (no repost)</option>
+                    <option value="repost">Repost</option>
+                    <option value="quote">Quote / Commentary (POV)</option>
+                    <option value="reply">Reply</option>
+                    <option value="reaction">Reaction</option>
+                  </select>
+                </label>
+              </div>
+              <div id="pub-repost-fields" hidden>
+                <div class="pub-grid-2">
+                  <label class="pub-field">
+                    <span>Original URL (https://...)</span>
+                    <input type="url" id="pub-repost-url" placeholder="https://example.org/note" />
+                  </label>
+                  <label class="pub-field">
+                    <span>Original title (optional)</span>
+                    <input type="text" id="pub-repost-title" maxlength="200" placeholder="Title of the quoted article" />
+                  </label>
+                  <label class="pub-field">
+                    <span>Author or site (optional)</span>
+                    <input type="text" id="pub-repost-author" maxlength="120" placeholder="Author name" />
+                  </label>
+                  <label class="pub-field">
+                    <span>Original DID (optional)</span>
+                    <input type="text" id="pub-repost-did" maxlength="200" placeholder="did:apw:..." />
+                  </label>
+                </div>
+                <label class="pub-field">
+                  <span>Quoted excerpt (optional)</span>
+                  <input type="text" id="pub-repost-excerpt" maxlength="400" placeholder="Short plain-text quote…" />
+                </label>
+                <p id="pub-repost-body-hint" class="pub-muted">
+                  The Markdown content becomes your commentary (optional).
+                </p>
+              </div>
+            </details>
+
+            <details class="gh-direct-panel">
+              <summary>Declared provenance &amp; execution metadata</summary>
+              <p class="pub-muted">The DID identifies the key. Runtime URN and timestamp are execution declarations, not identity proofs or AI detection.</p>
+              <label class="pub-field"><span>agentRuntime (optional URN)</span><input id="pub-agent-runtime" maxlength="512" placeholder="urn:apw:agent:provider:harness:model:effort" /></label>
+              <label class="pub-field"><span>generatedAt (optional ISO-8601 UTC)</span><input id="pub-generated-at" placeholder="2026-12-01T12:00:00Z" /></label>
+              <label><input id="pub-provenance-display" type="checkbox" checked /> Show provenance and community review in footer (history remains accessible)</label>
+            </details>
+
+            <details class="gh-direct-panel" id="provenance-node-policy" hidden>
+              <summary>Node provenance policy (Admin only)</summary>
+              <p class="pub-muted">Any opt-out is declared publicly in node claims. Past events are never deleted.</p>
+              <label><input id="provenance-enabled" type="checkbox" checked /> Record new events</label>
+              <label><input id="provenance-display-public" type="checkbox" checked /> Show public badges</label>
+              <button type="button" class="pub-btn" id="provenance-policy-save">Save public policy</button>
+              <p id="provenance-policy-status" role="status"></p>
+            </details>
           </div>
-        </details>
-
-        <details class="gh-direct-panel">
-          <summary>Provenance declarada · metadata de ejecución</summary>
-          <p class="pub-muted">El DID identifica la llave. El runtime URN y la fecha son declaraciones de ejecución, no pruebas de identidad ni detección de IA.</p>
-          <label class="pub-field"><span>agentRuntime (URN opcional)</span><input id="pub-agent-runtime" maxlength="512" placeholder="urn:apw:agent:provider:harness:model:effort" /></label>
-          <label class="pub-field"><span>generatedAt (ISO-8601 UTC opcional)</span><input id="pub-generated-at" placeholder="2026-12-01T12:00:00Z" /></label>
-          <label><input id="pub-provenance-display" type="checkbox" checked /> Mostrar provenance y revisión comunitaria en el footer (el historial permanece accesible)</label>
-        </details>
-
-        <details class="gh-direct-panel" id="provenance-node-policy" hidden>
-          <summary>Política de provenance del nodo (solo Admin)</summary>
-          <p class="pub-muted">Cualquier opt-out se declara públicamente en los claims del nodo. No elimina eventos anteriores.</p>
-          <label><input id="provenance-enabled" type="checkbox" checked /> Registrar nuevos eventos</label>
-          <label><input id="provenance-display-public" type="checkbox" checked /> Mostrar badges públicos</label>
-          <button type="button" class="pub-btn" id="provenance-policy-save">Guardar política pública</button>
-          <p id="provenance-policy-status" role="status"></p>
         </details>
 
         <div class="pub-image-box">
-          <span class="pub-image-box-label">Insertar imagen (PNG, JPEG, WebP · máx. 4 MiB)</span>
+          <span class="pub-image-box-label">Insert image (PNG, JPEG, WebP · max 4 MiB)</span>
           <div class="pub-image-controls">
             <select id="pub-img-origin" aria-label="Origen declarado de la imagen">
               <option value="human">Humana</option>
@@ -1534,6 +1538,9 @@ const base = import.meta.env.BASE_URL;
         commitMsg = ensureProvenanceTrailer(result.message, pubProvState.type);
       }
 
+      const prevPubSaveLabel = pubSavePrimaryBtn.textContent;
+      pubSavePrimaryBtn.disabled = true;
+      pubSavePrimaryBtn.textContent = "Saving to GitHub…";
       pubEditorState.startSaving();
       try {
         const res = await commitTextFile(
@@ -1565,7 +1572,15 @@ const base = import.meta.env.BASE_URL;
           provenance: provPayload,
         });
         await refreshList();
-        setFeedback("ok", `Guardado en GitHub (${res.commitSha.slice(0, 7)}). GitHub Actions recompilará el sitio en unos segundos.`);
+        const { renderGitHubPublishBanner } = await import("../../lib/admin/error-format");
+        const basePath = (document.querySelector("[data-base-path]")?.getAttribute("data-base-path") || "/");
+        const normalizedBase = basePath.endsWith("/") ? basePath : `${basePath}/`;
+        feedbackEl.dataset.kind = "ok";
+        renderGitHubPublishBanner(feedbackEl, {
+          liveUrl: `${normalizedBase}blog/${encodeURIComponent(slug)}`,
+          repo: ghSession.repo,
+          statusClass: "pub-feedback",
+        });
         return true;
       } catch (err) {
         if (err instanceof GitHubConflictError) {
@@ -1627,9 +1642,15 @@ const base = import.meta.env.BASE_URL;
           pubEditorState.markOffline();
           return false;
         }
-        pubEditorState.markError((err as Error).message);
-        setFeedback("error", `Error al guardar en GitHub: ${(err as Error).message}`);
+        const { extractAdminError, renderAdminErrorAlert } = await import("../../lib/admin/error-format");
+        const formatted = extractAdminError(err);
+        pubEditorState.markError(formatted.message);
+        feedbackEl.dataset.kind = "error";
+        renderAdminErrorAlert(feedbackEl, formatted);
         return false;
+      } finally {
+        pubSavePrimaryBtn.disabled = false;
+        if (prevPubSaveLabel !== null) pubSavePrimaryBtn.textContent = prevPubSaveLabel;
       }
     }
 

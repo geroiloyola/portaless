@@ -46,6 +46,17 @@ const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
   </div>
 
   <div class="ad-topbar-right">
+    <select
+      class="ad-lang-select"
+      data-portaless-admin-lang
+      data-i18n-aria="lang.selectLabel"
+      aria-label="Admin language"
+    >
+      <option value="en">English</option>
+      <option value="es">Español</option>
+      <option value="zh">中文</option>
+      <option value="pt">Português</option>
+    </select>
     <a
       class="ad-btn ad-btn--ghost"
       href={base}

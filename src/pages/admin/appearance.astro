@@ -209,6 +209,15 @@ for (const name of SKIN_NAMES) {
           <button type="button" id="hc-add-link" class="ap-reset-btn hc-btn">+ Añadir enlace</button>
         </div>
 
+        <div class="ap-field" id="hc-public-locales-section">
+          <span data-i18n="appearance.publicLocalesTitle">Public site languages</span>
+          <p class="ap-hint" data-i18n="appearance.publicLocalesDesc">
+            Add 2 or more languages to show a language switcher in your public header. Leave empty or with 1 language to keep the header unchanged.
+          </p>
+          <div id="hc-locales-list" class="hc-nav-list"></div>
+          <button type="button" id="hc-add-locale" class="ap-reset-btn hc-btn" data-i18n="appearance.publicLocalesAdd">+ Add language</button>
+        </div>
+
         <div class="ap-actions">
           <button type="submit" id="hc-save-btn" class="ap-save-btn hc-btn">Guardar configuración de header</button>
         </div>
@@ -591,6 +600,51 @@ for (const name of SKIN_NAMES) {
     hcAddLinkBtn.disabled = hcNavList.children.length >= MAX_HEADER_NAV_LINKS;
   }
 
+  const hcLocalesList = document.getElementById("hc-locales-list") as HTMLElement;
+  const hcAddLocaleBtn = document.getElementById("hc-add-locale") as HTMLButtonElement;
+
+  function addLocaleRow(item: { code?: string; label?: string; url?: string } = {}) {
+    if (!hcLocalesList || hcLocalesList.children.length >= 20) return;
+    const row = document.createElement("div");
+    row.className = "hc-nav-row";
+
+    const codeInput = document.createElement("input");
+    codeInput.type = "text";
+    codeInput.placeholder = "en / es / fr / zh / pt";
+    codeInput.maxLength = 24;
+    codeInput.value = item.code ?? "";
+    codeInput.setAttribute("aria-label", "Locale code");
+
+    const labelInput = document.createElement("input");
+    labelInput.type = "text";
+    labelInput.placeholder = "English / Français / 中文";
+    labelInput.maxLength = 40;
+    labelInput.value = item.label ?? "";
+    labelInput.setAttribute("aria-label", "Locale label");
+
+    const urlInput = document.createElement("input");
+    urlInput.type = "text";
+    urlInput.placeholder = "/fr/ or https://...";
+    urlInput.maxLength = 200;
+    urlInput.value = item.url ?? "";
+    urlInput.setAttribute("aria-label", "Locale base URL");
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "hc-nav-remove";
+    removeBtn.textContent = "Remove";
+    removeBtn.addEventListener("click", () => {
+      row.remove();
+      hcAddLocaleBtn.disabled = hcLocalesList.children.length >= 20;
+    });
+
+    row.append(codeInput, labelInput, urlInput, removeBtn);
+    hcLocalesList.appendChild(row);
+    hcAddLocaleBtn.disabled = hcLocalesList.children.length >= 20;
+  }
+
+  hcAddLocaleBtn?.addEventListener("click", () => addLocaleRow());
+
   function fillHeaderForm(cfg: HeaderConfig) {
     hcTitle.value = cfg.siteTitle;
     hcSiteHandle.value = cfg.siteHandle || "";
@@ -603,6 +657,10 @@ for (const name of SKIN_NAMES) {
     loadedNavLinksEn = Array.isArray(cfg.navLinksEn) ? cfg.navLinksEn : [];
     hcNavList.replaceChildren();
     for (const item of cfg.navLinks ?? []) addNavRow(item);
+    if (hcLocalesList) {
+      hcLocalesList.replaceChildren();
+      for (const loc of cfg.publicLocales ?? []) addLocaleRow(loc);
+    }
   }
 
   function collectHeaderForm(): { config?: HeaderConfig; error?: string } {
@@ -621,6 +679,17 @@ for (const name of SKIN_NAMES) {
       }
       rawLinks.push(pinned ? { label, href: safeHref, pinned: true } : { label, href: safeHref });
     }
+    const rawLocales: Array<{ code: string; label: string; url: string }> = [];
+    if (hcLocalesList) {
+      for (const row of Array.from(hcLocalesList.children)) {
+        const inputs = row.querySelectorAll("input");
+        const code = (inputs[0]?.value ?? "").trim();
+        const label = (inputs[1]?.value ?? "").trim();
+        const url = (inputs[2]?.value ?? "").trim();
+        if (!code && !label && !url) continue;
+        rawLocales.push({ code, label, url });
+      }
+    }
     return {
       config: normalizeHeaderConfig({
         siteTitle: hcTitle.value,
@@ -633,6 +702,7 @@ for (const name of SKIN_NAMES) {
         ecosystemTheme: hcEcosystemTheme.value,
         navLinks: rawLinks,
         navLinksEn: loadedNavLinksEn,
+        publicLocales: rawLocales,
       }),
     };
   }
@@ -856,12 +926,40 @@ for (const name of SKIN_NAMES) {
     e.preventDefault();
     const skin = skinSelect.value || "base";
     const tokens = collectSkinTokens();
+    const saveBtn = document.querySelector("#ap-form .ap-save-btn") as HTMLButtonElement | null;
+    const {
+      extractAdminError,
+      parseAdminErrorResponse,
+      renderAdminErrorAlert,
+      renderGitHubPublishBanner,
+    } = await import("../../lib/admin/error-format");
+    const { validateThemeDefinition } = await import("../../lib/theme-contract");
+    const { tAdmin } = await import("../../lib/admin/i18n");
+
+    const themeCheck = validateThemeDefinition({ name: skin, tokens });
+    if (!themeCheck.valid) {
+      renderAdminErrorAlert(msg, {
+        code: "theme_contract_violation",
+        message: tAdmin("appearance.themeValidationError"),
+        hint: themeCheck.errors.join(" "),
+      });
+      return;
+    }
 
     if (skinSaveMode === "github") {
       const session = readGitHubSession();
       if (!session) {
-        showMsg("Conecta primero tu repositorio y PAT para guardar el skin en GitHub.", false);
+        renderAdminErrorAlert(msg, {
+          code: "github_not_connected",
+          message: "Connect your GitHub repository and token before saving.",
+          hint: "Open GitHub Direct Mode above and enter your owner/repo and Fine-Grained PAT.",
+        });
         return;
+      }
+      const prevLabel = saveBtn?.textContent ?? null;
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving to GitHub…";
       }
       try {
         const payload = JSON.stringify({ skin, tokens }, null, 2) + "\n";
@@ -874,9 +972,19 @@ for (const name of SKIN_NAMES) {
         );
         siteSkinSha = result.sha || siteSkinSha;
         applyLiveSkinPreview(skin, tokens);
-        showMsg("Skin y colores guardados en GitHub (src/config/site-skin.json). Se aplicarán al desplegar.", true);
+        renderGitHubPublishBanner(msg, {
+          liveUrl: "/",
+          repo: session.repo,
+          filePath: "src/config/site-skin.json",
+          statusClass: "ap-msg ap-ok",
+        });
       } catch (err) {
-        showMsg(`Error al guardar en GitHub: ${(err as Error).message}`, false);
+        renderAdminErrorAlert(msg, extractAdminError(err));
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          if (prevLabel !== null) saveBtn.textContent = prevLabel;
+        }
       }
       return;
     }
@@ -887,15 +995,14 @@ for (const name of SKIN_NAMES) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ skin, tokens }),
       });
-      const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showMsg(body.message || body.error || `Error HTTP ${res.status}`, false);
+        renderAdminErrorAlert(msg, await parseAdminErrorResponse(res));
         return;
       }
-      showMsg("Guardado. Recargando para aplicar…", true);
+      showMsg("Saved. Reloading to apply…", true);
       setTimeout(() => location.reload(), 400);
     } catch (err) {
-      showMsg(`No se pudo guardar: ${(err as Error).message}`, false);
+      renderAdminErrorAlert(msg, extractAdminError(err));
     }
   });
 

@@ -34,8 +34,11 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
       join(process.cwd(), "src/components/AdminShell.astro"),
       join(process.cwd(), "src/components/AdminAuthGate.astro"),
       join(process.cwd(), "src/lib/admin-capabilities.ts"),
+      join(process.cwd(), "src/lib/admin/error-format.ts"),
       join(process.cwd(), "src/lib/agent-policy.ts"),
       join(process.cwd(), "src/pages/admin/agent-policy.astro"),
+      join(process.cwd(), "src/pages/admin/login.astro"),
+      join(process.cwd(), "src/pages/admin/authorized-agents.astro"),
     ];
 
     const unsafeSinkRe = /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/;
@@ -51,7 +54,7 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
     }
   });
 
-  it("compiled HTML for the 8 migrated admin pages has 0 inline scripts, 0 on* handlers, 0 <style>, and 0 style=", () => {
+  it("compiled HTML for the 10 migrated admin pages has 0 inline scripts, 0 on* handlers, 0 <style>, and 0 style=", () => {
     const targets = [
       "dist/admin/index.html",
       "dist/admin/editor/index.html",
@@ -61,6 +64,8 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
       "dist/admin/plugins/index.html",
       "dist/admin/updates/index.html",
       "dist/admin/agent-policy/index.html",
+      "dist/admin/login/index.html",
+      "dist/admin/authorized-agents/index.html",
     ];
     const existing = targets
       .map((rel) => ({ rel, abs: join(process.cwd(), rel) }))
