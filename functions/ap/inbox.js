@@ -22,6 +22,7 @@ import { publicOriginFromEnv } from "../_shared/public-origin.js";
 import { checkPublicRateLimit } from "../_shared/public-rate-limit-store.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
+import { extractTrustedClientIp } from "../_shared/preauth-egress-guard.js";
 import { allowsInsecureTargets } from "../_shared/url-guard.js";
 import { AP_INBOX_MAX_BODY_BYTES } from "../../src/lib/federation-caps.ts";
 
@@ -100,12 +101,24 @@ function isAbsoluteHttpsUrl(value) {
   }
 }
 
-function rateLimitKey(request) {
-  return (
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "local"
-  );
+/**
+ * IP del cliente para el bucket de rate limit, con la guarda compartida del
+ * nodo (v0.13.0): `x-forwarded-for` solo cuenta si el operador declaro un proxy
+ * confiable (`PORTALESS_TRUSTED_PROXY`), y `cf-connecting-ip` solo con la ingress
+ * de Cloudflare declarada — igual que el Gatekeeper. Leerlas a mano permitia
+ * spoofing de IP en self-host (una IP por peticion = bucket por peticion).
+ */
+function rateLimitKey(request, env = {}) {
+  const effectiveEnv =
+    env?.PORTALESS_TRUSTED_CLOUDFLARE_INGRESS === "true" && !env?.PORTALESS_TRUSTED_PROXY
+      ? { ...env, PORTALESS_TRUSTED_PROXY: "cloudflare" }
+      : env;
+  try {
+    return extractTrustedClientIp(request, effectiveEnv) || "local";
+  } catch {
+    // PORTALESS_TRUSTED_PROXY invalido: fail-closed a un bucket unico.
+    return "local";
+  }
 }
 
 /**
@@ -127,7 +140,7 @@ export async function readAndVerifyActivity(context) {
   const limited = await checkPublicRateLimit({
     env,
     bucket: AP_INBOX_RATE_BUCKET,
-    key: rateLimitKey(request),
+    key: rateLimitKey(request, env),
     max: maxReqs,
     windowMs: AP_INBOX_RATE_WINDOW_MS,
   });

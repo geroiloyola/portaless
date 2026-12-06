@@ -26,6 +26,7 @@ import {
   planCoreUpgrade,
   readResponseWithByteLimit,
   resolveAppliedVersion,
+  resolveReleaseMlDsa65Pin,
   validateReleaseManifestShape,
   verifyReleaseManifestSignature,
   verifyTarballIntegrity,
@@ -255,8 +256,13 @@ export async function downloadVerifiedReleaseArtifact({
       warnings.push(`release-manifest.json invalid shape: ${shape.reasons.join(", ")}`);
     } else {
       const trusted = trustedDids.length > 0 ? trustedDids : OFFICIAL_PLUGIN_SIGNING_DIDS;
+      // v0.13.0: si este nodo tiene un trust anchor con clave ML-DSA-65 para el
+      // firmante (PORTALESS_PQC_KEY_PINS / PORTALESS_RELEASE_MLDSA65_PIN), el
+      // manifest debe declarar esa clave y verificarse contra ella.
+      const pinnedMlDsa65 = resolveReleaseMlDsa65Pin(env ?? {}, manifest.signerDid);
       const sig = await verifyReleaseManifestSignature(manifest, trusted, {
         verifyMlDsa65: manifest.pqc ? await makeMlDsa65VerifierLazy() : undefined,
+        expectedMlDsa65PublicKeyB64u: pinnedMlDsa65,
       });
       if (!sig.valid) {
         if (!allowUnsigned) {

@@ -582,6 +582,51 @@ describe("PR2 resolution budget config migration", () => {
   });
 });
 
+// v0.13.0 — `createsTables` es contrato de la migracion que CREA la tabla o la
+// columna. Una tabla declarada en la version equivocada (o una columna que en
+// realidad agrega un ALTER posterior) hace que el updater de D1 proyecte un
+// esquema que no existe y que una base v15 "parezca" tener columnas PQC.
+describe("v0.13.0: createsTables atribuye cada tabla y columna a su migracion", () => {
+  it("v15 no declara las columnas PQC de content_votes (las agrega v24 por ALTER TABLE)", () => {
+    const v15 = MIGRATIONS.find((migration) => migration.version === 15)!;
+    expect(v15.createsTables?.content_votes).toEqual([
+      "target_key",
+      "voter_did",
+      "vote",
+      "jti",
+      "issued_at",
+      "signature",
+      "updated_at",
+    ]);
+    const v24 = MIGRATIONS.find((migration) => migration.version === 24)!;
+    expect(v24.addColumns).toEqual(
+      expect.arrayContaining([
+        { table: "content_votes", column: "hybrid_alg", type: "TEXT" },
+        { table: "content_votes", column: "ml_dsa65_signature", type: "TEXT" },
+      ])
+    );
+  });
+
+  it("slh_dsa_timestamp_seals se declara solo en v24 (no en v23/public_rate_limits)", () => {
+    const owners = MIGRATIONS.filter(
+      (migration) => migration.createsTables?.slh_dsa_timestamp_seals
+    ).map((migration) => migration.version);
+    expect(owners).toEqual([24]);
+    const v23 = MIGRATIONS.find((migration) => migration.version === 23)!;
+    expect(Object.keys(v23.createsTables ?? {})).toEqual(["public_rate_limits"]);
+  });
+
+  it("ninguna tabla se declara en dos migraciones distintas", () => {
+    const seen = new Map<string, number>();
+    for (const migration of MIGRATIONS) {
+      for (const table of Object.keys(migration.createsTables ?? {})) {
+        expect(seen.has(table), `${table} declarada en v${seen.get(table)} y v${migration.version}`).toBe(false);
+        seen.set(table, migration.version);
+      }
+    }
+  });
+});
+
 // v0.9.0 — migracion v24 (pqc_hybrid): columnas PQC retrocompatibles + sellos
 // SLH-DSA (FIPS 205) sobre GUS gt-*, con DDL unico compartido.
 describe("migracion v24: pqc_hybrid (FIPS 204/205)", () => {

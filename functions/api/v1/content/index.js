@@ -172,14 +172,18 @@ export async function onRequestPost(context) {
       updatedBy: auth.actor?.type === "session" ? (auth.actor.username ?? null) : null,
     });
 
-    // El webhook no bloquea la respuesta del endpoint.
-    dispatchWebhookEventInBackground(context, env, "publish", {
-      slug: created.slug,
-      title: created.title,
-      status: created.status,
-      lang: created.lang,
-      pubDate: created.pubDate,
-    });
+    // El webhook no bloquea la respuesta del endpoint. v0.13.0: "publish" es un
+    // evento de publicacion, asi que un alta en draft NO lo despacha (los
+    // suscriptores recibirian como publicado algo que nadie puede ver).
+    if (created.status === "published") {
+      dispatchWebhookEventInBackground(context, env, "publish", {
+        slug: created.slug,
+        title: created.title,
+        status: created.status,
+        lang: created.lang,
+        pubDate: created.pubDate,
+      });
+    }
 
     return json(toPublicContent(created), 201);
   } catch (error) {

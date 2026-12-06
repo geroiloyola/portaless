@@ -51,6 +51,7 @@ import {
 } from "../../functions/_shared/bot-auth-pqc.js";
 import {
   buildSignatureBase,
+  parseSignatureHeader,
   parseSignatureInput,
 } from "@portaless/pqc-crypto";
 import { rawEd25519ToDidKey } from "../../src/lib/ed25519-signing-core.mjs";
@@ -218,6 +219,39 @@ describe("S2 — votos: sobre híbrido ed25519+ml-dsa-65 en /api/votes", () => {
     const res = await votePost(ctx(await makeHybridVoteBody(1, false)));
     expect(res.status).toBe(200);
   });
+
+  it("pinning: un DID con clave ML-DSA-65 pineada exige la mitad PQC y la verifica contra esa clave", async () => {
+    const pins = (key: string) => new Map<string, string>([[voterDid, key]]);
+    const withPins = (body: unknown, key: string) => {
+      const base = ctx(body) as any;
+      return { ...base, env: { ...base.env, __PORTALESS_PQC_KEY_PINS: pins(key) } };
+    };
+
+    // 1) Sin sobre pqc: el DID pineado no puede votar solo con Ed25519.
+    const noPqc = await votePost(withPins(await makeHybridVoteBody(1, false), identity.mlDsa65.publicKeyB64u));
+    expect(noPqc.status).toBe(401);
+    expect((await noPqc.json()).error).toBe("pqc_required_for_pinned_did");
+
+    // 2) Sobre con una clave auto-afirmada distinta de la pineada: rechazado.
+    const foreign = await makeHybridIdentity();
+    const swapped = await votePost(withPins(await makeHybridVoteBody(1, true), foreign.mlDsa65.publicKeyB64u));
+    expect(swapped.status).toBe(401);
+    expect((await swapped.json()).error).toBe("pqc_pinned_key_mismatch");
+
+    // 3) Con el pin correcto el voto hibrido pasa.
+    const ok = await votePost(withPins(await makeHybridVoteBody(1, true), identity.mlDsa65.publicKeyB64u));
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).ok).toBe(true);
+
+    // 4) Configuracion de pins invalida: 503 fail-closed (nunca degrada a "sin pinning").
+    const base = ctx(await makeHybridVoteBody(1, true)) as any;
+    const broken = await votePost({
+      ...base,
+      env: { ...base.env, PORTALESS_PQC_KEY_PINS: "{not-json" },
+    });
+    expect(broken.status).toBe(503);
+    expect((await broken.json()).error).toBe("pqc_key_pins_misconfigured");
+  });
 });
 
 describe("S3 — federación: feed firmado con sobre híbrido", () => {
@@ -319,6 +353,35 @@ describe("S3 — federación: feed firmado con sobre híbrido", () => {
     });
     expect(ok.ok).toBe(true);
     if (ok.ok) expect(ok.hybridVerified).toBe(false);
+  });
+
+  it("pinning: un peer con clave ML-DSA-65 registrada no puede degradar a Ed25519-only", async () => {
+    const { signFederationFeed } = await import("../../src/lib/content-federation");
+    const legacy = await signFederationFeed(
+      feedBody(),
+      identity.ed25519.privateKeyJwk,
+      String(identity.ed25519.publicKeyJwk.x)
+    );
+    const pinned = await verifyFederationFeedHybrid({
+      rawFeed: legacy,
+      expectedOrigin: origin,
+      expectedDid: issuerDid,
+      expectedPublicKeyB64: String(identity.ed25519.publicKeyJwk.x),
+      expectedMlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+    });
+    expect(pinned.ok).toBe(false);
+    if (!pinned.ok) expect(pinned.message).toContain("pineada");
+
+    // El mismo feed sin clave PQC registrada sigue verificando como hoy.
+    const unpinned = await verifyFederationFeedHybrid({
+      rawFeed: legacy,
+      expectedOrigin: origin,
+      expectedDid: issuerDid,
+      expectedPublicKeyB64: String(identity.ed25519.publicKeyJwk.x),
+      expectedMlDsa65PublicKeyB64u: null,
+    });
+    expect(unpinned.ok).toBe(true);
+    if (unpinned.ok) expect(unpinned.hybridVerified).toBe(false);
   });
 });
 
@@ -598,6 +661,97 @@ describe("S5 — plugins: manifiesto con firma híbrida (sin romper hello-plugin
     expect(legacyBody.ok).toBe(true);
     expect(legacyBody.result.reasons).not.toContain("pqc_requires_node_verification");
   });
+
+  it("pinning: un DID con clave ML-DSA-65 pineada exige el sobre hibrido y rechaza la clave sustituida", async () => {
+    const identity = await makeHybridIdentity();
+    const publisherDid = rawEd25519ToDidKey(base64UrlToBytes(String(identity.ed25519.publicKeyJwk.x))!);
+    const manifest = {
+      id: "pinned-plugin",
+      version: "1.0.0",
+      trustTier: "verified",
+      publisher: { did: publisherDid },
+      entry: "dist/plugin-entry.js",
+    };
+    const baseEnvelope: any = {
+      schema: PLUGIN_SIGNATURE_SCHEMA,
+      pluginId: "pinned-plugin",
+      version: "1.0.0",
+      trustTier: "verified",
+      publisherDid,
+      files: { "manifest.json": "a".repeat(64), "dist/plugin-entry.js": "b".repeat(64) },
+      signedAt: "2026-12-05T00:00:00.000Z",
+    };
+    const canonical = buildPluginSignatureCanonical(baseEnvelope);
+    const edKey = await crypto.subtle.importKey(
+      "jwk",
+      identity.ed25519.privateKeyJwk,
+      { name: "Ed25519" } as Algorithm,
+      false,
+      ["sign"]
+    );
+    const edSignature = b64u(
+      new Uint8Array(await crypto.subtle.sign("Ed25519", edKey, new TextEncoder().encode(canonical)))
+    );
+
+    // Sobre hibrido valido del publicador.
+    const hybrid = {
+      ...baseEnvelope,
+      algorithm: PQC_HYBRID_ALG,
+      signature: edSignature,
+      mlDsa65PublicKey: identity.mlDsa65.publicKeyB64u,
+      mlDsa65: b64u(ml_dsa65.sign(new TextEncoder().encode(canonical), base64UrlToBytes(identity.mlDsa65.secretKeyB64u)!)),
+    };
+    const pins = (key: string) => new Map<string, string>([[publisherDid, key]]);
+    const verifyWith = (env: Record<string, unknown>, signatureEnvelope: unknown) =>
+      pluginVerifyPost({
+        request: new Request("https://node.example/admin/api/plugins/verify", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ manifest, signatureEnvelope }),
+        }),
+        data: { user: { username: "admin", role: "admin" } },
+        env,
+      } as never);
+
+    // 1) Con el pin correcto, el sobre hibrido verifica.
+    const okRes = await verifyWith({ __PORTALESS_PQC_KEY_PINS: pins(identity.mlDsa65.publicKeyB64u) }, hybrid);
+    expect((await okRes.json()).ok).toBe(true);
+
+    // 2) Un DID pineado no puede traer un manifest Ed25519-only.
+    const legacyEnvelope = { ...baseEnvelope, signature: edSignature };
+    const legacyRes = await verifyWith(
+      { __PORTALESS_PQC_KEY_PINS: pins(identity.mlDsa65.publicKeyB64u) },
+      legacyEnvelope
+    );
+    const legacyBody = await legacyRes.json();
+    expect(legacyBody.ok).toBe(false);
+    expect(legacyBody.result.reasons).toContain("pqc_required_for_pinned_did");
+
+    // 3) Sustituir la mitad PQC por la clave de un atacante: la Ed25519 sigue
+    //    siendo valida (el canonico v1 no cubre los campos PQC), asi que sin pin
+    //    el manifiesto pasaria. El pin es lo que cierra el vector.
+    const attacker = await makeHybridIdentity();
+    const substituted = {
+      ...hybrid,
+      mlDsa65PublicKey: attacker.mlDsa65.publicKeyB64u,
+      mlDsa65: b64u(
+        ml_dsa65.sign(new TextEncoder().encode(canonical), base64UrlToBytes(attacker.mlDsa65.secretKeyB64u)!)
+      ),
+    };
+    expect((await (await verifyWith({}, substituted)).json()).ok).toBe(true); // sin pin: aceptado (v0.12.1)
+    const pinnedRes = await verifyWith(
+      { __PORTALESS_PQC_KEY_PINS: pins(identity.mlDsa65.publicKeyB64u) },
+      substituted
+    );
+    const pinnedBody = await pinnedRes.json();
+    expect(pinnedBody.ok).toBe(false);
+    expect(pinnedBody.result.reasons).toContain("pqc_pinned_key_mismatch");
+
+    // 4) Config invalida de pins: 503 fail-closed.
+    const brokenRes = await verifyWith({ PORTALESS_PQC_KEY_PINS: "{not-json" }, hybrid);
+    expect(brokenRes.status).toBe(503);
+    expect((await brokenRes.json()).error).toBe("pqc_key_pins_misconfigured");
+  });
 });
 
 describe("S7 — Web Bot Auth: verificación híbrida en el middleware", () => {
@@ -662,5 +816,42 @@ describe("S7 — Web Bot Auth: verificación híbrida en el middleware", () => {
       keyRecordJwk: { kty: "OKP", crv: "Ed25519", x: "AA" },
     });
     expect(notHybrid).toEqual({ ok: false, reason: "hybrid_key_not_declared" });
+  });
+});
+
+// v0.13.0 — El label de `Signature-Input` lo elige el cliente: el parser RFC
+// 9421 no puede interpolarlo crudo en un RegExp (`.`/`*` son metacaracteres) ni
+// aceptar un match parcial (`sig` casando con `mysig=:...:`).
+describe("S8 — RFC 9421: parser de labels endurecido", () => {
+  const PAYLOAD_B64 = Buffer.from("portaless-rfc9421").toString("base64");
+
+  it("escapa los metacaracteres del label (`.` y `*` son literales)", () => {
+    expect(parseSignatureHeader(`a.sig1=:${PAYLOAD_B64}:`, "a.sig1")).not.toBeNull();
+    expect(parseSignatureHeader(`a*sig1=:${PAYLOAD_B64}:`, "a*sig1")).not.toBeNull();
+    // Sin escape, el `.` casaria cualquier caracter y el `*` seria un cuantificador.
+    expect(parseSignatureHeader(`aXs1g1=:${PAYLOAD_B64}:`, "a.sig1")).toBeNull();
+    expect(parseSignatureHeader(`aXs1g1=:${PAYLOAD_B64}:`, "a*sig1")).toBeNull();
+    expect(parseSignatureHeader(`sig1=:${PAYLOAD_B64}:`, "sig.")).toBeNull();
+    expect(parseSignatureHeader(`sig1=:${PAYLOAD_B64}:`, "sig*")).toBeNull();
+  });
+
+  it("ancla el diccionario: `sig` no casa con `mysig=:...:`", () => {
+    expect(parseSignatureHeader(`mysig=:${PAYLOAD_B64}:`, "sig")).toBeNull();
+    expect(parseSignatureHeader(`xsig=:${PAYLOAD_B64}:`, "sig")).toBeNull();
+    // El diccionario real sigue funcionando, en cualquier posicion.
+    const header = `sig1=:${PAYLOAD_B64}:, sig2=:${PAYLOAD_B64}:`;
+    expect(parseSignatureHeader(header, "sig1")).not.toBeNull();
+    expect(parseSignatureHeader(header, "sig2")).not.toBeNull();
+    expect(parseSignatureHeader(`sig1=:${PAYLOAD_B64}:,  sig2=:${PAYLOAD_B64}:`, "sig2")).not.toBeNull();
+    // bytes decodificados intactos
+    expect(Buffer.from(parseSignatureHeader(`sig=:${PAYLOAD_B64}:`, "sig")!).toString()).toBe(
+      "portaless-rfc9421"
+    );
+  });
+
+  it("rechaza labels vacios y cabeceras no-string", () => {
+    expect(parseSignatureHeader(`sig=:${PAYLOAD_B64}:`, "")).toBeNull();
+    expect(parseSignatureHeader(null, "sig")).toBeNull();
+    expect(parseSignatureHeader(undefined as any, "sig")).toBeNull();
   });
 });

@@ -271,4 +271,41 @@ describe("public egress budget: authenticated users are exempt", () => {
       }).accounted
     ).toBe(false);
   });
+
+  it("una respuesta grande que cruza el tope de bytes queda contabilizada para la peticion siguiente", async () => {
+    const guard = createPublicEgressBudgetGuard();
+    const env = {
+      ...enforceEnv({ PORTALESS_PUBLIC_EGRESS_BYTES_PER_IP: "1000" }),
+      __PORTALESS_PUBLIC_EGRESS_GUARD: guard,
+    };
+    const now = 2_000_000;
+    const req = requestFor("/explore.json", "203.0.113.88");
+
+    // La respuesta emitida pesa mas que el tope entero: el consumo debe quedar
+    // acreditado aunque el resultado sea "exceeded".
+    const over = chargePublicEgressBytes({ env, request: req, bytes: 1500, now });
+    expect(over.accounted).toBe(true);
+    expect(over.exceeded).toBe(true);
+
+    // La peticion inmediatamente posterior ve el consumo real: sin la
+    // contabilidad, el contador valdria 0 y esta peticion pasaria.
+    const next = await checkPublicEgressBudget({
+      env,
+      request: req,
+      pathname: "/explore.json",
+      now,
+    });
+    expect(next.allowed).toBe(false);
+    expect(next.response?.status).toBe(429);
+    expect(await next.response!.json()).toMatchObject({ scope: "ip_bytes" });
+
+    // Otra IP no queda afectada por el consumo de la primera.
+    const other = await checkPublicEgressBudget({
+      env,
+      request: requestFor("/explore.json", "198.51.100.10"),
+      pathname: "/explore.json",
+      now,
+    });
+    expect(other.allowed).toBe(true);
+  });
 });

@@ -23,6 +23,8 @@ import {
   type CoreManifest,
 } from "../../src/lib/core-upgrade";
 import { rawEd25519ToDidKey } from "../../src/lib/plugin-trust";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { resolveReleaseMlDsa65Pin } from "../../src/lib/pqc-key-pins.mjs";
 import { triggerGitHubUpgradeWorkflow } from "../../src/lib/github-direct-commit";
 
 const root = join(__dirname, "../..");
@@ -886,6 +888,8 @@ describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifes
     "scripts/upgrade-core.mjs",
     "src/lib/core-upgrade-core.mjs",
     "src/lib/ed25519-signing-core.mjs",
+    // v0.13.0: trust anchors; lo importa core-upgrade-core.mjs (zero-deps).
+    "src/lib/pqc-key-pins.mjs",
   ];
 
   it("never adds a new trust-adapter subpath in satellite src/functions and delivers every new phase-6 core file", async () => {
@@ -905,6 +909,16 @@ describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifes
     for (const rel of ["src/lib/node-certificate-core.mjs", "src/lib/node-trust-render.ts", "src/lib/provenance-policy-core.mjs", "src/pages/api/node-trust.json.ts", "functions/_shared/node-certificates.js"]) {
       expect(isCoreManagedPath(rel, manifest), rel).toBe(true);
     }
+  });
+
+  it("v0.13.0: src/lib/pqc-key-pins.mjs viaja a los satelites (cubierto por corePaths)", () => {
+    // El updater lo importa: si no se entregara, el satelite fallaria al
+    // arrancar con ERR_MODULE_NOT_FOUND tras actualizar.
+    expect(manifest.corePaths).toContain("src/lib/");
+    expect(isCoreManagedPath("src/lib/pqc-key-pins.mjs", manifest)).toBe(true);
+    expect(readFileSync(join(root, "src/lib/core-upgrade-core.mjs"), "utf8")).toContain(
+      'from "./pqc-key-pins.mjs"'
+    );
   });
 
   it("updater and new certificate core only import node:* or relative paths (never bare/workspace packages)", async () => {
@@ -932,6 +946,7 @@ describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifes
       copyFileSync(join(root, "scripts/upgrade-core.mjs"), join(tmp, "scripts/upgrade-core.mjs"));
       copyFileSync(join(root, "src/lib/core-upgrade-core.mjs"), join(tmp, "src/lib/core-upgrade-core.mjs"));
       copyFileSync(join(root, "src/lib/ed25519-signing-core.mjs"), join(tmp, "src/lib/ed25519-signing-core.mjs"));
+      copyFileSync(join(root, "src/lib/pqc-key-pins.mjs"), join(tmp, "src/lib/pqc-key-pins.mjs"));
       copyFileSync(join(root, "src/lib/node-certificate-core.mjs"), join(tmp, "src/lib/node-certificate-core.mjs"));
       execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(join(tmp, "src/lib/node-certificate-core.mjs"))})`]);
       // sin node_modules: cualquier import bare lanzaria ERR_MODULE_NOT_FOUND
@@ -946,5 +961,97 @@ describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifes
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// v0.13.0 — pinning de la clave ML-DSA-65 del release manifest (trust anchor).
+// Vector: un CRQC rompe Ed25519 y re-firma el manifest con una ML-DSA-65
+// propia que el propio manifest declara. Con pin, esa sustitucion se rechaza.
+// ---------------------------------------------------------------------------
+describe("v0.13.0: release manifest con clave ML-DSA-65 pineada", () => {
+  const PIN_SEED = new Uint8Array(32).fill(7);
+  const OTHER_SEED = new Uint8Array(32).fill(9);
+
+  function verifyMlDsa65(payloadBytes: Uint8Array, mlDsa65B64u: string, mlDsa65PublicKeyB64u: string) {
+    try {
+      return ml_dsa65.verify(
+        new Uint8Array(Buffer.from(mlDsa65B64u, "base64url")),
+        payloadBytes,
+        new Uint8Array(Buffer.from(mlDsa65PublicKeyB64u, "base64url"))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  async function hybridManifest(signer: { did: string; signManifest: (m: Record<string, unknown>) => Promise<any> }, seed: Uint8Array) {
+    const { publicKey, secretKey } = ml_dsa65.keygen(seed);
+    const pqcPublicKey = toBase64Url(publicKey);
+    const withKey = {
+      ...buildUnsignedManifest({ signerDid: signer.did }),
+      pqc: { alg: "ed25519+ml-dsa-65", mlDsa65PublicKey: pqcPublicKey },
+    };
+    const payload = new TextEncoder().encode(canonicalReleaseManifestPayload(withKey));
+    const mlSig = toBase64Url(ml_dsa65.sign(payload, secretKey));
+    return {
+      manifest: await signer.signManifest({ ...withKey, pqc: { ...withKey.pqc, mlDsa65: mlSig } }),
+      pinnedPublicKey: pqcPublicKey,
+    };
+  }
+
+  it("acepta el manifest hibrido cuando el pin coincide con la clave declarada", async () => {
+    const signer = await createReleaseSigner();
+    const { manifest, pinnedPublicKey } = await hybridManifest(signer, PIN_SEED);
+    const res = await verifyReleaseManifestSignature(manifest, [signer.did], {
+      verifyMlDsa65,
+      expectedMlDsa65PublicKeyB64u: pinnedPublicKey,
+    });
+    expect(res).toMatchObject({ valid: true, reason: "ok" });
+  });
+
+  it("rechaza pqc_pinned_key_mismatch si el manifest sustituye la clave pineada", async () => {
+    const signer = await createReleaseSigner();
+    const { manifest } = await hybridManifest(signer, PIN_SEED);
+    const foreignPin = toBase64Url(ml_dsa65.keygen(OTHER_SEED).publicKey);
+    const res = await verifyReleaseManifestSignature(manifest, [signer.did], {
+      verifyMlDsa65,
+      expectedMlDsa65PublicKeyB64u: foreignPin,
+    });
+    expect(res).toMatchObject({ valid: false, reason: "pqc_pinned_key_mismatch" });
+  });
+
+  it("rechaza pqc_pin_missing_envelope si el firmante pineado trae solo Ed25519", async () => {
+    const signer = await createReleaseSigner();
+    const legacy = await signer.signManifest(buildUnsignedManifest({ signerDid: signer.did }));
+    const pinned = toBase64Url(ml_dsa65.keygen(PIN_SEED).publicKey);
+    const res = await verifyReleaseManifestSignature(legacy, [signer.did], {
+      verifyMlDsa65,
+      expectedMlDsa65PublicKeyB64u: pinned,
+    });
+    expect(res).toMatchObject({ valid: false, reason: "pqc_pin_missing_envelope" });
+  });
+
+  it("sin pin el comportamiento es el de v0.12.1 (retrocompatible)", async () => {
+    const signer = await createReleaseSigner();
+    const { manifest } = await hybridManifest(signer, PIN_SEED);
+    const res = await verifyReleaseManifestSignature(manifest, [signer.did], { verifyMlDsa65 });
+    expect(res).toMatchObject({ valid: true, reason: "ok" });
+  });
+
+  it("resolveReleaseMlDsa65Pin lee el mapa de trust anchors y el pin unico", () => {
+    const pin = toBase64Url(ml_dsa65.keygen(PIN_SEED).publicKey);
+    const did = "did:key:z6MkExampleReleaseSigner";
+    expect(resolveReleaseMlDsa65Pin({}, did)).toBeNull();
+    expect(resolveReleaseMlDsa65Pin({ PORTALESS_PQC_KEY_PINS: JSON.stringify({ [did]: pin }) }, did)).toBe(pin);
+    // Un DID ausente del mapa no hereda el pin de otro.
+    expect(
+      resolveReleaseMlDsa65Pin({ PORTALESS_PQC_KEY_PINS: JSON.stringify({ "did:key:z6MkOther": pin }) }, did)
+    ).toBeNull();
+    // Pin unico del updater (sin mapa).
+    expect(resolveReleaseMlDsa65Pin({ PORTALESS_RELEASE_MLDSA65_PIN: pin }, did)).toBe(pin);
+    // Configuracion invalida: falla cerrado, nunca "sin pinning".
+    expect(() => resolveReleaseMlDsa65Pin({ PORTALESS_PQC_KEY_PINS: "{not-json" }, did)).toThrow();
+    expect(() => resolveReleaseMlDsa65Pin({ PORTALESS_PQC_KEY_PINS: JSON.stringify({ [did]: "no b64u!" }) }, did)).toThrow();
   });
 });

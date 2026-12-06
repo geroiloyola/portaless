@@ -9,6 +9,10 @@ import {
   verifyPluginTrust,
 } from "../../../../src/lib/plugin-trust.ts";
 import { verifyMlDsa65 } from "../../../_shared/pqc-hybrid.js";
+import {
+  PqcKeyPinConfigError,
+  resolvePinnedMlDsa65PublicKey,
+} from "../../../../src/lib/pqc-key-pins.mjs";
 import { canManageNodeAdmin, canPublishOrSchedule } from "../../../../src/lib/rbac.ts";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../../../_shared/security-headers.js";
@@ -123,8 +127,55 @@ export async function onRequestPost(context) {
   // nodo. El nucleo satelite solo valida Ed25519; aqui se verifican AMBAS
   // mitades sobre el mismo canonico v1 (la ML-DSA-65 exige @noble, que no
   // vive en sitios satelites estaticos). Sin mitad PQC valida: rechazado.
+  //
+  // v0.13.0 pinning: si el DID publicador tiene una clave ML-DSA-65 pineada
+  // (PORTALESS_PQC_KEY_PINS), un sobre Ed25519-only se rechaza y la mitad PQC
+  // se verifica contra la clave pineada, nunca contra la que el manifest
+  // declare. Asi un CRQC no puede sustituir la clave del publicador.
   const envelope = payload.signatureEnvelope ?? null;
-  if (envelope && typeof envelope === "object" && envelope.algorithm === "ed25519+ml-dsa-65") {
+  const envelopeDid =
+    typeof envelope?.publisherDid === "string" && envelope.publisherDid.trim()
+      ? envelope.publisherDid.trim()
+      : typeof payload.manifest?.publisher?.did === "string" && payload.manifest.publisher.did.trim()
+        ? payload.manifest.publisher.did.trim()
+        : null;
+  let pinnedMlDsa65 = null;
+  try {
+    pinnedMlDsa65 = resolvePinnedMlDsa65PublicKey(context.env ?? {}, envelopeDid);
+  } catch (error) {
+    if (error instanceof PqcKeyPinConfigError) {
+      return json({ error: "pqc_key_pins_misconfigured" }, 503);
+    }
+    throw error;
+  }
+  const hybridEnvelope =
+    envelope && typeof envelope === "object" && envelope.algorithm === "ed25519+ml-dsa-65";
+
+  if (pinnedMlDsa65 && !hybridEnvelope) {
+    const edOnly = await verifyPluginTrust({
+      manifest: payload.manifest,
+      signatureEnvelope: envelope,
+      fileContents:
+        payload.fileContents && typeof payload.fileContents === "object"
+          ? payload.fileContents
+          : undefined,
+    });
+    return json(
+      {
+        ok: false,
+        result: {
+          ...edOnly,
+          valid: false,
+          effectiveTier: "invalid",
+          reasons: [...edOnly.reasons, "pqc_required_for_pinned_did"],
+        },
+        badge: getTrustBadgeMeta("invalid"),
+      },
+      200
+    );
+  }
+
+  if (hybridEnvelope) {
     if (typeof envelope.mlDsa65 !== "string" || !envelope.mlDsa65 || typeof envelope.mlDsa65PublicKey !== "string" || !envelope.mlDsa65PublicKey) {
       return json(
         {
@@ -148,10 +199,27 @@ export async function onRequestPost(context) {
       return json({ ok: false, result: edResult, badge: getTrustBadgeMeta(edResult.effectiveTier) }, 200);
     }
     // 2) Mitad ML-DSA-65 sobre el MISMO canonico v1 (fail-closed).
+    //    Con pin: la clave declarada debe ser la pineada y se verifica contra
+    //    la pineada; sin pin se mantiene el comportamiento auto-afirmado.
+    if (pinnedMlDsa65 && envelope.mlDsa65PublicKey !== pinnedMlDsa65) {
+      return json(
+        {
+          ok: false,
+          result: {
+            ...edResult,
+            valid: false,
+            effectiveTier: "invalid",
+            reasons: [...edResult.reasons, "pqc_pinned_key_mismatch"],
+          },
+          badge: getTrustBadgeMeta("invalid"),
+        },
+        200
+      );
+    }
     const mlOk = await verifyMlDsa65(
       buildPluginSignatureCanonical(envelope),
       envelope.mlDsa65,
-      envelope.mlDsa65PublicKey
+      pinnedMlDsa65 ?? envelope.mlDsa65PublicKey
     );
     if (mlOk !== true) {
       const reason = mlOk === null ? "pqc_unavailable" : "pqc_ml_dsa65_invalid";

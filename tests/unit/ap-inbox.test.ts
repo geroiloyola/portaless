@@ -449,6 +449,81 @@ describe("inbox: admision fail-closed", () => {
     expect(deliveries).toHaveLength(0);
   });
 
+  it("lee el documento del actor en streaming y corta al superar el tope (anti-OOM)", async () => {
+    // Stream infinito de 1 KiB: el lector debe cancelar al pasar de 128 KiB en
+    // vez de materializar `response.text()` entero.
+    let produced = 0;
+    let cancelled = false;
+    const chunk = new Uint8Array(1024).fill(0x61);
+    const stream = new ReadableStream({
+      pull(controller) {
+        if (produced >= 4000) {
+          controller.close();
+          return;
+        }
+        produced += 1;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    env.__apFetch = vi.fn(async (url, init) => {
+      if (init?.method === "POST") return new Response("", { status: 202 });
+      return new Response(stream, { status: 200, headers: { "content-type": "application/activity+json" } });
+    });
+
+    const privateKey = await rsaSigner(rsa.privateDer);
+    const request = await signedInboxRequest({
+      activity: followActivity(),
+      privateKey,
+      keyId: REMOTE_KEY_ID,
+      algorithm: "rsa-sha256",
+    });
+    const response = await onRequestPost(contextWith(request));
+    expect(response.status).toBe(401);
+    expect((await response.json()).error).toBe("actor_document_too_large");
+    expect(cancelled).toBe(true);
+    // 128 KiB de tope: se cortan ~129 chunks, no los 4000 del stream.
+    expect(produced).toBeLessThan(200);
+  });
+
+  it("no confia en x-forwarded-for para el bucket de rate limit (self-host)", async () => {
+    // max=1: la segunda peticion solo pasaria si cada IP spoofeada abriera su
+    // propio bucket. Con la guarda compartida ambas caen en el mismo bucket.
+    env.AP_INBOX_RATE_LIMIT_MAX = "1";
+    const unsigned = (ip: string) =>
+      new Request(INBOX_URL, {
+        method: "POST",
+        headers: { "content-type": "application/activity+json", "x-forwarded-for": ip },
+        body: JSON.stringify(followActivity()),
+      });
+
+    const first = await onRequestPost(contextWith(unsigned("198.51.100.1")));
+    expect(first.status).toBe(401);
+    expect((await first.json()).error).toBe("missing_signature");
+    const spoofed = await onRequestPost(contextWith(unsigned("198.51.100.2")));
+    expect(spoofed.status).toBe(429);
+    expect((await spoofed.json()).error).toBe("rate_limited");
+  });
+
+  it("con PORTALESS_TRUSTED_PROXY=forwarded si respeta la IP del proxy declarado", async () => {
+    env.AP_INBOX_RATE_LIMIT_MAX = "1";
+    env.PORTALESS_TRUSTED_PROXY = "forwarded";
+    const unsigned = (ip: string) =>
+      new Request(INBOX_URL, {
+        method: "POST",
+        headers: { "content-type": "application/activity+json", "x-forwarded-for": ip },
+        body: JSON.stringify(followActivity()),
+      });
+
+    expect((await onRequestPost(contextWith(unsigned("198.51.100.1")))).status).toBe(401);
+    // IP distinta y proxy confiable declarado: bucket propio, no 429.
+    expect((await onRequestPost(contextWith(unsigned("198.51.100.2")))).status).toBe(401);
+    // La misma IP si queda limitada.
+    expect((await onRequestPost(contextWith(unsigned("198.51.100.2")))).status).toBe(429);
+  });
+
   it("GET no revela nada (405)", async () => {
     const response = await onRequestGet();
     expect(response.status).toBe(405);

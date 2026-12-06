@@ -13,6 +13,9 @@ import {
   timingSafeEqualHex,
   verifyEd25519Signature,
 } from "./ed25519-signing-core.mjs";
+import { resolveReleaseMlDsa65Pin } from "./pqc-key-pins.mjs";
+
+export { resolveReleaseMlDsa65Pin };
 
 export { OFFICIAL_PLUGIN_SIGNING_DIDS };
 
@@ -277,6 +280,12 @@ export function validateReleaseManifestShape(manifest, { repo, tag } = {}) {
  * mlDsa65PublicKeyB64u) => boolean | null` callback (node-side callers in
  * scripts/ build it from @noble/post-quantum). No verifier injected, or a
  * null result => fail-closed "pqc_unavailable"; false => invalid signature.
+ *
+ * v0.13.0 pinning: with `options.expectedMlDsa65PublicKeyB64u` (the trust
+ * anchor's pinned ML-DSA-65 key, see resolveReleaseMlDsa65Pin) the manifest
+ * MUST declare that exact key and the signature is verified against it. A
+ * manifest without `pqc`, or with a substituted key, is rejected: otherwise a
+ * CRQC that breaks Ed25519 could re-sign with its own ML-DSA-65 key.
  */
 export async function verifyReleaseManifestSignature(
   manifest,
@@ -313,6 +322,17 @@ export async function verifyReleaseManifestSignature(
   // tambien debe verificar sobre el MISMO payload canonico (que incluye el
   // campo pqc, asi la firma Ed25519 autentica la clave ML-DSA publicada).
   // Fail-closed: verificador PQC no disponible o firma invalida => rechaza.
+  const pinnedMlDsa65 =
+    typeof options.expectedMlDsa65PublicKeyB64u === "string" &&
+    options.expectedMlDsa65PublicKeyB64u.trim()
+      ? options.expectedMlDsa65PublicKeyB64u.trim()
+      : null;
+  // v0.13.0 pinning: un trust anchor con clave PQC configurada exige sobre
+  // hibrido. Sin el, el manifest solo-Ed25519 seria aceptable para un CRQC.
+  if (pinnedMlDsa65 && (manifest.pqc === undefined || manifest.pqc === null)) {
+    return { valid: false, reason: "pqc_pin_missing_envelope", signerDid };
+  }
+
   if (manifest.pqc !== undefined && manifest.pqc !== null) {
     const pqc = manifest.pqc;
     if (
@@ -326,13 +346,16 @@ export async function verifyReleaseManifestSignature(
     ) {
       return { valid: false, reason: "pqc_envelope_incomplete", signerDid };
     }
+    if (pinnedMlDsa65 && pqc.mlDsa65PublicKey.trim() !== pinnedMlDsa65) {
+      return { valid: false, reason: "pqc_pinned_key_mismatch", signerDid };
+    }
     const verifier = options.verifyMlDsa65;
     if (typeof verifier !== "function") {
       return { valid: false, reason: "pqc_unavailable", signerDid };
     }
     let pqcOk;
     try {
-      pqcOk = await verifier(payloadBytes, pqc.mlDsa65, pqc.mlDsa65PublicKey);
+      pqcOk = await verifier(payloadBytes, pqc.mlDsa65, pinnedMlDsa65 ?? pqc.mlDsa65PublicKey);
     } catch {
       pqcOk = false;
     }

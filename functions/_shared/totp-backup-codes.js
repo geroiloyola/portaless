@@ -12,8 +12,19 @@
 //   - Regenerar invalida todos los codigos previos no usados.
 //   - `user_id` guarda el identificador resuelto del usuario (en el modelo
 //     actual de autenticacion, el username; ver resolveUserId en src/lib/rbac.ts).
+//
+// v0.13.0 — hash ligado al usuario: el codigo tiene ~39.6 bits, asi que un
+// SHA-256 sin contexto permitia (a) atacar la tabla con un diccionario de
+// codigos y (b) que el MISMO codigo emitido a dos usuarios produjese el MISMO
+// hash. Ahora el mensaje lleva separacion de dominio y el `userId`:
+//   HMAC-SHA256(PORTALESS_BACKUP_CODE_SECRET, "portaless:2fa-backup:v2:<user>:<code>")
+// y, si el nodo no tiene secreto de servidor configurado, el fallback
+// determinista SHA-256 de ese mismo mensaje (recomendacion: configurar
+// PORTALESS_BACKUP_CODE_SECRET para que el hash no sea offline-verificable).
+// Los codigos v1 (sin user/dominio) quedan invalidados: el endpoint emite 10
+// nuevos al regenerar.
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { openSqlite } from "@portaless/sqlite-driver";
 import {
   TOTP_BACKUP_CODES_TABLE_DDL,
@@ -36,8 +47,23 @@ export function normalizeBackupCode(code) {
     .slice(0, BACKUP_CODE_GROUP * BACKUP_CODE_GROUPS);
 }
 
-export function hashBackupCode(code) {
-  return createHash("sha256").update(normalizeBackupCode(code)).digest("hex");
+/** Etiqueta de dominio del hash de codigos de respaldo (v2). */
+export const BACKUP_CODE_HASH_DOMAIN = "portaless:2fa-backup:v2";
+
+function backupCodeSecret(env = {}) {
+  const raw = env?.PORTALESS_BACKUP_CODE_SECRET;
+  return typeof raw === "string" ? raw.trim() : "";
+}
+
+/**
+ * Hash del codigo de respaldo ligado al usuario. Con secreto de servidor usa
+ * HMAC-SHA256; sin el, SHA-256 del mismo mensaje con dominio (determinista).
+ */
+export function hashBackupCode(code, userId = "", env = {}) {
+  const message = `${BACKUP_CODE_HASH_DOMAIN}:${userId ?? ""}:${normalizeBackupCode(code)}`;
+  const secret = backupCodeSecret(env);
+  if (secret) return createHmac("sha256", secret).update(message).digest("hex");
+  return createHash("sha256").update(message).digest("hex");
 }
 
 function randomChars(length) {
@@ -78,8 +104,9 @@ export function generateBackupCodes(count = BACKUP_CODE_COUNT) {
 }
 
 class D1BackupCodesStore {
-  constructor(db) {
+  constructor(db, { secret = "" } = {}) {
     this.db = db;
+    this.env = { PORTALESS_BACKUP_CODE_SECRET: secret };
     this.ready = null;
   }
 
@@ -102,7 +129,7 @@ class D1BackupCodesStore {
     for (const code of codes) {
       await this.db
         .prepare("INSERT INTO totp_backup_codes (id, user_id, code_hash, used_at, created_at) VALUES (?, ?, ?, NULL, ?)")
-        .bind(crypto.randomUUID(), userId, hashBackupCode(code), now)
+        .bind(crypto.randomUUID(), userId, hashBackupCode(code, userId, this.env), now)
         .run();
     }
     return codes.length;
@@ -114,7 +141,7 @@ class D1BackupCodesStore {
     await this.ensureSchema();
     const result = await this.db
       .prepare("UPDATE totp_backup_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL")
-      .bind(now, userId, hashBackupCode(normalized))
+      .bind(now, userId, hashBackupCode(normalized, userId, this.env))
       .run();
     return Number(result?.meta?.changes ?? 0) > 0;
   }
@@ -130,8 +157,9 @@ class D1BackupCodesStore {
 }
 
 class SqliteBackupCodesStore {
-  constructor(db) {
+  constructor(db, { secret = "" } = {}) {
     this.db = db;
+    this.env = { PORTALESS_BACKUP_CODE_SECRET: secret };
     this.db.exec(TOTP_BACKUP_CODES_TABLE_DDL);
     this.db.exec(TOTP_BACKUP_CODES_USER_INDEX_DDL);
   }
@@ -141,7 +169,9 @@ class SqliteBackupCodesStore {
     const insert = this.db.prepare(
       "INSERT INTO totp_backup_codes (id, user_id, code_hash, used_at, created_at) VALUES (?, ?, ?, NULL, ?)"
     );
-    for (const code of codes) insert.run(crypto.randomUUID(), userId, hashBackupCode(code), now);
+    for (const code of codes) {
+      insert.run(crypto.randomUUID(), userId, hashBackupCode(code, userId, this.env), now);
+    }
     return codes.length;
   }
 
@@ -150,7 +180,7 @@ class SqliteBackupCodesStore {
     if (normalized.length !== BACKUP_CODE_GROUP * BACKUP_CODE_GROUPS) return false;
     const info = this.db
       .prepare("UPDATE totp_backup_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL")
-      .run(now, userId, hashBackupCode(normalized));
+      .run(now, userId, hashBackupCode(normalized, userId, this.env));
     return Number(info?.changes ?? 0) > 0;
   }
 
@@ -163,10 +193,11 @@ class SqliteBackupCodesStore {
 }
 
 export async function createTotpBackupCodesStore(env = {}) {
-  if (env?.DB) return new D1BackupCodesStore(env.DB);
+  const options = { secret: backupCodeSecret(env) };
+  if (env?.DB) return new D1BackupCodesStore(env.DB, options);
   if (env?.PORTALESS_SQLITE_PATH) {
     const db = await openSqlite(env.PORTALESS_SQLITE_PATH);
-    return new SqliteBackupCodesStore(db);
+    return new SqliteBackupCodesStore(db, options);
   }
   return null;
 }

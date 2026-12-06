@@ -5,6 +5,7 @@
 // intento falla) e invalidacion de los no usados al regenerar.
 
 import { afterEach, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +16,7 @@ import { SqliteUsersStore } from "../../packages/auth/src/stores/sqlite-users-st
 import {
   BACKUP_CODE_ALPHABET,
   BACKUP_CODE_COUNT,
+  BACKUP_CODE_HASH_DOMAIN,
   createBackupCodeVerifier,
   createTotpBackupCodesStore,
   generateBackupCode,
@@ -188,12 +190,70 @@ describe("codigos de respaldo 2FA", () => {
     expect(generateBackupCode()).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
   });
 
-  it("normaliza mayusculas y guiones, y el hash es SHA-256 del codigo normalizado", () => {
+  it("normaliza mayusculas y guiones, y el hash es SHA-256 hexadecimal", () => {
     expect(normalizeBackupCode("abcd-efgh")).toBe("ABCDEFGH");
     expect(normalizeBackupCode("ABCD EFGH")).toBe("ABCDEFGH");
     expect(normalizeBackupCode("abcd_efgh")).toBe("ABCDEFGH");
-    expect(hashBackupCode("abcd-efgh")).toBe(hashBackupCode("ABCDEFGH"));
-    expect(hashBackupCode("ABCD-EFGH")).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashBackupCode("abcd-efgh", "ana")).toBe(hashBackupCode("ABCDEFGH", "ana"));
+    expect(hashBackupCode("ABCD-EFGH", "ana")).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("v0.13.0: el hash lleva dominio y userId, asi que el mismo codigo no colisiona entre usuarios", () => {
+    const code = "ABCD-EFGH";
+    const ana = hashBackupCode(code, "ana");
+    const beto = hashBackupCode(code, "beto");
+    expect(ana).not.toBe(beto);
+    // y no es el SHA-256 desnudo del codigo (el vector del ataque por diccionario)
+    expect(ana).not.toBe(
+      createHash("sha256").update(normalizeBackupCode(code)).digest("hex")
+    );
+    expect(hashBackupCode(code, "ana", { PORTALESS_BACKUP_CODE_SECRET: "s3creto-de-nodo" })).not.toBe(ana);
+    expect(BACKUP_CODE_HASH_DOMAIN).toBe("portaless:2fa-backup:v2");
+  });
+
+  it("v0.13.0: el store liga el hash al usuario (mismo codigo, dos usuarios, filas distintas)", async () => {
+    const path = tempDbPath();
+    const store = await createTotpBackupCodesStore({ PORTALESS_SQLITE_PATH: path });
+    await store.replaceForUser("ana", ["ABCD-EFGH"]);
+    await store.replaceForUser("beto", ["ABCD-EFGH"]);
+    const db = await openSqlite(path);
+    try {
+      const rows = db.prepare("SELECT user_id, code_hash FROM totp_backup_codes ORDER BY user_id").all() as Array<{
+        user_id: string;
+        code_hash: string;
+      }>;
+      expect(rows).toHaveLength(2);
+      expect(rows[0].code_hash).not.toBe(rows[1].code_hash);
+      expect(rows.map((row) => row.code_hash)).toEqual([
+        hashBackupCode("ABCD-EFGH", "ana"),
+        hashBackupCode("ABCD-EFGH", "beto"),
+      ]);
+    } finally {
+      db.close();
+    }
+    // El consumo sigue siendo atomico y por usuario.
+    expect(await store.consume("ana", "ABCD-EFGH")).toBe(true);
+    expect(await store.consume("ana", "ABCD-EFGH")).toBe(false);
+    expect(await store.consume("beto", "ABCD-EFGH")).toBe(true);
+    expect(await store.consume("beto", "ABCD-EFGH")).toBe(false);
+  });
+
+  it("v0.13.0: con secreto de servidor el hash es HMAC-SHA256 del mensaje con dominio", async () => {
+    const path = tempDbPath();
+    const env = { PORTALESS_SQLITE_PATH: path, PORTALESS_BACKUP_CODE_SECRET: "s3creto-de-nodo" };
+    const store = await createTotpBackupCodesStore(env);
+    await store.replaceForUser("ana", ["ABCD-EFGH"]);
+    const db = await openSqlite(path);
+    try {
+      const row = db.prepare("SELECT code_hash FROM totp_backup_codes WHERE user_id = 'ana'").get() as {
+        code_hash: string;
+      };
+      expect(row.code_hash).toBe(hashBackupCode("ABCD-EFGH", "ana", env));
+      expect(row.code_hash).not.toBe(hashBackupCode("ABCD-EFGH", "ana"));
+    } finally {
+      db.close();
+    }
+    expect(await store.consume("ana", "ABCD-EFGH")).toBe(true);
   });
 
   it("en la base solo queda el hash, nunca el codigo en claro", async () => {
