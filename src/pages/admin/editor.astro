@@ -905,7 +905,11 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       );
     }
 
+    const prevSaveLabel = saveBtn.textContent;
     saveBtn.disabled = true;
+    if (activeGitHubStore) {
+      saveBtn.textContent = "Saving to GitHub…";
+    }
     editorState.startSaving();
 
     try {
@@ -941,16 +945,13 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       saveStatusEl.hidden = false;
       saveStatusEl.className = "ag-status editor-save-status ok";
       if (activeGitHubStore) {
-        saveStatusEl.textContent =
-          "Commit guardado en GitHub. GitHub Actions recompilará tu sitio en unos segundos. ";
-        if (activeGitHubStore.lastCommitUrl) {
-          const link = document.createElement("a");
-          link.href = activeGitHubStore.lastCommitUrl;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          link.textContent = "Ver commit en GitHub ↗";
-          saveStatusEl.appendChild(link);
-        }
+        const { renderGitHubPublishBanner } = await import("../../lib/admin/error-format");
+        const liveUrl = isHome ? "/" : `${ROUTES.PAGES}/${encodeURIComponent(slug)}`;
+        renderGitHubPublishBanner(saveStatusEl, {
+          liveUrl,
+          repo: activeGitHubStore.cfg.repo,
+          statusClass: "ag-status editor-save-status ok",
+        });
       } else {
         saveStatusEl.textContent = isPublic
           ? isHome
@@ -1048,12 +1049,14 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
         return false;
       }
 
-      const msg = (err as Error).message || "Error desconocido";
-      editorState.markError(msg);
-      showSaveStatus("error", `Error al guardar: ${msg}`);
+      const { extractAdminError, renderAdminErrorAlert } = await import("../../lib/admin/error-format");
+      const formatted = extractAdminError(err);
+      editorState.markError(formatted.message);
+      renderAdminErrorAlert(saveStatusEl, formatted);
       return false;
     } finally {
       saveBtn.disabled = false;
+      if (prevSaveLabel !== null) saveBtn.textContent = prevSaveLabel;
     }
   }
 

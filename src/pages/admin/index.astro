@@ -4,6 +4,7 @@ import pkg from "../../../package.json";
 import AdminShell from "../../components/AdminShell.astro";
 import AdminAuthGate from "../../components/AdminAuthGate.astro";
 import Greeting from "../../components/admin/desk/Greeting.astro";
+import DailyTasks from "../../components/admin/desk/DailyTasks.astro";
 import ExecutiveSearch from "../../components/admin/desk/ExecutiveSearch.astro";
 import ExecutiveOverview from "../../components/admin/desk/ExecutiveOverview.astro";
 import SitePulse from "../../components/admin/desk/SitePulse.astro";
@@ -18,7 +19,7 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
 const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
 const appVersion = typeof pkg.version === "string" ? pkg.version : "0.7.11";
 ---
-<AdminShell active="dashboard" title="Panel de administración — Portaless">
+<AdminShell active="dashboard" title="Admin Dashboard — Portaless">
   <AdminAuthGate>
     <div
       class="ad-desk"
@@ -28,6 +29,7 @@ const appVersion = typeof pkg.version === "string" ? pkg.version : "0.7.11";
       data-version={appVersion}
     >
       <Greeting base={base} />
+      <DailyTasks base={base} />
       <ExecutiveSearch />
       <SitePulse />
       <ExecutiveOverview base={base} version={appVersion} />

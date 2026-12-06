@@ -856,12 +856,28 @@ for (const name of SKIN_NAMES) {
     e.preventDefault();
     const skin = skinSelect.value || "base";
     const tokens = collectSkinTokens();
+    const saveBtn = document.querySelector("#ap-form .ap-save-btn") as HTMLButtonElement | null;
+    const {
+      extractAdminError,
+      parseAdminErrorResponse,
+      renderAdminErrorAlert,
+      renderGitHubPublishBanner,
+    } = await import("../../lib/admin/error-format");
 
     if (skinSaveMode === "github") {
       const session = readGitHubSession();
       if (!session) {
-        showMsg("Conecta primero tu repositorio y PAT para guardar el skin en GitHub.", false);
+        renderAdminErrorAlert(msg, {
+          code: "github_not_connected",
+          message: "Connect your GitHub repository and token before saving.",
+          hint: "Open GitHub Direct Mode above and enter your owner/repo and Fine-Grained PAT.",
+        });
         return;
+      }
+      const prevLabel = saveBtn?.textContent ?? null;
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving to GitHub…";
       }
       try {
         const payload = JSON.stringify({ skin, tokens }, null, 2) + "\n";
@@ -874,9 +890,19 @@ for (const name of SKIN_NAMES) {
         );
         siteSkinSha = result.sha || siteSkinSha;
         applyLiveSkinPreview(skin, tokens);
-        showMsg("Skin y colores guardados en GitHub (src/config/site-skin.json). Se aplicarán al desplegar.", true);
+        renderGitHubPublishBanner(msg, {
+          liveUrl: "/",
+          repo: session.repo,
+          filePath: "src/config/site-skin.json",
+          statusClass: "ap-msg ap-ok",
+        });
       } catch (err) {
-        showMsg(`Error al guardar en GitHub: ${(err as Error).message}`, false);
+        renderAdminErrorAlert(msg, extractAdminError(err));
+      } finally {
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          if (prevLabel !== null) saveBtn.textContent = prevLabel;
+        }
       }
       return;
     }
@@ -887,15 +913,14 @@ for (const name of SKIN_NAMES) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ skin, tokens }),
       });
-      const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showMsg(body.message || body.error || `Error HTTP ${res.status}`, false);
+        renderAdminErrorAlert(msg, await parseAdminErrorResponse(res));
         return;
       }
-      showMsg("Guardado. Recargando para aplicar…", true);
+      showMsg("Saved. Reloading to apply…", true);
       setTimeout(() => location.reload(), 400);
     } catch (err) {
-      showMsg(`No se pudo guardar: ${(err as Error).message}`, false);
+      renderAdminErrorAlert(msg, extractAdminError(err));
     }
   });
 
