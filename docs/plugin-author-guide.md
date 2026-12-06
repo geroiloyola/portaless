@@ -1,5 +1,7 @@
 # Portaless plugin author guide
 
+> **Afternoon mission:** build your first isolated plugin importing **only** `@portaless/plugin-sdk` (MIT license), validate its manifest with `validateManifest`, and design around the 7 active capabilities. At the end you will see `{ valid: true, errors: [] }` in your terminal without touching any core internals.
+
 For a developer who wants to write a **plugin** for a Portaless site — a closed
 module that runs inside the sandbox and can only touch what an administrator
 grants it, one capability at a time. This guide is honest about what is real
@@ -8,6 +10,7 @@ today and what is not; where it and the code disagree, the code governs.
 - The public, MIT-licensed contract you import: [`@portaless/plugin-sdk`](https://github.com/geroiloyola/portaless-plugin-sdk#readme).
 - The sandbox internals (how the isolate works): [`PLUGIN_SANDBOXING.md`](../packages/plugin-sandbox/docs/PLUGIN_SANDBOXING.md).
 - The permission model: [`PERMISSIONS_CENTER.md`](../packages/permissions/docs/PERMISSIONS_CENTER.md).
+- Back to the onboarding path: [`Mission 5 — Extend Portaless`](./mission-5-extend.md).
 
 ## 1. What a plugin is
 

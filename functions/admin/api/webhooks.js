@@ -9,6 +9,7 @@
 // alta falla cerrada (501): un secreto sin proteger no se guarda nunca.
 
 import { randomBytes, randomUUID } from "node:crypto";
+import { configErrorPayload } from "../../_shared/config-errors.js";
 import { withSecurityHeaders } from "../../_shared/security-headers.js";
 import { requireNodeAdminOrApiKey } from "../../_shared/api-auth.js";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "../../_shared/read-body-limited.js";
@@ -50,7 +51,7 @@ export async function onRequestGet(context) {
   if (!auth.ok) return json({ error: auth.error }, auth.status);
 
   const store = await createWebhooksStore(context?.env ?? {});
-  if (!store) return json({ error: "not_configured" }, 501);
+  if (!store) return json(configErrorPayload("not_configured"), 501);
 
   const webhooks = await store.list();
   return json({ webhooks, supportedEvents: [...WEBHOOK_EVENTS] });
@@ -64,7 +65,7 @@ export async function onRequestPost(context) {
   if (!canSealWebhookSecrets(env)) {
     // Fail-closed: sin llave de sellado no hay forma de guardar el secreto
     // protegido, y guardarlo en claro esta prohibido.
-    return json({ error: "webhook_secret_key_not_configured" }, 501);
+    return json(configErrorPayload("webhook_secret_key_not_configured"), 501);
   }
 
   let body;
@@ -86,7 +87,7 @@ export async function onRequestPost(context) {
   if (!events) return json({ error: "invalid_events" }, 400);
 
   const store = await createWebhooksStore(env);
-  if (!store) return json({ error: "not_configured" }, 501);
+  if (!store) return json(configErrorPayload("not_configured"), 501);
 
   // Secreto de firma: 32 bytes (256 bits). Se devuelve una unica vez.
   const secret = randomBytes(MIN_SECRET_BYTES).toString("base64url");

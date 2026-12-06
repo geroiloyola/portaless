@@ -279,7 +279,7 @@ describe("OpenAPI 3.1: documento canonico y copia estatica", () => {
 
   it("es JSON valido y declara OpenAPI 3.1.x", () => {
     expect(document.openapi).toMatch(/^3\.1\.\d+$/);
-    expect(document.info.version).toBe("1.0.0");
+    expect(document.info.version).toBe("1.0.1");
     expect(document.info.title).toBeTruthy();
   });
 

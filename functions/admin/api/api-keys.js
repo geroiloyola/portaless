@@ -8,6 +8,7 @@
 // Scopes validos: content:read, content:write, webhooks:manage, metrics:read.
 
 import { canManageNodeAdmin, resolveUserId } from "../../../src/lib/rbac.ts";
+import { configErrorPayload } from "../../_shared/config-errors.js";
 import { withSecurityHeaders } from "../../_shared/security-headers.js";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "../../_shared/read-body-limited.js";
 import {
@@ -42,7 +43,7 @@ export async function onRequestGet(context) {
   if (!auth.ok) return json({ error: auth.error }, auth.status);
 
   const store = await createApiKeysStore(context?.env ?? {});
-  if (!store) return json({ error: "not_configured" }, 501);
+  if (!store) return json(configErrorPayload("not_configured"), 501);
 
   const apiKeys = await store.list();
   return json({ apiKeys, supportedScopes: [...API_KEY_SCOPES] });
@@ -61,7 +62,7 @@ export async function onRequestPost(context) {
   }
 
   const store = await createApiKeysStore(context?.env ?? {});
-  if (!store) return json({ error: "not_configured" }, 501);
+  if (!store) return json(configErrorPayload("not_configured"), 501);
 
   const created = await createApiKeyRecord(store, {
     name: body?.name,

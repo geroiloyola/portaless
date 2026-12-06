@@ -1,6 +1,29 @@
 # Glossary
 
-This is the shared vocabulary for the **Vera Trust Stack** and its Portaless reference runtime. It exists because
+## Plain-language glossary
+
+If you have never opened a terminal or published a website before, here are the everyday meanings of the terms used in the 5 getting-started missions:
+
+| Term | Plain-language meaning |
+|---|---|
+| **Repository** | A project folder stored online (on GitHub) that holds your website's files and keeps a full history of every change. |
+| **Fork** | Your own independent copy of someone else's repository inside your GitHub account, where you can edit freely. |
+| **Pull Request (PR)** | A formal proposal to merge your changes into a repository, allowing review and automated checks before approval. |
+| **GitHub Pages** | A free GitHub hosting service that turns the files in your repository into a public `https://...` website with zero hosting bills. |
+| **Token (PAT)** | A dedicated long-lived password you create in GitHub so a tool (such as `/admin`) can save edits to your repository without sharing your main account password. |
+| **Terminal** | The text command window on your computer (Terminal on macOS/Linux, PowerShell on Windows) where you paste short commands to start tools like Docker. |
+| **Docker** | A program that packages Portaless together with everything it needs into one ready-to-run box so it behaves identically on any computer. |
+| **`.env` file (environment variable)** | A private text file on your computer that stores site settings (such as `PORTALESS_PUBLIC_URL` or secret keys). Never commit `.env` to GitHub. |
+| **`starter` profile** | Portaless's clean default build mode: creates your site with zero demo pages and zero marketing filler. |
+| **Visual editor** | The `/admin/editor` screen where you build pages by dragging blocks (headings, buttons, galleries, forms) with your mouse instead of writing code. |
+| **MCP** | A standard bridge that lets an AI assistant (such as Claude Desktop or Cursor) read and draft edits to your site in conversation, strictly within permissions you grant. |
+| **Plugin** | An optional add-on module that extends your site inside an isolated environment, with explicit permissions approved one by one by an administrator. |
+
+---
+
+## Technical glossary (Vera Trust Stack)
+
+This is the shared technical vocabulary for the **Vera Trust Stack** and its Portaless reference runtime. It exists because
 the same concepts appear in the README, the changelog, the spec and the admin
 UI; a reader should not have to infer them from context.
 
