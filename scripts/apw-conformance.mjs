@@ -28,7 +28,8 @@
  */
 
 import { generateKeyPairSync } from "node:crypto";
-import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { buildDidDocument, parseApwDidDocument, publicJwkMembers } from "@verared/apw/did-apw";
 import { PROVENANCE_STATES, deriveProvenanceState } from "@portaless/trust-storage-adapters/provenance-core";
@@ -48,18 +49,27 @@ import { formatGusTimestamp } from "../src/lib/lineage-summary.ts";
 // architecture boundary check treats those as Export-Ready violations).
 import {
   PQC_HYBRID_ALG,
+  buildSignatureBase,
+  bytesToBase64Url,
+  canonicalJsonStable,
+  computeSealHash,
   generateHybridKeyPair,
   generateSlhKeyPair,
   isValidGusTimestamp,
+  parseSignatureHeader,
+  parseSignatureInput,
+  parseSignatureInputList,
   sealGusTimestamp,
   signEd25519Only,
   signHybrid,
+  verifyDidKeyLog,
   verifyHybrid,
+  verifyInclusionProof,
   verifySlhTimestampSeal,
 } from "@portaless/pqc-crypto";
 
 export const SUITE_ID = "apw-apwc-1.0";
-export const SUITE_VERSION = "1.0.0";
+export const SUITE_VERSION = "1.1.0";
 
 export const CONFORMANCE_AREAS = Object.freeze([
   { id: "apwc-1.0", title: "APWC 1.0 codes" },
@@ -68,7 +78,143 @@ export const CONFORMANCE_AREAS = Object.freeze([
   { id: "lineage-provenance", title: "Lineage and declared provenance" },
   { id: "hybrid-signatures", title: "Hybrid Ed25519 + ML-DSA-65 signatures" },
   { id: "slh-dsa-seals", title: "SLH-DSA (FIPS 205) timestamp seals" },
+  { id: "rfc9421-multilabel", title: "RFC 9421 multi-signature dictionaries" },
+  { id: "witness-merkle", title: "Witnessing / transparency log (RFC 6962)" },
 ]);
+
+// ------------------------------------------------------------------- vectors
+// Conjunto NORMATIVO independiente del runtime JS (v0.14.0): vectores con
+// entradas exactas, bytes canonicos, claves PUBLICAS y resultados esperados,
+// de modo que un implementador en Rust, Go o Python pueda validarlos sin
+// ejecutar codigo JavaScript. Aqui solo se evalua cada vector con la
+// implementacion y se compara con el resultado esperado del JSON.
+export const STATIC_VECTOR_SET_ID = "apw-apwc-1.0.cross-language";
+export const STATIC_VECTOR_SET_PATH = fileURLToPath(
+  new URL("../spec/conformance-vectors/apw-apwc-1.0.json", import.meta.url)
+);
+
+/** Material que NUNCA puede aparecer en el conjunto publico de vectores. */
+const FORBIDDEN_VECTOR_MATERIAL = /privateKey|secretKey|PRIVATE KEY|seedPhrase|"seed"/i;
+
+export function loadStaticVectorSet() {
+  const raw = readFileSync(STATIC_VECTOR_SET_PATH, "utf8");
+  return { raw, set: JSON.parse(raw) };
+}
+
+function sortKeysDeep(value) {
+  if (Array.isArray(value)) return value.map(sortKeysDeep);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const key of Object.keys(value).sort()) out[key] = sortKeysDeep(value[key]);
+    return out;
+  }
+  return value;
+}
+
+function deepEqual(actual, expected) {
+  return JSON.stringify(sortKeysDeep(actual)) === JSON.stringify(sortKeysDeep(expected));
+}
+
+/** Evalua un vector normativo del JSON con la implementacion de referencia. */
+export async function evaluateStaticVector(vector) {
+  const input = vector?.input ?? {};
+  switch (vector?.check) {
+    case "apwc.validate": {
+      const result = await validateApwc(input.code);
+      return { valid: result.valid, ...(result.reason ? { reason: result.reason } : {}) };
+    }
+    case "apwc.contentHash":
+      return computeContentHash(input.body);
+    case "apwc.canonicalJson":
+      return canonicalJsonStable(input.value);
+    case "gus.format":
+      return formatGusTimestamp(input.utc);
+    case "gus.valid":
+      return isValidGusTimestamp(input.gt);
+    case "did.keylog.verify": {
+      const state = await verifyDidKeyLog(input.events);
+      return {
+        valid: state.valid,
+        reason: state.reason,
+        historyLength: state.historyLength,
+        activeKeys: state.activeKeys.length,
+        revokedKeys: state.revokedKeys.length,
+      };
+    }
+    case "rfc9421.signatureBase": {
+      const request = new Request(input.url, {
+        method: input.method ?? "GET",
+        headers: input.headers ?? {},
+      });
+      // `label` opcional: selecciona un miembro concreto del diccionario
+      // (necesario para documentar el modo multi-firma). Sin el, el vector
+      // exige un diccionario de un unico miembro.
+      const parsed = input.label
+        ? parseSignatureInputList(input.signatureInput).find((member) => member.label === input.label)
+        : parseSignatureInput(input.signatureInput);
+      return parsed ? buildSignatureBase(request, parsed) : null;
+    }
+    case "rfc9421.signatureValue": {
+      const bytes = parseSignatureHeader(input.header, input.label);
+      return bytes ? bytesToBase64Url(bytes) : null;
+    }
+    case "hybrid.verify": {
+      const result = await verifyHybrid({
+        domain: input.domain,
+        payload: input.payload,
+        envelope: input.envelope,
+        ed25519PublicKey: input.ed25519PublicKeyJwk,
+        mlDsa65PublicKeyB64u: input.mlDsa65PublicKeyB64u ?? null,
+        requirePqc: input.requirePqc === true,
+      });
+      return { valid: result.valid, reason: result.reason };
+    }
+    case "slh.verifySeal": {
+      const result = await verifySlhTimestampSeal({
+        seal: input.seal,
+        publicKeyB64u: input.publicKeyB64u,
+        expected: input.expected,
+      });
+      return { valid: result.valid, reason: result.reason };
+    }
+    case "witness.sealHash":
+      return computeSealHash(input.seal);
+    case "witness.inclusionProof":
+      return verifyInclusionProof(input);
+    default:
+      throw new Error(`unknown static vector check "${String(vector?.check)}"`);
+  }
+}
+
+function collectStaticVectors(areas) {
+  const { set } = loadStaticVectorSet();
+  assert(set?.vectorSet === STATIC_VECTOR_SET_ID, `unexpected vector set id: ${String(set?.vectorSet)}`);
+  assert(Array.isArray(set.vectors) && set.vectors.length > 0, "the vector set is empty");
+  const vectors = [];
+  for (const vector of set.vectors) {
+    assert(typeof vector?.id === "string" && vector.id, "a static vector is missing its id");
+    assert(
+      CONFORMANCE_AREAS.some((area) => area.id === vector.area),
+      `static vector ${vector.id} declares an unknown area "${String(vector.area)}"`
+    );
+    if (areas && !areas.includes(vector.area)) continue;
+    vectors.push({
+      id: `json:${vector.id}`,
+      area: vector.area,
+      kind: vector.kind === "negative" ? "negative" : "positive",
+      title: vector.title ?? vector.id,
+      run: async () => {
+        const actual = await evaluateStaticVector(vector);
+        assert(
+          deepEqual(actual, vector.expected),
+          `${vector.id}: expected ${JSON.stringify(vector.expected)}, got ${JSON.stringify(actual)}`
+        );
+        return "vector normativo del JSON";
+      },
+    });
+  }
+  return vectors;
+}
 
 // ------------------------------------------------------------------ helpers
 
@@ -972,6 +1118,19 @@ function collectVectors(ctx) {
     ...lineageVectors(ctx).map((vector) => ({ ...vector, area: "lineage-provenance" })),
     ...hybridVectorVectors(ctx).map((vector) => ({ ...vector, area: "hybrid-signatures" })),
     ...slhVectors(ctx).map((vector) => ({ ...vector, area: "slh-dsa-seals" })),
+    // Guard del conjunto normativo: solo material publico (claves publicas,
+    // mensajes canonicos, hashes y firmas). Nunca claves privadas ni seeds.
+    {
+      id: "vectorset.public.material.only",
+      area: "apwc-1.0",
+      kind: "negative",
+      title: "the cross-language vector set carries public material only",
+      run: () => {
+        const { raw } = loadStaticVectorSet();
+        assert(!FORBIDDEN_VECTOR_MATERIAL.test(raw), "the vector set contains private key material");
+        return "sin claves privadas, seeds ni bloques PRIVATE KEY";
+      },
+    },
   ];
 }
 
@@ -993,7 +1152,9 @@ export async function runConformance(options = {}) {
   }
 
   const ctx = await buildFixture();
-  const vectors = collectVectors(ctx).filter((vector) => !areas || areas.includes(vector.area));
+  const vectors = [...collectVectors(ctx), ...collectStaticVectors(areas)].filter(
+    (vector) => !areas || areas.includes(vector.area)
+  );
 
   const results = [];
   for (const vector of vectors) {

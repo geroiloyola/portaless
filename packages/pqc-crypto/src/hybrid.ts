@@ -23,6 +23,9 @@ export const PQC_DOMAINS = Object.freeze([
   "apw-plugin",
   "apw-release",
   "apw-bot-auth",
+  // v0.14.0 (Fase R3): Key Event Log de did:apw y recibos de witnessing.
+  "apw-did-key-log",
+  "apw-witness",
 ] as const);
 
 export type PqcDomain = (typeof PQC_DOMAINS)[number];

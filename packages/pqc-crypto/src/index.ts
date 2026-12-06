@@ -5,3 +5,6 @@
 export * from "./hybrid.js";
 export * from "./slh.js";
 export * from "./rfc9421.js";
+export * from "./did-key-log.js";
+export * from "./witness.js";
+export * from "./c2pa-bridge.js";

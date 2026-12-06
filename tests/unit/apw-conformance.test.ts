@@ -67,7 +67,7 @@ describe("apw-conformance (v0.12.0 public Conformance Suite)", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("publishes the six required areas and the versioned suite id", () => {
+  it("publishes the eight required areas and the versioned suite id", () => {
     expect(SUITE_ID).toBe("apw-apwc-1.0");
     expect(SUITE_VERSION).toMatch(/^\d+\.\d+\.\d+$/);
     expect(CONFORMANCE_AREAS.map((area) => area.id)).toEqual([
@@ -77,7 +77,47 @@ describe("apw-conformance (v0.12.0 public Conformance Suite)", () => {
       "lineage-provenance",
       "hybrid-signatures",
       "slh-dsa-seals",
+      "rfc9421-multilabel",
+      "witness-merkle",
     ]);
+  });
+
+  // v0.14.0 — conjunto normativo independiente del runtime JS: un
+  // implementador en Rust/Go/Python valida el JSON sin ejecutar JavaScript.
+  it("valida el conjunto cross-language y lo mantiene libre de material privado", () => {
+    const file = resolve(ROOT, "spec/conformance-vectors/apw-apwc-1.0.json");
+    const raw = readFileSync(file, "utf8");
+    const set = JSON.parse(raw);
+
+    expect(set.vectorSet).toBe("apw-apwc-1.0.cross-language");
+    expect(set.suite).toBe(SUITE_ID);
+    expect(set.vectorCount).toBe(set.vectors.length);
+    expect(set.vectors.length).toBeGreaterThanOrEqual(20);
+
+    // Cada vector normativo aparece en el reporte y pasa.
+    for (const vector of set.vectors as Array<{ id: string; area: string; kind: string; expected: unknown }>) {
+      expect(CONFORMANCE_AREAS.some((area) => area.id === vector.area)).toBe(true);
+      expect(["positive", "negative"]).toContain(vector.kind);
+      expect(vector.expected).not.toBeUndefined();
+      expect(
+        report.vectors.some(
+          (entry: { id: string; status: string; area: string }) =>
+            entry.id === `json:${vector.id}` && entry.status === "pass" && entry.area === vector.area
+        )
+      ).toBe(true);
+    }
+
+    // Cobertura de las areas nuevas (RFC 9421 multi-firma y witnessing).
+    const areas = new Set((set.vectors as Array<{ area: string }>).map((vector) => vector.area));
+    expect(areas.has("rfc9421-multilabel")).toBe(true);
+    expect(areas.has("witness-merkle")).toBe(true);
+
+    // Guard: SOLO material publico en el JSON (claves publicas, hashes, firmas).
+    expect(raw).not.toMatch(/private\s*key/i);
+    expect(raw).not.toMatch(/secret\s*key/i);
+    expect(raw).not.toMatch(/PRIVATE KEY/);
+    expect(raw).not.toMatch(/"seed"/i);
+    expect(raw).not.toMatch(/seedPhrase/i);
   });
 
   it("keeps the report JSON-serialisable and the human report auditable", () => {

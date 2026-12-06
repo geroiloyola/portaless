@@ -213,8 +213,8 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result).toMatchObject({
       from: 21,
-      to: 26,
-      applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox"],
+      to: 27,
+      applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events"],
     });
     expect(result.backupPath).toBeTruthy();
     const db = new Database(path);
@@ -230,7 +230,7 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result.from).toBe(1);
     expect(result.to).toBe(schemaVersion());
-    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox"]);
+    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events"]);
     expect(result.backupPath).toBeTruthy();
 
     const upgraded = await openSqlite(path);
@@ -286,7 +286,7 @@ describe("upgrade histórico y recuperación", () => {
     const recovered = await migrateSqlite(restoredPath);
     expect(recovered.from).toBe(2);
     expect(recovered.to).toBe(schemaVersion());
-    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox"]);
+    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events"]);
     const finalDb = await openSqlite(restoredPath);
     expect(currentVersion(finalDb)).toBe(schemaVersion());
     expect(finalDb.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
@@ -693,8 +693,8 @@ describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
     const path = tempDb();
     await makeHistoricalDb(path, 24);
     const migrated = await migrateSqlite(path);
-    expect(migrated.applied).toEqual(["webhooks_openapi_sessions_2fa", "activitypub_inbox"]);
-    expect(migrated.to).toBe(26);
+    expect(migrated.applied).toEqual(["webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events"]);
+    expect(migrated.to).toBe(27);
 
     const db = new Database(path);
     try {
@@ -726,14 +726,15 @@ describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
     expect((await migrateSqlite(path)).applied).toEqual([]);
   });
 
-  it("la cadena completa llega a v26 y schemaVersion la refleja", () => {
-    expect(schemaVersion()).toBe(26);
+  it("la cadena completa llega a v27 y schemaVersion la refleja", () => {
+    expect(schemaVersion()).toBe(27);
     expect(MIGRATIONS.map((migration) => migration.version)).toEqual(
-      Array.from({ length: 26 }, (_, index) => index + 1)
+      Array.from({ length: 27 }, (_, index) => index + 1)
     );
     expect(pendingFrom(24)).toMatchObject([
       { version: 25, name: "webhooks_openapi_sessions_2fa" },
       { version: 26, name: "activitypub_inbox" },
+      { version: 27, name: "did_key_events" },
     ] as any);
   });
 
@@ -781,9 +782,9 @@ describe("migracion v26: activitypub_inbox", () => {
     const path = tempDb();
     await makeHistoricalDb(path, 25);
     const migrated = await migrateSqlite(path);
-    expect(migrated.applied).toEqual(["activitypub_inbox"]);
+    expect(migrated.applied).toEqual(["activitypub_inbox", "did_key_events"]);
     expect(migrated.from).toBe(25);
-    expect(migrated.to).toBe(26);
+    expect(migrated.to).toBe(27);
 
     const db = new Database(path);
     try {
@@ -840,11 +841,15 @@ describe("migracion v26: activitypub_inbox", () => {
     expect((await migrateSqlite(path)).applied).toEqual([]);
   });
 
-  it("la cadena completa llega a v26, con v26 como ultima migracion pendiente desde v25", () => {
-    expect(schemaVersion()).toBe(26);
-    expect(MIGRATIONS).toHaveLength(26);
-    expect(pendingFrom(25)).toMatchObject([{ version: 26, name: "activitypub_inbox" }] as any);
-    expect(pendingFrom(26)).toEqual([]);
+  it("la cadena completa llega a v27, con v27 como ultima migracion pendiente desde v26", () => {
+    expect(schemaVersion()).toBe(27);
+    expect(MIGRATIONS).toHaveLength(27);
+    expect(pendingFrom(25)).toMatchObject([
+      { version: 26, name: "activitypub_inbox" },
+      { version: 27, name: "did_key_events" },
+    ] as any);
+    expect(pendingFrom(26)).toMatchObject([{ version: 27, name: "did_key_events" }] as any);
+    expect(pendingFrom(27)).toEqual([]);
   });
 
   it("migration v26 y schema-additions comparten una unica definicion de DDL", () => {

@@ -53,7 +53,12 @@ import { createAgentAccessPolicyStore } from "@portaless/trust-storage-adapters"
 import { resolveLegacyRedirect } from "../src/lib/routes.ts";
 import { publicOriginFromEnv } from "./_shared/public-origin.js";
 import { chargePublicEgressBytes, checkPublicEgressBudget } from "./_shared/preauth-public-budget.js";
-import { isHybridAgentKeyJwk, verifyHybridBotAuth } from "./_shared/bot-auth-pqc.js";
+import {
+  isHybridAgentKeyJwk,
+  projectMultiLabelRequest,
+  selectMultiLabelBotAuth,
+  verifyHybridBotAuth,
+} from "./_shared/bot-auth-pqc.js";
 import { getCookie } from "./_shared/request-security.js";
 import { withSecurityHeaders } from "./_shared/security-headers.js";
 import { migrationStatus } from "@portaless/persistence-migrations/gate";
@@ -398,8 +403,17 @@ async function handleRequest(context) {
   if (!preAuth.allowed && preAuth.response) return preAuth.response;
 
   const ledgerStore = await createUsageLedgerStore(env);
+  // v0.14.0 — RFC 9421 multi-firma estandar: si el agente firma con dos labels
+  // (sig1 Ed25519 + sig2 ML-DSA-65) el verificador externo, que solo admite un
+  // miembro por cabecera, recibe la proyeccion al label Ed25519; la mitad
+  // ML-DSA-65 se verifica aqui abajo sobre la peticion ORIGINAL.
+  const multiLabel = selectMultiLabelBotAuth(request);
+  const projectedRequest =
+    multiLabel.mode === "multi" && multiLabel.ok
+      ? projectMultiLabelRequest(request, multiLabel.ed25519)
+      : null;
   const result = await verifyWebBotAuthRequest(
-    request,
+    projectedRequest ?? request,
     buildWebBotAuthVerifyOptions(env, {
       createNonceStore: createWebBotAuthNonceStore,
       // Solo el runtime Node lo expone: resuelve y valida una IP y conecta a
@@ -412,8 +426,14 @@ async function handleRequest(context) {
   // (alg "ed25519+ml-dsa-65" con x + pub) => la mitad ML-DSA-65 sobre el
   // mismo signature base RFC 9421 (header Signature-Pqc) es OBLIGATORIA.
   // Fail-closed: ausente o invalida => 401, igual que una firma Ed25519 rota.
-  if (result.verified && isHybridAgentKeyJwk(result.keyRecord?.publicKeyJwk)) {
-    const hybrid = await verifyHybridBotAuth({ request, keyRecordJwk: result.keyRecord.publicKeyJwk });
+  // v0.14.0: el modo multi-label exige clave hibrida pineada en el directorio;
+  // sin ella no hay contra que verificar la mitad ML-DSA-65 y se rechaza.
+  if (result.verified && (isHybridAgentKeyJwk(result.keyRecord?.publicKeyJwk) || multiLabel.mode === "multi")) {
+    const hybrid = await verifyHybridBotAuth({
+      request,
+      keyRecordJwk: result.keyRecord?.publicKeyJwk,
+      multiLabel,
+    });
     if (!hybrid.ok) {
       await recordAgentAccess(ledgerStore, { operatorKeyId: "unverified", charged: false, amountUsd: 0, policyViolation: true });
       return Response.json(

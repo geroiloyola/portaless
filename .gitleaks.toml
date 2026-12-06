@@ -2,10 +2,20 @@
 useDefault = true
 
 [allowlist]
-description = "Public W3C did:key identifiers and synthetic temporal JWS test fixtures are public verification material, not secrets"
+description = "Public W3C did:key identifiers, synthetic temporal JWS test fixtures and the normative APW/APWC vector set are public verification material, not secrets"
 regexes = [
   '''did:key:z[1-9A-HJ-NP-Za-km-z]{32,}''',
 ]
 paths = [
   '''^tests/fixtures/temporal/image-bundle\.json$''',
+  # spec/conformance-vectors/apw-apwc-1.0.json es el conjunto normativo
+  # cross-language: contiene UNICAMENTE material publico (claves publicas,
+  # hashes SHA-256 de compromiso, firmas verificables y resultados esperados).
+  # Gitleaks marca `nextKeyCommitment`/`ed25519PublicKey` como generic-api-key
+  # por entropia, pero son valores publicos por contrato: el generador
+  # (scripts/generate-conformance-vectors.mjs) descarta toda clave privada y
+  # tanto el guard `vectorset.public.material.only` de la conformance suite
+  # como tests/unit/apw-conformance.test.ts fallan si aparece privateKey,
+  # secretKey, seed o un bloque PRIVATE KEY en ese fichero.
+  '''^spec/conformance-vectors/[A-Za-z0-9._-]+\.json$''',
 ]
