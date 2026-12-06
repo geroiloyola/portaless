@@ -33,6 +33,11 @@ const CONTENT_HASH = "b".repeat(64);
 const UTC = "2026-12-05T00:00:00.000Z";
 const GUS = formatGusTimestamp(UTC) as string;
 
+// SLH-DSA keygen + firma son caros en JS puro (~8 s en frio): el par y el
+// sello se generan UNA vez y se reutilizan, para no multiplicar el coste por
+// test bajo cobertura y carga paralela (timeout de 15 s del repo).
+let fixture: Promise<{ seal: Awaited<ReturnType<typeof sealGusTimestamp>>; publicKeyB64u: string }> | null = null;
+
 function b64u(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64url");
 }
@@ -48,17 +53,22 @@ async function ed25519Key() {
 }
 
 async function buildSeal() {
-  const slh = await generateSlhKeyPair("slh-witness-1");
-  const seal = await sealGusTimestamp({
-    subjectDid: SUBJECT_DID,
-    contentHash: CONTENT_HASH,
-    gusTimestamp: GUS,
-    utcTimestamp: UTC,
-    version: 1,
-    keyId: slh.keyId,
-    secretKeyB64u: slh.secretKeyB64u,
-  });
-  return { seal, publicKeyB64u: slh.publicKeyB64u };
+  if (!fixture) {
+    fixture = (async () => {
+      const slh = await generateSlhKeyPair("slh-witness-1");
+      const seal = await sealGusTimestamp({
+        subjectDid: SUBJECT_DID,
+        contentHash: CONTENT_HASH,
+        gusTimestamp: GUS,
+        utcTimestamp: UTC,
+        version: 1,
+        keyId: slh.keyId,
+        secretKeyB64u: slh.secretKeyB64u,
+      });
+      return { seal, publicKeyB64u: slh.publicKeyB64u };
+    })();
+  }
+  return fixture;
 }
 
 /** Sella `sealHash` en un arbol de 3 hojas y devuelve su recibo firmado. */
@@ -138,7 +148,7 @@ describe("witness: arbol de Merkle RFC 6962", () => {
   });
 });
 
-describe("witness: recibo firmado", () => {
+describe("witness: recibo firmado", { timeout: 120_000 }, () => {
   it("acepta un recibo valido de un sello real", async () => {
     const { seal } = await buildSeal();
     const sealHash = await computeSealHash(seal);
@@ -189,7 +199,7 @@ describe("witness: recibo firmado", () => {
   });
 });
 
-describe("witness: sello testificado de extremo a extremo", () => {
+describe("witness: sello testificado de extremo a extremo", { timeout: 120_000 }, () => {
   it("acepta sello + recibo coherentes", async () => {
     const { seal, publicKeyB64u } = await buildSeal();
     const sealHash = await computeSealHash(seal);
@@ -231,7 +241,7 @@ describe("witness: sello testificado de extremo a extremo", () => {
   });
 });
 
-describe("witness: egress anti-SSRF", () => {
+describe("witness: egress anti-SSRF", { timeout: 120_000 }, () => {
   it("rechaza testigos no https o internos sin llamar a la red", async () => {
     const { seal } = await buildSeal();
     const calls: string[] = [];
@@ -294,7 +304,7 @@ describe("witness: egress anti-SSRF", () => {
   });
 });
 
-describe("witness: persistencia del recibo en SQLite", () => {
+describe("witness: persistencia del recibo en SQLite", { timeout: 120_000 }, () => {
   it("persiste un recibo verificado y lo devuelve por sealHash", async () => {
     const dir = mkdtempSync(join(tmpdir(), "witness-"));
     const env = { PORTALESS_SQLITE_PATH: join(dir, "witness.db") };
