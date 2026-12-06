@@ -23,6 +23,8 @@ Historical planning lives in [`archive/`](./archive/README.md); Spanish archives
 | Document | Language | What it is |
 |---|---|---|
 | [`START_HERE.md`](./START_HERE.md) | English | **The shortest path**: three free accounts (GitHub + an AI with MCP + Cloudflare) from zero to a verifiable site you edit with an agent |
+| [`ecosystem-architecture.md`](./ecosystem-architecture.md) | English | **Canonical v1.0.0 ecosystem guide**: Static Core (\$0) vs Node Mode, Core vs Satellites, VERAPQC (Ed25519+ML-DSA-65, SLH-DSA+GUS+Witnessing, `vera-trust`), technical glossary, and declared boundaries |
+| [`apw-conformance.md`](./apw-conformance.md) · [`c2pa-interoperability.md`](./c2pa-interoperability.md) · [`redirects-manager.md`](./redirects-manager.md) | English | Executable APW/APWC conformance suite (71/71 vectors + 26 cross-language JSON vectors), unsigned C2PA 2.x/JUMBF export bridge, and declarative redirect manager |
 | [`../README.md`](../README.md) | English | Project overview, features, install |
 | [`glossary.md`](./glossary.md) | English | Shared vocabulary: APW, LTP, SVRI, HSVR, T1–T5, Veracier, Cloudum and the evidence-first terms |
 | [`../ROADMAP.md`](../ROADMAP.md) | English (concise) | Source of truth for current status. Spanish long-form archive: [`es/ROADMAP_es.md`](es/ROADMAP_es.md) |
