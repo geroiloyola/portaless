@@ -129,6 +129,28 @@ const EN_DICT = {
   "error.server_misconfigured.message": "A required server environment variable is missing.",
   "error.server_misconfigured.hint":
     "Check your .env file or Cloudflare Pages Environment variables for required values such as IP_HASH_SALT (used for anonymous community voting) or PORTALESS_PUBLIC_URL.",
+
+  "mode.label": "Interface mode",
+  "mode.simple": "Simple",
+  "mode.pro": "Pro",
+  "mode.switchedSimple": "Switched to Simple mode.",
+  "mode.switchedPro": "Switched to Pro mode.",
+
+  "dock.navLabel": "Mobile quick navigation",
+  "dock.home": "Home",
+  "dock.write": "Write",
+  "dock.pages": "Pages",
+  "dock.look": "Look",
+
+  "autosave.savedLocal": "Draft saved on this device.",
+  "autosave.recoveryPrompt": "A newer local draft was found on this device.",
+  "autosave.restoreBtn": "Restore local draft",
+  "autosave.discardBtn": "Discard",
+  "autosave.restored": "Local draft restored.",
+  "autosave.discarded": "Local draft discarded.",
+  "autosave.offlineSaved": "You appear offline. Your draft is saved on this device and ready to retry when reconnected.",
+
+  "toast.dismiss": "Dismiss notification",
 } as const;
 
 export type AdminUiKey = keyof typeof EN_DICT;
@@ -240,6 +262,28 @@ const ES_DICT: Record<AdminUiKey, string> = {
   "error.server_misconfigured.message": "Falta una variable de entorno obligatoria del servidor.",
   "error.server_misconfigured.hint":
     "Revisa .env o Environment variables en Cloudflare Pages para variables como IP_HASH_SALT (usada para votación comunitaria anónima) o PORTALESS_PUBLIC_URL.",
+
+  "mode.label": "Modo de interfaz",
+  "mode.simple": "Simple",
+  "mode.pro": "Pro",
+  "mode.switchedSimple": "Cambiado a modo Simple.",
+  "mode.switchedPro": "Cambiado a modo Pro.",
+
+  "dock.navLabel": "Navegación rápida móvil",
+  "dock.home": "Inicio",
+  "dock.write": "Escribir",
+  "dock.pages": "Páginas",
+  "dock.look": "Estilo",
+
+  "autosave.savedLocal": "Borrador guardado en este dispositivo.",
+  "autosave.recoveryPrompt": "Se encontró un borrador local más reciente en este dispositivo.",
+  "autosave.restoreBtn": "Restaurar borrador local",
+  "autosave.discardBtn": "Descartar",
+  "autosave.restored": "Borrador local restaurado.",
+  "autosave.discarded": "Borrador local descartado.",
+  "autosave.offlineSaved": "Parece que estás sin conexión. Tu borrador está guardado en este dispositivo y listo para reintentar al reconectar.",
+
+  "toast.dismiss": "Cerrar notificación",
 };
 
 const ZH_DICT: Record<AdminUiKey, string> = {
@@ -345,6 +389,28 @@ const ZH_DICT: Record<AdminUiKey, string> = {
   "error.server_misconfigured.message": "缺少必需的服务器环境变量。",
   "error.server_misconfigured.hint":
     "请检查 .env 或 Cloudflare Pages 环境变量，确认已设置 IP_HASH_SALT（用于匿名社区投票）或 PORTALESS_PUBLIC_URL 等必需项。",
+
+  "mode.label": "界面模式",
+  "mode.simple": "简洁",
+  "mode.pro": "专业",
+  "mode.switchedSimple": "已切换到简洁模式。",
+  "mode.switchedPro": "已切换到专业模式。",
+
+  "dock.navLabel": "移动端快捷导航",
+  "dock.home": "首页",
+  "dock.write": "写作",
+  "dock.pages": "页面",
+  "dock.look": "外观",
+
+  "autosave.savedLocal": "草稿已保存在此设备。",
+  "autosave.recoveryPrompt": "在此设备上发现更新的本地草稿。",
+  "autosave.restoreBtn": "恢复本地草稿",
+  "autosave.discardBtn": "放弃",
+  "autosave.restored": "已恢复本地草稿。",
+  "autosave.discarded": "已放弃本地草稿。",
+  "autosave.offlineSaved": "当前似乎处于离线状态。你的草稿已安全保存在此设备，重新联网后可重试。",
+
+  "toast.dismiss": "关闭通知",
 };
 
 const PT_DICT: Record<AdminUiKey, string> = {
@@ -454,6 +520,28 @@ const PT_DICT: Record<AdminUiKey, string> = {
   "error.server_misconfigured.message": "Falta uma variável de ambiente obrigatória do servidor.",
   "error.server_misconfigured.hint":
     "Verifique o .env ou Environment variables no Cloudflare Pages para variáveis obrigatórias como IP_HASH_SALT (usada na votação comunitária anônima) ou PORTALESS_PUBLIC_URL.",
+
+  "mode.label": "Modo de interface",
+  "mode.simple": "Simples",
+  "mode.pro": "Pro",
+  "mode.switchedSimple": "Alterado para o modo Simples.",
+  "mode.switchedPro": "Alterado para o modo Pro.",
+
+  "dock.navLabel": "Navegação rápida móvel",
+  "dock.home": "Início",
+  "dock.write": "Escrever",
+  "dock.pages": "Páginas",
+  "dock.look": "Visual",
+
+  "autosave.savedLocal": "Rascunho salvo neste dispositivo.",
+  "autosave.recoveryPrompt": "Um rascunho local mais recente foi encontrado neste dispositivo.",
+  "autosave.restoreBtn": "Restaurar rascunho local",
+  "autosave.discardBtn": "Descartar",
+  "autosave.restored": "Rascunho local restaurado.",
+  "autosave.discarded": "Rascunho local descartado.",
+  "autosave.offlineSaved": "Você parece estar offline. Seu rascunho está salvo neste dispositivo e pronto para tentar novamente ao reconectar.",
+
+  "toast.dismiss": "Fechar notificação",
 };
 
 export const ADMIN_UI_DICTIONARY: Record<AdminUiLang, Record<AdminUiKey, string>> = {

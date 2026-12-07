@@ -946,11 +946,19 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
       saveStatusEl.className = "ag-status editor-save-status ok";
       if (activeGitHubStore) {
         const { renderGitHubPublishBanner } = await import("../../lib/admin/error-format");
+        const { showToast } = await import("../../lib/admin/toast");
+        const { tAdmin } = await import("../../lib/admin/i18n");
         const liveUrl = isHome ? "/" : `${ROUTES.PAGES}/${encodeURIComponent(slug)}`;
         renderGitHubPublishBanner(saveStatusEl, {
           liveUrl,
           repo: activeGitHubStore.cfg.repo,
           statusClass: "ag-status editor-save-status ok",
+        });
+        showToast({
+          kind: "success",
+          message: tAdmin("publish.savedToGithub"),
+          actionLabel: tAdmin("publish.viewLivePage"),
+          actionHref: liveUrl,
         });
       } else {
         saveStatusEl.textContent = isPublic

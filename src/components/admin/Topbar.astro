@@ -46,6 +46,27 @@ const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
   </div>
 
   <div class="ad-topbar-right">
+    <div
+      class="ad-mode-toggle"
+      role="group"
+      data-i18n-aria="mode.label"
+      aria-label="Interface mode"
+    >
+      <button
+        type="button"
+        class="ad-mode-toggle__btn"
+        data-admin-mode-btn="simple"
+        aria-pressed="true"
+        data-i18n="mode.simple"
+      >Simple</button>
+      <button
+        type="button"
+        class="ad-mode-toggle__btn"
+        data-admin-mode-btn="pro"
+        aria-pressed="false"
+        data-i18n="mode.pro"
+      >Pro</button>
+    </div>
     <select
       class="ad-lang-select"
       data-portaless-admin-lang

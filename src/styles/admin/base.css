@@ -70,3 +70,36 @@
 [data-admin-shell] [data-dirty="true"] {
   border-color: var(--ad-dirty);
 }
+
+/* Block 0 (v1.2.0) — Clean editorial typography & flat surface discipline */
+[data-admin-shell] h1,
+[data-admin-shell] h2 {
+  font-family: var(--ad-font-serif, Georgia, "Times New Roman", serif);
+  font-weight: 400;
+  font-style: normal;
+  font-optical-sizing: auto;
+  text-transform: none;
+  text-wrap: balance;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+}
+
+[data-admin-shell] p,
+[data-admin-shell] li {
+  text-wrap: pretty;
+}
+
+/* Simple vs Pro mode visibility — pure CSS, zero inline styles (CSP A-07) */
+html[data-admin-mode="simple"] [data-admin-tier="pro"] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-admin-shell] *,
+  [data-admin-shell] *::before,
+  [data-admin-shell] *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+

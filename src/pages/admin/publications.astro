@@ -161,7 +161,7 @@ const base = import.meta.env.BASE_URL;
           </label>
         </div>
 
-        <details class="admin-advanced-options" id="pub-advanced-options">
+        <details class="admin-advanced-options" id="pub-advanced-options" data-admin-tier="pro">
           <summary data-i18n="pub.advancedOptions">Advanced options</summary>
           <div class="admin-advanced-options__body">
             <label class="pub-field">
@@ -1573,13 +1573,22 @@ const base = import.meta.env.BASE_URL;
         });
         await refreshList();
         const { renderGitHubPublishBanner } = await import("../../lib/admin/error-format");
+        const { showToast } = await import("../../lib/admin/toast");
+        const { tAdmin } = await import("../../lib/admin/i18n");
         const basePath = (document.querySelector("[data-base-path]")?.getAttribute("data-base-path") || "/");
         const normalizedBase = basePath.endsWith("/") ? basePath : `${basePath}/`;
+        const liveUrl = `${normalizedBase}blog/${encodeURIComponent(slug)}`;
         feedbackEl.dataset.kind = "ok";
         renderGitHubPublishBanner(feedbackEl, {
-          liveUrl: `${normalizedBase}blog/${encodeURIComponent(slug)}`,
+          liveUrl,
           repo: ghSession.repo,
           statusClass: "pub-feedback",
+        });
+        showToast({
+          kind: "success",
+          message: tAdmin("publish.savedToGithub"),
+          actionLabel: tAdmin("publish.viewLivePage"),
+          actionHref: liveUrl,
         });
         return true;
       } catch (err) {
