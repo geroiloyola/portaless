@@ -112,39 +112,28 @@ test.describe("Admin editorial views v0.7.10", () => {
     await setupRoutes(page, []);
     await connect(page, "/admin/editorial?view=scheduled");
 
-    const trigger = page.locator(".ad-sidebar [data-ad-lang-trigger]");
-    await expect(trigger).toHaveText(/Idioma: Español ▴/);
-    // Next to the theme toggle
-    const bar = page.locator(".ad-sidebar .ad-sidebar-footer-bar");
-    await expect(bar.locator("[data-ad-lang-trigger]")).toBeVisible();
-    await expect(bar.locator("[data-ad-theme-toggle]")).toBeVisible();
+    const langSelect = page.locator("[data-portaless-admin-lang]");
+    await expect(langSelect).toHaveCount(1);
+    await expect(langSelect).toBeVisible();
+    await expect(langSelect).toHaveValue("en");
+    await expect(langSelect.locator("option")).toHaveText(["English", "Español", "中文", "Português"]);
 
     const nav = page.locator(".ad-sidebar .ad-nav-label");
-    for (const label of ["Publicaciones", "Borradores", "Programadas", "Publicación Manual", "Revisar Publicaciones", "Flairs / Temas"]) {
-      await expect(nav.filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
-    }
-    await expect(page.locator("[data-ed-empty]")).toHaveText("No tienes publicaciones programadas para hoy.");
-
-    await trigger.click();
-    await expect(page.locator(".ad-sidebar [data-ad-lang-option]")).toHaveText(["Español", "English"]);
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".ad-sidebar [data-ad-lang-menu]")).toBeHidden();
-    await trigger.click();
-    await page.locator("h1").click(); // outside click closes
-    await expect(page.locator(".ad-sidebar [data-ad-lang-menu]")).toBeHidden();
-
-    await trigger.click();
-    await page.locator('.ad-sidebar [data-ad-lang-option="en"]').click();
-    await expect(trigger).toHaveText(/Language: English ▴/);
     for (const label of ["Publications", "Drafts", "Scheduled", "Manual Publication", "Review Publications", "Flairs"]) {
       await expect(nav.filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
     }
     await expect(page.locator("[data-ed-empty]")).toHaveText("You have no publications scheduled for today.");
 
+    await langSelect.selectOption("es");
+    for (const label of ["Publicaciones", "Borradores", "Programadas", "Publicación Manual", "Revisar Publicaciones", "Flairs / Temas"]) {
+      await expect(nav.filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
+    }
+    await expect(page.locator("[data-ed-empty]")).toHaveText("No tienes publicaciones programadas para hoy.");
+
     await page.reload();
-    await expect(page.locator(".ad-sidebar [data-ad-lang-trigger]")).toHaveText(/Language: English ▴/);
-    await expect(page.locator("[data-ed-empty]")).toHaveText("You have no publications scheduled for today.");
-    expect(await page.evaluate(() => localStorage.getItem("portaless.admin.lang"))).toBe("en");
+    await expect(page.locator("[data-portaless-admin-lang]")).toHaveValue("es");
+    await expect(page.locator("[data-ed-empty]")).toHaveText("No tienes publicaciones programadas para hoy.");
+    expect(await page.evaluate(() => localStorage.getItem("portaless_admin_lang"))).toBe("es");
 
     await expectClean(page);
     expect(errors.filter((e) => !e.includes("status of 4"))).toEqual([]);
@@ -164,7 +153,7 @@ test.describe("Admin editorial views v0.7.10", () => {
     const rows = page.locator("[data-ed-list] .ed-row");
     await expect(rows).toHaveCount(2);
     await expect(page.locator("[data-ed-list]")).not.toContainText("Borrador del repo");
-    await expect(rows.first()).toContainText("Publicada");
+    await expect(rows.first()).toContainText("Published");
     await expect(page.locator("[data-ed-list]")).toContainText("APWC v1");
     await expect(page.locator("[data-ed-list]")).toContainText("Manual");
 
@@ -174,7 +163,7 @@ test.describe("Admin editorial views v0.7.10", () => {
     await expect(page.locator("[data-ed-list] .ed-row")).toHaveCount(2);
     await expect(page.locator("[data-ed-list]")).toContainText("Mi borrador local");
     await expect(page.locator("[data-ed-list]")).toContainText("Borrador del repo");
-    await expect(page.locator('[data-ed-slug="mi-borrador"] a')).toHaveText("Continuar");
+    await expect(page.locator('[data-ed-slug="mi-borrador"] a')).toHaveText("Continue");
 
     // Discard asks for confirmation
     await page.locator('[data-ed-slug="mi-borrador"] button').click();
@@ -187,7 +176,7 @@ test.describe("Admin editorial views v0.7.10", () => {
 
     // Scheduled: empty
     await page.locator('.ad-sidebar [data-ad-nav-id="pub-scheduled"]').click();
-    await expect(page.locator("[data-ed-empty]")).toHaveText("No tienes publicaciones programadas para hoy.");
+    await expect(page.locator("[data-ed-empty]")).toHaveText("You have no publications scheduled for today.");
 
     // Review: only auto
     await page.locator('.ad-sidebar [data-ad-nav-id="pub-review"]').click();
@@ -195,8 +184,8 @@ test.describe("Admin editorial views v0.7.10", () => {
     const row = page.locator('[data-ed-slug="auto-one"]');
     await expect(row).toContainText("Agente Bot");
     await expect(row).toContainText("APWC v2");
-    await expect(row.locator("a", { hasText: "Revisar y corregir" })).toHaveAttribute("href", /slug=auto-one&review=1/);
-    await row.locator("a", { hasText: "Revisar y corregir" }).click();
+    await expect(row.locator("a", { hasText: "Review and correct" })).toHaveAttribute("href", /slug=auto-one&review=1/);
+    await row.locator("a", { hasText: "Review and correct" }).click();
     await expect(page).toHaveURL(/\/admin\/publications\?slug=auto-one&review=1/);
     await expect(page.locator("#pub-title")).toHaveValue("Nota automática");
     await expect(page.locator("[data-prov-type]")).toHaveValue("revisada");
@@ -219,10 +208,10 @@ test.describe("Admin editorial views v0.7.10", () => {
 
     const row = page.locator('[data-flair="Open Source"]');
     await expect(row).toContainText("2");
-    await row.locator("button", { hasText: "Ver artículos" }).click();
+    await row.locator("button", { hasText: "Show articles" }).click();
     await expect(row.locator(".fl-articles")).toBeVisible();
 
-    await row.locator("button", { hasText: "Renombrar / Fusionar" }).click();
+    await row.locator("button", { hasText: "Rename / Merge" }).click();
     await page.locator("[data-fl-input]").fill("FOSS");
     await page.locator("[data-fl-form] button[type=submit]").click();
     const preview = page.locator("[data-fl-preview]");
@@ -259,15 +248,11 @@ test.describe("Admin editorial views v0.7.10", () => {
         expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
 
+      const langSelect = page.locator("[data-portaless-admin-lang]");
+      await expect(langSelect).toHaveCount(1);
+      await expect(langSelect).toBeVisible();
       await page.locator("[data-ad-mobile-menu-open]").click();
-      const trigger = page.locator("#ad-mobile-drawer [data-ad-lang-trigger]");
-      await expect(trigger).toBeVisible();
-      expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await trigger.click();
-      for (const opt of await page.locator("#ad-mobile-drawer [data-ad-lang-option]").all()) {
-        expect((await opt.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      }
-      await page.keyboard.press("Escape");
+      await expect(page.locator("#ad-mobile-drawer [data-ad-lang-trigger]")).toHaveCount(0);
       await page.keyboard.press("Escape");
 
       for (const path of ["/admin/editorial?view=drafts", "/admin/editorial?view=review", "/admin/flairs"]) {

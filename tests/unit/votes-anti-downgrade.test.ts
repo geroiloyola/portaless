@@ -363,4 +363,38 @@ describe("v1.2.1 — el modo estricto no cambia hybrid.ts ni el sobre canonico",
     const text = new TextDecoder().decode(bytes);
     expect(text.startsWith("portaless-pqc-hybrid/v1\napw-vote\n")).toBe(true);
   });
+
+  it("v1.2.2 vector negativo: Ed25519 legítima + clave ML-DSA-65 sustituida es rechazada con requirePqc", async () => {
+    const { verifyHybrid } = await import("@portaless/pqc-crypto");
+    const legitimate = await generateHybridKeyPair();
+    const attacker = await generateHybridKeyPair();
+
+    const payload = canonicalVoteMessage({
+      targetKey: "/pages/substituted-pqc/",
+      vote: 1,
+      voterDid: didFor(legitimate),
+      issuedAt: "2026-12-07T00:00:00.000Z",
+      jti: "jti-substituted-mldsa",
+    });
+
+    // Sign with legitimate Ed25519 + attacker's substituted ML-DSA-65 secret key
+    const forgedEnvelope = await signHybrid({
+      domain: "apw-vote",
+      payload,
+      ed25519PrivateKeyJwk: legitimate.ed25519.privateKeyJwk,
+      mlDsa65SecretKeyB64u: attacker.mlDsa65.secretKeyB64u,
+    });
+
+    const verified = await verifyHybrid({
+      domain: "apw-vote",
+      payload,
+      envelope: forgedEnvelope,
+      ed25519PublicKey: legitimate.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: legitimate.mlDsa65.publicKeyB64u,
+      requirePqc: true,
+    });
+
+    expect(verified.valid).toBe(false);
+    expect(verified.reason).toBe("hybrid_ml_dsa65_invalid");
+  });
 });

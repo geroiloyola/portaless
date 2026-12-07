@@ -7,10 +7,15 @@ vectors — and the same suite gates every pull request in CI.
 
 ```bash
 npm ci
-npm run conformance:apw              # human-readable report
+npm run conformance:apw              # human-readable report (all 71 vectors)
 npm run conformance:apw -- --json    # machine-readable JSON on stdout
+npm run conformance:apw -- --level L0
 npm run conformance:apw -- --area gus-gt
 npm run conformance:apw -- --list
+npm run conformance:l0               # L0: Core Time & Quick Verify (25 vectors)
+npm run conformance:l1               # L1: Hybrid Envelope & Anti-Downgrade (23 vectors)
+npm run conformance:l2               # L2: Identity & Key Event Log (12 vectors)
+npm run conformance:l3               # L3: Local Policy & Trust Evidence (11 vectors)
 ```
 
 The process exits `0` only when every vector passes and `1` when any vector
@@ -27,21 +32,24 @@ It lives in `scripts/` on purpose: it must never ship a byte to `dist/`. Because
 it only reads the repository's own pure modules, running it also proves that
 those modules stay free of external dependencies (the satellite rule).
 
-## Areas and vectors
+## Areas, levels, and vectors (71 total)
 
-| Area | Vectors | What it guarantees |
-| --- | --- | --- |
-| `apwc-1.0` | 9 | APWC codes are 21 characters of unambiguous Base-58 with the `AW` prefix; `parseApwc` extracts timestamp, version, host, entity, scope and channel; malformed prefix, length, alphabet, host code and checksum are rejected fail-closed. |
-| `gus-gt` | 7 | `gt-*` timestamps reproduce the frozen golden table, match `@verared/gerarion-time` as an independent oracle, flip the solar cycle exactly at `06:00:00` UTC, keep the 2024 leap day distinct, and return `null` for unparsable instants. |
-| `did-apw` | 5 | `did:apw` documents carry a W3C `@context`, an Ed25519 `verificationMethod` bound to the document DID and an `assertionMethod` reference; the hybrid ML-DSA-65 method can be published next to it; documents without a usable method, with an unsupported key type or with a foreign controller are rejected; the private scalar never reaches a published document. |
-| `lineage-provenance` | 7 | v1 has version 1 and no parent; v2 chains through `parentApwc` + `previousHash` and carries the new `contentHash`; unchanged content does not bump the version; a one-byte change produces a different `sha256:` hash; declared provenance states match the published enum and unknown labels are not silently accepted. |
-| `hybrid-signatures` | 8 | A `ed25519+ml-dsa-65` envelope with both halves valid verifies; a tampered Ed25519 half, a tampered ML-DSA-65 half, a missing half, a one-byte payload change, an unknown algorithm and an Ed25519-only downgrade are all rejected fail-closed. |
-| `slh-dsa-seals` | 8 | A `portaless-gus-seal/v1` SLH-DSA seal verifies against its exact binding; a one-second shift in `gt-*`, a one-byte change in `contentHash`, a foreign subject DID, a foreign key and a wrong schema or algorithm are rejected; sealing a malformed `gt-*` throws instead of producing a seal. |
-| `rfc9421-multilabel` | 4 normative | The RFC 9421 signature base is byte-exact for a single label and for the Ed25519 label inside a two-member dictionary; labels containing `.` and `*` are literal and a label never matches partially inside another entry. |
-| `witness-merkle` | 3 normative | The canonical `sealHash` of a SLH-DSA seal, the RFC 6962 Merkle inclusion proof for its leaf and the rejection of a proof with one altered sibling hash. |
+The 71 vectors are graded into four conformance levels (`--level L0|L1|L2|L3`):
+**L0** = `25` (`apwc-1.0` + `gus-gt`), **L1** = `23` (`hybrid-signatures` + `slh-dsa-seals`),
+**L2** = `12` (`did-apw` + `witness-merkle`), **L3** = `11` (`lineage-provenance` + `rfc9421-multilabel`).
 
-The two new areas are pinned exclusively by the cross-language vector set
-described below (v0.14.0), so they are reproducible from any language.
+| Level | Area | Vectors | What it guarantees |
+| --- | --- | --- | --- |
+| `L0` | `apwc-1.0` | 14 | APWC codes are 21 characters of unambiguous Base-58 with the `AW` prefix; `parseApwc` extracts timestamp, version, host, entity, scope and channel; malformed prefix, length, alphabet, host code and checksum are rejected fail-closed (9 runtime + 5 normative JSON). |
+| `L0` | `gus-gt` | 11 | `gt-*` timestamps reproduce the frozen golden table, match `@verared/gerarion-time` as an independent oracle, flip the solar cycle exactly at `06:00:00` UTC, keep the 2024 leap day distinct, and return `null` for unparsable instants (7 runtime + 4 normative JSON). |
+| `L1` | `hybrid-signatures` | 12 | A `ed25519+ml-dsa-65` envelope with both halves valid verifies; a tampered Ed25519 half, a tampered ML-DSA-65 half, a missing half, a one-byte payload change, an unknown algorithm and an Ed25519-only downgrade are all rejected fail-closed (8 runtime + 4 normative JSON). |
+| `L1` | `slh-dsa-seals` | 11 | A `portaless-gus-seal/v1` SLH-DSA seal verifies against its exact binding; a one-second shift in `gt-*`, a one-byte change in `contentHash`, a foreign subject DID, a foreign key and a wrong schema or algorithm are rejected; sealing a malformed `gt-*` throws instead of producing a seal (8 runtime + 3 normative JSON). |
+| `L2` | `did-apw` | 9 | `did:apw` documents carry a W3C `@context`, an Ed25519 `verificationMethod` bound to the document DID and an `assertionMethod` reference; the hybrid ML-DSA-65 method can be published next to it; documents without a usable method, with an unsupported key type or with a foreign controller are rejected; key event logs verify inception, rotation and revocation (5 runtime + 4 normative JSON). |
+| `L2` | `witness-merkle` | 3 | The canonical `sealHash` of a SLH-DSA seal, the RFC 6962 Merkle inclusion proof for its leaf and the rejection of a proof with one altered sibling hash (3 normative JSON). |
+| `L3` | `lineage-provenance` | 7 | v1 has version 1 and no parent; v2 chains through `parentApwc` + `previousHash` and carries the new `contentHash`; unchanged content does not bump the version; a one-byte change produces a different `sha256:` hash; declared provenance states match the published enum and unknown labels are not silently accepted. |
+| `L3` | `rfc9421-multilabel` | 4 | The RFC 9421 signature base is byte-exact for a single label and for the Ed25519 label inside a two-member dictionary; labels containing `.` and `*` are literal and a label never matches partially inside another entry (4 normative JSON). |
+
+Total: **14 + 11 + 12 + 11 + 9 + 3 + 7 + 4 = 71 vectors** (25 L0 + 23 L1 + 12 L2 + 11 L3).
 
 ## Cross-language vector set
 
@@ -116,7 +124,7 @@ npm run conformance:apw                # every normative vector must still pass
 ```json
 {
   "suite": "apw-apwc-1.0",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "generatedAt": "2026-11-25T12:00:00.000Z",
   "passed": 71,
   "failed": 0,

@@ -180,27 +180,20 @@ describe("lang-controller", () => {
     else globalThis.document = origDoc;
   });
 
-  it("applies translations, handles popover open/select/escape/outside and syncs editorial nav", () => {
+  it("applies translations across 4 languages via unified select and syncs editorial nav", () => {
     const store = new Map<string, string>();
     const docRoot = makeEl();
-    const box = makeEl({ "data-ad-lang": "" });
-    const trigger = makeEl({ "data-ad-lang-trigger": "" });
-    const label = makeEl({ "data-ad-lang-label": "" });
-    const code = makeEl({ "data-ad-lang-code": "" });
-    const menu = makeEl({ "data-ad-lang-menu": "" });
-    menu.hidden = true;
-    const optEs = makeEl({ "data-ad-lang-option": "es" }, { adLangOption: "es" });
-    const optEn = makeEl({ "data-ad-lang-option": "en" }, { adLangOption: "en" });
-    menu.children.push(optEs, optEn);
-    box.children.push(trigger, label, code, menu);
+    const select = makeEl({ "data-portaless-admin-lang": "" }) as ReturnType<typeof makeEl> & { value: string };
+    select.value = "en";
     const i18nNode = makeEl({ "data-admin-i18n": "nav.pub-drafts", "data-admin-i18n-title": "nav.pub-drafts" });
+    const uiNode = makeEl({ "data-i18n": "daily.heading" });
     const navPub = makeEl({ "data-ad-nav-id": "publications" });
     const navDrafts = makeEl({ "data-ad-nav-id": "pub-drafts" });
     const navManual = makeEl({ "data-ad-nav-id": "pub-manual" });
     const navReview = makeEl({ "data-ad-nav-id": "pub-review" });
     const navScheduled = makeEl({ "data-ad-nav-id": "pub-scheduled" });
     const navOther = makeEl({ "data-ad-nav-id": "pages" });
-    docRoot.children.push(box, i18nNode, navPub, navDrafts, navManual, navReview, navScheduled, navOther);
+    docRoot.children.push(select, i18nNode, uiNode, navPub, navDrafts, navManual, navReview, navScheduled, navOther);
 
     const dispatched: string[] = [];
     const loc = { pathname: "/admin/editorial", search: "?view=drafts" };
@@ -222,26 +215,23 @@ describe("lang-controller", () => {
     };
 
     initAdminLang();
-    expect(currentAdminLang()).toBe("es");
-    expect(i18nNode.textContent).toBe("Borradores");
-    expect(navDrafts.getAttribute("aria-current")).toBe("page");
-
-    trigger.dispatch("click");
-    expect(menu.hidden).toBe(false);
-    optEn.dispatch("click");
     expect(currentAdminLang()).toBe("en");
     expect(i18nNode.textContent).toBe("Drafts");
-    expect(i18nNode.getAttribute("title")).toBe("Drafts");
-    expect(menu.hidden).toBe(true);
+    expect(uiNode.textContent).toBe("Daily tasks");
+    expect(navDrafts.getAttribute("aria-current")).toBe("page");
+
+    select.value = "es";
+    select.dispatch("change");
+    expect(currentAdminLang()).toBe("es");
+    expect(i18nNode.textContent).toBe("Borradores");
+    expect(i18nNode.getAttribute("title")).toBe("Borradores");
+    expect(uiNode.textContent).toBe("Tareas diarias");
     expect(dispatched).toContain("portaless:admin-lang-change");
 
-    trigger.dispatch("click");
-    docRoot.dispatch("keydown", { key: "Escape" });
-    expect(menu.hidden).toBe(true);
-
-    trigger.dispatch("click");
-    docRoot.dispatch("click", { target: makeEl() });
-    expect(menu.hidden).toBe(true);
+    select.value = "zh";
+    select.dispatch("change");
+    expect(currentAdminLang()).toBe("zh");
+    expect(i18nNode.textContent).toBe("草稿");
 
     loc.search = "?view=scheduled";
     syncEditorialNavCurrent();
@@ -266,7 +256,7 @@ describe("lang-controller", () => {
 
     applyAdminTranslations(docRoot as unknown as ParentNode, "es");
     setAdminLang("es", false);
-    expect(label.textContent).toBe("Idioma: Español ▴");
+    expect(select.value).toBe("es");
   });
 
   it("renders editorial-controller views (published, drafts, scheduled, review) and flairs-controller", async () => {

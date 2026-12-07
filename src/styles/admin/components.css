@@ -703,6 +703,51 @@
     min-width: 44px;
     min-height: 44px;
   }
+
+  .ad-topbar {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+
+  .ad-topbar-left {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .ad-breadcrumb {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.85rem;
+  }
+
+  .ad-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .ad-topbar-view-label {
+    display: none;
+  }
+
+  .ad-mode-toggle__btn {
+    padding: 0 8px;
+    font-size: 0.78rem;
+  }
+
+  .ad-lang-select {
+    max-width: 96px;
+    padding-inline: 6px;
+    font-size: 0.8rem;
+  }
+}
+
+/* Authoritative Simple | Pro tier visibility (overrides layout display rules cleanly) */
+html[data-admin-mode="simple"] [data-admin-tier="pro"] {
+  display: none !important;
 }
 
 
