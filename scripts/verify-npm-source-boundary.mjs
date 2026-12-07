@@ -26,8 +26,10 @@ try {
   const files = packed[0]?.files ?? [];
   const forbidden = files.filter((file) => {
     const components = file.path.split("/");
+    const isAllowedBackupEndpoint = file.path.startsWith("functions/admin/api/backups/");
     return components.some((component) =>
-      component === ".airchive" || component === ".kilo" || component === "backups" ||
+      component === ".airchive" || component === ".kilo" ||
+      (component === "backups" && !isAllowedBackupEndpoint) ||
       component === "data" || component === "credentials.json" || component === "config.json" ||
       component === "portaless-secrets.json" || component === ".npmrc" || component === "SETUP_CODE.txt" ||
       /^service-account.*\.json$/i.test(component) ||
