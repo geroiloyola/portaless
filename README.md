@@ -7,7 +7,7 @@
 Your own website, hosted for free, built so anyone can run and edit it without depending on a paid platform.
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-5A6B24?style=flat&labelColor=261C15)](./LICENSE)
-[![Release: v1.2.2](https://img.shields.io/badge/release-v1.2.2-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
+[![Release: v1.3.0](https://img.shields.io/badge/release-v1.3.0-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
 [![Status: open to everyone](https://img.shields.io/badge/status-open%20to%20everyone-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
 [![Astro](https://img.shields.io/badge/built%20with-Astro-6E6653?style=flat&labelColor=261C15)](https://astro.build)
 
@@ -60,7 +60,7 @@ npm run self-host:dev
 
 **Vera Trust Stack** is APW + Local Trust Protocol + SVRI + HSVR. **Local Trust Protocol** means each node applies its own policy to verified evidence.
 
-**Version numbers, so they do not get confused:** the **Core** release (this repository) is **v1.2.2**; `SUITE_VERSION` is the version of the conformance suite script and moves on its own (**1.2.0** — it gained the L0–L3 levels); [`SPEC-PIN.json`](./SPEC-PIN.json) pins the *external* normative spec and stack (`@verared/spec` `0.1.0-draft.1`, `@verared/*` `0.2.0`), which follow their own repositories. A Core bump does not move the spec pin.
+**Version numbers, so they do not get confused:** the **Core** release (this repository) is **v1.3.0**; `SUITE_VERSION` is the version of the conformance suite script and moves on its own (**1.2.0** — it gained the L0–L3 levels); [`SPEC-PIN.json`](./SPEC-PIN.json) pins the *external* normative spec and stack (`@verared/spec` `0.1.0-draft.1`, `@verared/*` `0.2.0`), which follow their own repositories. A Core bump does not move the spec pin.
 
 - **Ecosystem Architecture & VERAPQC (`v1.1.x`):** [`docs/ecosystem-architecture.md`](./docs/ecosystem-architecture.md) — Static Core (\$0 on GitHub Pages, strict CSP A-07) vs Node Mode (Cloudflare Pages/D1 or self-hosted Node/Docker + SQLite, migrations v1 → v27), Core vs Satellites (`core-manifest.json`), hybrid Ed25519 + ML-DSA-65 (FIPS 204), SLH-DSA (FIPS 205) seals over GUS `gt-*` + RFC 6962 Merkle witnessing, `did:apw` key-event logs, ActivityPub inbox, OpenAPI 3.1 + Content API v1 + HMAC webhooks.
 - **APW / APWC Conformance Suite (71/71 vectors, graded L0–L3):** [`docs/apw-conformance.md`](./docs/apw-conformance.md) (including 26 language-neutral JSON vectors in `spec/conformance-vectors/apw-apwc-1.0.json`). The same 71 vectors are graded by **conformance level**, so a third-party implementer can claim exactly what it implements instead of all-or-nothing:

@@ -6,6 +6,9 @@ import {
   buildPluginSignatureCanonical,
   getTrustBadgeMeta,
   OFFICIAL_PLUGIN_SIGNING_DIDS,
+  PLUGIN_SIGNATURE_V2_SCHEMA,
+  verifyApplinsIndex,
+  verifyPluginSignature,
   verifyPluginTrust,
 } from "../../../../src/lib/plugin-trust.ts";
 import { verifyMlDsa65 } from "../../../_shared/pqc-hybrid.js";
@@ -16,6 +19,7 @@ import {
 import { canManageNodeAdmin, canPublishOrSchedule } from "../../../../src/lib/rbac.ts";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../../../_shared/security-headers.js";
+import { ApplinsFetchError, fetchSafeApplinsJson } from "../../../_shared/applins-fetch.js";
 
 const MAX_VERIFY_BODY_BYTES = 128 * 1024;
 
@@ -119,7 +123,65 @@ export async function onRequestPost(context) {
     return json({ error: "invalid_json", message: "El cuerpo debe ser JSON válido." }, 400);
   }
 
-  if (!payload || typeof payload !== "object" || !payload.manifest || typeof payload.manifest !== "object") {
+  if (!payload || typeof payload !== "object") {
+    return json({ error: "missing_manifest", message: "Se requiere un objeto 'manifest' válido." }, 400);
+  }
+
+  // v1.3.0: Verify an Applins repository index (inline JSON or remote HTTPS URL via anti-SSRF)
+  if (payload.index || payload.repositoryUrl) {
+    let indexDoc = payload.index;
+    let fetchedUrl = null;
+    if (!indexDoc && typeof payload.repositoryUrl === "string") {
+      try {
+        const fetched = await fetchSafeApplinsJson(payload.repositoryUrl);
+        indexDoc = fetched.data;
+        fetchedUrl = fetched.url;
+      } catch (err) {
+        if (err instanceof ApplinsFetchError) {
+          return json({ ok: false, error: err.code, message: err.message }, err.status);
+        }
+        return json({ ok: false, error: "fetch_failed", message: "Could not fetch remote catalog." }, 502);
+      }
+    }
+    const indexResult = await verifyApplinsIndex(indexDoc, {
+      expectedPublisherDid: typeof payload.expectedPublisherDid === "string" ? payload.expectedPublisherDid : null,
+      expectedFingerprint: typeof payload.expectedFingerprint === "string" ? payload.expectedFingerprint : null,
+      verifyMlDsa65: async (bytes, sig, pub) => verifyMlDsa65(bytes, sig, pub),
+    });
+    return json({ ok: indexResult.ok, url: fetchedUrl, index: indexResult }, 200);
+  }
+
+  // v1.3.0: Strict portaless-plugin-signature/v2 envelope verification
+  if (payload.signatureEnvelope && payload.signatureEnvelope.schema === PLUGIN_SIGNATURE_V2_SCHEMA) {
+    const v2Result = await verifyPluginSignature(payload.signatureEnvelope, {
+      requirePqc: payload.requirePqc !== false,
+      expectedMlDsa65PublicKey:
+        typeof payload.expectedMlDsa65PublicKey === "string" ? payload.expectedMlDsa65PublicKey : null,
+      verifyMlDsa65: async (bytes, sig, pub) => verifyMlDsa65(bytes, sig, pub),
+    });
+    const tier = v2Result.ok ? "verified" : "invalid";
+    return json(
+      {
+        ok: v2Result.ok,
+        result: {
+          valid: v2Result.ok,
+          effectiveTier: tier,
+          trustTier: v2Result.trustTier,
+          schema: v2Result.schema,
+          alg: v2Result.alg,
+          kid: v2Result.kid,
+          publisherDid: v2Result.publisherDid,
+          pluginId: v2Result.pluginId,
+          version: v2Result.version,
+          reasons: [v2Result.ok ? "verified_v2_hybrid_signature" : v2Result.reason],
+        },
+        badge: getTrustBadgeMeta(tier),
+      },
+      200
+    );
+  }
+
+  if (!payload.manifest || typeof payload.manifest !== "object") {
     return json({ error: "missing_manifest", message: "Se requiere un objeto 'manifest' válido." }, 400);
   }
 

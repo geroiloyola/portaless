@@ -35,6 +35,11 @@ closed).
 
 ## Unreleased
 
+## [1.3.0] - 2026-12-07
+
+- **Applins for Portaless (Phase 0 — F-Droid model & hybrid PQC v2):** Added `portaless-plugin-signature/v2` (hybrid `ed25519+ml-dsa-65`, fail-closed `pqc_unavailable` and anti-downgrade `pqc_downgrade_rejected`) and `portaless-applins-index/v1` signed repository verification with TOFU publisher DID + SHA-256 fingerprint pinning in `src/lib/plugin-trust.ts` (zero PQC imports in `src/`; real ML-DSA-65 verifier injected on node runtime).
+- **Anti-SSRF Applins endpoints & editorial `/admin/plugins` UI:** Added `functions/_shared/applins-fetch.js` (HTTPS-only, private/loopback IP blocking via `url-guard.js`, manual redirect validation up to 3 hops, 512 KiB streamed cap), `GET/POST/DELETE /admin/api/plugins/repositories` (persisted in existing `site_settings` storage without adding a SQLite migration), extended `POST /admin/api/plugins/verify` for v2 envelopes and signed repository indexes, refactored `/admin/plugins` into a strict CSP A-07 flat editorial UI with search/category filters, `isolated-vm` + egress badges, 4-language i18n (`en`, `es`, `zh`, `pt`), and honest `$0` GitHub Pages vs. active node guidance.
+
 ## [1.2.2] - 2026-12-07
 
 - **Admin UX & mobile coherence (`375×812` + desktop):** Unified `/admin/` onto a single 4-language i18n engine (`en`, `es`, `zh`, `pt`) and a single topbar `<select data-portaless-admin-lang>` selector (removing the duplicate 2-language sidebar selector); removed the duplicate topbar search bar on `/admin/` (leaving `ExecutiveSearch` as the single dashboard search control); ensured `Simple | Pro` mode toggles `[data-admin-tier="pro"]` sections cleanly across `/admin/`, `/admin/publications`, and `/admin/appearance` with reload persistence; removed the duplicate "See versions and APWC history" trigger from the header date dropdown so it appears only once in the bottom trust footer; added Playwright regression coverage for mobile `375×812` and desktop coherence including `/admin/pages/` HTTP 200.

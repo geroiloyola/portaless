@@ -41,6 +41,9 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
       join(process.cwd(), "src/pages/admin/backups.astro"),
       join(process.cwd(), "src/pages/admin/login.astro"),
       join(process.cwd(), "src/pages/admin/authorized-agents.astro"),
+      join(process.cwd(), "src/pages/admin/plugins.astro"),
+      join(process.cwd(), "src/lib/admin/plugins-controller.ts"),
+      join(process.cwd(), "src/lib/plugin-trust.ts"),
     ];
 
     const unsafeSinkRe = /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/;
