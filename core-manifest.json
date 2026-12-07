@@ -1,7 +1,7 @@
 {
   "schema": "portaless-core-manifest/v1",
   "upstreamRepo": "geroiloyola/portaless",
-  "appliedVersion": "1.1.1",
+  "appliedVersion": "1.2.0",
   "corePaths": [
     "src/components/",
     "src/content.config.ts",
@@ -9,6 +9,7 @@
     "src/lib/",
     "src/styles/",
     "src/pages/admin/",
+    "src/pages/offline.astro",
     "src/pages/explore.astro",
     "src/pages/explore/",
     "src/pages/explore.json.ts",
@@ -26,6 +27,9 @@
     "src/pages/blog/",
     "src/pages/docs/",
     "src/pages/federation/",
+    "public/manifest.webmanifest",
+    "public/icon-maskable.svg",
+    "public/sw.js",
     "public/portaless-shell.js",
     "public/portaless-theme-init.js",
     "functions/",

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Portaless API",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "summary": "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks y sesiones.",
     "license": {
       "name": "AGPL-3.0-or-later",
@@ -1272,6 +1272,72 @@
           },
           "404": {
             "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/backups/restore": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "restoreBackup",
+        "summary": "Valida (dry-run) o restaura un backup JSON de contenido y apariencia propiedad del usuario",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resumen dry-run o restauracion completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusMessage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Backup invalido o ruta fuera de userOwnedPaths",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rol admin requerido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Almacenamiento no configurado en el nodo",
             "content": {
               "application/json": {
                 "schema": {

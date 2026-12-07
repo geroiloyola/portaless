@@ -1,0 +1,73 @@
+/* Editorial offline fallback page — hairline rules, zero shadows/gradients */
+.offline-shell {
+  max-width: 620px;
+  margin: 4rem auto;
+  padding: 2.5rem 2rem;
+  border: 1px solid var(--border, #e2e2dd);
+  border-radius: 6px;
+  background: var(--surface, #ffffff);
+}
+
+.offline-kicker {
+  margin: 0 0 0.75rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted, #5c606a);
+}
+
+.offline-title {
+  margin: 0 0 1rem;
+  font-family: var(--font-display, Georgia, "Times New Roman", serif);
+  font-size: clamp(1.9rem, 4vw, 2.5rem);
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  color: var(--ink, #16171a);
+}
+
+.offline-copy {
+  margin: 0 0 1.25rem;
+  line-height: 1.6;
+  text-wrap: pretty;
+  color: var(--muted, #4b5059);
+}
+
+.offline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border, #e2e2dd);
+}
+
+.offline-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0.6rem 1.15rem;
+  border-radius: 5px;
+  border: 1px solid var(--ink, #16171a);
+  background: var(--ink, #16171a);
+  color: #f4f4f1;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.offline-btn:hover {
+  opacity: 0.9;
+}
+
+.offline-btn--ghost {
+  background: transparent;
+  color: var(--ink, #16171a);
+  border-color: var(--border-strong, #c8c8c1);
+}
+
+.offline-btn:focus-visible {
+  outline: 2px solid var(--accent, #1e6091);
+  outline-offset: 2px;
+}

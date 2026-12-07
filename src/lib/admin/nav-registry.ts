@@ -184,6 +184,16 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     githubDirect: true,
   },
   {
+    id: "backups",
+    label: "Backups",
+    href: "/admin/backups",
+    icon: "server",
+    group: "site",
+    requires: "updates",
+    keywords: ["backup", "restore", "export", "respaldo", "restaurar"],
+    githubDirect: true,
+  },
+  {
     id: "wizard",
     label: "Asistente inicial",
     href: "/admin/wizard",
