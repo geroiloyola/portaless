@@ -16,11 +16,21 @@ async function mockStaticPluginsHost(page: import("@playwright/test").Page) {
   );
   await page.route("**/admin/api/plugins/repositories", (route) =>
     route.fulfill({
-      status: 503,
+      status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        error: "storage_not_configured",
-        message: "No database is configured to save data on this site.",
+        repositories: [
+          {
+            id: "portaless-official",
+            name: "Portaless Official Applins",
+            url: null,
+            builtIn: true,
+            publisherDid: "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", // gitleaks:allow
+            pinnedFingerprint: null,
+            verifiedAlg: "ed25519+ml-dsa-65",
+            applinCount: 4,
+          },
+        ],
       }),
     })
   );
@@ -33,6 +43,13 @@ async function mockStaticPluginsHost(page: import("@playwright/test").Page) {
         default_branch: "main",
         permissions: { push: true },
       }),
+    })
+  );
+  await page.route("https://api.github.com/repos/owner/site/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([]),
     })
   );
 }
