@@ -36,6 +36,12 @@ jobs:
         env:
           PORTALESS_SITE_PROFILE: demo
         run: npm run build
+      # v1.2.1 — Gate real del presupuesto de recursos (C39): siembra 200 paginas
+      # x 5 revisiones, mide el canon SQLite, un backup verificado y su restore, y
+      # falla si se sale de 2 GiB de RAM o 20 GiB de disco. Un PR futuro que infle
+      # el presupuesto rompe aqui, no en produccion.
+      - name: Presupuesto de recursos de referencia (C39)
+        run: npm run test:resources
       - name: Validar manifiestos de plugins
         run: node node_modules/tsx/dist/cli.mjs scripts/validate-manifests.ts
       - name: Verificar pipeline de release-manifest.json firmado (Ed25519 efimero, sin secretos)

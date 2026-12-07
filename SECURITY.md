@@ -24,7 +24,7 @@ Do not publish exploitation details until an assessment and coordinated disclosu
 
 ## Security status
 
-Portaless **v1.1.1** is open: anyone can create their own site today, free, on GitHub Pages or on their own node — no invitation and no waitlist. It is under active development, so it must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
+Portaless **v1.2.1** is open: anyone can create their own site today, free, on GitHub Pages or on their own node — no invitation and no waitlist. It is under active development, so it must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
 
 Areas that require special attention:
 
@@ -149,6 +149,59 @@ a **step inside the `audit` job**, not a separate commit status. Playwright is
 a **step inside the `build` job** of `ci.yml`, not a separate commit status;
 requiring `build` therefore requires Playwright, and requiring `audit`
 therefore requires Gitleaks plus `npm audit` and the `isolated-vm` check.
+
+## Technical transparency (v1.2.1)
+
+Three verifiable facts about the current cryptographic surface, stated without
+polish. Each one is a known gap with a named owner and a named release; none of
+them is presented here as shipped.
+
+### 1. Signing-input coverage (`alg` / `keyId`)
+
+`packages/pqc-crypto/src/witness.ts` and `release-manifest.json` already carry
+the algorithm and key descriptors **inside the signed bytes**: the witness
+receipt signs `witnessAlg` inside `canonicalWitnessReceiptPayload()`, and the
+release manifest re-signs its Ed25519 half over the canonical payload that
+already contains `pqc.alg` and `pqc.mlDsa65PublicKey`, so a signature over
+either artifact cannot be re-labelled with a different algorithm or key without
+invalidating it. `packages/pqc-crypto/src/hybrid.ts` and
+`packages/pqc-crypto/src/slh.ts` do not: there, `alg` and the key descriptor
+travel today as **external envelope metadata**, outside the signed payload.
+Verification is still fail-closed (the expected algorithm is asserted before
+either half is checked, and a hybrid-marked object rejects an Ed25519-only
+envelope), but the descriptor itself is not covered by the signature. Moving
+those descriptors into the signed bytes and unifying them with the GST envelope
+is planned for **v2.0**, because it changes the wire format. It is not in
+v1.2.1.
+
+### 2. TCJ+0 time-scale note
+
+`src/lib/gus-time.ts` formats `gt-*` timestamps with a fixed **UTC** parity: it
+reproduces the 11 `gus-gt` conformance vectors that are in force today, and
+changing it unilaterally would break every satellite site built from this core.
+The time-scale alignment that the specification describes elsewhere
+(`TCJ = TAI + 8400 s`, i.e. 8437 s ahead of UTC) is therefore **not** applied in
+this release. It will be resolved in a coordinated specification cut with
+`vera-trust-spec` and `gerarion-time` for **v2.0**, together with the vectors
+that must change with it.
+
+### 3. Reference-model status (open walls)
+
+Portaless / VeraPQC is a reference implementation, not a standard. Two external
+requirements stay open before that claim could be made, and neither can be
+closed from inside this repository:
+
+- **(a) A second independent implementer.** Someone else, working from the
+  specification and the published conformance vectors rather than from this
+  code, must pass **L0** and **L1** of the APW / APWC conformance suite
+  (`npm run conformance:l0`, `npm run conformance:l1`). Until then, "conformant"
+  means "agrees with this implementation".
+- **(b) An independent external cryptographic audit.** No third party has
+  audited the hybrid Ed25519 + ML-DSA-65 envelope, the SLH-DSA seals, the
+  `did:apw` key-event log or the witness/transparency-log path.
+
+Both are tracked as external milestones in [`ROADMAP.md`](./ROADMAP.md). The
+repository does not describe either of them as done.
 
 ## Scope and limitations
 

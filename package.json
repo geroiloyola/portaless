@@ -1,6 +1,6 @@
 {
   "name": "portaless",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Portaless: CMS ligero open source basado en Astro, sin hosting pagado, con modulo de comercio opcional, Trust Layer para agentes de IA, dashboard modular con skins, Visual Elements",
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -39,6 +39,10 @@
     "verify:runtime": "node node_modules/tsx/dist/cli.mjs scripts/verify-runtime-profile.mjs",
     "verify:claims": "node scripts/verify-claims.mjs",
     "conformance:apw": "node node_modules/tsx/dist/cli.mjs scripts/apw-conformance.mjs",
+    "conformance:l0": "node node_modules/tsx/dist/cli.mjs scripts/apw-conformance.mjs --level L0",
+    "conformance:l1": "node node_modules/tsx/dist/cli.mjs scripts/apw-conformance.mjs --level L1",
+    "conformance:l2": "node node_modules/tsx/dist/cli.mjs scripts/apw-conformance.mjs --level L2",
+    "conformance:l3": "node node_modules/tsx/dist/cli.mjs scripts/apw-conformance.mjs --level L3",
     "generate:conformance-vectors": "node node_modules/tsx/dist/cli.mjs scripts/generate-conformance-vectors.mjs",
     "export:c2pa": "node node_modules/tsx/dist/cli.mjs scripts/export-c2pa.mjs",
     "verify:design": "vitest run tests/unit/theme-pack.test.ts tests/unit/visual-elements-css-first-and-bento.test.ts tests/unit/header-actions-and-explore-scope.test.ts tests/unit/static-sweep.test.ts tests/unit/security-headers.test.ts",
