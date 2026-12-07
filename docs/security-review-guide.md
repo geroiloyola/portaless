@@ -2,7 +2,7 @@
 
 This document exists so someone **other than the author** can perform the
 minimal external security review that Phase 3 of
-[`ROADMAP.md`](../ROADMAP.md) requires before the Beta. You do not
+[`ROADMAP.md`](../ROADMAP.md) requires before external production use. You do not
 need to know the whole codebase: the surfaces below carry the highest damage
 if they fail, and this guide maps where they live, what they promise, and how
 to break them.

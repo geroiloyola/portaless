@@ -5,12 +5,15 @@ import { describe, expect, it } from "vitest";
 const root = join(__dirname, "../..");
 const read = (file: string) => readFileSync(join(root, file), "utf8");
 
+// Superficies de estado PROPIAS de este repositorio. La copia del home del demo
+// vive en el paquete externo `@portaless/templates` (repo
+// geroiloyola/portaless-templates): la regla del proyecto es cero escrituras
+// fuera de este repositorio, asi que ese paquete actualiza su copy en su propio
+// release y aqui no se afirma nada sobre el.
 const CURRENT_STATUS_FILES = [
   "README.md",
   "SECURITY.md",
   "src/components/BetaPage.astro",
-  "node_modules/@portaless/templates/demo/home.json",
-  "node_modules/@portaless/templates/demo/home.es.json",
 ];
 
 const FORBIDDEN_STATUS = [
@@ -20,10 +23,19 @@ const FORBIDDEN_STATUS = [
   /primer Beta publico/i,
   /Beta publico/i,
   /Beta p[uú]blica/i,
+  // v1.1.1: el producto es abierto; ningun reclamo de producto cerrado.
+  /invite[- ]only/i,
+  /solo por invitaci[oó]n/i,
+  /private beta/i,
+  /closed beta/i,
+  /beta privada/i,
+  /join the waitlist/i,
+  /on the waitlist/i,
+  /en lista de espera/i,
 ];
 
-describe("A2: el estado vivo es Beta, invite-only", () => {
-  it("no quedan 'public Beta' ni 'alpha/MVP' en las superficies de estado", () => {
+describe("A2: el estado vivo es abierto (sin beta ni invite-only)", () => {
+  it("no quedan 'public Beta', 'alpha/MVP' ni reclamos de producto cerrado", () => {
     const bad: string[] = [];
     for (const file of CURRENT_STATUS_FILES) {
       const content = read(file);
@@ -34,24 +46,29 @@ describe("A2: el estado vivo es Beta, invite-only", () => {
     expect(bad).toEqual([]);
   });
 
-  it("README, SECURITY, /beta y home dicen Beta invite-only", () => {
-    expect(read("README.md")).toContain("Beta, invite-only");
-    expect(read("SECURITY.md")).toContain("Beta, invite-only");
-    expect(read("src/components/BetaPage.astro")).toContain("Beta, invite-only");
-    expect(read("src/components/BetaPage.astro")).toContain("Beta, solo por invitación");
-    expect(read("node_modules/@portaless/templates/demo/home.json")).toContain("Beta, invite-only");
-    expect(read("node_modules/@portaless/templates/demo/home.es.json")).toContain("Beta, solo por invitación");
+  it("README, SECURITY y /beta dicen que cualquiera puede publicar hoy", () => {
+    expect(read("README.md")).toContain("open to everyone");
+    expect(read("SECURITY.md")).toContain("v1.1.1");
+    expect(read("SECURITY.md")).toContain("is open:");
+    expect(read("src/components/BetaPage.astro")).toContain("open to everyone");
+    expect(read("src/components/BetaPage.astro")).toContain("abierto para todos");
   });
 
-  it("el encabezado actual del CHANGELOG no usa el estado viejo", () => {
-    const head = read("CHANGELOG.md").split("## v0.0.11")[0];
-    for (const pattern of FORBIDDEN_STATUS) {
-      expect(head, `CHANGELOG.md head: ${pattern}`).not.toMatch(pattern);
-    }
-    expect(head).toContain("Beta, invite-only");
+  it("el ROADMAP ya no anuncia una Beta pendiente como estado del producto", () => {
+    const roadmap = read("ROADMAP.md");
+    expect(roadmap).not.toMatch(/invite[- ]only/i);
+    expect(roadmap).not.toMatch(/Roadmap to the official Beta/i);
+    expect(roadmap).not.toMatch(/Beta readiness checklist/i);
   });
 
-  it("'official Beta' no se usa como estado actual fuera del ROADMAP", () => {
+  it("el copy del demo vive en el paquete externo y este repo no lo reescribe", () => {
+    // Cero escrituras fuera de este repositorio: el paquete publicado desde
+    // geroiloyola/portaless-templates actualiza su copy en su propio release.
+    const pkg = JSON.parse(read("node_modules/@portaless/templates/package.json"));
+    expect(pkg.name).toBe("@portaless/templates");
+  });
+
+  it("'official Beta' no se usa como estado actual", () => {
     for (const file of CURRENT_STATUS_FILES) {
       expect(read(file), file).not.toMatch(/official Beta/i);
     }

@@ -36,7 +36,11 @@ Read this table first; every row links to the section that justifies it. A row i
 | Edge sandbox adapters verified against real accounts; independent security review | `[~]` one command / one guide away, needs an operator and a reviewer | [External](#external-depends-on-a-third-party) |
 | SVRI projection fidelity | `[x]` normative E-16, five tiers, qualitative public level and admin HSVR | [Trust Layer](#trust-layer-identity-and-protocol-apw) |
 | **v1.0.0 release milestones** (ADM `v0.7.7–v0.7.11`, SE `v0.8.0–v0.12.0`, PQC/VERAPQC `v0.12.1–v0.14.0`) | `[x]` shipped — **71/71** APW/APWC conformance vectors (incl. 26 cross-language JSON vectors), migrations v1 → v27, ActivityPub inbox, OpenAPI 3.1, C2PA bridge | [Completed in v1.0.0](#completed-in-v100-adm-v077v0711--se-v080v0120--pqc--verapqc-v0121v0140) |
-| **Post-v1.0.0 standard graduation** (external audit, 2nd implementer, C2PA CA, multi-maintainer) | `[ ]` external / post-v1.0.0 | [Post-v1.0.0](#post-v100-road-to-a-multi-implementer-standard) |
+| **v1.0.1** — 4-mission browser-first onboarding + actionable errors | `[x]` shipped | [Shipped in v1.0.1](#shipped-in-v101) |
+| **v1.1.0** — accessible `/admin/` UX, 4-language admin i18n (en/es/zh/pt), public locale switcher, AI/MCP theme contract, full CSP A-07 | `[x]` shipped | [Shipped in v1.1.0](#shipped-in-v110) |
+| **Layer 1 — Core** (`v1.2.x` WebApp-grade UI/UX + Simple Mode, PWA, backup restore, video/PDF media, SDK hooks, Applins client) | `[ ]` planned | [Layer 1](#layer-1--portaless-core-0-github-pages--optional-node-mode) |
+| **Layer 2 — Applins** (F-Droid-style verified `isolated-vm` plugins & themes, comments, memberships, SSO, E2E DMs) | `[ ]` planned | [Layer 2](#layer-2--applins-for-portaless-f-droid-style-verified-isolated-vm-plugins--themes) |
+| **Layer 3 — External** (public catalogue, transparency log, KERL/`did:webvh`, E-01/E-02, audit, 2nd implementer, C2PA CA, multi-maintainer) | `[ ]` external / v1.x+ | [Layer 3](#layer-3--external-infrastructure--open-standards-verared-v1x) |
 
 ---
 
@@ -58,15 +62,70 @@ All core engineering work through `v0.14.0` is shipped and consolidated into **`
 
 ---
 
-## Post-v1.0.0 (Road to a multi-implementer standard)
+## Shipped in v1.0.1
 
-Portaless `v1.0.0` is an open reference implementation with 71/71 passing APW/APWC conformance vectors. Graduating from a reference implementation to an industry-adopted standard depends on external milestones tracked honestly here:
+- `[x]` **Browser-first onboarding in 4 missions** — [`docs/START_HERE.md`](./docs/START_HERE.md) plus [`DEPLOY_GITHUB_PAGES.md`](./docs/DEPLOY_GITHUB_PAGES.md), [`mission-2-visual-editor.md`](./docs/mission-2-visual-editor.md), [`mission-3-ai-editor.md`](./docs/mission-3-ai-editor.md) and [`mission-4-local-and-extend.md`](./docs/mission-4-local-and-extend.md): a non-technical person publishes a live HTTPS site without a terminal.
+- `[x]` **Actionable errors** — admin and onboarding failures state the cause and the next step instead of a bare status code (`src/lib/admin/error-format.ts`).
 
+## Shipped in v1.1.0
+
+- `[x]` **Accessible `/admin/` UX** — progressive disclosure, keyboard-reachable controls and actionable error alerts across the admin shell.
+- `[x]` **4-language admin i18n (`en` / `es` / `zh` / `pt`)** — native, zero-dependency dictionary in `src/lib/admin/i18n.ts` with `localStorage` persistence and `navigator.language` detection, plus a configurable **public** locale switcher (`src/lib/public-locales.ts`) that renders nothing when fewer than two locales are configured.
+- `[x]` **AI / MCP theme contract** — [`docs/ai-theme-guide.md`](./docs/ai-theme-guide.md) and `src/lib/theme-contract.ts` (`validateThemeDefinition()`), consumed by the MCP `apply_theme` tool, which validates resolved theme variables before writing.
+- `[x]` **Full strict CSP A-07 across `/admin/`** — zero `<style>`/`style=`, zero inline executable scripts and zero `innerHTML` sinks in the 10 admin pages that use `AdminShell` (`tests/unit/admin-csp-sweep.test.ts`).
+
+---
+
+## Roadmap from v1.1.1: three layers
+
+Portaless work after `v1.1.1` is classified in **three layers, by who owns it**. The point of the split is that the Core never depends on a catalogue existing, and the catalogue never depends on an external standard existing:
+
+| Layer | What it is | Where it is built |
+|---|---|---|
+| **1. Portaless Core** | The lightweight site itself: static on GitHub Pages for `$0`, optional Node Mode | this repository (`geroiloyola/portaless`) |
+| **2. Applins for Portaless** | Verified, signed `isolated-vm` plugins and themes, distributed F-Droid style | third-party authors on top of `@portaless/plugin-sdk` (MIT) |
+| **3. External infrastructure & open standards** | Public catalogue, transparency log, KERL / `did:webvh` rotation, E-01 / E-02 specifications | `verared/*` repositories |
+
+### Layer 1 — Portaless Core (\$0 GitHub Pages + optional Node Mode)
+
+#### v1.2.x — WebApp-grade UI/UX + Simple Mode toggle
+
+- `[ ]` **WebApp-grade UI/UX:** app-like fluidity — instant view transitions, no full-page reloads for admin navigation, optimistic UI on save — while keeping the editorial palette Portaless is recognised by (the palette is the product, not a placeholder).
+- `[ ]` **Simple Mode toggle:** a persistent switch between **Simple Mode** (daily use: write, publish, see your site) and **Pro / Operator Mode** (trust layer, plugins, federation, API keys). The choice persists per user and never hides a control that a documented `501` or a known limit must disclose.
+- `[ ]` Both stay **100% strict CSP A-07**: no inline scripts, no `style=` attributes, no `innerHTML` sinks.
+
+#### Core parity & ergonomics
+
+- `[ ]` **Light PWA offline:** installable shell with an offline read cache; no background sync of private admin data.
+- `[ ]` **Backup restore from the `/admin/` UI:** export already exists and restore is a CLI/operator step today; this closes the loop in the browser.
+- `[ ]` **Video and PDF in the Media Library:** upload, store and reference both from the editor, not only images.
+- `[ ]` **Review and extend the hooks in `@portaless/plugin-sdk`** (commerce/memberships and comments) so plugins can consume them **without touching Core**. The SDK is a separate MIT repository: this item is the contract work here, the implementation there.
+
+#### Applins client in `/admin/plugins/`
+
+- `[ ]` **Signed catalogue verifier and installer:** verify a catalogue signature (VERAPQC / `apw-plugin`), show exactly what a plugin asks for, and install it — the same trust shape as F-Droid, inside the admin panel.
+
+### Layer 2 — Applins for Portaless (F-Droid-style verified `isolated-vm` plugins & themes)
+
+**Concept — Applins (Apps & Links):** an open, verifiable ecosystem of `isolated-vm` plugins and themes that are signed with VERAPQC (`apw-plugin`) and audited F-Droid style, with support for community-run repositories. A theme is an Applin too: it must conform to `src/lib/theme-contract.ts` to be installable at all.
+
+Planned plugins, all built on `@portaless/plugin-sdk` (never on Core internals):
+
+- `[ ]` **Native threaded comments** (moderation, no third-party tracker).
+- `[ ]` **Native memberships and paywall**, consuming the Core's commerce hooks — premium bytes rendered at request time, never committed as static HTML.
+- `[ ]` **SSO SAML / SCIM** for enterprise environments.
+- `[ ]` **Private DMs and E2E files** using hybrid **X25519 + ML-KEM-768** (FIPS 203) — keeping the VERAPQC rule of classical + PQC hybridisation, never PQC alone.
+
+### Layer 3 — External infrastructure & open standards (VeraRed, v1.x+)
+
+- `[ ]` **Applins public catalogue / marketplace:** signed public index, automated audit pipeline and verified F-Droid-style reviews. Ownership: `verared/*` plus community repositories, not Core.
+- `[ ]` **External transparency log** (Rekor / Certificate Transparency style) for SLH-DSA archive seals — today those seals rely on external witnesses (`apw-witness/v1`).
+- `[ ]` **Formal KERL / `did:webvh` key rotation** and the **E-01** (index as ranking) and **E-02** (automatic anchoring vs `reader_conduct`) specifications.
 - `[ ]` **Independent third-party cryptographic and security audit** covering `packages/pqc-crypto`, `@noble/post-quantum` integration, auth/session flows, and the plugin sandbox.
 - `[ ]` **Second independent implementation** (e.g. Rust, Go, or Python) passing all 26 language-neutral normative vectors in `spec/conformance-vectors/apw-apwc-1.0.json` without executing JavaScript.
 - `[ ]` **CA-backed C2PA COSE_Sign1 / X.509 signing** (via `c2patool` integration or an external C2PA-trusted signing service) on top of the unsigned C2PA 2.x / JUMBF bridge shipped in `v0.14.0`.
 - `[ ]` **IETF LAMPS & Web Bot Auth draft alignment:** track `draft-ietf-lamps-pq-composite-sigs` and `draft-meunier-web-bot-auth-architecture` as wire identifiers and composite signature formats finalize.
-- `[ ]` **Multi-maintainer governance (bus factor > 1):** onboard at least one additional maintainer with real review and merge permissions before lifting the invite-only Beta notice for third-party hosted deployments ([`SECURITY.md`](./SECURITY.md#bus-factor-single-maintainer-risk)).
+- `[ ]` **Multi-maintainer governance (bus factor > 1):** onboard at least one additional maintainer with real review and merge permissions before offering account-based hosted onboarding for third-party production data ([`SECURITY.md`](./SECURITY.md#bus-factor-single-maintainer-risk)).
 
 ---
 
@@ -85,7 +144,7 @@ no force pushes, no deletions, and required status checks `build`,
 - `[x]` Licensing: core AGPL-3.0; APW specification CC BY 4.0; Plugin SDK planned MIT ([`licensing boundaries`](./docs/architecture/licensing-boundaries.md)).
 - `[x]` Password recovery, 2FA (TOTP), OAuth/SSO; step-up (password + TOTP) for sensitive actions.
 - `[x]` Exact pre-login allowlist for `/admin/*`; MFA attempt limits; hashed-bucket login/reset rate limits; bounded login/reset/upload request bodies; per-admin/IP image/plugin upload quotas; `password_change_events` history; all sessions invalidated on password change/reset.
-- `[~]` Password-reset email delivery wired through trusted HTTPS links to webhook or SMTP (587 STARTTLS / 465 TLS); still requires an operator's real-relay delivery check. No public sign-up/invitation flow or seller/tenant model: Beta remains invite-only and commerce remains single-store catalog read-only.
+- `[~]` Password-reset email delivery wired through trusted HTTPS links to webhook or SMTP (587 STARTTLS / 465 TLS); still requires an operator's real-relay delivery check. There is no account-based hosted sign-up or seller/tenant model yet (Portaless itself is open and free to publish on today), and commerce remains single-store catalog read-only.
 
 ### Persistence, install, plugins
 
@@ -189,7 +248,7 @@ E-03 and E-04; N-03 is partial.
 | E-07 | Structural | Package trust boundaries overlap and are not enforced | `[x]` fixed | `docs/architecture/ARCHITECTURE.md` defines the two-org layer graph; `scripts/check-architecture-boundaries.mjs --strict` runs blocking in CI and `scripts/verify-release.mjs` with 0 deep `src/` imports, 0 cycles, 0 layer/org violations, 0 license violations, and zero local duplication of `@verared/*`, `@portaless/plugin-sdk`, `@portaless/templates`, or `docs/screenshots/` (Waves 1–3). Test: `architecture-boundaries.test.ts`. |
 | E-08 | Structural | Composite flows lacked contract tests (the A-06 bug was one) | `[x]` fixed | Added deterministic end-to-end composite contract tests with zero external network: `login → MFA → Set-Cookie → admin/_middleware → email step-up → rotation (+ replay rejection) → POST /admin/logout` (`composite-auth-mfa-stepup-contract.test.ts`) and `witness record → /.well-known/apw-witnesses.json → index sync → /.well-known/apw-index.json` (`composite-witness-sync-index-contract.test.ts`), alongside OAuth start→callback and MFA/link coverage. |
 | E-09 | Structural | Documentation volume outruns verified claims | `[x]` fixed | Added unified `npm run verify:claims` (`scripts/verify-claims.mjs`, wired in `.github/workflows/ci.yml`) executing `check-architecture-boundaries.mjs --strict` plus all 11 claims, honesty, link, and runtime-parity suites in one command. |
-| E-10 | Structural | Bus factor 1 | `[ ]` open | Governance item: second maintainer with merge capacity; the Beta remains invite-only. |
+| E-10 | Structural | Bus factor 1 | `[ ]` open | Governance item: second maintainer with merge capacity; account-based hosted onboarding for third-party production data waits for it. |
 
 **P0 exit evidence:** full suite `2388 passed / 2 skipped`, 269 files; build
 `79 pages`; Playwright `75/75`; manifest validation OK. New regression tests
@@ -297,9 +356,9 @@ The taxonomy (`NOW` / `ENABLE` / `GATED` / `OUT OF CORE`) is defined in [`docs/V
 
 ---
 
-## Roadmap to the official Beta — phases 0 to 6
+## Delivery phases 0 to 6 (shipped)
 
-> **Everything in this section must be true before the official Beta**, and its exit criterion is one fact: a person outside the project, without the author's help, installs Portaless, publishes a site with APW identity, and that site appears in an Index node that is not the author's (Phase 5).
+> **Everything in this section was the bar for the first public release**, and its exit criterion is one fact: a person outside the project, without the author's help, installs Portaless, publishes a site with APW identity, and that site appears in an Index node that is not the author's (Phase 5).
 >
 > Phase numbering is a **dependency order, not a sequence of deliveries**: phases were split further as work revealed more (0.5, 7–11), and that is the normal case. No dates: this is a single-maintainer project, and a date would be a false promise. Each phase carries a **verifiable exit criterion** — advancing to the next depends on a fact, not a feeling, the same standard this ROADMAP already uses with its PRs.
 
@@ -371,22 +430,22 @@ The taxonomy (`NOW` / `ENABLE` / `GATED` / `OUT OF CORE`) is defined in [`docs/V
 1. Real verification of the Cloudflare Workers for Platforms and Deno Deploy adapters against a real account (today unverified, per this ROADMAP's External section).
 2. Deployment of the Cloudflare "dispatcher" Worker, the pending external infrastructure blocking production sandboxing end to end.
 3. Sustain the test coverage floors (`68 lines / 67 statements / 66 functions / 65 branches`, measured baseline already above them) and raise coverage toward ~80% in newly added areas, never lowering the floors. *(The original "raise from 40–46% to 60–70%" item is already closed: the current release evidence measures 241 unit/e2e files / 2,105 tests at the floors held.)*
-4. **[shipped]** Resolve the documented bus-factor risk — not technically (code cannot fix it), but with an explicit decision. **Recorded 2026-10-15** in [`SECURITY.md`](./SECURITY.md): hybrid approach — the Beta stays **invite-only** while there is a single maintainer, and public sign-up waits for a second maintainer with real merge permissions who could merge without the author. A project with a single human point of failure should not invite third-party production data without that minimal safeguard, in honesty with whoever trusts it.
+4. **[shipped]** Resolve the documented bus-factor risk — not technically (code cannot fix it), but with an explicit decision. **Recorded 2026-10-15**, revised for `v1.1.1`, in [`SECURITY.md`](./SECURITY.md): the **product is open** — anyone can install and publish today — while account-based hosted onboarding for a stranger's production data waits for a second maintainer with real merge permissions who could merge without the author. A project with a single human point of failure should not invite third-party production data without that minimal safeguard, in honesty with whoever trusts it.
 5. A minimal external security review (it can be informal: a second pair of eyes outside the author) of the authentication flow and the plugin sandbox — the two highest-damage surfaces if they fail.
 
 **Exit criterion**: CI green in a sustained way (not a snapshot), coverage floors held, and at least one person other than the author with real capacity to review or merge code.
 
-**Status: partially shipped from the repo; the account-dependent items need the operator.** (1) Real verification of the edge adapters is now **one command** instead of an open TODO: new `scripts/verify-sandbox-adapters.ts` runs a real upload→invoke→output cycle against Cloudflare Workers for Platforms and/or Deno Deploy when `PORTALESS_CLOUDFLARE_*` / `PORTALESS_DENO_*` credentials are present, and exits honestly (skip + instructions, exit 0) when they are not — the actual run against real accounts remains the operator's step (no test credentials exist in this environment or in CI). (2) The Cloudflare **dispatcher Worker is now real, deployable code**: `infra/cloudflare/dispatcher/` (worker + wrangler config + README with the exact `wrangler dispatch namespace create` / `secret put` / `deploy` sequence); it is fail-closed on a shared `DISPATCH_TOKEN` (new optional `dispatcherToken` config on the adapter, sent as `x-portaless-dispatch-token`; covered by adapter tests) and validates script names against the adapter's sanitization pattern — deploying it against the real account is again the operator's step. (3) Coverage: floors held and a batch of pure-logic gaps closed — `EditorHistory` (undo/redo, deep-clone, the 100-entry cap), `manifest-with-identity`, `LocalManifestSource`, `D1PasswordResetStore` (against real SQLite via the D1 fake), and the `password-reset/confirm` endpoint (full cycle against real SQLite) — plus a real robustness fix surfaced by writing those tests: `validateManifest` threw a TypeError on a manifest missing `requestedCapabilities`, which would have crashed `LocalManifestSource.loadAll()` entirely (one bad manifest took down the whole registry load); it now fails as a validation error. (4) The **bus-factor decision is now recorded** in [`SECURITY.md`](./SECURITY.md) (decided 2026-10-15: hybrid — the Beta stays invite-only while there is a single maintainer, and public sign-up waits for a second maintainer who could merge without the author; code cannot fix this, the decision does). (5) The **external security review is now actionable**: new [`docs/security-review-guide.md`](./docs/security-review-guide.md) maps the two highest-damage surfaces (auth flow, plugin sandbox) file-by-file with attack ideas and the exact test commands, so a second pair of eyes needs no onboarding beyond that document. Exit criterion still open: the current release evidence is green (241 files / 2,105 tests), but "sustained" is a time property, and the second-reviewer item is exactly the bus-factor decision above.
+**Status: partially shipped from the repo; the account-dependent items need the operator.** (1) Real verification of the edge adapters is now **one command** instead of an open TODO: new `scripts/verify-sandbox-adapters.ts` runs a real upload→invoke→output cycle against Cloudflare Workers for Platforms and/or Deno Deploy when `PORTALESS_CLOUDFLARE_*` / `PORTALESS_DENO_*` credentials are present, and exits honestly (skip + instructions, exit 0) when they are not — the actual run against real accounts remains the operator's step (no test credentials exist in this environment or in CI). (2) The Cloudflare **dispatcher Worker is now real, deployable code**: `infra/cloudflare/dispatcher/` (worker + wrangler config + README with the exact `wrangler dispatch namespace create` / `secret put` / `deploy` sequence); it is fail-closed on a shared `DISPATCH_TOKEN` (new optional `dispatcherToken` config on the adapter, sent as `x-portaless-dispatch-token`; covered by adapter tests) and validates script names against the adapter's sanitization pattern — deploying it against the real account is again the operator's step. (3) Coverage: floors held and a batch of pure-logic gaps closed — `EditorHistory` (undo/redo, deep-clone, the 100-entry cap), `manifest-with-identity`, `LocalManifestSource`, `D1PasswordResetStore` (against real SQLite via the D1 fake), and the `password-reset/confirm` endpoint (full cycle against real SQLite) — plus a real robustness fix surfaced by writing those tests: `validateManifest` threw a TypeError on a manifest missing `requestedCapabilities`, which would have crashed `LocalManifestSource.loadAll()` entirely (one bad manifest took down the whole registry load); it now fails as a validation error. (4) The **bus-factor decision is now recorded** in [`SECURITY.md`](./SECURITY.md) (decided 2026-10-15, revised for v1.1.1: the product stays open and freely installable, while account-based hosted onboarding for third-party production data waits for a second maintainer who could merge without the author; code cannot fix this, the decision does). (5) The **external security review is now actionable**: new [`docs/security-review-guide.md`](./docs/security-review-guide.md) maps the two highest-damage surfaces (auth flow, plugin sandbox) file-by-file with attack ideas and the exact test commands, so a second pair of eyes needs no onboarding beyond that document. Exit criterion still open: the current release evidence is green (241 files / 2,105 tests), but "sustained" is a time property, and the second-reviewer item is exactly the bus-factor decision above.
 
 ### Phase 4 — A second real implementer of APW
 
 **Moved.** Getting an independent implementation of APW is a standard-adoption goal, not a Portaless product feature. The starter kit, the exit criterion and the open work live in the [Vera Trust Spec roadmap](https://github.com/verared/vera-trust-spec/blob/main/ROADMAP.md) (independent implementation and stable publication). Portaless remains the first consumer, not the owner, of that goal.
 
-### Phase 5 — Index as a real aggregator, public Beta
+### Phase 5 — Index as a real aggregator, first public release
 
-**Status**: items 1, 2, 4 and 5 shipped in this repository (A.4.4-style calibration, inter-node peer sync, the non-technical 10-minute install guide, and the public Beta announcement with its honesty note — see the annotated items below). Item 3 (onboarding tested with 3–5 people without a technical profile) requires real people and recorded sessions; it cannot be advanced by code alone. The exit criterion — an outside person installing Portaless unaided, publishing an APW site that appears in an Index node that is not the author's — stays open until that happens.
+**Status**: items 1, 2, 4 and 5 shipped in this repository (A.4.4-style calibration, inter-node peer sync, the non-technical 10-minute install guide, and the public release announcement with its honesty note — see the annotated items below). Item 3 (onboarding tested with 3–5 people without a technical profile) requires real people and recorded sessions; it cannot be advanced by code alone. The exit criterion — an outside person installing Portaless unaided, publishing an APW site that appears in an Index node that is not the author's — stays open until that happens.
 
-**Goal**: Index starts behaving like a real network, not a single-operator script, and the project opens its first official Beta with onboarding proven by real non-technical people.
+**Goal**: Index starts behaving like a real network, not a single-operator script, and the project opens its first public release with onboarding proven by real non-technical people.
 
 **Why last**: Index aggregating witnesses of a single operator is not a network, it is a database. It needs Phase 4 to have produced more than one real instance first — aggregating witnesses of a single author would simulate a network, not build one.
 
@@ -394,11 +453,11 @@ The taxonomy (`NOW` / `ENABLE` / `GATED` / `OUT OF CORE`) is defined in [`docs/V
 2. **[shipped]** Minimal inter-node synchronization: peer Index nodes are configured per node (`witness_index_peers`); `POST /admin/api/index/sync-peers` pulls each peer's `apw-index.json` and uses its entries as **discovery** of (subject, witnesses), re-running the full fail-closed verification pipeline locally — a peer never injects unverified observations (capped at 50 subjects / 20 witnesses per peer per sync). Erratum E-12 documents it.
 3. **[requires real people]** The one-click onboarding wizard (already designed in this ROADMAP) tested with at least 3–5 people without a technical profile, with adjustments based on those sessions, not on design assumptions. **Current limit**: this requires recruiting and recording real sessions; the code path exists end to end (setup → wizard → identity → publish) and the non-technical guide (item 4) is the artifact those sessions should start from.
 4. **[shipped]** Documentation for a non-technical audience: [`docs/first-steps.md`](./docs/first-steps.md) — “install your site in 10 minutes” in Spanish (voseo), Docker + browser only, reusing the Phase 1 screenshots/GIF, with an explicit honest-limits section (terminal step on GitHub Pages publish, single maintainer, exit criterion not met).
-5. **[shipped]** Public Beta announcement: [`/beta`](./src/pages/beta.astro) (static, palette via the official tokens, live on the demo) plus the README “Public Beta” section — demo as first impression, what's ready vs not, links to the guide/ROADMAP/SECURITY; the README's stale “Index: design/spec stage only” claims were corrected to the real shipped status.
+5. **[shipped]** Public release announcement: [`/beta`](./src/profile-pages/demo/beta.astro) (static, palette via the official tokens, live on the demo) plus the README status section — demo as first impression, what's ready vs not, links to the guide/ROADMAP/SECURITY; the README's stale “Index: design/spec stage only” claims were corrected to the real shipped status.
 
 **Exit criterion (and close of this roadmap)**: a person outside the project, without the author's direct help, installs Portaless, publishes a site with APW identity, and that site appears correctly in at least one Index node that is not the author's.
 
-### Phase 6 — Publication maturity (pre-Beta gap closers)
+### Phase 6 — Publication maturity (pre-release gap closers)
 
 **Status**: items 1–4 shipped in this repository; the open element catalog that item 7 needs as an enabler is also shipped (v0.0.9.11), though the paywall plugin itself is not core. Items 5–7 are ordered work; none of them depends on a third party (item 5 needs real people, not code).
 
@@ -414,15 +473,15 @@ The taxonomy (`NOW` / `ENABLE` / `GATED` / `OUT OF CORE`) is defined in [`docs/V
 
 **C23–C26 — public revision history (initial implementation).** `pages` keeps the current mutable head; `page_revisions` stores append-only snapshots with publication UUID, revision UUID/number, content hash, parent, timestamps and approval metadata. SQLite triggers reject SQL updates/deletes. Admin page writes use ETags/If-Match; stale writes fail with 409 and creates use If-None-Match. `GET /revisions/<publicationId>/index.json` and the clean Git publisher expose approved revisions only; drafts, private rows, private parents and admin usernames are omitted. `/admin/api/revisions/import` verifies content hashes and public parent links and preserves exported IDs/timestamps on the new publisher. The page UI shows dates, changed JSON paths and the exact content hash. **Evidence limit:** APW observations today identify a site DID, not a page revision. Therefore page reputation remains `no_data`; this work does not change APW's normative formats or claim unsigned JSON/Git history proves authorship or tamper-proof storage. A real revision-bound observation source is still required before any score can be attached.
 
-5. **[requires real people]** The exit criterion of Phase 5. It is repeated here because it is the real gate between "Beta announced" and "official Beta", and no item in this phase replaces it.
+5. **[requires real people]** The exit criterion of Phase 5. It is repeated here because it is the real gate between "code shipped" and "a real network", and no item in this phase replaces it.
 6. **[deferred]** Newsletters and a subscriber store: double opt-in, unsubscribe, deliverability. The MCP→provider send is the cheap part; the store and the compliance are not, and there is no audience to send to yet. AT Protocol is a **discovery** channel for it (map followers → invite them), never a delivery channel: AT Protocol does not deliver email, and the follower graph lives in third-party AppViews.
 7. **[plugin, not core]** Paywall / premium content. Two hard rules from this repository's own architecture: (a) premium content must be **rendered at the edge at request time**, never committed as static HTML — static premium bytes are public in the repo and in every deploy, so no paywall can protect them; (b) the billing provider is chosen by the operator (Stripe, Webpay, Mercado Pago, …) through a **plugin** with capability tokens. Portaless core ships no billing provider and no subscription economy: the economy that is already in core is pay-per-crawl, and a second one would be a parallel system, not a feature. **Shipped enabler (v0.0.9.11)**: the *open element catalog* that lets a paywall plugin exist at all — `ElementPack` (declarative, data-only: schema + `html-template`, never a render function), `ElementPackStore` (D1 → SQLite → in-memory, seeded with a `demo.Badge`), `resolveCatalog(core, packs)`, `renderPage` with `static`/`request` modes (a `requiresEdgeEval` node emits a structural placeholder in `static` that never touches its `props`, so premium bytes cannot reach `dist/`), `validatePageLayout(layout, catalog?)`, call-time catalog resolution in the MCP tools, and the editor palette/panel/preview over the resolved catalog. Design in [`docs/architecture/element-catalog-plugins.md`](./docs/architecture/element-catalog-plugins.md); 25 tests in `tests/unit/element-catalog-plugins.test.ts`. **Still not built (second pass / the plugin itself)**: `requiresEdgeEval` end-to-end through the sandbox, `secretProps` with the build-time guard, the pack-installation UI, and the paywall plugin (gating + billing) — all of which live in the operator's plugin, not in core.
 
 ---
 
-## After the official Beta — product phases 10 and 11
+## Product phases 10 and 11
 
-> **None of this gates the Beta.** The former Phases 7–9 (executable conformance, binding identity to reputation, federated query) describe the standard and its reference implementation, not this product. They are owned by the [Vera Trust Spec roadmap](https://github.com/verared/vera-trust-spec/blob/main/ROADMAP.md) (normative baseline, vectors, federation) and the [Vera Trust Stack roadmap](https://github.com/verared/vera-trust-stack/blob/main/ROADMAP.md) (`@verared/*` packages, conformance runs). Portaless consumes them as exact-pinned `@verared/*@0.1.0` packages (see [`SPEC-PIN.json`](./SPEC-PIN.json)). What remains here are the product phases below.
+> **None of this gates a release.** The former Phases 7–9 (executable conformance, binding identity to reputation, federated query) describe the standard and its reference implementation, not this product. They are owned by the [Vera Trust Spec roadmap](https://github.com/verared/vera-trust-spec/blob/main/ROADMAP.md) (normative baseline, vectors, federation) and the [Vera Trust Stack roadmap](https://github.com/verared/vera-trust-stack/blob/main/ROADMAP.md) (`@verared/*` packages, conformance runs). Portaless consumes them as exact-pinned `@verared/*@0.1.0` packages (see [`SPEC-PIN.json`](./SPEC-PIN.json)). What remains here are the product phases below.
 
 #### Phase 10 — Product modules
 
@@ -447,7 +506,7 @@ The taxonomy (`NOW` / `ENABLE` / `GATED` / `OUT OF CORE`) is defined in [`docs/V
    - ~~**`email:send`**~~ **[superseded — shipped]** The recorded decision to keep it `501` was replaced by a concrete, reviewed design: **blind delegation** (the plugin sends only `{ template, to, data }`; the core approves the template, injects the site `from` and never lets the plugin set it), a **per-plugin daily quota** in the database (the rate limit, `plugin_email_quota`, migration v4) and a payload whitelist that rejects `from`/`cc`/`bcc`. The transport lives in `packages/email-transport` (webhook/SMTP); the separate `packages/auth/src/email-sender.ts` (step-up codes) is untouched. Shipped in commits `d0e6b2e`, `b9a8f00` and the review round (`2ac05cb` and after).
    `media:*` and `commerce:checkout` need an external provider (or a per-plugin media namespace) and are each their own step. The hard `501`/`403` assertions in `capability-bridge-security.test.ts` and `production-plugin-runner.test.ts` still hold for the ones without a backend.
 
-**Exit criterion**: a closed module installs into a stock Portaless instance, runs under the sandbox, and is granted only capabilities a human approved. **Note**: Cloudum's relationship to the invite-only decision in [`SECURITY.md`](./SECURITY.md) is unresolved, and this phase does not decide it.
+**Exit criterion**: a closed module installs into a stock Portaless instance, runs under the sandbox, and is granted only capabilities a human approved. **Note**: Cloudum's relationship to the third-party-onboarding decision in [`SECURITY.md`](./SECURITY.md) is unresolved, and this phase does not decide it.
 
 ---
 
@@ -478,13 +537,13 @@ The taxonomy (`NOW` / `ENABLE` / `GATED` / `OUT OF CORE`) is defined in [`docs/V
 - **Phase 17 — The documentation as a site** (`ENABLE`): publish the repository's own Markdown at `/docs/`, from the one source, without a second copy. The site is a projection of `docs/`, never a rewrite.
   - `[x]` **§17.1 — docs as pages, from the single source.** Shipped (2026-10-16): `/docs/` publishes the twelve documents a reader needs, grouped like the official docs (**Getting started**, **Guides**, **Reference**, **Concepts**), with the Markdown in `docs/` staying the **single source** (one canon, many projections — the same rule as `VISION.md`). `src/lib/docs-nav.mjs` is the **explicit** sidebar config (group → ordered list, each entry declaring its language `en`/`es`), and `src/lib/docs-loader.mjs` is a content-collection **loader** that reads those files, rewrites their relative links and stores the resolved body — so no new dependency was added (Astro 7 dropped remark by default; `@astrojs/markdown-remark` was rejected in favour of transforming the source before it is stored). `src/lib/docs-links.mjs` resolves relative links: an included doc becomes its site route (`./APW-VECTORS-v1.3.md` → `/docs/apw-vectors/`) and any other repo file becomes its GitHub blob/tree URL (`file.ts:712` → `#L712`), so `docs/` keeps linking to `packages/` and to excluded files without the site inventing routes. The shell and dark theme are the engine's (`DocsSidebar.astro`, `pages/docs/index.astro`, `pages/docs/[...slug].astro`), the sidebar **marks each doc's language**, and each doc also has a plain-text `/docs/<slug>.md` projection (`rel="alternate"`, like the posts). Static, no `functions/`; the docs join `sitemap.xml` and `llms.txt` (new *Documentation* section); no search (out of scope). **Excluded on purpose**: `ROADMAP-ARCHIVE`, `ROADMAP_es` and internal documents — the current `ROADMAP` is **linked to GitHub, never copied** (same reason `VISION.md` carries no status). Tests: `docs-nav.test.ts` + `docs-links.test.ts` (unique slugs, files that exist, declared language, the excluded set, and that **no relative link in any included doc stays relative**). Verified: vitest run (191 files / 1746 passed), npm run build (56 pages).
 
-**Open exit criteria.** Phase 12: the ledger cannot distinguish bots that do not identify themselves (that is `reader_conduct`, and it depends on the reader presenting itself). Phase 13: per-element responsive controls and motion/hover controls are out of scope, noted not promised. Phase 14: the external sandbox review is still pending and the installer stays behind a flag; Cloudum and the invite-only decision are unresolved ([`SECURITY.md`](./SECURITY.md)). Phase 15: none of it closes with code — it closes with operators, an external implementer and a second maintainer. Phase 16: only the home is localized so far, and automatic machine translation stays gated on a provider and a declared-provenance rule. Phase 17: the sidebar is a curated subset — publishing a document means adding it to `docs-nav.mjs` — and the internal documents stay on GitHub by design.
+**Open exit criteria.** Phase 12: the ledger cannot distinguish bots that do not identify themselves (that is `reader_conduct`, and it depends on the reader presenting itself). Phase 13: per-element responsive controls and motion/hover controls are out of scope, noted not promised. Phase 14: the external sandbox review is still pending and the installer stays behind a flag; Cloudum and the third-party-onboarding decision are unresolved ([`SECURITY.md`](./SECURITY.md)). Phase 15: none of it closes with code — it closes with operators, an external implementer and a second maintainer. Phase 16: only the home is localized so far, and automatic machine translation stays gated on a provider and a declared-provenance rule. Phase 17: the sidebar is a curated subset — publishing a document means adding it to `docs-nav.mjs` — and the internal documents stay on GitHub by design.
 
 ---
 
-## Beta readiness checklist
+## Release readiness checklist
 
-One list, so progress does not depend on re-reading the phases. **Every unchecked box here is a pre-Beta item** (phases 0–6); the work after phase 6 can advance, and has advanced, without closing them — see [After the official Beta](#after-the-official-beta--phases-7-to-11-from-a-product-to-a-standard).
+One list, so progress does not depend on re-reading the phases. **Every unchecked box here is a pre-release item** (phases 0–6); the work after phase 6 can advance, and has advanced, without closing them — see [Product phases 10 and 11](#product-phases-10-and-11).
 
 - [x] One token system governs dashboard and public site alike
 - [x] Official palette (`#C5D86D` / `#261C15` with `#F7F7F2`, `#E4E6C3`, `#F05D23` gradients) applied by default, editable per skin
@@ -501,7 +560,7 @@ One list, so progress does not depend on re-reading the phases. **Every unchecke
 - [ ] Portaless Index aggregates witnesses of more than one operator, with calibrated weights — *(code ready: calibration + inter-node sync shipped; the box needs the external reality — more than one real operator — not more code)*
 - [x] The published APW test vectors run as an executable conformance suite in CI, and a third party can run them against its own implementation — *(former Phase 7, extended by former Phases 8 and 9a; **110/110 cases over 11 vectors** measured 2026-10-15, minimal set except V-06, whose validation lives in `trust-layer` rather than in the published package)*
 - [x] Every community vote is signed by a verifiable `did:apw` — *(former Phase 8: `POST /trust/:siteId/community-attestation` verifies a JWS against the emitter's resolved identity; the anonymous route answers 410)*
-- [ ] `R-05` is computable from more than one **real** independent emitter — *(former Phase 8 shipped the mechanism with `min_weight`, distinct-emitter counting and a 7-day history floor; the corpus needs operators, and the Beta is invite-only for want of a second maintainer, so today it is one)*
+- [ ] `R-05` is computable from more than one **real** independent emitter — *(former Phase 8 shipped the mechanism with `min_weight`, distinct-emitter counting and a 7-day history floor; the corpus needs operators, and today it is one operator for want of a second maintainer)*
 - [ ] The onboarding wizard was tested with real non-technical people — *(requires recruiting people and recording sessions; the 10-minute guide `docs/first-steps.md` is the starting artifact)*
 - [ ] "First steps" documentation exists for someone who does not read TypeScript — *(`docs/first-steps.md` shipped; keep it honest and updated as the product changes)*
 

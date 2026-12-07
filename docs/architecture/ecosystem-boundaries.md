@@ -235,7 +235,7 @@ vocabularios nombran la misma frontera y ninguno queda derogado.
 Cuatro cosas quedan abiertas y se anotan aca para que no se pierdan. Ninguna
 resuelta por el reparto de arriba:
 
-1. **Cloudum vs la decision invite-only.** `SECURITY.md` dice, en la decision de
+1. **Cloudum vs la decision de onboarding de terceros.** `SECURITY.md` dice, en la decision de
    bus factor del 2026-10-15: *"No production data from a stranger is accepted
    under this phase"*. Cloudum es, por definicion, hosting de operadores que no
    son el autor. **Quien puede ser hospedado bajo Cloudum y bajo que contrato no

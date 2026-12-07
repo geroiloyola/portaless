@@ -122,8 +122,10 @@ proveedor no está disponible -- `loadOAuthProviderConfig()` devuelve
 
 ## Limitaciones honestas que siguen pendientes
 
-- No hay registro público ni invitación de operadores en Portaless; el Beta
-  continúa invite-only por la decisión de bus-factor de `SECURITY.md`.
+- No hay registro público ni invitación de operadores en Portaless; publicar
+  está abierto para cualquiera hoy, y el onboarding alojado con cuentas para
+  datos de producción de terceros espera la decisión de bus-factor de
+  `SECURITY.md`.
 - El envío de reset/step-up no se ha verificado contra un relay real ni un
   destinatario controlado en esta instalación. Los tests usan un webhook local
   simulado y un SMTP falso.

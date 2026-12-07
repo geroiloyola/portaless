@@ -1,10 +1,10 @@
-# P1/P2 external adoption protocol — Portaless official Beta
+# P1/P2 external adoption protocol — Portaless
 
 **Status: executable test protocol. Not a release, gate change or authorization.**
 Baseline: `main` after PR #113 (post-audit login hardening), 2026-10-28.
 License: CC BY 4.0 for this protocol.
 
-This is the minimum real-world test for the existing official Beta exit criterion:
+This is the minimum real-world test for the documented external-adoption exit criterion:
 
 > a person outside the project, without the author's direct help, installs
 > Portaless, publishes a site with APW identity, and that site appears correctly
@@ -638,13 +638,13 @@ operator mistakes.
 
 ## 13. Exit and ownership
 
-This protocol produces evidence; it does not itself approve the Beta. The owner
+This protocol produces evidence; it does not itself approve a release. The owner
 and an independent reviewer decide whether the recorded result satisfies the
 Beta exit criterion.
 
 If the test passes with zero maintainer interventions, record it in the release
 evidence and update the roadmap status. If it fails, the failure owner is the
-component owner of the failing step; do not mark the Beta exit as passed.
+component owner of the failing step; do not mark the exit criterion as passed.
 
 G5 remains frozen. This protocol does not authorize LTP runtime integration,
 offline DNSSEC or a Nuvid bridge.
