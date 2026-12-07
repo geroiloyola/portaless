@@ -7,7 +7,7 @@
 Your own website, hosted for free, built so anyone can run and edit it without depending on a paid platform.
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-5A6B24?style=flat&labelColor=261C15)](./LICENSE)
-[![Release: v1.1.1](https://img.shields.io/badge/release-v1.1.1-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
+[![Release: v1.2.1](https://img.shields.io/badge/release-v1.2.1-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
 [![Status: open to everyone](https://img.shields.io/badge/status-open%20to%20everyone-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
 [![Astro](https://img.shields.io/badge/built%20with-Astro-6E6653?style=flat&labelColor=261C15)](https://astro.build)
 
@@ -60,8 +60,19 @@ npm run self-host:dev
 
 **Vera Trust Stack** is APW + Local Trust Protocol + SVRI + HSVR. **Local Trust Protocol** means each node applies its own policy to verified evidence.
 
+**Version numbers, so they do not get confused:** the **Core** release (this repository) is **v1.2.1**; `SUITE_VERSION` is the version of the conformance suite script and moves on its own (**1.2.0** — it gained the L0–L3 levels); [`SPEC-PIN.json`](./SPEC-PIN.json) pins the *external* normative spec and stack (`@verared/spec` `0.1.0-draft.1`, `@verared/*` `0.2.0`), which follow their own repositories. A Core bump does not move the spec pin.
+
 - **Ecosystem Architecture & VERAPQC (`v1.1.x`):** [`docs/ecosystem-architecture.md`](./docs/ecosystem-architecture.md) — Static Core (\$0 on GitHub Pages, strict CSP A-07) vs Node Mode (Cloudflare Pages/D1 or self-hosted Node/Docker + SQLite, migrations v1 → v27), Core vs Satellites (`core-manifest.json`), hybrid Ed25519 + ML-DSA-65 (FIPS 204), SLH-DSA (FIPS 205) seals over GUS `gt-*` + RFC 6962 Merkle witnessing, `did:apw` key-event logs, ActivityPub inbox, OpenAPI 3.1 + Content API v1 + HMAC webhooks.
-- **APW / APWC Conformance Suite (71/71 vectors):** [`docs/apw-conformance.md`](./docs/apw-conformance.md) (including 26 language-neutral JSON vectors in `spec/conformance-vectors/apw-apwc-1.0.json`).
+- **APW / APWC Conformance Suite (71/71 vectors, graded L0–L3):** [`docs/apw-conformance.md`](./docs/apw-conformance.md) (including 26 language-neutral JSON vectors in `spec/conformance-vectors/apw-apwc-1.0.json`). The same 71 vectors are graded by **conformance level**, so a third-party implementer can claim exactly what it implements instead of all-or-nothing:
+
+  | Level | Name | Areas (vectors) | What it proves | Run it |
+  | --- | --- | --- | --- | --- |
+  | **L0** | Core Time & Quick Verify | `apwc-1.0` (14) + `gus-gt` (11) = **25** | APWC codes parse, canonicalise and reject fail-closed; `gt-*` timestamps format and validate. The minimum gate for a new implementer. | `npm run conformance:l0` |
+  | **L1** | Hybrid Envelope & Anti-Downgrade | `hybrid-signatures` (12) + `slh-dsa-seals` (11) = **23** | Hybrid Ed25519 + ML-DSA-65 envelopes and SLH-DSA seals verify with both halves, and a degraded, stripped or tampered half is rejected. | `npm run conformance:l1` |
+  | **L2** | Identity & Key Event Log | `did-apw` (9) + `witness-merkle` (3) = **12** | `did:apw` documents, key rotation/revocation and RFC 6962 inclusion proofs. | `npm run conformance:l2` |
+  | **L3** | Local Policy & Trust Evidence | `lineage-provenance` (7) + `rfc9421-multilabel` (4) = **11** | Lineage/provenance states and the signed request evidence a node evaluates under its own Local Trust Protocol policy. | `npm run conformance:l3` |
+
+  Levels are metadata only: `npm run conformance:apw` still runs all 71 vectors and reports the L0–L3 breakdown. Nothing is graded up — L0 + L1 + L2 + L3 = 71.
 - **C2PA 2.x / JUMBF Interoperability Bridge (unsigned sidecar):** [`docs/c2pa-interoperability.md`](./docs/c2pa-interoperability.md).
 - **Declarative Redirect Manager:** [`docs/redirects-manager.md`](./docs/redirects-manager.md).
 - **Plugin Sandbox & Capabilities:** 7 of 12 plugin capabilities have a real execution path; five plugin capabilities still answer an explicit `501` by decision. Third-party plugins import [`@portaless/plugin-sdk`](https://github.com/geroiloyola/portaless-plugin-sdk) (MIT) only ([plugin author guide](./docs/plugin-author-guide.md)).
@@ -85,6 +96,10 @@ npm run self-host:dev
 npm run check:boundaries                                   # --strict architecture & license gate
 npm run verify:claims                                      # boundaries + claims, honesty, links & runtime parity
 npm run conformance:apw                                    # 71/71 APW/APWC conformance vectors
+npm run conformance:l0                                     # only the L0 vectors (25)
+npm run conformance:l1                                     # only the L1 vectors (23)
+npm run conformance:l2                                     # only the L2 vectors (12)
+npm run conformance:l3                                     # only the L3 vectors (11)
 npm run verify:design                                      # CSS-first, tokens, static sweep & headers
 npm test                                                   # Vitest unit + e2e suite
 npm run build                                              # starter profile build

@@ -3,8 +3,11 @@
 # (scripts/upgrade-core.mjs) refuses remote tarballs whose release-manifest.json
 # is missing, badly signed, or whose SHA-256/size do not match.
 #
-# If the PORTALESS_RELEASE_SIGNING_KEY secret is not defined (e.g. on a fork),
-# the job exits cleanly with a notice and CI stays green.
+# If the PORTALESS_RELEASE_SIGNING_KEY secret is not defined, the job is
+# FAIL-CLOSED in the official repository (geroiloyola/portaless): an official
+# release is never published with the signature silently omitted. Only forks
+# keep the clean skip (notice + exit 0), because there the secret simply does
+# not belong to the fork owner.
 #
 # Besides `on: release: published`, this workflow can be dispatched manually
 # (workflow_dispatch, input `tag`) to re-sign an already published release —
@@ -46,8 +49,15 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # v1.2.1 — fail-closed en el repositorio oficial: sin clave no hay
+          # release oficial firmado, y un release oficial sin firma no se
+          # publica en silencio. En un fork el mismo caso es un skip limpio.
           if [ -z "${PORTALESS_RELEASE_SIGNING_KEY}" ]; then
-            echo "::notice::PORTALESS_RELEASE_SIGNING_KEY is not defined (fork?); skipping release-manifest.json signing."
+            if [ "${REPO}" = "geroiloyola/portaless" ]; then
+              echo "::error::PORTALESS_RELEASE_SIGNING_KEY is not defined in ${REPO}; refusing to publish an unsigned release. Configure the secret and re-run this workflow."
+              exit 1
+            fi
+            echo "::notice::PORTALESS_RELEASE_SIGNING_KEY is not defined (fork: ${REPO}); skipping release-manifest.json signing."
             exit 0
           fi
           if [ -z "${TAG}" ]; then

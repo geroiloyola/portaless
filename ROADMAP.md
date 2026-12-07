@@ -76,6 +76,33 @@ All core engineering work through `v0.14.0` is shipped and consolidated into **`
 
 ---
 
+## Conformance levels L0–L3 (shipped in v1.2.1)
+
+The 71 vectors of the APW / APWC suite (`scripts/apw-conformance.mjs`) are graded
+by **conformance level**. The grading is metadata: it adds no vector, changes no
+assertion and ships no byte to `dist/` — `npm run conformance:apw` still runs
+71/71 and now prints the L0–L3 breakdown. The point is that a third-party
+implementer can state exactly what it implements, instead of "all or nothing".
+
+| Level | Name | Areas | Vectors | What it proves | Command |
+|---|---|---|---|---|---|
+| **L0** | Core Time & Quick Verify | `apwc-1.0`, `gus-gt` | 25 | APWC codes are shaped, parsed, canonicalised and rejected fail-closed; `gt-*` instants are formatted and validated. The minimum gate for a new implementer. | `npm run conformance:l0` |
+| **L1** | Hybrid Envelope & Anti-Downgrade | `hybrid-signatures`, `slh-dsa-seals` | 23 | Hybrid Ed25519 + ML-DSA-65 envelopes and SLH-DSA seals verify with both halves; a degraded, stripped or tampered half is rejected. | `npm run conformance:l1` |
+| **L2** | Identity & Key Event Log | `did-apw`, `witness-merkle` | 12 | `did:apw` documents, key rotation/revocation and RFC 6962 inclusion proofs. | `npm run conformance:l2` |
+| **L3** | Local Policy & Trust Evidence | `lineage-provenance`, `rfc9421-multilabel` | 11 | Lineage/provenance states and the signed request evidence a node evaluates under its own Local Trust Protocol policy. | `npm run conformance:l3` |
+
+`L0 + L1 + L2 + L3 = 71`, asserted by `tests/unit/conformance-levels.test.ts`.
+`--level` combines with `--area` (intersection, and an empty selection fails
+instead of reporting a silent PASS). The level of a vector is derived
+deterministically from its area, so there is only one list to maintain.
+
+**What this does not claim:** grading the suite does not make the project a
+standard. The two open walls — a second independent implementer that passes
+L0/L1, and an independent external cryptographic audit — remain open and are
+recorded in [`SECURITY.md`](./SECURITY.md#3-reference-model-status-open-walls).
+
+---
+
 ## Roadmap from v1.1.1: three layers
 
 Portaless work after `v1.1.1` is classified in **three layers, by who owns it**. The point of the split is that the Core never depends on a catalogue existing, and the catalogue never depends on an external standard existing:

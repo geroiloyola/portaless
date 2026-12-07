@@ -16,7 +16,14 @@
  *   npm run conformance:apw                 # human-readable report
  *   npm run conformance:apw -- --json       # machine-readable JSON on stdout
  *   npm run conformance:apw -- --area gus-gt
+ *   npm run conformance:apw -- --level L1   # only the vectors of one level
  *   npm run conformance:apw -- --list
+ *
+ * Conformance levels (v1.2.1, metadata only, zero new vectors):
+ *   L0  Core Time & Quick Verify          APWC codes + GUS gt-* timestamps
+ *   L1  Hybrid Envelope & Anti-Downgrade  hybrid envelopes + SLH-DSA seals
+ *   L2  Identity & Key Event Log          did:apw documents + witnessing
+ *   L3  Local Policy & Trust Evidence     lineage/provenance + signed requests
  *
  * The process exits 0 only when every vector passes and 1 when any vector
  * fails, so CI can gate on it directly.
@@ -69,7 +76,9 @@ import {
 } from "@portaless/pqc-crypto";
 
 export const SUITE_ID = "apw-apwc-1.0";
-export const SUITE_VERSION = "1.1.0";
+// Version propia de la suite, independiente de la version del Core: v1.2.0
+// anade los niveles de conformidad L0..L3 (metadato, cero vectores nuevos).
+export const SUITE_VERSION = "1.2.0";
 
 export const CONFORMANCE_AREAS = Object.freeze([
   { id: "apwc-1.0", title: "APWC 1.0 codes" },
@@ -81,6 +90,61 @@ export const CONFORMANCE_AREAS = Object.freeze([
   { id: "rfc9421-multilabel", title: "RFC 9421 multi-signature dictionaries" },
   { id: "witness-merkle", title: "Witnessing / transparency log (RFC 6962)" },
 ]);
+
+// v1.2.1 — Niveles de conformidad L0..L3. Es metadato puro: no cambia una sola
+// asercion, no anade ni quita vectores (siguen siendo 71) y no viaja a dist/.
+// Un implementador externo puede reclamar un nivel concreto sin implementar
+// todo el stack: L0 es la puerta de entrada minima (tiempo + verificacion
+// rapida), L1 el sobre hibrido, L2 la identidad y su log, L3 la evidencia local.
+export const CONFORMANCE_LEVELS = Object.freeze([
+  {
+    id: "L0",
+    title: "Core Time & Quick Verify",
+    summary:
+      "APWC code shape/parse/canonicalise/reject and GUS gt-* time formatting: the minimum gate for a third-party implementer.",
+  },
+  {
+    id: "L1",
+    title: "Hybrid Envelope & Anti-Downgrade",
+    summary:
+      "Hybrid Ed25519 + ML-DSA-65 envelopes, SLH-DSA seals, dual verification and the negative vectors that reject a degraded or tampered half.",
+  },
+  {
+    id: "L2",
+    title: "Identity & Key Event Log",
+    summary:
+      "did:apw documents, key rotation/revocation and verifiable witnessing (RFC 6962 inclusion proofs).",
+  },
+  {
+    id: "L3",
+    title: "Local Policy & Trust Evidence",
+    summary:
+      "Lineage/provenance states and the signed request evidence a node evaluates under its own Local Trust Protocol policy.",
+  },
+]);
+
+/**
+ * Mapa determinista area -> nivel. Un area entera pertenece a un nivel, de modo
+ * que el nivel de cada vector se deriva del area y no hay dos listas que
+ * mantener en sincronia.
+ */
+export const AREA_LEVELS = Object.freeze({
+  "apwc-1.0": "L0",
+  "gus-gt": "L0",
+  "hybrid-signatures": "L1",
+  "slh-dsa-seals": "L1",
+  "did-apw": "L2",
+  "witness-merkle": "L2",
+  "lineage-provenance": "L3",
+  "rfc9421-multilabel": "L3",
+});
+
+export const CONFORMANCE_LEVEL_IDS = Object.freeze(CONFORMANCE_LEVELS.map((level) => level.id));
+
+/** Nivel de conformidad declarado por un area (null si el area no existe). */
+export function levelForArea(area) {
+  return AREA_LEVELS[area] ?? null;
+}
 
 // ------------------------------------------------------------------- vectors
 // Conjunto NORMATIVO independiente del runtime JS (v0.14.0): vectores con
@@ -1136,9 +1200,9 @@ function collectVectors(ctx) {
 
 /**
  * Runs every vector and returns the audit report:
- *   { suite, version, generatedAt, passed, failed, total, ok, vectors: [...] }
+ *   { suite, version, generatedAt, passed, failed, total, ok, levels, vectors: [...] }
  *
- * @param {{ areas?: string[] }} [options] optional area filter
+ * @param {{ areas?: string[], levels?: string[] }} [options] optional area/level filters
  */
 export async function runConformance(options = {}) {
   const areas = Array.isArray(options.areas) && options.areas.length > 0 ? options.areas : null;
@@ -1150,11 +1214,20 @@ export async function runConformance(options = {}) {
       );
     }
   }
+  const levels = Array.isArray(options.levels) && options.levels.length > 0 ? options.levels : null;
+  if (levels) {
+    for (const level of levels) {
+      assert(
+        CONFORMANCE_LEVEL_IDS.includes(level),
+        `Unknown conformance level "${level}". Known levels: ${CONFORMANCE_LEVEL_IDS.join(", ")}`
+      );
+    }
+  }
 
   const ctx = await buildFixture();
-  const vectors = [...collectVectors(ctx), ...collectStaticVectors(areas)].filter(
-    (vector) => !areas || areas.includes(vector.area)
-  );
+  const vectors = [...collectVectors(ctx), ...collectStaticVectors(areas)]
+    .filter((vector) => !areas || areas.includes(vector.area))
+    .filter((vector) => !levels || levels.includes(levelForArea(vector.area)));
 
   const results = [];
   for (const vector of vectors) {
@@ -1169,6 +1242,7 @@ export async function runConformance(options = {}) {
     results.push({
       id: vector.id,
       area: vector.area,
+      level: levelForArea(vector.area),
       kind: vector.kind,
       title: vector.title,
       status,
@@ -1179,6 +1253,12 @@ export async function runConformance(options = {}) {
   const passed = results.filter((result) => result.status === "pass").length;
   const failed = results.length - passed;
 
+  // Resumen por nivel (los cuatro niveles siempre presentes, en orden).
+  const levelSummary = Object.fromEntries(CONFORMANCE_LEVEL_IDS.map((id) => [id, 0]));
+  for (const result of results) {
+    if (result.level) levelSummary[result.level] += 1;
+  }
+
   return {
     suite: SUITE_ID,
     version: SUITE_VERSION,
@@ -1186,7 +1266,10 @@ export async function runConformance(options = {}) {
     passed,
     failed,
     total: results.length,
-    ok: failed === 0,
+    // Fail-closed tambien ante una seleccion vacia: un filtro que no casa con
+    // ningun vector no puede reportar PASS silenciosamente.
+    ok: failed === 0 && results.length > 0,
+    levels: levelSummary,
     vectors: results,
   };
 }
@@ -1201,13 +1284,17 @@ export function formatReport(report) {
   for (const area of CONFORMANCE_AREAS) {
     const areaVectors = report.vectors.filter((vector) => vector.area === area.id);
     if (areaVectors.length === 0) continue;
-    lines.push(`[${area.id}] ${area.title}`);
+    lines.push(`[${area.id}] ${area.title} (${levelForArea(area.id) ?? "?"})`);
     for (const vector of areaVectors) {
       const label = vector.status === "pass" ? "PASS" : "FAIL";
-      lines.push(`  ${label}  ${vector.id}  ${vector.title}`);
+      lines.push(`  ${label}  [${vector.level ?? "?"}]  ${vector.id}  ${vector.title}`);
       if (vector.detail) lines.push(`        ${vector.detail}`);
     }
     lines.push("");
+  }
+  for (const level of CONFORMANCE_LEVELS) {
+    const count = report.levels?.[level.id] ?? 0;
+    lines.push(`Level ${level.id} — ${level.title}: ${count} vectors`);
   }
   lines.push(`Summary: ${report.passed} passed, ${report.failed} failed, ${report.total} total`);
   lines.push(`Result: ${report.ok ? "PASS" : "FAIL"}`);
@@ -1223,15 +1310,30 @@ Usage: npm run conformance:apw [-- <options>]
 Options:
   --json            print the machine-readable report on stdout
   --area <id>       run only the given area (repeatable)
-  --list            list the conformance areas and exit
+  --level <L0..L3>  run only the vectors of the given conformance level (repeatable)
+  --list            list the conformance areas and levels, then exit
   --help            show this help
 
 Areas:
-${CONFORMANCE_AREAS.map((area) => `  ${area.id.padEnd(20)} ${area.title}`).join("\n")}
+${CONFORMANCE_AREAS.map((area) => `  ${area.id.padEnd(20)} ${levelForArea(area.id)}  ${area.title}`).join("\n")}
+
+Levels:
+${CONFORMANCE_LEVELS.map((level) => `  ${level.id}  ${level.title}`).join("\n")}
 `;
 
+/** Normaliza un nivel de conformidad: "l1" y "L1" son el mismo nivel. */
+function normalizeLevel(value) {
+  const normalized = String(value ?? "").trim().toUpperCase();
+  if (!CONFORMANCE_LEVEL_IDS.includes(normalized)) {
+    throw new Error(
+      `Unknown conformance level "${value}". Known levels: ${CONFORMANCE_LEVEL_IDS.join(", ")}`
+    );
+  }
+  return normalized;
+}
+
 function parseArgs(argv) {
-  const parsed = { json: false, list: false, help: false, areas: [] };
+  const parsed = { json: false, list: false, help: false, areas: [], levels: [] };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--json") parsed.json = true;
@@ -1244,6 +1346,13 @@ function parseArgs(argv) {
       index += 1;
     } else if (arg.startsWith("--area=")) {
       parsed.areas.push(arg.slice("--area=".length));
+    } else if (arg === "--level") {
+      const value = argv[index + 1];
+      if (!value || value.startsWith("--")) throw new Error("--level requires a level id (L0..L3)");
+      parsed.levels.push(normalizeLevel(value));
+      index += 1;
+    } else if (arg.startsWith("--level=")) {
+      parsed.levels.push(normalizeLevel(arg.slice("--level=".length)));
     } else {
       throw new Error(`Unknown option: ${arg}`);
     }
@@ -1266,14 +1375,18 @@ async function main(argv = process.argv.slice(2)) {
     return;
   }
   if (args.list) {
-    for (const area of CONFORMANCE_AREAS) process.stdout.write(`${area.id}\t${area.title}\n`);
+    // Solo las areas, en el mismo formato de siempre (una linea por area): el
+    // nivel se anade como tercera columna para no romper a quien ya lo parsea.
+    for (const area of CONFORMANCE_AREAS) {
+      process.stdout.write(`${area.id}\t${area.title}\t${levelForArea(area.id)}\n`);
+    }
     process.exitCode = 0;
     return;
   }
 
   let report;
   try {
-    report = await runConformance({ areas: args.areas });
+    report = await runConformance({ areas: args.areas, levels: args.levels });
   } catch (err) {
     process.stderr.write(`conformance suite failed to run: ${err?.message ?? err}\n`);
     process.exitCode = 1;

@@ -48,7 +48,7 @@ describe("A2: el estado vivo es abierto (sin beta ni invite-only)", () => {
 
   it("README, SECURITY y /beta dicen que cualquiera puede publicar hoy", () => {
     expect(read("README.md")).toContain("open to everyone");
-    expect(read("SECURITY.md")).toContain("v1.1.1");
+    expect(read("SECURITY.md")).toContain("v1.2.1");
     expect(read("SECURITY.md")).toContain("is open:");
     expect(read("src/components/BetaPage.astro")).toContain("open to everyone");
     expect(read("src/components/BetaPage.astro")).toContain("abierto para todos");

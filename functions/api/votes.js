@@ -9,6 +9,14 @@
 //   el voto Ed25519 clasico sigue verificando igual (retrocompatible).
 //   v0.13.0: con clave ML-DSA-65 pineada para el DID (PORTALESS_PQC_KEY_PINS)
 //   la mitad PQC es obligatoria y se verifica contra la clave registrada.
+//   v1.2.1: anti-downgrade estricto, el mismo patron que provenance-pqc.js.
+//   Una identidad con clave PQC registrada en el Key Event Log del nodo
+//   (did_key_events) o pineada en el trust anchor no puede degradar su voto:
+//   un sobre {alg:"ed25519"}, una firma hibrida con la mitad ML-DSA-65
+//   arrancada o una clave que no corresponde al registro se rechazan. El
+//   voto legado Ed25519-only sigue verificando solo cuando el DID no tiene
+//   ninguna clave PQC registrada ni pineada (retrocompatible, sin downgrade
+//   silencioso de identidades ya hibridas).
 
 import { isPubliclyPublishable } from "@portaless/deploy-engine/draft-filter";
 import {
@@ -20,6 +28,7 @@ import {
 import { isPublicationLive } from "../../src/lib/publications.ts";
 import { createContentVotesStore } from "../_shared/content-votes-store.js";
 import { checkPublicRateLimit, resetPublicRateLimitFallbackForTests } from "../_shared/public-rate-limit-store.js";
+import { readDidKeyState } from "../_shared/did-key-log.js";
 import { PQC_HYBRID_ALG, verifyHybrid } from "../_shared/pqc-hybrid.js";
 import {
   PqcKeyPinConfigError,
@@ -52,6 +61,36 @@ function ed25519PublicKeyB64uFromDidKey(voterDid) {
 }
 
 /**
+ * Claves ML-DSA-65 REGISTRADAS del votante en el Key Event Log del nodo
+ * (v1.2.1). Devuelve `null` cuando el nodo no tiene log, `{ invalid: true }`
+ * cuando el log del DID no verifica (fail-closed) y, si no,
+ * `{ invalid: false, keys: [{ keyId, mlDsa65PublicKey }] }`.
+ *
+ * Es la mitad "registrada" del patron anti-downgrade de provenance-pqc.js: una
+ * identidad que ya publico su clave PQC no puede votar con un sobre degradado.
+ */
+async function resolveRegisteredVoterPqcKeys(env, voterDid) {
+  if (typeof voterDid !== "string" || !voterDid.trim()) return null;
+  let state;
+  try {
+    state = await readDidKeyState(env, voterDid);
+  } catch {
+    // Un log ilegible no se interpreta como "sin clave registrada": mismo
+    // criterio que una configuracion de pins rota (503 fail-closed).
+    return { unavailable: true, keys: [] };
+  }
+  if (!state) return null;
+  if (state.valid !== true) return { invalid: true, keys: [] };
+  const keys = (state.activeKeys ?? [])
+    .filter((key) => typeof key?.mlDsa65PublicKey === "string" && key.mlDsa65PublicKey)
+    .map((key) => ({
+      keyId: typeof key.keyId === "string" ? key.keyId : null,
+      mlDsa65PublicKey: key.mlDsa65PublicKey,
+    }));
+  return { invalid: false, keys };
+}
+
+/**
  * Verifica el sobre PQC hibrido del voto (fail-closed). Devuelve
  * { ok, hybridAlg, mlDsa65Signature, error } — sin sobre pqc es un voto
  * legado Ed25519 y pasa sin cambios.
@@ -60,6 +99,14 @@ function ed25519PublicKeyB64uFromDidKey(voterDid) {
  * el trust anchor del nodo (`PORTALESS_PQC_KEY_PINS`), la firma se verifica
  * contra ESA clave y un voto sin mitad PQC se rechaza: un CRQC que rompa
  * Ed25519 no puede votar con una clave ML-DSA-65 auto-afirmada.
+ *
+ * v1.2.1 anti-downgrade estricto: el mismo requisito vale para una clave PQC
+ * registrada en el Key Event Log del nodo. Con clave registrada o pineada:
+ *   - sin sobre pqc                 -> rechazado (no hay downgrade a Ed25519);
+ *   - sobre {alg:"ed25519"}         -> rechazado (mitad PQC degradada);
+ *   - mitad ML-DSA-65 arrancada     -> rechazado (sobre incompleto);
+ *   - clave publica o keyId que no
+ *     corresponde al registro        -> rechazado (clave sustituida).
  */
 async function verifyVotePqcEnvelope(body, vote, env = {}) {
   const pqc = body?.pqc;
@@ -73,8 +120,20 @@ async function verifyVotePqcEnvelope(body, vote, env = {}) {
     throw error;
   }
 
+  const registered = await resolveRegisteredVoterPqcKeys(env, vote.voterDid);
+  if (registered?.unavailable) {
+    return { ok: false, status: 503, error: "pqc_did_key_log_unavailable" };
+  }
+  if (registered?.invalid) {
+    // Un log de claves que no verifica no habilita un voto: fail-closed.
+    return { ok: false, status: 401, error: "pqc_did_key_log_invalid" };
+  }
+  const registeredKeys = registered?.keys ?? [];
+  const requiresPqc = Boolean(pinned) || registeredKeys.length > 0;
+
   if (pqc === undefined || pqc === null) {
     if (pinned) return { ok: false, status: 401, error: "pqc_required_for_pinned_did" };
+    if (registeredKeys.length > 0) return { ok: false, status: 401, error: "pqc_required_for_registered_did" };
     return { ok: true, hybridAlg: null, mlDsa65Signature: null };
   }
   if (!pqc || typeof pqc !== "object") {
@@ -85,9 +144,28 @@ async function verifyVotePqcEnvelope(body, vote, env = {}) {
   if (pinned && declaredKey && declaredKey !== pinned) {
     return { ok: false, status: 401, error: "pqc_pinned_key_mismatch" };
   }
-  // Un sobre que declara hibrido (o un DID con clave pineada) exige AMBAS
-  // mitades: un `{alg:"ed25519"}` no puede colarse como PQC.
-  const requirePqc = pqc.alg === PQC_HYBRID_ALG || Boolean(pinned);
+
+  // Clave registrada: la declarada debe ser una de las vigentes del DID.
+  let registeredKey = null;
+  if (registeredKeys.length > 0) {
+    if (declaredKey) {
+      registeredKey = registeredKeys.find((key) => key.mlDsa65PublicKey === declaredKey) ?? null;
+      if (!registeredKey) return { ok: false, status: 401, error: "pqc_registered_key_mismatch" };
+    } else if (registeredKeys.length === 1) {
+      registeredKey = registeredKeys[0];
+    } else {
+      // Varias claves vigentes y ninguna declarada: no hay forma de elegir.
+      return { ok: false, status: 401, error: "pqc_registered_key_mismatch" };
+    }
+    const declaredKeyId = typeof pqc.keyId === "string" && pqc.keyId ? pqc.keyId : null;
+    if (declaredKeyId && registeredKey.keyId && declaredKeyId !== registeredKey.keyId) {
+      return { ok: false, status: 401, error: "pqc_key_id_mismatch" };
+    }
+  }
+
+  // Un sobre que declara hibrido (o un DID con clave pineada o registrada)
+  // exige AMBAS mitades: un `{alg:"ed25519"}` no puede colarse como PQC.
+  const requirePqc = pqc.alg === PQC_HYBRID_ALG || requiresPqc;
 
   const message = canonicalVoteMessage({
     targetKey: vote.targetKey,
@@ -101,11 +179,14 @@ async function verifyVotePqcEnvelope(body, vote, env = {}) {
     payload: message,
     envelope: pqc,
     ed25519PublicKey: ed25519PublicKeyB64uFromDidKey(vote.voterDid),
-    mlDsa65PublicKeyB64u: pinned ?? declaredKey,
+    mlDsa65PublicKeyB64u: pinned ?? registeredKey?.mlDsa65PublicKey ?? declaredKey,
     requirePqc,
   });
   if (!result.valid || result.reason !== "ok") {
-    return { ok: false, error: `pqc_${result.reason}` };
+    // El downgrade explicito se nombra una sola vez (`pqc_downgrade_rejected`)
+    // en lugar de arrastrar el prefijo interno de verifyHybrid.
+    const reason = result.reason === "pqc_downgrade_rejected" ? "downgrade_rejected" : result.reason;
+    return { ok: false, status: 401, error: `pqc_${reason}` };
   }
   return {
     ok: true,
@@ -266,6 +347,7 @@ export async function onRequestPost(context) {
   // v0.9.0: sobre PQC hibrido opcional (Ed25519 + ML-DSA-65, fail-closed).
   // v0.13.0: si el DID tiene clave ML-DSA-65 pineada, la mitad PQC es
   // obligatoria y se verifica contra la clave registrada.
+  // v1.2.1: lo mismo para una clave PQC registrada en el Key Event Log.
   const pqcCheck = await verifyVotePqcEnvelope(body, check.value, env);
   if (!pqcCheck.ok) {
     return json(
