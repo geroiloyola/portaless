@@ -40,7 +40,7 @@ async function connectGitHubDirect(page: import("@playwright/test").Page, url = 
   await page.locator("[data-ag-gh-repo-input]").fill("owner/site");
   await page.locator("[data-ag-gh-token-input]").fill("github_pat_fake_v122_test_token");
   await page.locator("[data-ag-gh-submit]").click();
-  await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "unlocked", {
+  await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "ready", {
     timeout: 10_000,
   });
 }
