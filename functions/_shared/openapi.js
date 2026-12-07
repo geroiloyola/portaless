@@ -1,4 +1,4 @@
-// Documento OpenAPI 3.1 canonico de Portaless (v1.2.2).
+// Documento OpenAPI 3.1 canonico de Portaless (v1.3.0).
 //
 // Una sola fuente: `functions/api/openapi.json.js` lo sirve en caliente y
 // `scripts/generate-openapi.mjs` escribe la copia estatica public/openapi.json
@@ -24,7 +24,7 @@ export const OPENAPI_DOCUMENT = {
   openapi: "3.1.0",
   info: {
     title: "Portaless API",
-    version: "1.2.2",
+    version: "1.3.0",
     summary: "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks y sesiones.",
     license: { name: "AGPL-3.0-or-later", identifier: "AGPL-3.0-or-later" },
   },
@@ -419,6 +419,63 @@ export const OPENAPI_DOCUMENT = {
           "400": errorResponse("Backup invalido o ruta fuera de userOwnedPaths"),
           "401": errorResponse("No autenticado"),
           "403": errorResponse("Rol admin requerido"),
+          "503": errorResponse("Almacenamiento no configurado en el nodo"),
+        },
+      },
+    },
+    "/admin/api/plugins/verify": {
+      post: {
+        tags: ["admin"],
+        operationId: "verifyPluginSignature",
+        summary: "Verifica firmas de plugins/Applins (v1 Ed25519, v2 hibrido Ed25519 + ML-DSA-65) o un indice portaless-applins-index/v1",
+        security: [{ CookieAuth: [] }],
+        responses: {
+          "200": jsonResponse("Resultado de verificacion criptografica fail-closed", "#/components/schemas/StatusMessage"),
+          "400": errorResponse("Payload invalido o URL rechazada por anti-SSRF"),
+          "401": errorResponse("No autenticado"),
+        },
+      },
+    },
+    "/admin/api/plugins/repositories": {
+      get: {
+        tags: ["admin"],
+        operationId: "listApplinsRepositories",
+        summary: "Lista los repositorios de Applins (oficial integrado + comunitarios fijados por TOFU)",
+        security: [{ CookieAuth: [] }],
+        responses: {
+          "200": jsonResponse("Lista de repositorios de Applins", "#/components/schemas/StatusMessage"),
+          "401": errorResponse("No autenticado"),
+          "403": errorResponse("Rol admin requerido"),
+          "503": errorResponse("Almacenamiento no configurado en el nodo"),
+        },
+      },
+      post: {
+        tags: ["admin"],
+        operationId: "addApplinsRepository",
+        summary: "Valida por HTTPS anti-SSRF, verifica firma hibrida Ed25519 + ML-DSA-65 y fija huella TOFU de un repositorio comunitario",
+        security: [{ CookieAuth: [] }],
+        responses: {
+          "201": jsonResponse("Repositorio verificado y guardado", "#/components/schemas/StatusMessage"),
+          "400": errorResponse("URL rechazada o firma hibrida invalida"),
+          "401": errorResponse("No autenticado"),
+          "403": errorResponse("Rol admin requerido"),
+          "503": errorResponse("Almacenamiento no configurado en el nodo"),
+        },
+      },
+      delete: {
+        tags: ["admin"],
+        operationId: "deleteApplinsRepository",
+        summary: "Elimina un repositorio comunitario de Applins por id",
+        security: [{ CookieAuth: [] }],
+        parameters: [
+          { name: "id", in: "query", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": jsonResponse("Repositorio eliminado", "#/components/schemas/StatusMessage"),
+          "400": errorResponse("Parametro id faltante o repositorio protegido"),
+          "401": errorResponse("No autenticado"),
+          "403": errorResponse("Rol admin requerido"),
+          "404": errorResponse("Repositorio no encontrado"),
           "503": errorResponse("Almacenamiento no configurado en el nodo"),
         },
       },
