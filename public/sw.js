@@ -9,7 +9,8 @@ function isNeverCacheRequest(request, url) {
   if (request.headers && request.headers.has("Authorization")) return true;
   if (url.hostname === "api.github.com") return true;
   if (url.origin !== self.location.origin) return true;
-  if (url.pathname.startsWith("/admin/api/") || url.pathname.startsWith("/api/")) return true;
+  if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return true;
+  if (url.pathname.startsWith("/api/")) return true;
   return false;
 }
 
@@ -56,18 +57,17 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Hard security rule: APIs, GitHub API, authenticated requests, and non-GET are strictly network-only.
+  // Hard security rule: /admin/*, APIs, GitHub API, authenticated requests, and non-GET are strictly network-only.
   if (isNeverCacheRequest(request, url)) {
     return;
   }
 
-  // Public HTML navigation: network-first, cache visited public pages (never /admin/), fallback to /offline/.
+  // Public HTML navigation: network-first, cache visited public pages, fallback to /offline/.
   if (request.mode === "navigate") {
-    const isAdminPage = url.pathname === "/admin" || url.pathname.startsWith("/admin/");
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (!isAdminPage && isCacheableResponse(response)) {
+          if (isCacheableResponse(response)) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
           }

@@ -141,6 +141,8 @@ describe("PWA manifest & lightweight offline Service Worker", () => {
     expect(fetchHandler).toBeTypeOf("function");
 
     const bypassRequests = [
+      new sandbox.Request("https://example.portaless.org/admin/", { mode: "navigate" }),
+      new sandbox.Request("https://example.portaless.org/admin/backups", { mode: "navigate" }),
       new sandbox.Request("https://example.portaless.org/admin/api/publications"),
       new sandbox.Request("https://example.portaless.org/admin/api/backups/restore", { method: "POST" }),
       new sandbox.Request("https://example.portaless.org/api/site-skin"),
