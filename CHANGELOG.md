@@ -2,21 +2,18 @@
 
 All notable versions of Portaless are documented in this file.
 For the real, verified state of each module, always see [`ROADMAP.md`](./ROADMAP.md)
-and [`AGENT.md`](./AGENT.md) — this changelog is the history of what was added in
+and [`AGENTS.md`](./AGENTS.md) — this changelog is the history of what was added in
 each version, not a guarantee that everything listed is free of `TODO`s.
 (The Spanish archive through the October 2026 documentation restructuring is
 [`CHANGELOG_es.md`](./CHANGELOG_es.md); from that point on the changelog is
 maintained in English only.)
 
 > **Versioning.** Up to `0.0.9.N` the project used an internal build counter with
-> four components (`0.0.9.4`), which is not valid semver. From here the version
-> is **valid semver** and the top released block is tagged, so an external
-> security review or a second maintainer has a fixed point to check out. The
-> first such tag is **`v0.0.10`** (the accumulated work that used to sit under
-> the single `0.0.9.10 (unreleased)` heading); **`v0.0.11`** is the second fixed
-> point. New work goes under **Unreleased** and gets its own tag when it ships.
-> This is the **Beta, invite-only**; the next milestone remains gated by the
-> ROADMAP exit criteria, not by a version number.
+> four components (`0.0.9.4`), which is not valid semver. From `v0.0.10` onward
+> the version is **valid semver** and every release is tagged so external
+> security reviewers and operators have fixed points to verify. Portaless is
+> open source and available to anyone on GitHub Pages (\$0) or self-hosted
+> nodes; remaining external milestones are tracked openly in [`ROADMAP.md`](./ROADMAP.md).
 
 ## Migration (how to update a deployment without losing data)
 
@@ -37,6 +34,35 @@ manifests are the forward-compatibility guards (both fall back safely / fail
 closed).
 
 ## Unreleased
+
+## [1.2.2] - 2026-12-07
+
+- **Admin UX & mobile coherence (`375×812` + desktop):** Unified `/admin/` onto a single 4-language i18n engine (`en`, `es`, `zh`, `pt`) and a single topbar `<select data-portaless-admin-lang>` selector (removing the duplicate 2-language sidebar selector); removed the duplicate topbar search bar on `/admin/` (leaving `ExecutiveSearch` as the single dashboard search control); ensured `Simple | Pro` mode toggles `[data-admin-tier="pro"]` sections cleanly across `/admin/`, `/admin/publications`, and `/admin/appearance` with reload persistence; removed the duplicate "See versions and APWC history" trigger from the header date dropdown so it appears only once in the bottom trust footer; added Playwright regression coverage for mobile `375×812` and desktop coherence including `/admin/pages/` HTTP 200.
+- **Documentation, cryptography & dependency coherence:** Aligned `docs/apw-conformance.md` area counts to the exact 71-vector breakdown (`25 L0 + 23 L1 + 12 L2 + 11 L3`) with `--level L0..L3` and `npm run conformance:l0..l3`; added a substituted ML-DSA-65 key + `requirePqc` anti-downgrade regression test; deduplicated `@noble/post-quantum` across the workspace; updated `CHANGELOG.md` with releases `v1.0.0`–`v1.2.2`.
+
+## [1.2.1] - 2026-12-07
+
+- **Security hardening & conformance levels (PR #229):** Enforced strict anti-downgrade on `POST /api/votes` for PQC-enrolled DIDs (`requirePqc` fails closed on Ed25519-only signatures), fail-closed release manifest signing in `.github/workflows/sign-release-manifest.yml`, graded conformance levels `L0`–`L3` (`npm run conformance:l0..l3`) across all 71 APW/APWC vectors, and CI resource-budget verification (`npm run test:resources`).
+
+## [1.2.0] - 2026-12-06
+
+- **Editorial WebApp Shell, Simple/Pro mode, Focus Editor, Offline PWA & UI Backup Restore (PR #228):** Added upright Roman serif editorial discipline (`h1`/`h2` weight 400, hairline rules, zero shadows/gradients/glassmorphism), segmented `Simple | Pro` mode toggle, mobile bottom dock (`.admin-bottom-dock`), debounced local draft autosave, stackable CSP-safe toasts, lightweight zero-deps offline PWA (`public/manifest.webmanifest`, `public/sw.js` with strict network-only APIs/admin bypass, `/offline/`), and `/admin/backups` 3-step dry-run validator and restore UI (GitHub Direct `$0` + `POST /admin/api/backups/restore`).
+
+## [1.1.1] - 2026-12-06
+
+- **Repo-wide EN/ES coherence & 3-layer roadmap (PR #227):** Removed legacy beta/invite-only claims, aligned EN/ES documentation, and published the 3-layer ecosystem roadmap (Portaless Core / Applins / VeraRed).
+
+## [1.1.0] - 2026-12-06
+
+- **Accessible `/admin/` UX, native 4-language i18n & AI Theme Contract (PR #226):** Introduced progressive disclosure and actionable error formatting (`error-format.ts`), native 4-language admin i18n (`en`, `es`, `zh`, `pt`), configurable public locale switcher, and `src/lib/theme-contract.ts` + `docs/ai-theme-guide.md` under strict CSP A-07.
+
+## [1.0.1] - 2026-12-06
+
+- **Non-technical 4-mission onboarding & human-friendly config errors (PR #225):** Reordered onboarding into 4 linear browser-first missions (GitHub Pages `$0` → Visual Editor → AI MCP Assistant → optional local Docker/Node), added `docs/glossary.md`, and upgraded `functions/_shared/config-errors.js` with actionable messages and hints.
+
+## [1.0.0] - 2026-12-05
+
+- **Portaless v1.0.0 GA:** Stabilized Astro static Core (`$0` GitHub Pages + strict CSP A-07), Node/Cloudflare D1 runtime parity, Vera Trust Stack (`@verared/*` `0.2.0`), APW/APWC 71-vector conformance suite, Visual Elements studio, Plugin Sandbox + `@portaless/plugin-sdk` (MIT), and native 20-tool MCP server.
 
 ## [0.1.0-rc.2] - 2026-11-26
 

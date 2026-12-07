@@ -1,6 +1,6 @@
 /**
- * DOM controller for the admin language selector + `data-admin-i18n` translation.
- * Safe DOM updates only: textContent and attributes, zero inline styles.
+ * Unified DOM controller for the single 4-language admin selector (`en`, `es`, `zh`, `pt`).
+ * Translates BOTH `data-admin-i18n` and `data-i18n` elements in lockstep using safe DOM APIs only.
  */
 import {
   ADMIN_LANG_EVENT,
@@ -11,6 +11,7 @@ import {
   writeAdminLang,
   type AdminLang,
 } from "./admin-i18n";
+import { applyAdminUiTranslations } from "./i18n";
 
 const ATTR_TARGETS: Array<[string, string]> = [
   ["data-admin-i18n-aria-label", "aria-label"],
@@ -31,19 +32,24 @@ export function currentAdminLang(): AdminLang {
 }
 
 export function applyAdminTranslations(root: ParentNode, lang: AdminLang): void {
+  const resolved = resolveAdminLang(lang);
   for (const el of root.querySelectorAll<HTMLElement>("[data-admin-i18n]")) {
     const key = el.getAttribute("data-admin-i18n");
-    if (key) el.textContent = adminT(lang, key);
+    if (key) el.textContent = adminT(resolved, key);
   }
   for (const [dataAttr, attr] of ATTR_TARGETS) {
     for (const el of root.querySelectorAll<HTMLElement>(`[${dataAttr}]`)) {
       const key = el.getAttribute(dataAttr);
-      if (key) el.setAttribute(attr, adminT(lang, key));
+      if (key) el.setAttribute(attr, adminT(resolved, key));
     }
   }
+  applyAdminUiTranslations(root, resolved);
 }
 
 function syncSelectors(lang: AdminLang): void {
+  for (const select of document.querySelectorAll<HTMLSelectElement>("[data-portaless-admin-lang]")) {
+    if (select.value !== lang) select.value = lang;
+  }
   for (const box of document.querySelectorAll<HTMLElement>("[data-ad-lang]")) {
     const label = box.querySelector<HTMLElement>("[data-ad-lang-label]");
     if (label) label.textContent = adminLangButtonLabel(lang);
@@ -68,51 +74,14 @@ export function setAdminLang(lang: AdminLang, persist = true): void {
 }
 
 export function initAdminLang(): void {
-  const boxes = Array.from(document.querySelectorAll<HTMLElement>("[data-ad-lang]"));
-
-  function closeAll(restoreFocus = false): void {
-    for (const box of boxes) {
-      const menu = box.querySelector<HTMLElement>("[data-ad-lang-menu]");
-      const trigger = box.querySelector<HTMLButtonElement>("[data-ad-lang-trigger]");
-      if (menu && !menu.hidden) {
-        menu.hidden = true;
-        trigger?.setAttribute("aria-expanded", "false");
-        if (restoreFocus) trigger?.focus();
-      }
-    }
-  }
-
-  for (const box of boxes) {
-    const trigger = box.querySelector<HTMLButtonElement>("[data-ad-lang-trigger]");
-    const menu = box.querySelector<HTMLElement>("[data-ad-lang-menu]");
-    if (!trigger || !menu) continue;
-    trigger.addEventListener("click", (event) => {
-      event.stopPropagation();
-      const willOpen = menu.hidden;
-      closeAll();
-      menu.hidden = !willOpen;
-      trigger.setAttribute("aria-expanded", willOpen ? "true" : "false");
-      if (willOpen) {
-        (menu.querySelector<HTMLElement>('[aria-selected="true"]') ??
-          menu.querySelector<HTMLElement>("[data-ad-lang-option]"))?.focus();
-      }
+  const selects = Array.from(document.querySelectorAll<HTMLSelectElement>("[data-portaless-admin-lang]"));
+  for (const select of selects) {
+    if (select.dataset.adminLangBound === "1") continue;
+    select.dataset.adminLangBound = "1";
+    select.addEventListener("change", () => {
+      setAdminLang(resolveAdminLang(select.value), true);
     });
-    for (const opt of menu.querySelectorAll<HTMLButtonElement>("[data-ad-lang-option]")) {
-      opt.addEventListener("click", () => {
-        setAdminLang(resolveAdminLang(opt.dataset.adLangOption));
-        closeAll(true);
-      });
-    }
   }
-
-  document.addEventListener("click", (event) => {
-    const target = event.target as Node | null;
-    if (boxes.some((b) => target && b.contains(target))) return;
-    closeAll();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeAll(true);
-  });
 
   setAdminLang(currentAdminLang(), false);
   syncEditorialNavCurrent();

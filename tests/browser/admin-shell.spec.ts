@@ -93,14 +93,13 @@ test.describe("AdminShell v0.6.0 Block A", () => {
     await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).toBeVisible();
     await expect(page.locator(".ad-sidebar [data-ad-node-only-group]")).not.toHaveAttribute("open", "");
 
-    // VA4: Prominent centered search bar in topbar
-    await expect(page.locator(".ad-topbar [data-ad-cmd-trigger]")).toContainText(
-      "Buscar publicaciones, páginas y más por DID, Agentes o #"
-    );
+    // VA4: Single search bar on /admin/ (ExecutiveSearch, no duplicate topbar search)
+    await expect(page.locator("[data-desk-search-input]")).toBeVisible();
+    await expect(page.locator(".ad-topbar [data-ad-cmd-trigger]")).toHaveCount(0);
 
-    // VA5: "Ir a portal en vivo" link has target="_blank" and rel containing noopener
+    // VA5: "View site" link has target="_blank" and rel containing noopener
     const viewSite = page.locator("[data-ad-view-site]");
-    await expect(viewSite).toContainText("Ir a portal en vivo");
+    await expect(viewSite).toContainText("View site");
     await expect(viewSite).toHaveAttribute("target", "_blank");
     const rel = await viewSite.getAttribute("rel");
     expect(rel).toContain("noopener");

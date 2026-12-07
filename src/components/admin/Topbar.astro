@@ -5,9 +5,10 @@ import AdminIcon from "./icons/AdminIcon.astro";
 interface Props {
   activeLabel: string;
   base: string;
+  showSearch?: boolean;
 }
 
-const { activeLabel, base } = Astro.props;
+const { activeLabel, base, showSearch = true } = Astro.props;
 const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
 ---
 <header class="ad-topbar">
@@ -31,19 +32,21 @@ const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
     </nav>
   </div>
 
-  <div class="ad-topbar-center">
-    <button
-      type="button"
-      class="ad-topbar-search"
-      data-ad-cmd-trigger
-      aria-label={ADMIN_COPY.searchBarPlaceholder}
-      title={ADMIN_COPY.commandPaletteLabel}
-    >
-      <AdminIcon name="search" size={16} />
-      <span class="ad-topbar-search__placeholder">{ADMIN_COPY.searchBarPlaceholder}</span>
-      <kbd class="ad-cmd-kbd">⌘K</kbd>
-    </button>
-  </div>
+  {showSearch && (
+    <div class="ad-topbar-center">
+      <button
+        type="button"
+        class="ad-topbar-search"
+        data-ad-cmd-trigger
+        aria-label={ADMIN_COPY.searchBarPlaceholder}
+        title={ADMIN_COPY.commandPaletteLabel}
+      >
+        <AdminIcon name="search" size={16} />
+        <span class="ad-topbar-search__placeholder">{ADMIN_COPY.searchBarPlaceholder}</span>
+        <kbd class="ad-cmd-kbd">⌘K</kbd>
+      </button>
+    </div>
+  )}
 
   <div class="ad-topbar-right">
     <div

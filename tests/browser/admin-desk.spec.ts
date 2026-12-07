@@ -309,8 +309,8 @@ test.describe("Editorial Desk v0.6.0 Block B", () => {
     await page.locator("[data-desk-search-clear]").click();
 
     // Switch language to EN and verify search placeholder + static notice update live
-    await page.locator(".ad-sidebar [data-ad-lang-trigger]").click();
-    await page.locator('.ad-sidebar [data-ad-lang-option="en"]').click();
+    await page.locator("[data-portaless-admin-lang]").selectOption("es");
+    await page.locator("[data-portaless-admin-lang]").selectOption("en");
     await expect(searchInput).toHaveAttribute(
       "placeholder",
       "Search your publications or pages by title, DID, agents or APWC"

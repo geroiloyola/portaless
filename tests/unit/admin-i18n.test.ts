@@ -19,29 +19,33 @@ function memStorage(init: Record<string, string> = {}) {
 }
 
 describe("admin-i18n", () => {
-  it("has identical ES/EN key sets and no empty values", () => {
-    expect(Object.keys(ADMIN_I18N.en).sort()).toEqual(Object.keys(ADMIN_I18N.es).sort());
-    for (const lang of ["es", "en"] as const) {
+  it("has identical EN/ES/ZH/PT key sets and no empty values", () => {
+    const enKeys = Object.keys(ADMIN_I18N.en).sort();
+    for (const lang of ["en", "es", "zh", "pt"] as const) {
+      expect(Object.keys(ADMIN_I18N[lang]).sort(), `${lang} parity`).toEqual(enKeys);
       for (const [k, v] of Object.entries(ADMIN_I18N[lang])) expect(v, `${lang}:${k}`).toBeTruthy();
     }
   });
 
   it("covers every nav item", () => {
     for (const item of ADMIN_NAV_ITEMS) {
+      expect(ADMIN_I18N.en, item.id).toHaveProperty(`nav.${item.id}`);
       expect(ADMIN_I18N.es, item.id).toHaveProperty(`nav.${item.id}`);
     }
   });
 
-  it("resolves and persists language (default es)", () => {
-    expect(resolveAdminLang(undefined)).toBe("es");
-    expect(resolveAdminLang("fr")).toBe("es");
-    expect(resolveAdminLang("en")).toBe("en");
+  it("resolves and persists language (default en)", () => {
+    expect(resolveAdminLang(undefined)).toBe("en");
+    expect(resolveAdminLang("fr")).toBe("en");
+    expect(resolveAdminLang("es")).toBe("es");
+    expect(resolveAdminLang("zh-CN")).toBe("zh");
+    expect(resolveAdminLang("pt-BR")).toBe("pt");
     const s = memStorage();
-    expect(readAdminLang(s)).toBe("es");
-    writeAdminLang(s, "en");
-    expect(s.getItem(ADMIN_LANG_STORAGE_KEY)).toBe("en");
     expect(readAdminLang(s)).toBe("en");
-    expect(ADMIN_LANG_STORAGE_KEY).toBe("portaless.admin.lang");
+    writeAdminLang(s, "es");
+    expect(s.getItem(ADMIN_LANG_STORAGE_KEY)).toBe("es");
+    expect(readAdminLang(s)).toBe("es");
+    expect(ADMIN_LANG_STORAGE_KEY).toBe("portaless_admin_lang");
   });
 
   it("renders button labels and exact empty copy", () => {

@@ -1,18 +1,23 @@
 /**
- * Admin dashboard language (ES/EN). Pure module: zero dependencies, no DOM.
- * The shell controller applies these strings via `data-admin-i18n` attributes.
+ * Unified 4-language admin dashboard i18n dictionary (en, es, zh, pt).
+ * Pure module: zero dependencies, no DOM.
+ * Used by lang-controller.ts alongside i18n.ts so changing the single admin
+ * language selector translates 100% of the active screen.
  */
 
-export type AdminLang = "es" | "en";
+export type AdminLang = "en" | "es" | "zh" | "pt";
 
-export const ADMIN_LANGS: readonly AdminLang[] = ["es", "en"];
-export const ADMIN_LANG_STORAGE_KEY = "portaless.admin.lang";
+export const ADMIN_LANGS: readonly AdminLang[] = ["en", "es", "zh", "pt"];
+export const ADMIN_LANG_STORAGE_KEY = "portaless_admin_lang";
+export const LEGACY_ADMIN_LANG_STORAGE_KEY = "portaless.admin.lang";
 export const ADMIN_LANG_EVENT = "portaless:admin-lang-change";
-export const DEFAULT_ADMIN_LANG: AdminLang = "es";
+export const DEFAULT_ADMIN_LANG: AdminLang = "en";
 
 export const ADMIN_LANG_NAMES: Record<AdminLang, string> = {
-  es: "Español",
   en: "English",
+  es: "Español",
+  zh: "中文",
+  pt: "Português",
 };
 
 const ES = {
@@ -209,7 +214,7 @@ const EN: Record<AdminI18nKey, string> = {
   "nav.authorized-agents": "Authorized agents",
   "nav.authorized-escrow": "Escrow providers",
   "nav.wizard-rotate": "Rotate node identity",
-  "top.viewSite": "Go to live site",
+  "top.viewSite": "View site",
   "view.published.title": "Publications",
   "view.published.desc": "Articles already published on your site.",
   "view.drafts.title": "Drafts",
@@ -317,28 +322,338 @@ const EN: Record<AdminI18nKey, string> = {
   "onboarding.show": "Show initial setup",
 };
 
+const ZH: Record<AdminI18nKey, string> = {
+  "lang.label": "语言",
+  "lang.menu": "选择语言",
+  "group.editorial": "编辑",
+  "group.site": "站点",
+  "group.server": "节点与运维",
+  "group.trust": "信任与协议",
+  "nav.dashboard": "仪表盘",
+  "nav.publications": "文章",
+  "nav.pub-drafts": "草稿",
+  "nav.pub-scheduled": "定时发布",
+  "nav.pub-manual": "手动发布",
+  "nav.pub-review": "审核文章",
+  "nav.flairs": "标签 / 主题",
+  "nav.pages": "页面",
+  "nav.editor": "可视化编辑器",
+  "nav.appearance": "外观",
+  "nav.plugins": "插件与签名",
+  "nav.updates": "更新",
+  "nav.backups": "备份",
+  "nav.wizard": "初始化向导",
+  "nav.agent-policy": "AI 代理限制",
+  "nav.newsletter": "邮件订阅",
+  "nav.webmentions": "Webmentions",
+  "nav.federation": "联邦 (did:apw)",
+  "nav.publish": "发布到 GitHub Pages",
+  "nav.security": "安全与 Gatekeeper",
+  "nav.users": "用户与角色",
+  "nav.permissions": "权限中心",
+  "nav.agents": "代理访问",
+  "nav.backup": "节点备份",
+  "nav.settlement": "结算",
+  "nav.email": "事务邮件",
+  "nav.analytics": "统计分析",
+  "nav.recents": "最近活动",
+  "nav.node-certificates": "节点证书",
+  "nav.trust-svri": "SVRI",
+  "nav.trust-hsvr": "HSVR",
+  "nav.witness-index": "Portaless Index (见证)",
+  "nav.authorized-agents": "已授权代理",
+  "nav.authorized-escrow": "托管服务商",
+  "nav.wizard-rotate": "轮换节点身份",
+  "top.viewSite": "查看网站",
+  "view.published.title": "文章",
+  "view.published.desc": "已发布到站点的文章。",
+  "view.drafts.title": "草稿",
+  "view.drafts.desc": "尚未同步的本地草稿和标记为 draft: true 的文件。",
+  "view.scheduled.title": "定时发布",
+  "view.scheduled.desc": "按时间顺序排列的未来发布文章。",
+  "view.review.title": "审核文章",
+  "view.review.desc": "等待人工审核的 AI 自动发布内容。",
+  "view.loading": "加载中…",
+  "view.connect": "连接 GitHub Direct 或登录节点以查看你的文章。",
+  "view.error": "无法加载文章。",
+  "empty.published": "还没有已发布的文章。",
+  "empty.drafts": "你没有草稿。",
+  "empty.scheduled": "今天没有定时发布的文章。",
+  "empty.review": "没有等待审核的自动文章。",
+  "status.published": "已发布",
+  "status.draft": "草稿",
+  "status.scheduled": "定时",
+  "status.localDraft": "本地未同步",
+  "prov.manual": "人工",
+  "prov.revisada": "已审阅",
+  "prov.auto": "自动",
+  "action.edit": "编辑",
+  "action.viewLive": "在线查看",
+  "action.continue": "继续",
+  "action.discard": "丢弃",
+  "action.delete": "删除",
+  "action.review": "审核并修正",
+  "action.cancel": "取消",
+  "action.confirmDiscard": "确认丢弃",
+  "confirm.discard": "丢弃此本地草稿？此操作无法撤销。",
+  "meta.agent": "代理",
+  "meta.apwc": "APWC",
+  "meta.date": "日期",
+  "meta.scheduledFor": "计划时间",
+  "flairs.title": "标签 / 主题",
+  "flairs.desc": "每个标签在文章中的使用次数。支持批量重命名或合并。",
+  "flairs.count": "篇文章",
+  "flairs.filter": "查看文章",
+  "flairs.rename": "重命名 / 合并",
+  "flairs.empty": "你的文章中还没有标签。",
+  "flairs.newName": "新名称（或已有标签以合并）",
+  "flairs.preview": "预览更改",
+  "flairs.affected": "受影响的文件",
+  "flairs.apply": "应用更改",
+  "flairs.none": "没有文件变更。",
+  "flairs.nodeUnavailable": "此节点未提供批量重命名接口，请使用 GitHub Direct 模式。",
+  "flairs.done": "标签已更新。",
+  "desk.draftsLink": "查看草稿",
+  "search.placeholder": "按标题、DID、代理或 APWC 代码搜索文章和页面",
+  "search.label": "编辑与 APWC 搜索",
+  "search.clear": "清除筛选",
+  "search.noResults": "没有匹配的搜索结果。",
+  "search.results": "条结果",
+  "search.filter.type": "类型",
+  "search.filter.authorship": "作者身份",
+  "search.filter.channel": "渠道 / 主机",
+  "search.filter.lang": "语言",
+  "search.filter.all": "全部",
+  "search.filter.allFem": "全部",
+  "search.type.publication": "文章",
+  "search.type.page": "页面",
+  "search.channel.github_pages": "GitHub Pages",
+  "search.channel.github_direct": "GitHub Direct",
+  "search.channel.antigravity": "Antigravity",
+  "search.channel.mcp": "MCP",
+  "search.channel.cloudflare": "Cloudflare",
+  "search.channel.node": "节点",
+  "search.channel.web_studio": "Web Studio",
+  "search.channel.cli": "CLI",
+  "search.lang.es": "ES",
+  "search.lang.en": "EN",
+  "desk.totals.title": "内容概览",
+  "desk.totals.publications": "已发布",
+  "desk.totals.pages": "页面",
+  "desk.totals.drafts": "草稿",
+  "desk.totals.scheduled": "定时发布",
+  "desk.totals.review": "待审核文章",
+  "desk.authorship.title": "作者与代理",
+  "desk.authorship.human": "人工撰写",
+  "desk.authorship.auto": "代理（自动）",
+  "desk.authorship.agentsTitle": "活跃代理与模型",
+  "desk.authorship.noAgents": "尚未记录任何代理。",
+  "desk.recent.title": "最近发布",
+  "desk.recent.empty": "还没有已发布的文章。",
+  "desk.health.title": "会话与核心状态",
+  "desk.health.session": "当前会话",
+  "desk.health.branch": "分支",
+  "desk.health.core": "核心",
+  "desk.health.upToDate": "已是最新",
+  "desk.health.updateAvailable": "有可用更新",
+  "desk.health.updatesLink": "查看更新",
+  "desk.community.title": "流量与社区",
+  "desk.community.visits": "访问量",
+  "desk.community.subscribers": "订阅者",
+  "desk.community.ratings": "评分",
+  "desk.community.staticNotice": "实时指标仅在节点模式可用",
+  "onboarding.title": "初始引导",
+  "onboarding.openWizard": "打开向导",
+  "onboarding.stepConnect": "连接仓库或节点",
+  "onboarding.stepFirstContent": "创建第一篇草稿或页面",
+  "onboarding.stepPublish": "发布第一篇文章",
+  "onboarding.completedNote": "发布第一篇文章后自动完成。",
+  "onboarding.hide": "隐藏初始引导",
+  "onboarding.show": "显示初始引导",
+};
+
+const PT: Record<AdminI18nKey, string> = {
+  "lang.label": "Idioma",
+  "lang.menu": "Selecionar idioma",
+  "group.editorial": "Editorial",
+  "group.site": "Site",
+  "group.server": "Nó e operação",
+  "group.trust": "Confiança e protocolo",
+  "nav.dashboard": "Painel",
+  "nav.publications": "Publicações",
+  "nav.pub-drafts": "Rascunhos",
+  "nav.pub-scheduled": "Agendadas",
+  "nav.pub-manual": "Publicação Manual",
+  "nav.pub-review": "Revisar Publicações",
+  "nav.flairs": "Flairs / Temas",
+  "nav.pages": "Páginas",
+  "nav.editor": "Editor Visual",
+  "nav.appearance": "Aparência",
+  "nav.plugins": "Plugins e assinaturas",
+  "nav.updates": "Atualizações",
+  "nav.backups": "Backups",
+  "nav.wizard": "Assistente inicial",
+  "nav.agent-policy": "Limites de agentes IA",
+  "nav.newsletter": "Newsletter",
+  "nav.webmentions": "Webmentions",
+  "nav.federation": "Federação (did:apw)",
+  "nav.publish": "Publicar no GitHub Pages",
+  "nav.security": "Segurança e Gatekeeper",
+  "nav.users": "Usuários e papéis",
+  "nav.permissions": "Centro de Permissões",
+  "nav.agents": "Acesso de agentes",
+  "nav.backup": "Backups do nó",
+  "nav.settlement": "Liquidações",
+  "nav.email": "Email transacional",
+  "nav.analytics": "Analytics",
+  "nav.recents": "Atividade recente",
+  "nav.node-certificates": "Certificados do nó",
+  "nav.trust-svri": "SVRI",
+  "nav.trust-hsvr": "HSVR",
+  "nav.witness-index": "Portaless Index (Witness)",
+  "nav.authorized-agents": "Agentes autorizados",
+  "nav.authorized-escrow": "Provedores Escrow",
+  "nav.wizard-rotate": "Rotacionar identidade do nó",
+  "top.viewSite": "Ver site",
+  "view.published.title": "Publicações",
+  "view.published.desc": "Artigos já publicados no seu site.",
+  "view.drafts.title": "Rascunhos",
+  "view.drafts.desc": "Rascunhos locais não sincronizados e arquivos com draft: true.",
+  "view.scheduled.title": "Agendadas",
+  "view.scheduled.desc": "Publicações com data futura, em ordem cronológica.",
+  "view.review.title": "Revisar Publicações",
+  "view.review.desc": "Publicações automáticas de agentes IA aguardando revisão humana.",
+  "view.loading": "Carregando…",
+  "view.connect": "Conecte o GitHub Direct ou faça login em um nó para ver suas publicações.",
+  "view.error": "Não foi possível carregar as publicações.",
+  "empty.published": "Ainda não há publicações publicadas.",
+  "empty.drafts": "Você não tem rascunhos.",
+  "empty.scheduled": "Você não tem publicações agendadas para hoje.",
+  "empty.review": "Não há publicações automáticas pendentes de revisão.",
+  "status.published": "Publicada",
+  "status.draft": "Rascunho",
+  "status.scheduled": "Agendada",
+  "status.localDraft": "Local não sincronizado",
+  "prov.manual": "Manual",
+  "prov.revisada": "Revisada",
+  "prov.auto": "Auto",
+  "action.edit": "Editar",
+  "action.viewLive": "Ver ao vivo",
+  "action.continue": "Continuar",
+  "action.discard": "Descartar",
+  "action.delete": "Excluir",
+  "action.review": "Revisar e corrigir",
+  "action.cancel": "Cancelar",
+  "action.confirmDiscard": "Confirmar descarte",
+  "confirm.discard": "Descartar este rascunho local? Isso não pode ser desfeito.",
+  "meta.agent": "Agente",
+  "meta.apwc": "APWC",
+  "meta.date": "Data",
+  "meta.scheduledFor": "Agendada para",
+  "flairs.title": "Flairs / Temas",
+  "flairs.desc": "Uso de cada flair nas suas publicações. Renomeie ou mescle em lote.",
+  "flairs.count": "publicações",
+  "flairs.filter": "Ver artigos",
+  "flairs.rename": "Renomear / Mesclar",
+  "flairs.empty": "Ainda não há flairs nas suas publicações.",
+  "flairs.newName": "Novo nome (ou flair existente para mesclar)",
+  "flairs.preview": "Pré-visualizar alterações",
+  "flairs.affected": "Arquivos afetados",
+  "flairs.apply": "Aplicar alterações",
+  "flairs.none": "Nenhum arquivo alterado.",
+  "flairs.nodeUnavailable": "Este nó não expõe renomeação em lote; use o modo GitHub Direct.",
+  "flairs.done": "Flair atualizado.",
+  "desk.draftsLink": "Ver Rascunhos",
+  "search.placeholder": "Buscar publicações ou páginas por título, DID, agentes ou código APWC",
+  "search.label": "Busca editorial e APWC",
+  "search.clear": "Limpar filtros",
+  "search.noResults": "Nenhum item corresponde à sua busca.",
+  "search.results": "resultados",
+  "search.filter.type": "Tipo",
+  "search.filter.authorship": "Autoria",
+  "search.filter.channel": "Canal / Host",
+  "search.filter.lang": "Idioma",
+  "search.filter.all": "Todos",
+  "search.filter.allFem": "Todas",
+  "search.type.publication": "Publicação",
+  "search.type.page": "Página",
+  "search.channel.github_pages": "GitHub Pages",
+  "search.channel.github_direct": "GitHub Direct",
+  "search.channel.antigravity": "Antigravity",
+  "search.channel.mcp": "MCP",
+  "search.channel.cloudflare": "Cloudflare",
+  "search.channel.node": "Nó",
+  "search.channel.web_studio": "Estúdio Web",
+  "search.channel.cli": "CLI",
+  "search.lang.es": "ES",
+  "search.lang.en": "EN",
+  "desk.totals.title": "Resumo editorial",
+  "desk.totals.publications": "Publicadas",
+  "desk.totals.pages": "Páginas",
+  "desk.totals.drafts": "Rascunhos",
+  "desk.totals.scheduled": "Agendadas",
+  "desk.totals.review": "Revisar Publicações",
+  "desk.authorship.title": "Autoria e agentes",
+  "desk.authorship.human": "Humanas",
+  "desk.authorship.auto": "Agentes (Auto)",
+  "desk.authorship.agentsTitle": "Agentes e modelos ativos",
+  "desk.authorship.noAgents": "Nenhum agente registrado ainda.",
+  "desk.recent.title": "Publicações recentes",
+  "desk.recent.empty": "Ainda não há artigos publicados.",
+  "desk.health.title": "Saúde da sessão e do núcleo",
+  "desk.health.session": "Sessão ativa",
+  "desk.health.branch": "Branch",
+  "desk.health.core": "Core",
+  "desk.health.upToDate": "Atualizado",
+  "desk.health.updateAvailable": "Atualização disponível",
+  "desk.health.updatesLink": "Ver atualizações",
+  "desk.community.title": "Tráfego e comunidade",
+  "desk.community.visits": "Visitas",
+  "desk.community.subscribers": "Assinantes",
+  "desk.community.ratings": "Avaliações",
+  "desk.community.staticNotice": "Métricas ao vivo disponíveis no Modo Nó",
+  "onboarding.title": "Configuração inicial",
+  "onboarding.openWizard": "Abrir assistente",
+  "onboarding.stepConnect": "Conectar seu repositório ou nó",
+  "onboarding.stepFirstContent": "Criar seu primeiro rascunho ou página",
+  "onboarding.stepPublish": "Publicar seu primeiro artigo",
+  "onboarding.completedNote": "Concluída após sua primeira publicação.",
+  "onboarding.hide": "Ocultar configuração inicial",
+  "onboarding.show": "Mostrar configuração inicial",
+};
+
 export const ADMIN_I18N: Record<AdminLang, Record<AdminI18nKey, string>> = {
-  es: ES,
   en: EN,
+  es: ES,
+  zh: ZH,
+  pt: PT,
 };
 
 export function resolveAdminLang(raw: unknown): AdminLang {
-  return raw === "en" || raw === "es" ? raw : DEFAULT_ADMIN_LANG;
+  if (typeof raw !== "string") return DEFAULT_ADMIN_LANG;
+  const norm = raw.trim().toLowerCase().split("-")[0];
+  return norm === "en" || norm === "es" || norm === "zh" || norm === "pt" ? norm : DEFAULT_ADMIN_LANG;
 }
 
 type StorageLike = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 
 export function readAdminLang(storage: StorageLike | null | undefined): AdminLang {
   try {
-    return resolveAdminLang(storage?.getItem(ADMIN_LANG_STORAGE_KEY));
+    const primary = storage?.getItem(ADMIN_LANG_STORAGE_KEY);
+    if (primary) return resolveAdminLang(primary);
+    const legacy = storage?.getItem(LEGACY_ADMIN_LANG_STORAGE_KEY);
+    if (legacy) return resolveAdminLang(legacy);
+    return DEFAULT_ADMIN_LANG;
   } catch {
     return DEFAULT_ADMIN_LANG;
   }
 }
 
 export function writeAdminLang(storage: StorageLike | null | undefined, lang: AdminLang): void {
+  const resolved = resolveAdminLang(lang);
   try {
-    storage?.setItem(ADMIN_LANG_STORAGE_KEY, resolveAdminLang(lang));
+    storage?.setItem(ADMIN_LANG_STORAGE_KEY, resolved);
+    storage?.setItem(LEGACY_ADMIN_LANG_STORAGE_KEY, resolved);
   } catch {
     // storage unavailable: preference is session-only
   }
@@ -346,10 +661,10 @@ export function writeAdminLang(storage: StorageLike | null | undefined, lang: Ad
 
 export function adminT(lang: AdminLang, key: string): string {
   const dict = ADMIN_I18N[resolveAdminLang(lang)] as Record<string, string>;
-  return dict[key] ?? (ADMIN_I18N.es as Record<string, string>)[key] ?? key;
+  return dict[key] ?? (ADMIN_I18N.en as Record<string, string>)[key] ?? key;
 }
 
-/** Trigger label: `Idioma: Español ▴` / `Language: English ▴`. */
+/** Trigger label: `Language: English ▴` / `Idioma: Español ▴`. */
 export function adminLangButtonLabel(lang: AdminLang): string {
   return `${adminT(lang, "lang.label")}: ${ADMIN_LANG_NAMES[resolveAdminLang(lang)]} ▴`;
 }

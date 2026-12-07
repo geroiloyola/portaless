@@ -17,6 +17,7 @@ interface Props {
   siteOwner?: string | null;
   base?: string;
   idPrefix?: string;
+  showModalTrigger?: boolean;
 }
 
 const {
@@ -27,6 +28,7 @@ const {
   siteOwner = null,
   base = "/",
   idPrefix = "lp",
+  showModalTrigger = true,
 } = Astro.props;
 
 const isEs = typeof lang === "string" && lang.toLowerCase().startsWith("es");
@@ -172,15 +174,17 @@ const panelForensicId = `${uid}-panel-forensic`;
         </p>
       )}
 
-      <div class="lp-panel-actions">
-        <button
-          type="button"
-          class="lp-open-modal"
-          data-lineage-open-modal
-        >
-          {summary.modalTriggerLabel}
-        </button>
-      </div>
+      {showModalTrigger && (
+        <div class="lp-panel-actions">
+          <button
+            type="button"
+            class="lp-open-modal"
+            data-lineage-open-modal
+          >
+            {summary.modalTriggerLabel}
+          </button>
+        </div>
+      )}
     </div>
 
     <dialog

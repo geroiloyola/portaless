@@ -39,7 +39,7 @@ const initialNav = active === "editor" ? "rail" : "expanded";
     <Sidebar active={active} base={base} variant="sidebar" />
 
     <div class="ad-content-col">
-      <Topbar activeLabel={activeLabel} base={base} />
+      <Topbar activeLabel={activeLabel} base={base} showSearch={active !== "dashboard"} />
       <div id="ad-main" class="ad-main" tabindex="-1">
         <slot />
       </div>
@@ -160,11 +160,10 @@ const initialNav = active === "editor" ? "rail" : "expanded";
 
 <script>
   import { initAdminShell } from "../lib/admin/shell-controller";
-  import { initAdminUiLang, tAdmin } from "../lib/admin/i18n";
+  import { tAdmin } from "../lib/admin/i18n";
   import { initAdminMode } from "../lib/admin/mode";
   import { showToast } from "../lib/admin/toast";
   initAdminShell();
-  initAdminUiLang();
   initAdminMode(document, (mode) => {
     showToast({
       kind: "info",

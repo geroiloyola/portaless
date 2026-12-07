@@ -167,4 +167,17 @@ describe("v1.2.1 — niveles de conformidad L0..L3", () => {
       expect(level).toBe(levelForArea(area.id));
     }
   });
+
+  it("docs/apw-conformance.md documenta el total exacto de 71 vectores, --level L0..L3 y conformance:l0..l3", async () => {
+    const { readFileSync } = await import("node:fs");
+    const doc = readFileSync(resolve(ROOT, "docs/apw-conformance.md"), "utf8");
+    expect(doc).toContain("71");
+    expect(doc).toContain("--level");
+    expect(doc).toContain("conformance:l0");
+    expect(doc).toContain("conformance:l1");
+    expect(doc).toContain("conformance:l2");
+    expect(doc).toContain("conformance:l3");
+    expect(doc).toContain("25 L0 + 23 L1 + 12 L2 + 11 L3");
+    expect(doc).not.toContain('"version": "1.1.0"');
+  });
 });

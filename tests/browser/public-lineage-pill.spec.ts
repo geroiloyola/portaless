@@ -199,9 +199,7 @@ test("public LineagePill: lang:es/en, asymmetric Layer 1/2/3, /explore/ & /blog/
     await expect(page.locator("[data-lineage-human-line]")).toContainText(
       "Publicado y revisado por @geroiloyola"
     );
-    await expect(page.locator("[data-lineage-panel] [data-lineage-open-modal]")).toContainText(
-      "Ver versiones e historial APWC"
-    );
+    await expect(page.locator("[data-lineage-panel] [data-lineage-open-modal]")).toHaveCount(0);
 
     // Open Layer 3 from footer trigger and check Español · ES, GUS date, blurred spoilers & no 404 policy link
     await page.locator(".publication-trust-footer [data-lineage-open-modal]").click();
@@ -287,7 +285,8 @@ test("public LineagePill: lang:es/en, asymmetric Layer 1/2/3, /explore/ & /blog/
       "Published and reviewed by @portaless in English via GitHub Pages"
     );
 
-    const openModalBtn = page.locator("[data-lineage-panel] [data-lineage-open-modal]");
+    await expect(page.locator("[data-lineage-panel] [data-lineage-open-modal]")).toHaveCount(0);
+    const openModalBtn = page.locator(".publication-trust-footer [data-lineage-open-modal]");
     await expect(openModalBtn).toContainText("See versions and APWC history");
     await openModalBtn.click();
 

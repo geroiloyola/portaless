@@ -112,39 +112,28 @@ test.describe("Admin editorial views v0.7.10", () => {
     await setupRoutes(page, []);
     await connect(page, "/admin/editorial?view=scheduled");
 
-    const trigger = page.locator(".ad-sidebar [data-ad-lang-trigger]");
-    await expect(trigger).toHaveText(/Idioma: Español ▴/);
-    // Next to the theme toggle
-    const bar = page.locator(".ad-sidebar .ad-sidebar-footer-bar");
-    await expect(bar.locator("[data-ad-lang-trigger]")).toBeVisible();
-    await expect(bar.locator("[data-ad-theme-toggle]")).toBeVisible();
+    const langSelect = page.locator("[data-portaless-admin-lang]");
+    await expect(langSelect).toHaveCount(1);
+    await expect(langSelect).toBeVisible();
+    await expect(langSelect).toHaveValue("en");
+    await expect(langSelect.locator("option")).toHaveText(["English", "Español", "中文", "Português"]);
 
     const nav = page.locator(".ad-sidebar .ad-nav-label");
-    for (const label of ["Publicaciones", "Borradores", "Programadas", "Publicación Manual", "Revisar Publicaciones", "Flairs / Temas"]) {
-      await expect(nav.filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
-    }
-    await expect(page.locator("[data-ed-empty]")).toHaveText("No tienes publicaciones programadas para hoy.");
-
-    await trigger.click();
-    await expect(page.locator(".ad-sidebar [data-ad-lang-option]")).toHaveText(["Español", "English"]);
-    await page.keyboard.press("Escape");
-    await expect(page.locator(".ad-sidebar [data-ad-lang-menu]")).toBeHidden();
-    await trigger.click();
-    await page.locator("h1").click(); // outside click closes
-    await expect(page.locator(".ad-sidebar [data-ad-lang-menu]")).toBeHidden();
-
-    await trigger.click();
-    await page.locator('.ad-sidebar [data-ad-lang-option="en"]').click();
-    await expect(trigger).toHaveText(/Language: English ▴/);
     for (const label of ["Publications", "Drafts", "Scheduled", "Manual Publication", "Review Publications", "Flairs"]) {
       await expect(nav.filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
     }
     await expect(page.locator("[data-ed-empty]")).toHaveText("You have no publications scheduled for today.");
 
+    await langSelect.selectOption("es");
+    for (const label of ["Publicaciones", "Borradores", "Programadas", "Publicación Manual", "Revisar Publicaciones", "Flairs / Temas"]) {
+      await expect(nav.filter({ hasText: new RegExp(`^${label}$`) })).toHaveCount(1);
+    }
+    await expect(page.locator("[data-ed-empty]")).toHaveText("No tienes publicaciones programadas para hoy.");
+
     await page.reload();
-    await expect(page.locator(".ad-sidebar [data-ad-lang-trigger]")).toHaveText(/Language: English ▴/);
-    await expect(page.locator("[data-ed-empty]")).toHaveText("You have no publications scheduled for today.");
-    expect(await page.evaluate(() => localStorage.getItem("portaless.admin.lang"))).toBe("en");
+    await expect(page.locator("[data-portaless-admin-lang]")).toHaveValue("es");
+    await expect(page.locator("[data-ed-empty]")).toHaveText("No tienes publicaciones programadas para hoy.");
+    expect(await page.evaluate(() => localStorage.getItem("portaless_admin_lang"))).toBe("es");
 
     await expectClean(page);
     expect(errors.filter((e) => !e.includes("status of 4"))).toEqual([]);
@@ -259,15 +248,11 @@ test.describe("Admin editorial views v0.7.10", () => {
         expect((await a.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
 
+      const langSelect = page.locator("[data-portaless-admin-lang]");
+      await expect(langSelect).toHaveCount(1);
+      await expect(langSelect).toBeVisible();
       await page.locator("[data-ad-mobile-menu-open]").click();
-      const trigger = page.locator("#ad-mobile-drawer [data-ad-lang-trigger]");
-      await expect(trigger).toBeVisible();
-      expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await trigger.click();
-      for (const opt of await page.locator("#ad-mobile-drawer [data-ad-lang-option]").all()) {
-        expect((await opt.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      }
-      await page.keyboard.press("Escape");
+      await expect(page.locator("#ad-mobile-drawer [data-ad-lang-trigger]")).toHaveCount(0);
       await page.keyboard.press("Escape");
 
       for (const path of ["/admin/editorial?view=drafts", "/admin/editorial?view=review", "/admin/flairs"]) {
