@@ -33,7 +33,7 @@ and literal ranges, not the address the resolver returns.
 
 ## Decision
 
-For the Beta:
+For third-party hosted deployments:
 
 1. Keep the literal-address checks, the HTTPS-with-credential rule and the
    no-redirect webhook policy.
@@ -63,7 +63,7 @@ For the Beta:
 - A provider exposes a resolver-pinning or connection-pinning contract that can
   be tested.
 - A real incident or a reproducible rebinding test shows the residual risk is
-  not acceptable for the Beta.
+  not acceptable for third-party hosted deployments.
 
 ## Related documents
 

@@ -95,7 +95,7 @@ there is anyone to use it would add attack surface for a hypothetical user.
 
 ## Honest limits (why this is not urgent)
 
-- With a **single operator and an invite-only Beta**, there is no population of
+- With a **single operator and hosted onboarding for third-party production data still gated**, there is no population of
   would-be Veraciers yet; the UI's value is prospective.
 - **Portable reputation is still `GATED`** (ROADMAP, the portability limit of
   Phase 8): a Veracier's history is read from the evaluated site's table, not

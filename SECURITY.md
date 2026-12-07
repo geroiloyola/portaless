@@ -7,8 +7,8 @@
 > **Owner action pending.** This repository does not yet publish a private
 > security contact. No email address, form or GitHub private-vulnerability
 > channel is configured here, and this policy does not invent one. The owner
-> must publish a private channel before the Beta opens beyond invited
-> operators.
+> must publish a private channel before the project can offer coordinated
+> private disclosure to the general public.
 
 Do not open a public issue to report a vulnerability. Until a private channel
 is published, use the private contact the owner provided when onboarding the
@@ -24,7 +24,7 @@ Do not publish exploitation details until an assessment and coordinated disclosu
 
 ## Security status
 
-Portaless is in **Beta, invite-only**, under active development. It must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
+Portaless **v1.1.1** is open: anyone can create their own site today, free, on GitHub Pages or on their own node — no invitation and no waitlist. It is under active development, so it must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
 
 Areas that require special attention:
 
@@ -42,18 +42,18 @@ Portaless has **one human point of failure**: a single author with merge
 permissions and the only deep knowledge of the codebase. This is a
 documented risk, not a hidden one.
 
-**Decision (recorded 2026-10-15): hybrid approach, invite-only Beta.**
+**Decision (recorded 2026-10-15; revised for v1.1.1): open product, guarded third-party onboarding.**
 
 Portaless does not open public sign-up while there is a single
 maintainer. Instead:
 
-1. **The Beta is invite-only.** Every operator running a Portaless
-   instance under this phase was personally invited by the author and
-   explicitly told, before onboarding, that the project has a single
-   maintainer today. No production data from a stranger is accepted
-   under this phase — only from people who made an informed decision
-   knowing that risk.
-2. **Public sign-up requires a second maintainer with real merge
+1. **The product is open; only third-party production data is
+   guarded.** Anyone can install, publish and self-host Portaless today
+   without asking permission. What this section does not do is offer a
+   hosted, account-based onboarding for a stranger's production data
+   while there is a single maintainer — and any operator who wants that
+   is told about the risk explicitly before onboarding.
+2. **An account-based hosted sign-up requires a second maintainer with real merge
    permissions first.** Not a full-time hire — someone who reviews and
    can merge pull requests **without the author's approval being
    required**. This does not mean the author is absent from every pull
@@ -65,7 +65,7 @@ maintainer. Instead:
    author's existing network of people with demonstrated technical
    trust (prior collaborators, clients from unrelated projects who
    understand the codebase's domain), or an external APW/LTP
-   implementer from Phase 4 of the [Beta roadmap](./ROADMAP.md) — someone
+   implementer from Phase 4 of the [roadmap](./ROADMAP.md) — someone
    who, by successfully implementing the protocol independently, has
    already demonstrated they understand it well enough to review code
    against it.
@@ -74,9 +74,10 @@ maintainer. Instead:
    handle) and the date, so this stays a verifiable fact, not a stale
    promise.
 
-Until all four conditions above are met, "Beta" means invited
-operators only, and this file is the place that says so — not a
-marketing page.
+Until all four conditions above are met, Portaless stays openly
+installable and freely publishable, while account-based hosted
+onboarding for third-party production data waits — and this file is the
+place that says so, not a marketing page.
 
 The companion review item — a minimal external security review of the
 auth flow and plugin sandbox — is mapped in

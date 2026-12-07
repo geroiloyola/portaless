@@ -7,8 +7,8 @@
 Your own website, hosted for free, built so anyone can run and edit it without depending on a paid platform.
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-5A6B24?style=flat&labelColor=261C15)](./LICENSE)
-[![Release: v1.0.1](https://img.shields.io/badge/release-v1.0.1-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
-[![Status: Beta, invite-only](https://img.shields.io/badge/status-beta%20%2F%20invite--only-6E6653?style=flat&labelColor=261C15)](./ROADMAP.md)
+[![Release: v1.1.1](https://img.shields.io/badge/release-v1.1.1-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
+[![Status: open to everyone](https://img.shields.io/badge/status-open%20to%20everyone-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
 [![Astro](https://img.shields.io/badge/built%20with-Astro-6E6653?style=flat&labelColor=261C15)](https://astro.build)
 
 [Start Here](./docs/START_HERE.md) · [Plain-language Glossary](./docs/glossary.md#plain-language-glossary) · [Live Demo](https://geroiloyola.github.io/portaless-templates/) · [Contributing](./CONTRIBUTING.md) · [Security](./SECURITY.md)
@@ -60,13 +60,14 @@ npm run self-host:dev
 
 **Vera Trust Stack** is APW + Local Trust Protocol + SVRI + HSVR. **Local Trust Protocol** means each node applies its own policy to verified evidence.
 
-- **Ecosystem Architecture & VERAPQC (`v1.0.x`):** [`docs/ecosystem-architecture.md`](./docs/ecosystem-architecture.md) — Static Core (\$0 on GitHub Pages, strict CSP A-07) vs Node Mode (Cloudflare Pages/D1 or self-hosted Node/Docker + SQLite, migrations v1 → v27), Core vs Satellites (`core-manifest.json`), hybrid Ed25519 + ML-DSA-65 (FIPS 204), SLH-DSA (FIPS 205) seals over GUS `gt-*` + RFC 6962 Merkle witnessing, `did:apw` key-event logs, ActivityPub inbox, OpenAPI 3.1 + Content API v1 + HMAC webhooks.
+- **Ecosystem Architecture & VERAPQC (`v1.1.x`):** [`docs/ecosystem-architecture.md`](./docs/ecosystem-architecture.md) — Static Core (\$0 on GitHub Pages, strict CSP A-07) vs Node Mode (Cloudflare Pages/D1 or self-hosted Node/Docker + SQLite, migrations v1 → v27), Core vs Satellites (`core-manifest.json`), hybrid Ed25519 + ML-DSA-65 (FIPS 204), SLH-DSA (FIPS 205) seals over GUS `gt-*` + RFC 6962 Merkle witnessing, `did:apw` key-event logs, ActivityPub inbox, OpenAPI 3.1 + Content API v1 + HMAC webhooks.
 - **APW / APWC Conformance Suite (71/71 vectors):** [`docs/apw-conformance.md`](./docs/apw-conformance.md) (including 26 language-neutral JSON vectors in `spec/conformance-vectors/apw-apwc-1.0.json`).
 - **C2PA 2.x / JUMBF Interoperability Bridge (unsigned sidecar):** [`docs/c2pa-interoperability.md`](./docs/c2pa-interoperability.md).
 - **Declarative Redirect Manager:** [`docs/redirects-manager.md`](./docs/redirects-manager.md).
 - **Plugin Sandbox & Capabilities:** 7 of 12 plugin capabilities have a real execution path; five plugin capabilities still answer an explicit `501` by decision. Third-party plugins import [`@portaless/plugin-sdk`](https://github.com/geroiloyola/portaless-plugin-sdk) (MIT) only ([plugin author guide](./docs/plugin-author-guide.md)).
 - **AI Agent Policies & MCP:** Web Bot Auth (RFC 9421, including hybrid ML-DSA-65) enforces the `ai_input` rule on signed agent requests; search and training remain cooperative signals (not enforced per request). Native MCP server exposes 20 tools (`stdio` + HTTP bearer tokens) plus an optional server-side OpenAI-compatible provider subset ([connection guide](./docs/openai-compatible-provider.md)).
-- **Governance & Status (`Beta, invite-only`):** Single maintainer ([`SECURITY.md`](./SECURITY.md#bus-factor-single-maintainer-risk)); plugin HTTP installer is behind `PORTALESS_PLUGIN_INSTALLER` off by default pending external sandbox review; independent cryptographic audit, second independent implementer, and CA-backed C2PA COSE/X.509 signing remain post-v1.0.0 milestones ([`ROADMAP.md`](./ROADMAP.md)). Local release evidence is recorded in [`docs/testing/release-acceptance.md`](./docs/testing/release-acceptance.md).
+- **Admin UX & i18n (`v1.1.0`):** accessible `/admin/` shell with progressive disclosure and actionable error alerts, native 4-language admin i18n (English, Spanish, Chinese, Portuguese) with a configurable public locale switcher, the AI/MCP theme contract ([`docs/ai-theme-guide.md`](./docs/ai-theme-guide.md), `src/lib/theme-contract.ts`), and full strict CSP A-07 across the 10 `/admin/` pages that use `AdminShell`.
+- **Governance & Status (`v1.1.1`, open to everyone):** Portaless is open: anyone can publish their own site today, free, on GitHub Pages or on their own node — no invitation, no waitlist, no paid platform. Single maintainer ([`SECURITY.md`](./SECURITY.md#bus-factor-single-maintainer-risk)); plugin HTTP installer is behind `PORTALESS_PLUGIN_INSTALLER` off by default pending external sandbox review; independent cryptographic audit, second independent implementer, and CA-backed C2PA COSE/X.509 signing remain open external milestones ([`ROADMAP.md`](./ROADMAP.md)). Local release evidence is recorded in [`docs/testing/release-acceptance.md`](./docs/testing/release-acceptance.md).
 
 ### Ecosystem (5 connected repositories)
 

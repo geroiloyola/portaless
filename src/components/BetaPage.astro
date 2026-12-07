@@ -1,8 +1,8 @@
 ---
-// Vista compartida de /beta (anuncio publico del Beta). El texto vive en COPY
-// por locale; las rutas /beta (es) y /en/beta (en) renderizan la misma vista,
-// asi no driftén. Mismo modelo que las paginas de contenido: la primaria es
-// espanol y el ingles vive bajo /en/.
+// Vista compartida de /beta (pagina publica de estado y limites). El texto vive
+// en COPY por locale; las rutas /beta (en) y /es/beta (es) renderizan la misma
+// vista, asi no driftén. Mismo modelo que las paginas de contenido. La ruta
+// conserva el nombre historico /beta para no romper enlaces ni selectores.
 import BaseLayout from "../layouts/BaseLayout.astro";
 import type { Locale } from "../lib/i18n";
 
@@ -17,11 +17,11 @@ const base = import.meta.env.BASE_URL;
 
 const COPY: Record<Locale, Record<string, unknown>> = {
   es: {
-    title: "Beta, solo por invitación — Portaless",
-    description: "Portaless está en Beta, solo por invitación: qué está listo, qué no, y cómo instalarlo en 10 minutos.",
-    kicker: "Beta, solo por invitación",
+    title: "Portaless v1.1.1 — abierto para todos",
+    description: "Portaless v1.1.1 está abierto: cualquiera puede publicar su sitio hoy, gratis, en GitHub Pages o en su propio nodo. Qué está listo, qué no, y cómo empezar en 10 minutos.",
+    kicker: "Abierto · v1.1.1",
     h1: "Sitios verificables, sin empresas intermediarias",
-    lead: "Portaless es software libre (AGPL-3.0) para publicar un sitio con <strong>identidad criptografica propia</strong> (Protocol APW) y un <strong>Score de Confianza publico</strong> que agentes de IA y humanos pueden verificar sin pedirle permiso a nadie. Esta en Beta: funciona de verdad y tambien te decimos, sin adornos, lo que todavía no esta listo.",
+    lead: "Portaless es software libre (AGPL-3.0) para publicar un sitio con <strong>identidad criptografica propia</strong> (Protocol APW) y un <strong>Score de Confianza publico</strong> que agentes de IA y humanos pueden verificar sin pedirle permiso a nadie. Está abierto: no hay invitación ni lista de espera, cualquiera puede crear su sitio hoy, gratis, en GitHub Pages o en su propio nodo. Y tambien te decimos, sin adornos, lo que todavía no esta listo.",
     btnExample: "Ver el sitio de ejemplo",
     btnDemo: "Demo completa ↗",
     readyTitle: "Listo hoy",
@@ -38,8 +38,8 @@ const COPY: Record<Locale, Record<string, unknown>> = {
     notReady: [
       "El ultimo paso de publicar en GitHub Pages todavia usa terminal",
       "Conexion OAuth a Cloudflare Pages en el asistente: “proximamente”",
-      "Este Beta lo mantiene <strong>una sola persona</strong> (la decision de bus-factor esta documentada en SECURITY.md)",
-      "Todavia nadie fuera del proyecto instalo Portaless sin ayuda del autor: ese es el criterio de salida del Beta, y hasta que pase, “Beta” es un nombre honesto, no un numero de version",
+      "El proyecto lo mantiene <strong>una sola persona</strong> (la decision de bus-factor esta documentada en SECURITY.md y no bloquea publicar)",
+      "Cinco capacidades de plugin todavia responden un <code>501</code> explicito por decision, y el instalador HTTP de plugins sigue detras de un flag apagado por defecto hasta una revision externa del sandbox",
     ],
     startTitle: "Empeza en 10 minutos",
     startBody:
@@ -51,11 +51,11 @@ const COPY: Record<Locale, Record<string, unknown>> = {
       'Capturas reales del producto, no maquetas: <a href="https://geroiloyola.github.io/portaless-templates/">demo publica</a> · <a href="https://github.com/geroiloyola/portaless">codigo fuente</a> · <a href="https://github.com/geroiloyola/portaless/blob/main/SECURITY.md">seguridad y bus-factor</a>',
   },
   en: {
-    title: "Beta, invite-only — Portaless",
-    description: "Portaless is in Beta, invite-only: what is ready, what is not, and how to install it in 10 minutes.",
-    kicker: "Beta, invite-only",
+    title: "Portaless v1.1.1 — open to everyone",
+    description: "Portaless v1.1.1 is open: anyone can publish their site today, free, on GitHub Pages or on their own node. What is ready, what is not, and how to start in 10 minutes.",
+    kicker: "Open · v1.1.1",
     h1: "Verifiable sites, with no company in between",
-    lead: "Portaless is free software (AGPL-3.0) for publishing a site with its <strong>own cryptographic identity</strong> (Protocol APW) and a <strong>public TrustScore</strong> that AI agents and humans can verify without asking anyone's permission. It is in Beta: it really works, and we also tell you, plainly, what is not ready yet.",
+    lead: "Portaless is free software (AGPL-3.0) for publishing a site with its <strong>own cryptographic identity</strong> (Protocol APW) and a <strong>public TrustScore</strong> that AI agents and humans can verify without asking anyone's permission. It is open: there is no invitation and no waitlist, and anyone can create their site today, free, on GitHub Pages or on their own node. And we also tell you, plainly, what is not ready yet.",
     btnExample: "See the example site",
     btnDemo: "Full demo ↗",
     readyTitle: "Ready today",
@@ -72,8 +72,8 @@ const COPY: Record<Locale, Record<string, unknown>> = {
     notReady: [
       "The last step of publishing to GitHub Pages still uses the terminal",
       "OAuth connection to Cloudflare Pages in the wizard: “coming soon”",
-      "This Beta is maintained by <strong>one person</strong> (the bus-factor decision is documented in SECURITY.md)",
-      "Nobody outside the project has installed Portaless without the author's help yet: that is the Beta's exit criterion, and until it happens, “Beta” is an honest name, not a version number",
+      "The project is maintained by <strong>one person</strong> (the bus-factor decision is documented in SECURITY.md, and it does not block publishing)",
+      "Five plugin capabilities still answer an explicit <code>501</code> by decision, and the plugin HTTP installer stays behind a flag that is off by default until an external sandbox review",
     ],
     startTitle: "Start in 10 minutes",
     startBody:
