@@ -6,6 +6,11 @@ const markerIndex = process.argv.indexOf("--marker");
 const marker = markerIndex >= 0 ? process.argv[markerIndex + 1] : null;
 const skipNodeModules = process.argv.includes("--skip-node-modules");
 const deniedComponents = new Set([".airchive", ".kilo", ".git", ".ssh", ".aws", ".gnupg", "backups", "data"]);
+const allowedBackupRoutePrefixes = [
+  "dist/admin/backups",
+  "admin/backups",
+  "functions/admin/api/backups",
+];
 const deniedFiles = [
   /^\.env(?:\..+)?$/i,
   /^portaless-secrets\.json$/i,
@@ -22,13 +27,24 @@ const deniedFiles = [
 const markerBytes = marker ? Buffer.from(marker) : null;
 const failures = [];
 
+function isAllowedBackupRoute(relative) {
+  return allowedBackupRoutePrefixes.some(
+    (prefix) => relative === prefix || relative.startsWith(`${prefix}/`)
+  );
+}
+
 function walk(directory) {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     if (skipNodeModules && entry.name === "node_modules") continue;
     const filename = path.join(directory, entry.name);
     const relative = path.relative(root, filename).split(path.sep).join("/");
     const components = relative.split("/");
-    if (components.some((component) => deniedComponents.has(component))) {
+    const deniedHit = components.some(
+      (component) =>
+        deniedComponents.has(component) &&
+        !(component === "backups" && isAllowedBackupRoute(relative))
+    );
+    if (deniedHit) {
       failures.push(`private path: ${relative}`);
       continue;
     }
