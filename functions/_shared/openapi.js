@@ -1,4 +1,4 @@
-// Documento OpenAPI 3.1 canonico de Portaless (v1.1.1).
+// Documento OpenAPI 3.1 canonico de Portaless (v1.2.0).
 //
 // Una sola fuente: `functions/api/openapi.json.js` lo sirve en caliente y
 // `scripts/generate-openapi.mjs` escribe la copia estatica public/openapi.json
@@ -24,7 +24,7 @@ export const OPENAPI_DOCUMENT = {
   openapi: "3.1.0",
   info: {
     title: "Portaless API",
-    version: "1.1.1",
+    version: "1.2.0",
     summary: "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks y sesiones.",
     license: { name: "AGPL-3.0-or-later", identifier: "AGPL-3.0-or-later" },
   },
@@ -405,6 +405,21 @@ export const OPENAPI_DOCUMENT = {
         responses: {
           "200": jsonResponse("Revocada", "#/components/schemas/StatusMessage"),
           "404": errorResponse("No existe"),
+        },
+      },
+    },
+    "/admin/api/backups/restore": {
+      post: {
+        tags: ["admin"],
+        operationId: "restoreBackup",
+        summary: "Valida (dry-run) o restaura un backup JSON de contenido y apariencia propiedad del usuario",
+        security: [{ CookieAuth: [] }],
+        responses: {
+          "200": jsonResponse("Resumen dry-run o restauracion completada", "#/components/schemas/StatusMessage"),
+          "400": errorResponse("Backup invalido o ruta fuera de userOwnedPaths"),
+          "401": errorResponse("No autenticado"),
+          "403": errorResponse("Rol admin requerido"),
+          "503": errorResponse("Almacenamiento no configurado en el nodo"),
         },
       },
     },

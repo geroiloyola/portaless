@@ -46,7 +46,11 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
 
     <nav class="ad-sidebar-nav" aria-label="Secciones del panel">
       {itemsByGroup.map(({ group, label, items }) => (
-        <div class="ad-nav-group" data-ad-nav-group={group}>
+        <div
+          class="ad-nav-group"
+          data-ad-nav-group={group}
+          data-admin-tier={group === "server" || group === "trust" ? "pro" : "daily"}
+        >
           <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`}>{label}</span>
           {items.map((item) => (
             <a
@@ -117,7 +121,11 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
 
     <nav class="ad-sidebar-nav" aria-label="Navegación móvil del panel">
       {itemsByGroup.map(({ group, label, items }) => (
-        <div class="ad-nav-group" data-ad-nav-group={group}>
+        <div
+          class="ad-nav-group"
+          data-ad-nav-group={group}
+          data-admin-tier={group === "server" || group === "trust" ? "pro" : "daily"}
+        >
           <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`}>{label}</span>
           {items.map((item) => (
             <a

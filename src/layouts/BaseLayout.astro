@@ -114,6 +114,8 @@ const { effectivePageTheme: pageTheme, effectivePageThemeModes: pageThemeModes }
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     {pageThemeModes?.lightCss && <meta name="portaless-theme-light" content={pageThemeModes.lightCss} />}
     {pageThemeModes?.darkCss && <meta name="portaless-theme-dark" content={pageThemeModes.darkCss} />}
+    <link rel="manifest" href={`${base}/manifest.webmanifest`} />
+    <meta name="theme-color" content="#16171A" />
     <link rel="describedby" type="text/plain" href={llmsTxtUrl} />
     <link rel="alternate" type="application/rss+xml" title="Feed RSS" href={rssUrl} />
     <link rel="alternate" type="application/atom+xml" title="Feed Atom" href={atomUrl} />
@@ -149,6 +151,12 @@ const { effectivePageTheme: pageTheme, effectivePageThemeModes: pageThemeModes }
     </main>
     {chrome !== "admin" && (
       <Footer locale={isLocale(lang) ? lang : SITE_LANG} />
+    )}
+    {chrome !== "admin" && (
+      <script>
+        import { registerPwaServiceWorker } from "../lib/pwa-register";
+        registerPwaServiceWorker(import.meta.env.BASE_URL ?? "/");
+      </script>
     )}
   </body>
 </html>

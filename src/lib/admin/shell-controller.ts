@@ -10,6 +10,7 @@ import { ADMIN_COPY } from "./copy.es";
 import { initAdminLang } from "./lang-controller";
 
 const NAV_STORAGE_KEY = "portaless:admin:nav";
+const RAIL_STORAGE_KEY = "portaless_admin_rail";
 const ADMIN_THEME_STORAGE_KEY = "portaless:admin:theme";
 const SITE_THEME_STORAGE_KEY = "portaless-theme";
 
@@ -30,6 +31,9 @@ function readStoredNavState(defaultNav: "expanded" | "rail"): "expanded" | "rail
   try {
     const val = localStorage.getItem(NAV_STORAGE_KEY);
     if (val === "rail" || val === "expanded") return val;
+    const rail = localStorage.getItem(RAIL_STORAGE_KEY);
+    if (rail === "collapsed" || rail === "rail") return "rail";
+    if (rail === "expanded") return "expanded";
   } catch {
     // ignore storage errors
   }
@@ -39,6 +43,7 @@ function readStoredNavState(defaultNav: "expanded" | "rail"): "expanded" | "rail
 function writeStoredNavState(state: "expanded" | "rail"): void {
   try {
     localStorage.setItem(NAV_STORAGE_KEY, state);
+    localStorage.setItem(RAIL_STORAGE_KEY, state === "rail" ? "collapsed" : "expanded");
   } catch {
     // ignore
   }

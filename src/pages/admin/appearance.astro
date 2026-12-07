@@ -978,8 +978,18 @@ for (const name of SKIN_NAMES) {
           filePath: "src/config/site-skin.json",
           statusClass: "ap-msg ap-ok",
         });
+        const { showToast } = await import("../../lib/admin/toast");
+        showToast({
+          kind: "success",
+          message: tAdmin("publish.savedToGithub"),
+          actionLabel: tAdmin("publish.viewLivePage"),
+          actionHref: "/",
+        });
       } catch (err) {
-        renderAdminErrorAlert(msg, extractAdminError(err));
+        const formatted = extractAdminError(err);
+        renderAdminErrorAlert(msg, formatted);
+        const { showToast } = await import("../../lib/admin/toast");
+        showToast({ kind: "error", message: formatted.message, detail: formatted.hint ?? undefined });
       } finally {
         if (saveBtn) {
           saveBtn.disabled = false;

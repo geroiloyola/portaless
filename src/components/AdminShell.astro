@@ -115,12 +115,61 @@ const initialNav = active === "editor" ? "rail" : "expanded";
         <li class="ad-cmd-item"><span class="ad-cmd-label">Ir a Seguridad</span><span class="ad-cmd-hint">g s</span></li>
       </ul>
     </dialog>
+
+    <nav
+      class="admin-bottom-dock"
+      data-admin-bottom-dock
+      data-i18n-aria="dock.navLabel"
+      aria-label="Mobile quick navigation"
+    >
+      <a
+        class="admin-bottom-dock__item"
+        href={`${base.replace(/\/$/, "")}/admin/`}
+        aria-current={active === "dashboard" ? "page" : undefined}
+      >
+        <AdminIcon name="dashboard" size={20} />
+        <span data-i18n="dock.home">Home</span>
+      </a>
+      <a
+        class="admin-bottom-dock__item"
+        href={`${base.replace(/\/$/, "")}/admin/publications`}
+        aria-current={active === "publications" ? "page" : undefined}
+      >
+        <AdminIcon name="publications" size={20} />
+        <span data-i18n="dock.write">Write</span>
+      </a>
+      <a
+        class="admin-bottom-dock__item"
+        href={`${base.replace(/\/$/, "")}/admin/editor`}
+        aria-current={active === "editor" || active === "pages" ? "page" : undefined}
+      >
+        <AdminIcon name="pages" size={20} />
+        <span data-i18n="dock.pages">Pages</span>
+      </a>
+      <a
+        class="admin-bottom-dock__item"
+        href={`${base.replace(/\/$/, "")}/admin/appearance`}
+        aria-current={active === "appearance" ? "page" : undefined}
+      >
+        <AdminIcon name="appearance" size={20} />
+        <span data-i18n="dock.look">Look</span>
+      </a>
+    </nav>
   </div>
 </BaseLayout>
 
 <script>
   import { initAdminShell } from "../lib/admin/shell-controller";
-  import { initAdminUiLang } from "../lib/admin/i18n";
+  import { initAdminUiLang, tAdmin } from "../lib/admin/i18n";
+  import { initAdminMode } from "../lib/admin/mode";
+  import { showToast } from "../lib/admin/toast";
   initAdminShell();
   initAdminUiLang();
+  initAdminMode(document, (mode) => {
+    showToast({
+      kind: "info",
+      message: tAdmin(mode === "pro" ? "mode.switchedPro" : "mode.switchedSimple"),
+      durationMs: 2600,
+    });
+  });
 </script>

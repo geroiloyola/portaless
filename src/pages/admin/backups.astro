@@ -1,0 +1,143 @@
+---
+import "../../styles/admin/backups.css";
+import AdminShell from "../../components/AdminShell.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+<AdminShell active="backups" title="Backups & Restore — Portaless">
+  <AdminAuthGate>
+    <div class="ad-backups-page" data-backups-root data-base={base}>
+      <header class="ad-backups-header">
+        <h1 class="ad-backups-title" data-i18n="backups.title">Backups &amp; Restore</h1>
+        <p class="ad-backups-subtitle" data-i18n="backups.subtitle">
+          Validate and restore your site content and appearance from a Portaless JSON backup. Core files are never modified.
+        </p>
+      </header>
+
+      <section class="ad-backups-step" aria-labelledby="backup-step-1-heading">
+        <div class="ad-backups-step-head">
+          <h2 id="backup-step-1-heading" class="ad-backups-step-title" data-i18n="backups.step1Title">
+            1. Select a backup file
+          </h2>
+          <span class="ad-backups-step-badge" data-i18n="backups.step1Badge">JSON</span>
+        </div>
+
+        <div class="ad-backups-controls">
+          <input
+            id="backup-file-input"
+            class="ad-backups-file-input"
+            type="file"
+            accept=".json,application/json"
+            aria-label="Select Portaless backup JSON file"
+          />
+          <button
+            id="backup-download-btn"
+            type="button"
+            class="ad-btn ad-btn--ghost"
+            data-i18n="backups.downloadSample"
+          >
+            Download backup template
+          </button>
+        </div>
+
+        <div id="backup-errors" hidden></div>
+      </section>
+
+      <section
+        id="backup-dryrun-panel"
+        class="ad-backups-step"
+        aria-labelledby="backup-step-2-heading"
+        hidden
+      >
+        <div class="ad-backups-step-head">
+          <h2 id="backup-step-2-heading" class="ad-backups-step-title" data-i18n="backups.step2Title">
+            2. Dry-run preview
+          </h2>
+          <span class="ad-backups-step-badge" data-i18n="backups.step2Badge">Verified</span>
+        </div>
+
+        <p class="ad-backups-notice" data-i18n="backups.coreProtectedNotice">
+          Core files are protected and will not be touched. Only user-owned content and appearance files are restored.
+        </p>
+
+        <table class="ad-backups-table">
+          <thead>
+            <tr>
+              <th data-i18n="backups.colCategory">Category</th>
+              <th data-i18n="backups.colCount">Files</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-i18n="backups.catPosts">Posts</td>
+              <td data-backup-count="posts">0</td>
+            </tr>
+            <tr>
+              <td data-i18n="backups.catPages">Pages</td>
+              <td data-backup-count="pages">0</td>
+            </tr>
+            <tr>
+              <td data-i18n="backups.catAppearance">Appearance</td>
+              <td data-backup-count="appearance">0</td>
+            </tr>
+            <tr>
+              <td><strong data-i18n="backups.colSelectedTotal">Selected total</strong></td>
+              <td><strong data-backup-count="total">0</strong></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="ad-backups-cats" role="group" aria-label="Categories to restore">
+          <label class="ad-backups-cat-label">
+            <input type="checkbox" data-backup-cat="posts" checked />
+            <span data-i18n="backups.catPosts">Posts</span>
+          </label>
+          <label class="ad-backups-cat-label">
+            <input type="checkbox" data-backup-cat="pages" checked />
+            <span data-i18n="backups.catPages">Pages</span>
+          </label>
+          <label class="ad-backups-cat-label">
+            <input type="checkbox" data-backup-cat="appearance" checked />
+            <span data-i18n="backups.catAppearance">Appearance</span>
+          </label>
+        </div>
+
+        <details>
+          <summary data-i18n="backups.filesPreview">Files included in restore</summary>
+          <ul id="backup-file-list" class="ad-backups-file-list"></ul>
+        </details>
+      </section>
+
+      <section class="ad-backups-step" aria-labelledby="backup-step-3-heading">
+        <div class="ad-backups-step-head">
+          <h2 id="backup-step-3-heading" class="ad-backups-step-title" data-i18n="backups.step3Title">
+            3. Restore selected files
+          </h2>
+          <span class="ad-backups-step-badge" data-i18n="backups.step3Badge">Safe</span>
+        </div>
+
+        <div class="ad-backups-controls">
+          <button
+            id="backup-restore-btn"
+            type="button"
+            class="ad-btn ad-btn--primary"
+            disabled
+            data-i18n="backups.restoreBtn"
+          >
+            Restore backup
+          </button>
+          <p id="backup-progress" class="ad-backups-progress" role="status" aria-live="polite"></p>
+        </div>
+
+        <div id="backup-feedback" class="ad-backups-feedback"></div>
+      </section>
+    </div>
+  </AdminAuthGate>
+</AdminShell>
+
+<script>
+  import { initBackupsPage } from "../../lib/admin/backups-controller";
+  initBackupsPage();
+</script>

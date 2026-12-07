@@ -1,0 +1,25 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import "../styles/offline.css";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase.slice(0, -1) : rawBase;
+const homeHref = base ? `${base}/` : "/";
+const adminHref = `${base}/admin/`;
+---
+<BaseLayout
+  title="You are offline — Portaless"
+  description="No internet connection is available right now."
+>
+  <section class="offline-shell" aria-labelledby="offline-heading">
+    <p class="offline-kicker">Offline mode</p>
+    <h1 id="offline-heading" class="offline-title">No internet connection</h1>
+    <p class="offline-copy">
+      This page could not be reached right now. Any drafts you were writing remain saved locally in your browser until your connection returns.
+    </p>
+    <div class="offline-actions">
+      <a class="offline-btn" href={homeHref}>Try again</a>
+      <a class="offline-btn offline-btn--ghost" href={adminHref}>Open Admin</a>
+    </div>
+  </section>
+</BaseLayout>
