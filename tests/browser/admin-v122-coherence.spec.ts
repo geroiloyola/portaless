@@ -1,12 +1,18 @@
 import { test, expect } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const dist = (rel: string) => readFileSync(join(process.cwd(), "dist", rel));
 
 async function mockGitHubDirect(page: import("@playwright/test").Page) {
+  await page.route("**/admin/", (route) =>
+    route.fulfill({ contentType: "text/html", body: dist("admin/index.html") })
+  );
+  await page.route("**/admin/pages/", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: dist("admin/pages/index.html") })
+  );
   await page.route("**/admin/api/me", (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({ mode: "github-direct", authenticated: false }),
-    })
+    route.fulfill({ contentType: "application/json", body: dist("admin/api/me") })
   );
   await page.route("https://api.github.com/repos/owner/site", (route) =>
     route.fulfill({
@@ -30,12 +36,10 @@ async function mockGitHubDirect(page: import("@playwright/test").Page) {
 
 async function connectGitHubDirect(page: import("@playwright/test").Page, url = "/admin/") {
   await page.goto(url);
-  const repoInput = page.locator("#ad-gh-repo");
-  if (await repoInput.isVisible().catch(() => false)) {
-    await repoInput.fill("owner/site");
-    await page.locator("#ad-gh-token").fill("github_pat_fake_v122_test_token");
-    await page.locator("#ad-gh-connect-btn").click();
-  }
+  await page.locator('[data-ag-tab="github"]').click();
+  await page.locator("[data-ag-gh-repo-input]").fill("owner/site");
+  await page.locator("[data-ag-gh-token-input]").fill("github_pat_fake_v122_test_token");
+  await page.locator("[data-ag-gh-submit]").click();
   await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "unlocked", {
     timeout: 10_000,
   });

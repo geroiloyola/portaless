@@ -275,14 +275,14 @@ test.describe("Editorial Desk v0.6.0 Block B", () => {
     await expect(page.locator("[data-exec-session]")).toContainText("demo/demo.github.io (main)");
     await expect(page.locator("[data-exec-community-static]")).toBeVisible();
     await expect(page.locator("[data-exec-community-static]")).toHaveText(
-      "Métricas en vivo disponibles en Modo Nodo"
+      "Live metrics available in Node mode"
     );
 
-    // Smart search placeholder in ES, then EN
+    // Smart search placeholder in EN (default), then ES
     const searchInput = page.locator("[data-desk-search-input]");
     await expect(searchInput).toHaveAttribute(
       "placeholder",
-      "Buscar tus publicaciones o páginas por título, DID, agentes o código APWC"
+      "Search your publications or pages by title, DID, agents or APWC"
     );
 
     // Search by "gemini"
@@ -308,14 +308,13 @@ test.describe("Editorial Desk v0.6.0 Block B", () => {
     await expect(page.locator("[data-desk-search-list]")).toContainText("Nota automatizada");
     await page.locator("[data-desk-search-clear]").click();
 
-    // Switch language to EN and verify search placeholder + static notice update live
+    // Switch language to ES and verify search placeholder + static notice update live
     await page.locator("[data-portaless-admin-lang]").selectOption("es");
-    await page.locator("[data-portaless-admin-lang]").selectOption("en");
     await expect(searchInput).toHaveAttribute(
       "placeholder",
-      "Search your publications or pages by title, DID, agents or APWC"
+      "Buscar tus publicaciones o páginas por título, DID, agentes o código APWC"
     );
-    await expect(page.locator("[data-exec-community-static]")).toHaveText("Live metrics available in Node mode");
+    await expect(page.locator("[data-exec-community-static]")).toHaveText("Métricas en vivo disponibles en Modo Nodo");
 
     // Smart onboarding: >=1 published -> completed & struck-through at footer, dismissible persistently
     const onboarding = page.locator("[data-desk-onboarding]");

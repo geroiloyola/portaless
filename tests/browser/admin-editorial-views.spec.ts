@@ -153,7 +153,7 @@ test.describe("Admin editorial views v0.7.10", () => {
     const rows = page.locator("[data-ed-list] .ed-row");
     await expect(rows).toHaveCount(2);
     await expect(page.locator("[data-ed-list]")).not.toContainText("Borrador del repo");
-    await expect(rows.first()).toContainText("Publicada");
+    await expect(rows.first()).toContainText("Published");
     await expect(page.locator("[data-ed-list]")).toContainText("APWC v1");
     await expect(page.locator("[data-ed-list]")).toContainText("Manual");
 
@@ -163,7 +163,7 @@ test.describe("Admin editorial views v0.7.10", () => {
     await expect(page.locator("[data-ed-list] .ed-row")).toHaveCount(2);
     await expect(page.locator("[data-ed-list]")).toContainText("Mi borrador local");
     await expect(page.locator("[data-ed-list]")).toContainText("Borrador del repo");
-    await expect(page.locator('[data-ed-slug="mi-borrador"] a')).toHaveText("Continuar");
+    await expect(page.locator('[data-ed-slug="mi-borrador"] a')).toHaveText("Continue");
 
     // Discard asks for confirmation
     await page.locator('[data-ed-slug="mi-borrador"] button').click();
@@ -176,7 +176,7 @@ test.describe("Admin editorial views v0.7.10", () => {
 
     // Scheduled: empty
     await page.locator('.ad-sidebar [data-ad-nav-id="pub-scheduled"]').click();
-    await expect(page.locator("[data-ed-empty]")).toHaveText("No tienes publicaciones programadas para hoy.");
+    await expect(page.locator("[data-ed-empty]")).toHaveText("You have no publications scheduled for today.");
 
     // Review: only auto
     await page.locator('.ad-sidebar [data-ad-nav-id="pub-review"]').click();
@@ -184,8 +184,8 @@ test.describe("Admin editorial views v0.7.10", () => {
     const row = page.locator('[data-ed-slug="auto-one"]');
     await expect(row).toContainText("Agente Bot");
     await expect(row).toContainText("APWC v2");
-    await expect(row.locator("a", { hasText: "Revisar y corregir" })).toHaveAttribute("href", /slug=auto-one&review=1/);
-    await row.locator("a", { hasText: "Revisar y corregir" }).click();
+    await expect(row.locator("a", { hasText: "Review and correct" })).toHaveAttribute("href", /slug=auto-one&review=1/);
+    await row.locator("a", { hasText: "Review and correct" }).click();
     await expect(page).toHaveURL(/\/admin\/publications\?slug=auto-one&review=1/);
     await expect(page.locator("#pub-title")).toHaveValue("Nota automática");
     await expect(page.locator("[data-prov-type]")).toHaveValue("revisada");
@@ -208,10 +208,10 @@ test.describe("Admin editorial views v0.7.10", () => {
 
     const row = page.locator('[data-flair="Open Source"]');
     await expect(row).toContainText("2");
-    await row.locator("button", { hasText: "Ver artículos" }).click();
+    await row.locator("button", { hasText: "Show articles" }).click();
     await expect(row.locator(".fl-articles")).toBeVisible();
 
-    await row.locator("button", { hasText: "Renombrar / Fusionar" }).click();
+    await row.locator("button", { hasText: "Rename / Merge" }).click();
     await page.locator("[data-fl-input]").fill("FOSS");
     await page.locator("[data-fl-form] button[type=submit]").click();
     const preview = page.locator("[data-fl-preview]");
