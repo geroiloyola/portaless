@@ -181,10 +181,16 @@ describe("SEC-02: CSP estricto en rutas /admin/* (script-src 'self' sin https:)"
     expect(content).toContain("form-action 'self'");
     // frame-ancestors no va en <meta> (los navegadores la ignoran con warning)
     expect(content).not.toContain("frame-ancestors");
-    expect(meta![0]).toContain('slot="head"');
+    // El slot "head" lo marca el Fragment contenedor, y dentro va también el
+    // <title>: BaseLayout usa <title> como fallback del slot, asi que sin el
+    // slot el documento queda sin titulo (fallo axe document-title).
+    expect(shell).toContain('slot="head"');
+    const slotBlock = shell.match(/<Fragment slot="head">([\s\S]*?)<\/Fragment>/)?.[1] ?? "";
+    expect(slotBlock).toContain("http-equiv=\"Content-Security-Policy\"");
+    expect(slotBlock).toMatch(/<title>\{title\}<\/title>/);
   });
 
-  it("el HTML compilado de /admin/ incluye el meta CSP estricto (si existe dist/)", () => {
+  it("el HTML compilado de /admin/ incluye el meta CSP estricto y el <title> (si existe dist/)", () => {
     const distAdmin = join(process.cwd(), "dist", "admin", "index.html");
     if (!existsSync(distAdmin)) return; // dist/ se genera con npm run build
     const html = readFileSync(distAdmin, "utf8");
@@ -193,5 +199,7 @@ describe("SEC-02: CSP estricto en rutas /admin/* (script-src 'self' sin https:)"
     const content = meta![0].match(/content="([^"]+)"/i)?.[1] ?? "";
     expect(scriptSrcOf(content)).toBe("'self'");
     expect(content).toContain("https://api.github.com");
+    // Regresión a11y: el slot "head" no debe reemplazar el <title> del documento.
+    expect(html).toMatch(/<title>[^<]+<\/title>/i);
   });
 });
