@@ -14,6 +14,7 @@ import {
   hashNewsletterToken,
 } from "../../_shared/newsletter-store.js";
 import { checkPublicRateLimit } from "../../_shared/public-rate-limit-store.js";
+import { getClientIp } from "../../_shared/client-ip.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../../_shared/security-headers.js";
 
@@ -59,10 +60,9 @@ export async function onRequestPost(context) {
     return json({ ok: true, message: NEUTRAL_MESSAGE }, 202);
   }
 
-  const clientIp =
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "local";
+  // SEC-10b: un solo helper de IP (x-portaless-client-ip > cf-connecting-ip >
+  // x-forwarded-for > "unknown"), en vez de leer los headers a mano.
+  const clientIp = getClientIp(request);
   const maxReqs = Math.max(1, Number(env.NEWSLETTER_RATE_LIMIT_MAX || 10));
   const rl = await checkPublicRateLimit({
     env,

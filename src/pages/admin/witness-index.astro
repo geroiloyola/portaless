@@ -121,13 +121,12 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   const peersList = document.getElementById("ix-peers")!;
   const peersResult = document.getElementById("ix-peers-result")!;
 
-  function esc(s: string): string {
-    return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-  }
-
-  function statusBadge(status: string): string {
+  function statusBadge(status: string): HTMLSpanElement {
     const good = status === "consistent";
-    return `<span class="ix-badge ${good ? "ix-badge-ok" : "ix-badge-bad"}">${esc(status)}</span>`;
+    const badge = document.createElement("span");
+    badge.className = `ix-badge ${good ? "ix-badge-ok" : "ix-badge-bad"}`;
+    badge.textContent = status;
+    return badge;
   }
 
   async function api(path: string, init?: RequestInit): Promise<Response> {
@@ -142,41 +141,65 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     const subjects: SubjectRow[] = data.subjects ?? [];
     if (subjects.length === 0) { subjectsHint.textContent = "Todavía no hay sujetos sincronizados. Sincronizá uno con el formulario de acá abajo."; return; }
     subjectsHint.textContent = `${subjects.length} sujeto(s) cacheado(s). El documento público se sirve desde /.well-known/apw-index.json.`;
-    subjectsBody.innerHTML = subjects
-      .map((s) => {
-        const consensus = s.consensus ? `${s.consensus.seq} · peso ${s.consensus.weight.toFixed(2)}` : "—";
-        return `<tr>
-          <td><code>${esc(s.domain)}</code></td>
-          <td>${statusBadge(s.status)}</td>
-          <td>${s.length ?? "—"}</td>
-          <td>${consensus}</td>
-          <td>${s.witnessesUsed.length} / ${s.witnessesSkipped.length}</td>
-          <td>${esc(s.syncedAt)}</td>
-        </tr>`;
-      })
-      .join("");
+    const fragment = document.createDocumentFragment();
+    for (const s of subjects) {
+      const row = document.createElement("tr");
+      const domainCell = document.createElement("td");
+      const domainCode = document.createElement("code");
+      domainCode.textContent = s.domain;
+      domainCell.appendChild(domainCode);
+      const statusCell = document.createElement("td");
+      statusCell.appendChild(statusBadge(s.status));
+      const lengthCell = document.createElement("td");
+      lengthCell.textContent = String(s.length ?? "—");
+      const consensusCell = document.createElement("td");
+      consensusCell.textContent = s.consensus ? `${s.consensus.seq} · peso ${s.consensus.weight.toFixed(2)}` : "—";
+      const witnessesCell = document.createElement("td");
+      witnessesCell.textContent = `${s.witnessesUsed.length} / ${s.witnessesSkipped.length}`;
+      const syncedCell = document.createElement("td");
+      syncedCell.textContent = s.syncedAt;
+      row.append(domainCell, statusCell, lengthCell, consensusCell, witnessesCell, syncedCell);
+      fragment.appendChild(row);
+    }
+    subjectsBody.replaceChildren(fragment);
     subjectsTable.hidden = false;
   }
 
   async function loadPeers(): Promise<void> {
     const res = await api("/admin/api/index/peers");
-    if (!res.ok) { peersList.innerHTML = `<li class="ix-error">No se pudieron cargar los pares (HTTP ${res.status}).</li>`; return; }
+    if (!res.ok) {
+      const errorItem = document.createElement("li");
+      errorItem.className = "ix-error";
+      errorItem.textContent = `No se pudieron cargar los pares (HTTP ${res.status}).`;
+      peersList.replaceChildren(errorItem);
+      return;
+    }
     const data = await res.json();
     const peers: PeerRow[] = data.peers ?? [];
-    if (peers.length === 0) { peersList.innerHTML = `<li class="ix-peer-meta">Sin pares configurados. Agregá el dominio de otro nodo Portaless que publique apw-index.json.</li>`; return; }
-    peersList.innerHTML = peers
-      .map(
-        (p) => `<li>
-          <code>${esc(p.peerDomain)}</code>
-          <span class="ix-badge ${p.lastStatus === "ok" ? "ix-badge-ok" : p.lastStatus === "never_synced" ? "" : "ix-badge-bad"}">${esc(p.lastStatus)}</span>
-          <span class="ix-peer-meta">${p.lastSubjectsCount} sujeto(s)${p.lastSyncAt ? ` · ${esc(p.lastSyncAt)}` : ""}</span>
-          <button type="button" data-remove="${esc(p.peerDomain)}">Quitar</button>
-        </li>`
-      )
-      .join("");
-    peersList.querySelectorAll<HTMLButtonElement>("button[data-remove]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const domain = btn.dataset.remove!;
+    if (peers.length === 0) {
+      const emptyItem = document.createElement("li");
+      emptyItem.className = "ix-peer-meta";
+      emptyItem.textContent = "Sin pares configurados. Agregá el dominio de otro nodo Portaless que publique apw-index.json.";
+      peersList.replaceChildren(emptyItem);
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const p of peers) {
+      const item = document.createElement("li");
+      const code = document.createElement("code");
+      code.textContent = p.peerDomain;
+      const badge = document.createElement("span");
+      badge.className = `ix-badge ${p.lastStatus === "ok" ? "ix-badge-ok" : p.lastStatus === "never_synced" ? "" : "ix-badge-bad"}`;
+      badge.textContent = p.lastStatus;
+      const meta = document.createElement("span");
+      meta.className = "ix-peer-meta";
+      meta.textContent = `${p.lastSubjectsCount} sujeto(s)${p.lastSyncAt ? ` · ${p.lastSyncAt}` : ""}`;
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.setAttribute("data-remove", p.peerDomain);
+      removeBtn.textContent = "Quitar";
+      removeBtn.addEventListener("click", async () => {
+        const domain = p.peerDomain;
         const res2 = await api("/admin/api/index/peers", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -185,7 +208,10 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
         if (!res2.ok) { peersResult.hidden = false; peersResult.classList.add("ix-error"); peersResult.textContent = `No se pudo quitar ${domain} (HTTP ${res2.status}).`; return; }
         await loadPeers();
       });
-    });
+      item.append(code, badge, meta, removeBtn);
+      fragment.appendChild(item);
+    }
+    peersList.replaceChildren(fragment);
   }
 
   (document.getElementById("ix-sync-form") as HTMLFormElement).addEventListener("submit", async (ev) => {

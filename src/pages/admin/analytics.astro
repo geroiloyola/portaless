@@ -155,7 +155,7 @@ const PROVIDER_HINTS: Record<string, string> = {
   }
 
   function fillForm(data) {
-    providerSelect.innerHTML = "";
+    providerSelect.replaceChildren();
     for (const name of data.available ?? PROVIDERS) {
       const opt = document.createElement("option");
       opt.value = name;

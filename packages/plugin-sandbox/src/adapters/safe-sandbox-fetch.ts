@@ -460,32 +460,36 @@ export async function safeSandboxFetch(
 
     const location = res.headers.get("location");
     if (REDIRECT_STATUSES.has(res.status) && location) {
-      if (hop >= maxRedirects) {
-        throw deny(
-          policy,
-          "redirect_limit_exceeded",
-          `network:fetch: mas de ${maxRedirects} redirecciones seguidas`
-        );
-      }
-      let nextUrl: URL;
+      let nextUrl: URL | null = null;
       try {
-        // Location relativo (/v2/data, //host/path) se resuelve contra la URL del salto.
-        nextUrl = new URL(location, currentUrl);
-      } catch {
-        throw deny(policy, "invalid_redirect_location", "network:fetch: Location de redireccion invalido");
+        if (hop >= maxRedirects) {
+          throw deny(
+            policy,
+            "redirect_limit_exceeded",
+            `network:fetch: mas de ${maxRedirects} redirecciones seguidas`
+          );
+        }
+        try {
+          // Location relativo (/v2/data, //host/path) se resuelve contra la URL del salto.
+          nextUrl = new URL(location, currentUrl);
+        } catch {
+          throw deny(policy, "invalid_redirect_location", "network:fetch: Location de redireccion invalido");
+        }
+        // Revalidacion completa del salto: https:, allowedHosts, IPs/hostnames bloqueados.
+        assertTargetAllowed(nextUrl.toString(), allowedHosts, policy);
+        const hostChanged = normalizeHost(nextUrl.host) !== normalizeHost(currentUrl.host);
+        if (res.status === 303 || hostChanged) {
+          if (res.status === 303) request = { ...request, method: "GET" };
+          request = { ...request, body: undefined, headers: stripSensitiveHeaders(request.headers) };
+        }
+      } finally {
+        // El socket de la respuesta 3xx nunca queda abierto: se drena tanto en
+        // el salto legitimo como en cada rama de rechazo provocable por un
+        // atacante (redirect_limit_exceeded, invalid_redirect_location,
+        // assertTargetAllowed). `res.body` puede ser null: no-op sin error.
+        try { await res.body?.cancel(); } catch { /* cuerpo nulo o ya cerrado */ }
       }
-      // Revalidacion completa del salto: https:, allowedHosts, IPs/hostnames bloqueados.
-      assertTargetAllowed(nextUrl.toString(), allowedHosts, policy);
-      const hostChanged = normalizeHost(nextUrl.host) !== normalizeHost(currentUrl.host);
-      if (res.status === 303 || hostChanged) {
-        if (res.status === 303) request = { ...request, method: "GET" };
-        request = { ...request, body: undefined, headers: stripSensitiveHeaders(request.headers) };
-      }
-      // No retener el socket de la respuesta intermedia: se cancela su
-      // cuerpo antes de seguir el salto (undici no reutiliza conexiones
-      // cuyo cuerpo quedo sin drenar).
-      try { await res.body?.cancel(); } catch { /* cuerpo nulo o ya cerrado */ }
-      currentUrl = nextUrl;
+      currentUrl = nextUrl!;
       continue;
     }
 
@@ -494,6 +498,9 @@ export async function safeSandboxFetch(
     if (contentLength !== null) {
       const n = Number(contentLength);
       if (Number.isFinite(n) && n > maxResponseBytes) {
+        // Alineado con el camino de streaming: aborta y drena antes de lanzar.
+        controller.abort();
+        try { await res.body?.cancel(); } catch { /* cuerpo nulo o ya cerrado */ }
         throw new SandboxFetchError(
           "response_too_large",
           `network:fetch: Content-Length (${n}) supera el tope de ${maxResponseBytes} bytes`

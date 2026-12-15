@@ -471,6 +471,72 @@ describe("SEC-01: safeSandboxFetch (puente network:fetch endurecido)", () => {
     expect(body).toBe("final");
     expect(cancelCalled).toBe(1);
   });
+
+  it("GLM: cancela el cuerpo de una 3xx rechazada (host_not_allowed y redirect_limit_exceeded)", async () => {
+    // Rechazo por allowlist: la respuesta 3xx recibida se drena igual.
+    let cancelHost = 0;
+    const { impl: implHost } = createMockFetch(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(new TextEncoder().encode("x"));
+            },
+            cancel() {
+              cancelHost++;
+            },
+          }),
+          { status: 302, headers: { location: "https://fuera.example.net/x" } }
+        )
+    );
+    await expect(
+      safeSandboxFetch("https://api.allowed.test/a", undefined, policy({ fetchImpl: implHost }))
+    ).rejects.toMatchObject({ reason: "host_not_allowed" });
+    expect(cancelHost).toBe(1);
+
+    // Rechazo por exceso de saltos: las 4 respuestas 3xx recibidas se drenan.
+    let cancelLimit = 0;
+    const { impl: implLimit } = createMockFetch((url) => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new TextEncoder().encode("x"));
+        },
+        cancel() {
+          cancelLimit++;
+        },
+      });
+      return new Response(stream, { status: 302, headers: { location: `${url}x` } });
+    });
+    await expect(
+      safeSandboxFetch("https://api.allowed.test/a", undefined, policy({ fetchImpl: implLimit }))
+    ).rejects.toMatchObject({ reason: "redirect_limit_exceeded" });
+    expect(cancelLimit).toBe(4);
+  });
+
+  it("GLM: aborta y cancela al rechazar por Content-Length excesivo", async () => {
+    let canceled = 0;
+    let seenSignal: AbortSignal | null = null;
+    const impl = (async (_url: unknown, init: { signal: AbortSignal }) => {
+      seenSignal = init.signal;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start() {
+            /* cuerpo que nunca termina: debe cancelarse por Content-Length */
+          },
+          cancel() {
+            canceled++;
+          },
+        }),
+        { status: 200, headers: { "content-length": String(DEFAULT_MAX_RESPONSE_BYTES + 1) } }
+      );
+    }) as unknown as typeof fetch;
+
+    await expect(
+      safeSandboxFetch("https://api.allowed.test/big", undefined, policy({ fetchImpl: impl }))
+    ).rejects.toMatchObject({ reason: "response_too_large" });
+    expect(canceled).toBe(1);
+    expect(seenSignal!.aborted).toBe(true);
+  });
 });
 
 // ---------------------------------------------------------------------------

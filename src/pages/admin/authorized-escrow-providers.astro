@@ -163,12 +163,6 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     return message;
   }
 
-  function escapeHtml(value: string): string {
-    const div = document.createElement("div");
-    div.textContent = value;
-    return div.innerHTML;
-  }
-
   /**
    * Valida la clave en el navegador para dar un error claro antes de enviarla.
    * El servidor vuelve a validar exactamente lo mismo.
@@ -264,11 +258,15 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   }
 
   function renderTable(providers: AuthorizedEscrowProvider[]): void {
-    tableBody.innerHTML = "";
+    tableBody.replaceChildren();
 
     if (providers.length === 0) {
       const row = document.createElement("tr");
-      row.innerHTML = `<td colspan="6" class="ep-empty-row">Sin proveedores autorizados todavia.</td>`;
+      const emptyCell = document.createElement("td");
+      emptyCell.colSpan = 6;
+      emptyCell.className = "ep-empty-row";
+      emptyCell.textContent = "Sin proveedores autorizados todavia.";
+      row.appendChild(emptyCell);
       tableBody.appendChild(row);
       return;
     }
@@ -279,17 +277,25 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       const statusClass = provider.active ? "ep-status-active" : "ep-status-revoked";
       const authorizedDate = new Date(provider.authorizedAt).toLocaleString();
 
-      row.innerHTML = `
-        <td>${escapeHtml(provider.providerId)}</td>
-        <td>${escapeHtml(provider.displayName)}</td>
-        <td><span class="${statusClass}">${statusLabel}</span></td>
-        <td class="ep-key-cell"></td>
-        <td>${escapeHtml(authorizedDate)}</td>
-        <td class="ep-actions-cell"></td>
-      `;
+      const idCell = document.createElement("td");
+      idCell.textContent = provider.providerId;
+      const nameCell = document.createElement("td");
+      nameCell.textContent = provider.displayName;
+      const statusCell = document.createElement("td");
+      const statusSpan = document.createElement("span");
+      statusSpan.className = statusClass;
+      statusSpan.textContent = statusLabel;
+      statusCell.appendChild(statusSpan);
+      const keyCell = document.createElement("td");
+      keyCell.className = "ep-key-cell";
+      const authorizedCell = document.createElement("td");
+      authorizedCell.textContent = authorizedDate;
+      const actionsCell = document.createElement("td");
+      actionsCell.className = "ep-actions-cell";
 
-      renderKeyCell(row.querySelector(".ep-key-cell") as HTMLElement, provider);
-      renderActionsCell(row.querySelector(".ep-actions-cell") as HTMLElement, provider);
+      renderKeyCell(keyCell, provider);
+      renderActionsCell(actionsCell, provider);
+      row.append(idCell, nameCell, statusCell, keyCell, authorizedCell, actionsCell);
       tableBody.appendChild(row);
     }
   }

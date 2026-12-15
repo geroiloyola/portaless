@@ -167,18 +167,40 @@ const PROVIDER_HINTS: Record<string, string> = {
   function templateRow(t = { id: "", subject: "", body: "" }) {
     const wrap = document.createElement("div");
     wrap.className = "em-template";
-    wrap.innerHTML = `
-      <div class="em-template-head">
-        <input type="text" class="em-t-id" placeholder="order_confirmation" maxlength="64" />
-        <button type="button" class="em-remove-btn">Quitar</button>
-      </div>
-      <input type="text" class="em-t-subject" placeholder="Asunto (puede usar {{orderId}})" maxlength="200" style="width:100%;max-width:100%;margin-bottom:8px;padding:8px 10px;border:1px solid var(--portaless-border);border-radius:8px;background:var(--portaless-bg);color:var(--portaless-fg);font-family:inherit;box-sizing:border-box;" />
-      <textarea class="em-t-body" placeholder="Cuerpo en texto ({{var}})"></textarea>
-    `;
-    wrap.querySelector(".em-t-id").value = t.id || "";
-    wrap.querySelector(".em-t-subject").value = t.subject || "";
-    wrap.querySelector(".em-t-body").value = t.body || "";
-    wrap.querySelector(".em-remove-btn").addEventListener("click", () => wrap.remove());
+
+    const head = document.createElement("div");
+    head.className = "em-template-head";
+    const idInput = document.createElement("input");
+    idInput.type = "text";
+    idInput.className = "em-t-id";
+    idInput.placeholder = "order_confirmation";
+    idInput.maxLength = 64;
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "em-remove-btn";
+    removeBtn.textContent = "Quitar";
+    head.append(idInput, removeBtn);
+
+    const subjectInput = document.createElement("input");
+    subjectInput.type = "text";
+    subjectInput.className = "em-t-subject";
+    subjectInput.placeholder = "Asunto (puede usar {{orderId}})";
+    subjectInput.maxLength = 200;
+    subjectInput.setAttribute(
+      "style",
+      "width:100%;max-width:100%;margin-bottom:8px;padding:8px 10px;border:1px solid var(--portaless-border);border-radius:8px;background:var(--portaless-bg);color:var(--portaless-fg);font-family:inherit;box-sizing:border-box;"
+    );
+
+    const bodyInput = document.createElement("textarea");
+    bodyInput.className = "em-t-body";
+    bodyInput.placeholder = "Cuerpo en texto ({{var}})";
+
+    wrap.append(head, subjectInput, bodyInput);
+
+    idInput.value = t.id || "";
+    subjectInput.value = t.subject || "";
+    bodyInput.value = t.body || "";
+    removeBtn.addEventListener("click", () => wrap.remove());
     templatesEl.appendChild(wrap);
   }
 
@@ -208,7 +230,7 @@ const PROVIDER_HINTS: Record<string, string> = {
     $("em-token").placeholder = settings.hasCredential ? "Sin cambios (hay una guardada)" : "Sin credencial";
     $("em-clear-token").checked = false;
     $("em-from").value = settings.from || "";
-    templatesEl.innerHTML = "";
+    templatesEl.replaceChildren();
     (settings.templates || []).forEach(templateRow);
     syncProviderFields();
   }

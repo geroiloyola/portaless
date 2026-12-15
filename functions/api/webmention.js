@@ -7,6 +7,7 @@ import { isPublicationLive } from "../../src/lib/publications.ts";
 import { normalizeTargetKey, verifyIncomingWebmention } from "../../src/lib/webmentions.ts";
 import { createPublicationsStore } from "../_shared/publications-store.js";
 import { publicOriginFromEnv } from "../_shared/public-origin.js";
+import { getClientIp } from "../_shared/client-ip.js";
 import { checkPublicRateLimit } from "../_shared/public-rate-limit-store.js";
 import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { withSecurityHeaders } from "../_shared/security-headers.js";
@@ -55,10 +56,9 @@ export async function isTargetPublicLive(targetKey, env) {
 export async function onRequestPost(context) {
   const { request, env = {} } = context;
 
-  const clientIp =
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "local";
+  // SEC-10b: un solo helper de IP (x-portaless-client-ip > cf-connecting-ip >
+  // x-forwarded-for > "unknown"), en vez de leer los headers a mano.
+  const clientIp = getClientIp(request);
   const maxReqs = Math.max(1, Number(env.WEBMENTION_RATE_LIMIT_MAX || 20));
   const rl = await checkPublicRateLimit({
     env,
