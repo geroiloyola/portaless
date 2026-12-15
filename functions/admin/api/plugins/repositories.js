@@ -127,7 +127,11 @@ export async function onRequestPost(context) {
   let fetchedIndex;
   try {
     safeUrl = validateApplinsRepoUrl(payload.url);
-    const fetched = await fetchSafeApplinsJson(safeUrl);
+    // SEC-06 (v1.3.2): en self-host se inyecta env.__PORTALESS_DIRECTORY_FETCHER
+    // (DNS pinning del runtime Node); en workerd cae al fetch global.
+    const fetched = await fetchSafeApplinsJson(safeUrl, {
+      fetchImpl: context.env?.__PORTALESS_DIRECTORY_FETCHER,
+    });
     safeUrl = fetched.url;
     fetchedIndex = fetched.data;
   } catch (err) {

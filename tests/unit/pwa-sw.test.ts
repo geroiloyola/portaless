@@ -209,6 +209,40 @@ describe("PWA manifest & lightweight offline Service Worker", () => {
     }
   });
 
+  it("las exclusiones de /admin/ y /api/ son case-insensitive (/ADMIN/, /Portaless/Admin/editor, /PORTALESS/API/votes)", () => {
+    const { listeners, sandbox } = loadServiceWorkerHarness();
+    const fetchHandler = listeners.get("fetch");
+    expect(fetchHandler).toBeTypeOf("function");
+
+    const bypassRequests = [
+      new sandbox.Request("https://example.portaless.org/ADMIN/", { mode: "navigate" }),
+      new sandbox.Request("https://example.portaless.org/Portaless/Admin/editor", { mode: "navigate" }),
+      new sandbox.Request("https://example.portaless.org/PORTALESS/API/votes"),
+      new sandbox.Request("https://example.portaless.org/admin/API/me"),
+    ];
+
+    for (const request of bypassRequests) {
+      let respondWithCalled = false;
+      fetchHandler!({
+        request,
+        respondWith() {
+          respondWithCalled = true;
+        },
+      });
+      expect(respondWithCalled, `Expected network-only bypass for ${request.url}`).toBe(false);
+    }
+
+    // Un slug publico en minusculas con "administracion" en medio sigue cacheable.
+    let cacheableCalled = false;
+    fetchHandler!({
+      request: new sandbox.Request("https://example.portaless.org/blog/guia-administracion/", { mode: "navigate" }),
+      respondWith() {
+        cacheableCalled = true;
+      },
+    });
+    expect(cacheableCalled).toBe(true);
+  });
+
   it("purges old cache versions on activate and keeps portaless-v1.2.0", async () => {
     const { listeners, cacheStore, getClaim } = loadServiceWorkerHarness();
     cacheStore.set("portaless-v1.1.0", new Map());

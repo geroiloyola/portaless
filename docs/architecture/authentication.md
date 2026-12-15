@@ -39,7 +39,9 @@ operador todavía requiere verificación en la instalación concreta.
    una contraseña correcta deriva al challenge MFA, y una respuesta correcta
    limpia esos buckets de fallos.
 - `functions/admin/login-mfa.js` (v0.0.9.4, nuevo) — segundo paso de
-  login: `POST /admin/login/mfa` con `{ challengeToken, code }`.
+  login: `POST /admin/login-mfa` con `{ code }`; el challenge llega en la
+  cookie `HttpOnly` `portaless_mfa_challenge` (SEC-10a, v1.3.2), nunca en
+  la query string, y se limpia al completar o al quedar inválido/expirado.
 - `functions/admin/password-reset/request.js` y `confirm.js` — flujo de
   recuperación persistente y rate-limited. En producción, con email del usuario,
   `PORTALESS_PUBLIC_URL` y un proveedor configurado, envía un enlace de un solo

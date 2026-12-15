@@ -1,12 +1,12 @@
 ---
 // Segundo paso del login cuando el usuario tiene 2FA activo. Llega aqui
-// via query param ?challenge=... que /admin/login.js (existente) deberia
-// pasar en el redirect cuando AuthService.login() responde
-// mfaRequired:true -- ver nota de integracion en
-// docs/architecture/authentication.md, seccion 2FA.
+// via redirect de /admin/login.js (o del callback OAuth) cuando
+// AuthService.login() responde mfaRequired:true. SEC-10a (v1.3.2): el
+// challenge ya NO viene en la query string -- viaja en la cookie HttpOnly
+// portaless_mfa_challenge, asi que el formulario solo envia { code }.
+// Ver docs/architecture/authentication.md, seccion 2FA.
 import BaseLayout from "../../layouts/BaseLayout.astro";
 
-const challengeToken = Astro.url.searchParams.get("challenge") ?? "";
 const error = Astro.url.searchParams.get("error");
 ---
 <BaseLayout title="Verificación en 2 pasos — Portaless Admin">
@@ -23,7 +23,6 @@ const error = Astro.url.searchParams.get("error");
     )}
 
     <form id="mfa-form">
-      <input type="hidden" name="challengeToken" value={challengeToken} />
       <label style="display:block;margin-bottom:18px;">
         <span style="display:block;font-size:12px;color:var(--portaless-muted);margin-bottom:4px;">Código</span>
         <input name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required
@@ -41,19 +40,20 @@ const error = Astro.url.searchParams.get("error");
     form?.addEventListener("submit", async (evt) => {
       evt.preventDefault();
       const target = evt.currentTarget as HTMLFormElement;
-      const hidden = target.elements.namedItem("challengeToken") as HTMLInputElement | null;
       const codeInput = target.elements.namedItem("code") as HTMLInputElement | null;
-      const challengeToken = new URLSearchParams(window.location.search).get("challenge") || hidden?.value || "";
       const code = codeInput?.value || "";
+      // SEC-10a: el challenge viaja en la cookie HttpOnly
+      // portaless_mfa_challenge (la pagina no puede ni debe leerla); el
+      // body solo lleva el codigo tecleado.
       const res = await fetch("/admin/login-mfa", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ challengeToken, code }),
+        body: JSON.stringify({ code }),
       });
       if (res.ok) {
         window.location.href = "/admin";
       } else {
-        window.location.href = "/admin/login-mfa?challenge=" + encodeURIComponent(challengeToken) + "&error=1";
+        window.location.href = "/admin/login-mfa?error=1";
       }
     });
   </script>

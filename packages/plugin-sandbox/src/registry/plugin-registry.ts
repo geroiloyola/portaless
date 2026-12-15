@@ -24,6 +24,13 @@ export interface PluginRegistryEntry {
   author: string;
   /** Version activa instalada en PluginArtifactStore, si proviene del instalador HTTP. */
   version?: string;
+  /**
+   * SEC-05 (v1.3.2): hash SHA-256 (hex, minúsculas) esperado del código del
+   * plugin. El instalador HTTP lo registra con el artefacto; el fallback a
+   * disco (functions/admin/api/plugins/run.js) lo exige fail-closed antes de
+   * entregar el código al sandbox.
+   */
+  codeHash?: string;
   sourceType: PluginSourceType;
   requestedCapabilities: CapabilityRequest[];
   registeredAt: string;

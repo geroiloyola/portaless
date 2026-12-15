@@ -36,6 +36,12 @@ describe("SEC-10b: getClientIp prioriza el header interno del nodo", () => {
     expect(getClientIp(request)).toBe("198.51.100.7");
   });
 
+  it("x-forwarded-for con entradas vacías y espacios devuelve la primera entrada no vacía", () => {
+    expect(getClientIp(makeRequest({ "x-forwarded-for": " , 203.0.113.9 " }))).toBe("203.0.113.9");
+    expect(getClientIp(makeRequest({ "x-forwarded-for": " , , 198.51.100.7, 10.0.0.1" }))).toBe("198.51.100.7");
+    expect(getClientIp(makeRequest({ "x-forwarded-for": "  ,  " }))).toBe("unknown");
+  });
+
   it("sin ninguna IP devuelve 'unknown' (bucket unico) y tolera valores vacios", () => {
     expect(getClientIp(makeRequest({}))).toBe("unknown");
     expect(

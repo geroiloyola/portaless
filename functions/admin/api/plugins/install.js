@@ -209,6 +209,9 @@ export async function onRequestPost(context) {
     displayName: manifest.name,
     author: identity.did,
     version: manifest.version,
+    // SEC-05: el hash del artefacto queda registrado para que el fallback a
+    // disco de plugins/run.js pueda verificarlo fail-closed.
+    codeHash,
     sourceType: body?.sourceType === "open" ? "open" : "closed",
     requestedCapabilities: manifest.requestedCapabilities,
     registeredAt: previous?.registeredAt ?? nowIso,

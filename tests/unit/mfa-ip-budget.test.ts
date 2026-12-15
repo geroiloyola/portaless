@@ -87,6 +87,14 @@ function loginCtx(ip: string, envExtra: Record<string, unknown> = {}) {
   } as any;
 }
 
+// SEC-10a: el challenge MFA viaja en la cookie HttpOnly
+// portaless_mfa_challenge (set-cookie del redirect de login), no en la URL.
+function mfaChallengeFromResponse(res: Response): string {
+  const cookie = res.headers.getSetCookie().find((c) => c.startsWith("portaless_mfa_challenge="));
+  expect(cookie).toBeTruthy();
+  return cookie!.slice("portaless_mfa_challenge=".length).split(";")[0];
+}
+
 function mfaVerifyCtx(ip: string, challengeToken: string, code: string) {
   const request = new Request("https://site.example/admin/login-mfa", {
     method: "POST",
@@ -94,8 +102,9 @@ function mfaVerifyCtx(ip: string, challengeToken: string, code: string) {
       "content-type": "application/json",
       origin: "https://site.example",
       "cf-connecting-ip": ip,
+      cookie: `portaless_mfa_challenge=${challengeToken}`,
     },
-    body: JSON.stringify({ challengeToken, code }),
+    body: JSON.stringify({ code }),
   });
   return {
     request,
@@ -125,12 +134,15 @@ describe("N-03: dedicated per-IP MFA challenge issuance & verification budget", 
   it("allows MFA challenge issuance within limit, returns 429 + Retry-After when exceeded, and isolates IPs", async () => {
     const r1 = await login.onRequestPost(loginCtx("198.51.100.10"));
     expect(r1.status).toBe(302);
-    expect(r1.headers.get("location")).toContain("/admin/login-mfa?challenge=");
+    // SEC-10a: Location limpio, sin ?challenge=; el token va en la cookie.
+    expect(r1.headers.get("location")).toBe("https://site.example/admin/login-mfa");
+    expect(mfaChallengeFromResponse(r1)).toBeTruthy();
     expect(r1.headers.get("cache-control")).toBe("no-store");
 
     const r2 = await login.onRequestPost(loginCtx("198.51.100.10"));
     expect(r2.status).toBe(302);
-    expect(r2.headers.get("location")).toContain("/admin/login-mfa?challenge=");
+    expect(r2.headers.get("location")).toBe("https://site.example/admin/login-mfa");
+    expect(mfaChallengeFromResponse(r2)).toBeTruthy();
 
     // 3rd issuance from the same IP exceeds PORTALESS_MFA_ISSUANCE_PER_IP=2
     const r3 = await login.onRequestPost(loginCtx("198.51.100.10"));
@@ -142,12 +154,13 @@ describe("N-03: dedicated per-IP MFA challenge issuance & verification budget", 
     // A different IP is unaffected
     const rOtherIp = await login.onRequestPost(loginCtx("198.51.100.99"));
     expect(rOtherIp.status).toBe(302);
-    expect(rOtherIp.headers.get("location")).toContain("/admin/login-mfa?challenge=");
+    expect(rOtherIp.headers.get("location")).toBe("https://site.example/admin/login-mfa");
+    expect(mfaChallengeFromResponse(rOtherIp)).toBeTruthy();
   });
 
   it("enforces per-IP MFA verification budget on POST /admin/login-mfa and isolates IPs", async () => {
     const issued = await login.onRequestPost(loginCtx("203.0.113.1"));
-    const challengeToken = new URL(issued.headers.get("location")!).searchParams.get("challenge")!;
+    const challengeToken = mfaChallengeFromResponse(issued);
 
     const a1 = await loginMfa.onRequestPost(mfaVerifyCtx("203.0.113.1", challengeToken, "000000"));
     expect(a1.status).toBe(401);

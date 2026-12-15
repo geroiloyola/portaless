@@ -1,8 +1,9 @@
 // Cloudflare Pages Function -- segundo paso de login cuando el usuario
-// tiene 2FA activo. POST /admin/login-mfa recibe { challengeToken, code }
-// (challengeToken viene del mfaChallengeToken devuelto por /admin/login
-// cuando AuthService.login() responde mfaRequired:true; login.js redirige a
-// /admin/login-mfa?challenge=<token>).
+// tiene 2FA activo. POST /admin/login-mfa recibe { code } y lee el challenge
+// de la cookie HttpOnly portaless_mfa_challenge (SEC-10a, v1.3.2): antes
+// llegaba como query param ?challenge=<token> en el redirect de /admin/login
+// y como campo challengeToken del body, exponiendo el token en URLs, logs e
+// historial del navegador.
 //
 // Solo exporta POST: GET /admin/login-mfa cae a la pagina estatica
 // (src/pages/admin/login-mfa.astro), igual en Cloudflare Pages y en el runtime Node.
@@ -12,7 +13,9 @@
 //
 // El challenge se lee de createMfaChallengeStore(env), el mismo store donde
 // login.js lo guardo. Los fallos se cuentan ahi (maximo MFA_MAX_ATTEMPTS),
-// asi que repartir intentos entre isolates no saltea el limite.
+// asi que repartir intentos entre isolates no saltea el limite. La cookie
+// se limpia al completar la verificacion y cuando el challenge ya no existe
+// en el store (invalido, expirado o consumido).
 
 import { AuthService } from "@portaless/auth/service";
 import {
@@ -34,7 +37,12 @@ import {
   RequestBodyTooLargeError,
 } from "../_shared/read-body-limited.js";
 import { isTrustedRequestOrigin } from "../_shared/request-origin.js";
-import { sessionCookie } from "../_shared/request-security.js";
+import {
+  sessionCookie,
+  getCookie,
+  clearMfaChallengeCookie,
+  MFA_CHALLENGE_COOKIE_NAME,
+} from "../_shared/request-security.js";
 import { createBackupCodeVerifier } from "../_shared/totp-backup-codes.js";
 
 function json(body, status, extraHeaders = {}) {
@@ -71,9 +79,11 @@ export async function onRequestPost(context) {
     return json({ success: false, error: "Cuerpo de la solicitud inválido." }, 400);
   }
 
-  const { challengeToken, code } = body || {};
+  // SEC-10a: el challenge llega en la cookie HttpOnly, no en el body ni en la URL.
+  const challengeToken = getCookie(request, MFA_CHALLENGE_COOKIE_NAME);
+  const { code } = body || {};
   if (typeof challengeToken !== "string" || !challengeToken || typeof code !== "string" || !code) {
-    return json({ success: false, error: "Faltan challengeToken o code." }, 400);
+    return json({ success: false, error: "Faltan challenge o code." }, 400);
   }
 
   // N-03: presupuesto dedicado por IP para verificacion de codigos MFA.
@@ -102,7 +112,11 @@ export async function onRequestPost(context) {
   });
 
   if (!result.success || !result.session) {
-    return json({ success: false, error: result.error }, 401);
+    // Si el challenge ya no existe en el store (invalido, expirado o ya
+    // consumido), la cookie no tiene sentido: se limpia de inmediato.
+    const stillValid = await mfaChallengeStore.get(challengeToken, Date.now());
+    const extra = stillValid ? {} : { "Set-Cookie": clearMfaChallengeCookie(request, env) };
+    return json({ success: false, error: result.error }, 401, extra);
   }
 
   const headers = new Headers({
@@ -110,6 +124,8 @@ export async function onRequestPost(context) {
     "Cache-Control": "no-store",
   });
   headers.append("Set-Cookie", sessionCookie(result.session.token, request, env));
+  // SEC-10a: la verificacion completa consume el challenge -> se limpia la cookie.
+  headers.append("Set-Cookie", clearMfaChallengeCookie(request, env));
 
   return new Response(JSON.stringify({ success: true }), { status: 200, headers });
 }

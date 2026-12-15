@@ -26,6 +26,16 @@ const activeLabel = activeNav ? activeNav.label : title;
 const initialNav = active === "editor" ? "rail" : "expanded";
 ---
 <BaseLayout title={title} description={description} chrome="admin">
+  <!-- SEC-02 (v1.3.2): CSP estricto también en despliegues estáticos sin
+       headers HTTP (GitHub Pages $0), donde protege el Fine-Grained PAT de
+       sessionStorage. script-src 'self' sin https: (ningún script de terceros
+       en el panel); connect-src abre solo api.github.com (Modo GitHub Direct).
+       frame-ancestors se omite a propósito: los navegadores la ignoran en <meta>. -->
+  <meta
+    slot="head"
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' https:; connect-src 'self' https://api.github.com; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.openstreetmap.org; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
+  />
   <div
     data-admin-shell
     data-shell-state="locked"

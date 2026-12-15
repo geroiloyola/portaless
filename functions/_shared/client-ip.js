@@ -31,8 +31,11 @@ export function getClientIp(request) {
 
   const forwardedFor = headers.get("x-forwarded-for");
   if (typeof forwardedFor === "string") {
-    const first = forwardedFor.split(",")[0]?.trim();
-    if (first) return first;
+    // Primera entrada no vacía tras limpiar espacios: " , 203.0.113.9 " -> "203.0.113.9"
+    for (const part of forwardedFor.split(",")) {
+      const candidate = part.trim();
+      if (candidate) return candidate;
+    }
   }
 
   return "unknown";
