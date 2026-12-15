@@ -21,6 +21,9 @@
 //     uno nuevo dentro del tope. Un waiter que expiro justo antes de un
 //     release() ya no esta en la cola (o queda marcado done) y se salta
 //     sin fugar cupo.
+//   - Doble release() del mismo isolate es no-op idempotente: el pool
+//     lleva un Set de isolates en checkout y solo libera lo que entrego,
+//     asi que dos acquire() nunca reciben la misma instancia.
 
 export const DEFAULT_ACQUIRE_TIMEOUT_MS = 5000;
 
@@ -53,6 +56,8 @@ export class BoundedIsolatePool<T> {
   private idle: T[] = [];
   private liveCount = 0;
   private waiters: Waiter<T>[] = [];
+  /** Isolates actualmente entregados (en uso). Doble release() es no-op. */
+  private checkedOut = new Set<T>();
 
   private readonly maxIsolates: number;
   private readonly maxQueueSize: number;
@@ -77,13 +82,18 @@ export class BoundedIsolatePool<T> {
     if (!this.hasActiveWaiters()) {
       while (this.idle.length > 0) {
         const candidate = this.idle.pop()!;
-        if (!this.options.isDisposed(candidate)) return candidate;
+        if (!this.options.isDisposed(candidate)) {
+          this.checkedOut.add(candidate);
+          return candidate;
+        }
         this.liveCount = Math.max(0, this.liveCount - 1);
       }
       if (this.liveCount < this.maxIsolates) {
         this.liveCount++;
         try {
-          return this.options.createIsolate();
+          const created = this.options.createIsolate();
+          this.checkedOut.add(created);
+          return created;
         } catch (err) {
           this.liveCount = Math.max(0, this.liveCount - 1);
           this.pump();
@@ -113,6 +123,11 @@ export class BoundedIsolatePool<T> {
   }
 
   release(value: T): void {
+    // Doble release del mismo isolate: no-op idempotente. Sin esta guarda,
+    // un segundo release lo duplicaria en idle y dos acquire() recibirian
+    // la misma instancia (dos ejecuciones concurrentes sobre un isolate).
+    // Solo se libera lo que el pool entrego.
+    if (!this.checkedOut.delete(value)) return;
     if (this.options.isDisposed(value)) {
       // Isolate roto/destruido: libera su cupo y despierta al siguiente waiter.
       this.liveCount = Math.max(0, this.liveCount - 1);
@@ -122,19 +137,11 @@ export class BoundedIsolatePool<T> {
     // Handover directo al primer waiter activo (salta los que ya expiraron).
     const waiter = this.waiters.find((w) => !w.done);
     if (waiter) {
+      // deliver() re-marca checkedOut: la pertenencia se transfiere al waiter.
       this.deliver(waiter, value);
       return;
     }
     this.idle.push(value);
-  }
-
-  /**
-   * Descarta un isolate danado fuera de release(): decrementa liveCount de
-   * forma idempotente (nunca bajo 0) y despierta al siguiente waiter.
-   */
-  discard(): void {
-    this.liveCount = Math.max(0, this.liveCount - 1);
-    this.pump();
   }
 
   disposeAll(): void {
@@ -146,6 +153,8 @@ export class BoundedIsolatePool<T> {
       }
     }
     this.liveCount = 0;
+    // Los releases de ejecuciones en vuelo quedan como no-op: el pool murio.
+    this.checkedOut.clear();
     const waiters = this.waiters.splice(0);
     for (const w of waiters) {
       clearTimeout(w.timer);
@@ -163,6 +172,8 @@ export class BoundedIsolatePool<T> {
     if (idx >= 0) this.waiters.splice(idx, 1);
     clearTimeout(waiter.timer);
     waiter.done = true;
+    // La pertenencia pasa al waiter: su release() posterior debe funcionar.
+    this.checkedOut.add(value);
     waiter.resolve(value);
   }
 

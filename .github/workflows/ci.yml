@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
 
+# SEC-08a: minimo privilegio explicito. Ningun job escribe PRs, checks ni
+# releases; solo lee el repositorio.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest

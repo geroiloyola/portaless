@@ -14,6 +14,7 @@ import {
   verifyApplinsIndex,
   verifyPluginSignature,
 } from "../../src/lib/plugin-trust";
+import { onRequestPost as verifyEndpointPost } from "../../functions/admin/api/plugins/verify.js";
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -288,5 +289,90 @@ describe("portaless-plugin-signature/v2 & portaless-applins-index/v1", () => {
     const nonHybridRes = await verifyApplinsIndex(nonHybrid, { verifyMlDsa65 });
     expect(nonHybridRes.ok).toBe(false);
     expect(nonHybridRes.reason).toBe("index_requires_hybrid_pqc");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// SEC-07a (v1.3.1): el requisito PQC no es negociable por el cliente.
+// POST /admin/api/plugins/verify fuerza requirePqc: true para sobres v2 y
+// rechaza índices Applins degradados aunque el body mande { requirePqc: false }.
+// ---------------------------------------------------------------------------
+
+async function signV2Ed25519OnlyEnvelope(
+  pub: Awaited<ReturnType<typeof generateHybridPublisher>>
+) {
+  const unsigned: Record<string, unknown> = {
+    schema: PLUGIN_SIGNATURE_V2_SCHEMA,
+    alg: "ed25519",
+    kid: `${pub.publisherDid}#ed-1`,
+    publisherDid: pub.publisherDid,
+    ed25519PublicKey: pub.ed25519PublicKey,
+    plugin: {
+      id: "downgraded-plugin",
+      version: "1.0.0",
+      coreMinVersion: "1.3.0",
+      capabilities: ["content:read"],
+    },
+    files: [{ path: "dist/plugin-entry.js", sha256: "b".repeat(64) }],
+    signedAt: "2026-12-07T00:00:00Z",
+  };
+  const canonical = buildPluginSignatureV2Canonical(unsigned);
+  const payloadBytes = new TextEncoder().encode(canonical);
+  const edSig = new Uint8Array(
+    await webcrypto.subtle.sign({ name: "Ed25519" }, pub.edPair.privateKey, payloadBytes)
+  );
+  return { ...unsigned, signatures: { ed25519: bytesToBase64Url(edSig) } };
+}
+
+function verifyEndpointRequest(body: unknown) {
+  return verifyEndpointPost({
+    request: new Request("https://node.example/admin/api/plugins/verify", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+    data: { user: { username: "admin", role: "admin" } },
+  } as never);
+}
+
+describe("SEC-07a: requirePqc no negociable en POST /admin/api/plugins/verify", () => {
+  it("rechaza un sobre v2 ed25519-only válidamente firmado aunque el body mande requirePqc:false", async () => {
+    const pub = await generateHybridPublisher();
+    const env = await signV2Ed25519OnlyEnvelope(pub);
+
+    // Vector que SEC-07a cierra: a nivel de librería el downgrade explícito
+    // (requirePqc:false) aceptaría el sobre degradado como legacy_v1...
+    const libDowngrade = await verifyPluginSignature(env, { requirePqc: false });
+    expect(libDowngrade.ok).toBe(true);
+    expect(libDowngrade.trustTier).toBe("legacy_v1");
+
+    // ...pero el endpoint lo fuerza a true y lo rechaza fail-closed.
+    const res = await verifyEndpointRequest({ signatureEnvelope: env, requirePqc: false });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(false);
+    expect(body.result.valid).toBe(false);
+    expect(body.result.reasons).toContain("pqc_downgrade_rejected");
+  });
+
+  it("rechaza un índice Applins ed25519-only aunque el body mande requirePqc:false", async () => {
+    const pub = await generateHybridPublisher();
+    const indexDoc = {
+      schema: APPLINS_INDEX_SCHEMA,
+      alg: "ed25519",
+      kid: pub.kid,
+      repoId: "downgraded-repo",
+      name: "Downgraded Repo",
+      publisherDid: pub.publisherDid,
+      ed25519PublicKey: pub.ed25519PublicKey,
+      updatedAt: "2026-12-07T00:00:00Z",
+      applins: [],
+      signatures: { ed25519: "a".repeat(64) },
+    };
+    const res = await verifyEndpointRequest({ index: indexDoc, requirePqc: false });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(false);
+    expect(body.index.reason).toBe("index_requires_hybrid_pqc");
   });
 });

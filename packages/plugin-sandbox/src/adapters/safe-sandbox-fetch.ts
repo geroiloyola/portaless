@@ -18,14 +18,17 @@
 //     El chequeo de IP bloqueada aplica aunque el host estuviera en la
 //     allowlist del manifiesto.
 //   - Las opciones del plugin se sanitizan con lista blanca: method,
-//     headers (objeto plano string->string, sin cabeceras peligrosas) y
-//     body (solo string, solo con metodos con cuerpo, <= 256 KiB).
-//     Cualquier otro campo (redirect, signal, credentials, dispatcher...)
-//     se ignora: el fetch real siempre usa redirect: "manual".
+//     headers (objeto plano string->string, sin cabeceras peligrosas y
+//     rechazando claves/valores con CR/LF) y body (solo string, solo con
+//     metodos con cuerpo, <= 256 KiB). Cualquier otro campo (redirect,
+//     signal, credentials, dispatcher...) se ignora: el fetch real
+//     siempre usa redirect: "manual".
 //   - Las redirecciones 3xx se siguen manualmente (max 3 saltos). Cada
 //     salto resuelve Location respecto a la URL actual y revalida https:,
-//     allowedHosts y rangos bloqueados. En 303 o cambio de host se
-//     limpia el body y las cabeceras sensibles (authorization, cookie).
+//     allowedHosts y rangos bloqueados; el cuerpo de la respuesta 3xx
+//     intermedia se cancela para no retener el socket. En 303 o cambio de
+//     host se limpia el body y las cabeceras sensibles (authorization,
+//     cookie).
 //   - Timeout global con AbortSignal.timeout (default 8000 ms) que cubre
 //     todo el ciclo de redirecciones y lectura, y tope duro de bytes de
 //     respuesta (default 1 MiB) leido en streaming con getReader():
@@ -316,6 +319,10 @@ function sanitizeOptions(rawOpts: unknown, maxBodyBytes: number, policy: Sandbox
       if (typeof rawValue !== "string") {
         throw deny(policy, "invalid_header", `network:fetch: cabecera '${key}' debe ser string`);
       }
+      // Inyeccion de cabeceras: nunca delegar el rechazo de CR/LF al runtime.
+      if (/[\r\n]/.test(key) || /[\r\n]/.test(rawValue)) {
+        throw deny(policy, "invalid_header", `network:fetch: cabecera '${key}' contiene CR/LF`);
+      }
       headers[key] = rawValue;
     }
   }
@@ -474,6 +481,10 @@ export async function safeSandboxFetch(
         if (res.status === 303) request = { ...request, method: "GET" };
         request = { ...request, body: undefined, headers: stripSensitiveHeaders(request.headers) };
       }
+      // No retener el socket de la respuesta intermedia: se cancela su
+      // cuerpo antes de seguir el salto (undici no reutiliza conexiones
+      // cuyo cuerpo quedo sin drenar).
+      try { await res.body?.cancel(); } catch { /* cuerpo nulo o ya cerrado */ }
       currentUrl = nextUrl;
       continue;
     }

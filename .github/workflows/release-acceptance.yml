@@ -6,6 +6,11 @@ on:
     tags:
       - "v*"
 
+# SEC-08a: minimo privilegio explicito. La aceptacion de release solo lee el
+# repositorio (build + Playwright); no publica ni comenta.
+permissions:
+  contents: read
+
 jobs:
   release:
     runs-on: ubuntu-latest

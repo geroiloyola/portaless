@@ -20,6 +20,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# SEC-08a: minimo privilegio explicito. El job solo hace checkout de tags y
+# corre migraciones contra bases temporales; no escribe PRs ni releases.
+permissions:
+  contents: read
+
 jobs:
   upgrade:
     runs-on: ubuntu-latest
