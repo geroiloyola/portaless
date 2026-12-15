@@ -83,13 +83,9 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   const hint = document.getElementById("rc-hint")!;
   const table = document.getElementById("rc-table") as HTMLTableElement;
 
-  function esc(s: string): string {
-    return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-  }
-
   function fmtDate(iso: string): string {
     const d = new Date(iso);
-    return Number.isNaN(d.valueOf()) ? esc(iso) : d.toLocaleString("es-CL");
+    return Number.isNaN(d.valueOf()) ? iso : d.toLocaleString("es-CL");
   }
 
   async function load(): Promise<void> {
@@ -104,15 +100,40 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     }
     hint.textContent = `${events.length} evento(s), más reciente primero.`;
     const body = table.querySelector("tbody")!;
-    body.innerHTML = events
-      .map((e) => `<tr>
-        <td>${fmtDate(e.occurredAt)}</td>
-        <td><span class="rc-badge">${esc(KIND_LABELS[e.kind] ?? e.kind)}</span></td>
-        <td>${e.actor ? `<code>${esc(e.actor)}</code>` : "—"}</td>
-        <td><code>${esc(e.subject)}</code></td>
-        <td>${e.detail ? esc(e.detail) : "—"}</td>
-      </tr>`)
-      .join("");
+    const fragment = document.createDocumentFragment();
+    for (const e of events) {
+      const row = document.createElement("tr");
+
+      const whenCell = document.createElement("td");
+      whenCell.textContent = fmtDate(e.occurredAt);
+
+      const kindCell = document.createElement("td");
+      const kindBadge = document.createElement("span");
+      kindBadge.className = "rc-badge";
+      kindBadge.textContent = KIND_LABELS[e.kind] ?? e.kind;
+      kindCell.appendChild(kindBadge);
+
+      const actorCell = document.createElement("td");
+      if (e.actor) {
+        const actorCode = document.createElement("code");
+        actorCode.textContent = e.actor;
+        actorCell.appendChild(actorCode);
+      } else {
+        actorCell.textContent = "—";
+      }
+
+      const subjectCell = document.createElement("td");
+      const subjectCode = document.createElement("code");
+      subjectCode.textContent = e.subject;
+      subjectCell.appendChild(subjectCode);
+
+      const detailCell = document.createElement("td");
+      detailCell.textContent = e.detail ? e.detail : "—";
+
+      row.append(whenCell, kindCell, actorCell, subjectCell, detailCell);
+      fragment.appendChild(row);
+    }
+    body.replaceChildren(fragment);
     table.hidden = false;
   }
 

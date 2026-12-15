@@ -2,14 +2,26 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY,
+  GITHUB_VERIFIED_STORAGE_KEY,
+  PAT_IDLE_TTL_MS,
   connectVerifiedGitHubSession,
   detectRecommendedAccessMode,
+  disconnectGitHubAdminSession,
   inferGitHubPagesRepo,
+  isPatIdleExpired,
+  markGitHubSessionVerified,
+  markPatActivity,
   probeBackendSession,
+  readVerifiedGitHubSession,
   resolveVerifiedAdminSession,
   verifyGitHubBranchExists,
   verifyGitHubRepoWriteAccess,
 } from "../../src/lib/admin-auth-gate";
+import {
+  GITHUB_SESSION_STORAGE_KEY,
+  saveGitHubSession,
+} from "../../src/lib/github-direct-commit";
 
 const root = join(__dirname, "../..");
 
@@ -265,3 +277,116 @@ describe("admin-auth-gate pure logic (v0.5.1)", () => {
   });
 });
 
+
+// ---------------------------------------------------------------------------
+// SEC-09 (v1.3.2): TTL por inactividad del Fine-Grained PAT (2 h).
+// ---------------------------------------------------------------------------
+
+function installFakeSessionStorage() {
+  const map = new Map<string, string>();
+  const storage = {
+    getItem(key: string) {
+      return map.has(key) ? map.get(key)! : null;
+    },
+    setItem(key: string, value: string) {
+      map.set(key, String(value));
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    clear() {
+      map.clear();
+    },
+    key(index: number) {
+      return [...map.keys()][index] ?? null;
+    },
+    get length() {
+      return map.size;
+    },
+  };
+  (globalThis as Record<string, unknown>).sessionStorage = storage;
+  return storage;
+}
+
+describe("SEC-09: PAT idle TTL (2 h)", () => {
+  const repo = "geroiloyola/geroiloyola.github.io";
+
+  function seedSession() {
+    return saveGitHubSession({ repo, branch: "main", profile: "starter", token: "ghp_test_token" });
+  }
+
+  it("un PAT con actividad reciente (< 2 h) sigue vigente", () => {
+    installFakeSessionStorage();
+    seedSession();
+    const now = 1_760_000_000_000;
+    markPatActivity(now - 60 * 60 * 1000); // hace 1 h
+
+    expect(isPatIdleExpired(now)).toBe(false);
+    const session = readVerifiedGitHubSession(now);
+    expect(session?.token).toBe("ghp_test_token");
+    expect(session?.repo).toBe(repo);
+    delete (globalThis as Record<string, unknown>).sessionStorage;
+  });
+
+  it("un PAT inactivo mas de 2 h se limpia de sessionStorage y bloquea la sesion", () => {
+    installFakeSessionStorage();
+    seedSession();
+    markGitHubSessionVerified(repo);
+    const now = 1_760_000_000_000;
+    markPatActivity(now - PAT_IDLE_TTL_MS - 1);
+
+    expect(isPatIdleExpired(now)).toBe(true);
+    expect(readVerifiedGitHubSession(now)).toBeNull();
+    // PAT, marcador de verificacion y timestamp: todo fuera.
+    expect(sessionStorage.getItem(GITHUB_SESSION_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(GITHUB_VERIFIED_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY)).toBeNull();
+    delete (globalThis as Record<string, unknown>).sessionStorage;
+  });
+
+  it("una sesion v1.3.1 sin timestamp arranca el reloj sin bloquear (migracion con gracia)", () => {
+    installFakeSessionStorage();
+    seedSession();
+    sessionStorage.removeItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY);
+    const now = 1_760_000_000_000;
+
+    const session = readVerifiedGitHubSession(now);
+    expect(session?.token).toBe("ghp_test_token");
+    expect(sessionStorage.getItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY)).toBe(String(now));
+    expect(isPatIdleExpired(now)).toBe(false);
+    delete (globalThis as Record<string, unknown>).sessionStorage;
+  });
+
+  it("la actividad legitima renueva el TTL via resolveVerifiedAdminSession", async () => {
+    installFakeSessionStorage();
+    seedSession();
+    markGitHubSessionVerified(repo);
+    const now = Date.now();
+    markPatActivity(now - PAT_IDLE_TTL_MS + 2_000); // a 2 s de expirar
+
+    const resolved = await resolveVerifiedAdminSession({
+      runtimeData: { mode: "github-direct" },
+      hostname: "geroiloyola.github.io",
+    });
+    expect(resolved?.kind).toBe("github");
+    const refreshed = Number(sessionStorage.getItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY));
+    expect(refreshed).toBeGreaterThanOrEqual(now);
+    delete (globalThis as Record<string, unknown>).sessionStorage;
+  });
+
+  it("disconnectGitHubAdminSession limpia tambien lastActive", () => {
+    installFakeSessionStorage();
+    seedSession();
+    markPatActivity();
+    expect(sessionStorage.getItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY)).not.toBeNull();
+
+    disconnectGitHubAdminSession();
+    expect(sessionStorage.getItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY)).toBeNull();
+    expect(sessionStorage.getItem(GITHUB_SESSION_STORAGE_KEY)).toBeNull();
+    delete (globalThis as Record<string, unknown>).sessionStorage;
+  });
+
+  it("exporta el TTL de 2 horas", () => {
+    expect(PAT_IDLE_TTL_MS).toBe(2 * 60 * 60 * 1000);
+  });
+});

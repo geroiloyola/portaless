@@ -22,6 +22,16 @@ export type AdminAccessMode = "github" | "cloudflare" | "node";
 
 export const GITHUB_VERIFIED_STORAGE_KEY = "portaless.github_direct_verified";
 
+/**
+ * SEC-09 (v1.3.2): timestamp de ultima actividad del Fine-Grained PAT.
+ * Vive en sessionStorage junto a la sesion (portaless.github_direct_session)
+ * y nunca en storage persistente.
+ */
+export const GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY = "portaless.github_direct_last_active";
+
+/** TTL por inactividad del PAT: 2 horas sin actividad legitima. */
+export const PAT_IDLE_TTL_MS = 2 * 60 * 60 * 1000;
+
 export interface GitHubRepoPrefill {
   owner: string;
   repo: string;
@@ -331,6 +341,73 @@ export function isGitHubSessionVerified(repo: string): boolean {
   }
 }
 
+function patSessionStorage(): Storage | null {
+  return typeof sessionStorage === "undefined" ? null : sessionStorage;
+}
+
+/** Marca actividad legitima del PAT (guardar, verificar o usar el panel). */
+export function markPatActivity(now: number = Date.now()): void {
+  const storage = patSessionStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY, String(now));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/** Limpia el timestamp de actividad (desconexion manual o expiracion). */
+export function clearPatActivity(): void {
+  const storage = patSessionStorage();
+  if (!storage) return;
+  try {
+    storage.removeItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * SEC-09: true si el PAT lleva mas de PAT_IDLE_TTL_MS sin actividad.
+ * Una sesion guardada por v1.3.1 no tiene timestamp: se inicializa con
+ * `now` (migracion con gracia, sin bloqueo retroactivo).
+ */
+export function isPatIdleExpired(now: number = Date.now()): boolean {
+  const storage = patSessionStorage();
+  if (!storage) return false;
+  try {
+    const raw = storage.getItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY);
+    const lastActive = Number(raw);
+    if (!raw || !Number.isFinite(lastActive) || lastActive <= 0) {
+      storage.setItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY, String(now));
+      return false;
+    }
+    return now - lastActive > PAT_IDLE_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lee la sesion GitHub Direct de sessionStorage aplicando el TTL por
+ * inactividad: si expiro, limpia PAT, marcador de verificacion y timestamp,
+ * y devuelve null para que la puerta quede bloqueada.
+ */
+export function readVerifiedGitHubSession(now: number = Date.now()): GitHubSessionConfig | null {
+  const session = readGitHubSession();
+  if (!session) {
+    clearPatActivity();
+    return null;
+  }
+  if (isPatIdleExpired(now)) {
+    clearGitHubSession();
+    clearGitHubSessionVerified();
+    clearPatActivity();
+    return null;
+  }
+  return session;
+}
+
 /**
  * Connects and verifies a GitHub Direct session, persisting it in sessionStorage
  * ONLY if GitHub confirms permissions.push === true AND the target branch exists (200).
@@ -411,12 +488,14 @@ export async function connectVerifiedGitHubSession(opts: {
     token: opts.token,
   });
   markGitHubSessionVerified(saved.repo);
+  markPatActivity();
   return { ok: true, session: saved, repo: saved.repo };
 }
 
 export function disconnectGitHubAdminSession(): void {
   clearGitHubSession();
   clearGitHubSessionVerified();
+  clearPatActivity();
 }
 
 /**
@@ -516,10 +595,13 @@ export async function resolveVerifiedAdminSession(opts: {
     return { kind: isCf ? "cloudflare" : "node", id, role };
   }
 
-  const gh = opts.githubSession !== undefined ? opts.githubSession : readGitHubSession();
+  // SEC-09: al leer de storage se aplica el TTL por inactividad (2 h); una
+  // sesion inyectada explicitamente por el caller (tests/wiring) se respeta.
+  const gh = opts.githubSession !== undefined ? opts.githubSession : readVerifiedGitHubSession();
   if (!gh) return null;
 
   if (isGitHubSessionVerified(gh.repo)) {
+    markPatActivity();
     return { kind: "github", repo: gh.repo, branch: gh.branch, profile: gh.profile };
   }
 
@@ -530,5 +612,6 @@ export async function resolveVerifiedAdminSession(opts: {
     return null;
   }
   markGitHubSessionVerified(gh.repo);
+  markPatActivity();
   return { kind: "github", repo: gh.repo, branch: gh.branch, profile: gh.profile };
 }

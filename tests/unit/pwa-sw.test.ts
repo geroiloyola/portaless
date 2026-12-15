@@ -165,6 +165,50 @@ describe("PWA manifest & lightweight offline Service Worker", () => {
     }
   });
 
+  it("bypasses subpath deployments (/portaless/admin/, /portaless/api/) and still caches public slugs containing 'admin'", () => {
+    const { listeners, sandbox } = loadServiceWorkerHarness();
+    const fetchHandler = listeners.get("fetch");
+    expect(fetchHandler).toBeTypeOf("function");
+
+    const bypassRequests = [
+      new sandbox.Request("https://example.portaless.org/admin"),
+      new sandbox.Request("https://example.portaless.org/admin/"),
+      new sandbox.Request("https://example.portaless.org/portaless/admin/", { mode: "navigate" }),
+      new sandbox.Request("https://example.portaless.org/portaless/admin/editor", { mode: "navigate" }),
+      new sandbox.Request("https://example.portaless.org/api/votes"),
+      new sandbox.Request("https://example.portaless.org/portaless/api/votes"),
+      new sandbox.Request("https://example.portaless.org/portaless/admin/api/me"),
+    ];
+
+    for (const request of bypassRequests) {
+      let respondWithCalled = false;
+      fetchHandler!({
+        request,
+        respondWith() {
+          respondWithCalled = true;
+        },
+      });
+      expect(respondWithCalled, `Expected network-only bypass for ${request.url}`).toBe(false);
+    }
+
+    // Un slug publico con "admin" en medio NO es /admin/: sigue cacheable.
+    const cacheableRequests = [
+      new sandbox.Request("https://example.portaless.org/blog/mi-post/", { mode: "navigate" }),
+      new sandbox.Request("https://example.portaless.org/blog/guia-administracion/", { mode: "navigate" }),
+    ];
+
+    for (const request of cacheableRequests) {
+      let respondWithCalled = false;
+      fetchHandler!({
+        request,
+        respondWith() {
+          respondWithCalled = true;
+        },
+      });
+      expect(respondWithCalled, `Expected cacheable navigation for ${request.url}`).toBe(true);
+    }
+  });
+
   it("purges old cache versions on activate and keeps portaless-v1.2.0", async () => {
     const { listeners, cacheStore, getClaim } = loadServiceWorkerHarness();
     cacheStore.set("portaless-v1.1.0", new Map());

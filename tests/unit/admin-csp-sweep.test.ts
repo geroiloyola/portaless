@@ -44,6 +44,12 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
       join(process.cwd(), "src/pages/admin/plugins.astro"),
       join(process.cwd(), "src/lib/admin/plugins-controller.ts"),
       join(process.cwd(), "src/lib/plugin-trust.ts"),
+      // SEC-04 (v1.3.2): legacy admin views migrated off unsafe HTML sinks.
+      join(process.cwd(), "src/pages/admin/witness-index.astro"),
+      join(process.cwd(), "src/pages/admin/settings/email.astro"),
+      join(process.cwd(), "src/pages/admin/recents.astro"),
+      join(process.cwd(), "src/pages/admin/authorized-escrow-providers.astro"),
+      join(process.cwd(), "src/pages/admin/analytics.astro"),
     ];
 
     const unsafeSinkRe = /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/;

@@ -27,6 +27,7 @@ import {
 } from "../../src/lib/did-vote.ts";
 import { isPublicationLive } from "../../src/lib/publications.ts";
 import { createContentVotesStore } from "../_shared/content-votes-store.js";
+import { getClientIp } from "../_shared/client-ip.js";
 import { checkPublicRateLimit, resetPublicRateLimitFallbackForTests } from "../_shared/public-rate-limit-store.js";
 import { readDidKeyState } from "../_shared/did-key-log.js";
 import { PQC_HYBRID_ALG, verifyHybrid } from "../_shared/pqc-hybrid.js";
@@ -306,11 +307,9 @@ export async function onRequestGet(context) {
 export async function onRequestPost(context) {
   const { request, env = {} } = context;
 
-  const clientIp =
-    request.headers.get("x-portaless-client-ip") ||
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "local";
+  // SEC-10b: un solo helper de IP (x-portaless-client-ip > cf-connecting-ip >
+  // x-forwarded-for > "unknown"); misma prioridad que tenia esta funcion.
+  const clientIp = getClientIp(request);
   const maxReqs = Math.max(1, Number(env.VOTES_RATE_LIMIT_MAX || 60));
   const rl = await checkPublicRateLimit({
     env,

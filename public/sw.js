@@ -9,8 +9,8 @@ function isNeverCacheRequest(request, url) {
   if (request.headers && request.headers.has("Authorization")) return true;
   if (url.hostname === "api.github.com") return true;
   if (url.origin !== self.location.origin) return true;
-  if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return true;
-  if (url.pathname.startsWith("/api/")) return true;
+  if (/(?:^|\/)admin(?:\/|$)/.test(url.pathname)) return true;
+  if (/(?:^|\/)api(?:\/|$)/.test(url.pathname)) return true;
   return false;
 }
 
@@ -58,6 +58,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Hard security rule: /admin/*, APIs, GitHub API, authenticated requests, and non-GET are strictly network-only.
+  // Segment-boundary match (SEC-09) so subpath deployments (/portaless/admin/,
+  // /portaless/api/votes) are network-only too, without treating a public slug
+  // like /blog/guia-administracion/ as /admin/.
   if (isNeverCacheRequest(request, url)) {
     return;
   }
