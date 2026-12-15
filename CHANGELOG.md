@@ -35,6 +35,12 @@ closed).
 
 ## Unreleased
 
+## [1.3.1] - 2026-12-15
+
+- **Sandbox hardening (SEC-01 & SEC-03):** `network:fetch` now goes through `safeSandboxFetch` (`packages/plugin-sandbox/src/adapters/safe-sandbox-fetch.ts`): HTTPS-only, allowlist plus anti-SSRF (loopback, RFC 1918, link-local incl. `169.254.169.254`, CGNAT, ULA, multicast, IPv4-mapped IPv6; blocked ranges win over the allowlist), whitelisted options (method/headers/body ≤ 256 KiB in UTF-8 bytes) with CR/LF header rejection, manual 3xx redirects (max 3, revalidated per hop, intermediate bodies cancelled, body + `authorization`/`cookie` cleared on 303 or host change), 8 s global timeout via `AbortSignal` and a hard 1 MiB streamed response cap. `IsolateVmPool` now delegates to `BoundedIsolatePool` with a hard `maxIsolates` ceiling, bounded FIFO queue (`acquireTimeoutMs`, `maxQueueSize = max*4`), idempotent double-`release()` protection, and `503 sandbox_busy` + `Retry-After: 2` in `POST /admin/api/plugins/run`.
+- **SEC-07a — PQC downgrade closed on `POST /admin/api/plugins/verify`:** `requirePqc: true` is now forced for `portaless-plugin-signature/v2` envelopes and `portaless-applins-index/v1` indexes. A client-sent `{ requirePqc: false }` can no longer make an ed25519-only v2 envelope or index acceptable (`pqc_downgrade_rejected` / `index_requires_hybrid_pqc`), while legacy `portaless-plugin-signature/v1` read compatibility (e.g. `portaless-plugin-forms`) is preserved.
+- **SEC-08a — explicit CI least privilege:** `permissions: { contents: read }` declared at the top level of `ci.yml`, `upgrade.yml`, `sandbox-e2e.yml` and `release-acceptance.yml`; no job in those workflows writes PRs, checks or releases.
+
 ## [1.3.0] - 2026-12-07
 
 - **Applins for Portaless (Phase 0 — F-Droid model & hybrid PQC v2):** Added `portaless-plugin-signature/v2` (hybrid `ed25519+ml-dsa-65`, fail-closed `pqc_unavailable` and anti-downgrade `pqc_downgrade_rejected`) and `portaless-applins-index/v1` signed repository verification with TOFU publisher DID + SHA-256 fingerprint pinning in `src/lib/plugin-trust.ts` (zero PQC imports in `src/`; real ML-DSA-65 verifier injected on node runtime).

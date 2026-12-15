@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# SEC-08a: minimo privilegio explicito. El E2E solo lee el repositorio.
+permissions:
+  contents: read
+
 jobs:
   sandbox-e2e:
     name: Sandbox hello-plugin E2E

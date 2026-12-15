@@ -397,6 +397,80 @@ describe("SEC-01: safeSandboxFetch (puente network:fetch endurecido)", () => {
     ).rejects.toBeInstanceOf(SandboxFetchError);
     expect(reasons).toEqual(["insecure_scheme"]);
   });
+
+  // --- Observaciones de GLM 5.3 Flash sobre PR #232 (v1.3.1) ---
+
+  it("GLM: rechaza cabeceras con CR/LF (inyeccion de cabeceras) con invalid_header", async () => {
+    await expect(
+      safeSandboxFetch("https://api.allowed.test/x", { headers: { "X-Evil": "a\r\nX-Injected: 1" } }, policy())
+    ).rejects.toMatchObject({ reason: "invalid_header" });
+    await expect(
+      safeSandboxFetch("https://api.allowed.test/x", { headers: { "X-Evil": "a\nb" } }, policy())
+    ).rejects.toMatchObject({ reason: "invalid_header" });
+    await expect(
+      safeSandboxFetch("https://api.allowed.test/x", { headers: { "X-\r\nEvil": "1" } }, policy())
+    ).rejects.toMatchObject({ reason: "invalid_header" });
+    // Un valor limpio sigue pasando.
+    const { impl, calls } = createMockFetch(() => new Response("ok"));
+    await safeSandboxFetch(
+      "https://api.allowed.test/x",
+      { headers: { "X-Ok": "valor limpio" } },
+      policy({ fetchImpl: impl })
+    );
+    expect(calls[0]!.init.headers["x-ok"]).toBe("valor limpio");
+  });
+
+  it("GLM: bloquea Location protocol-relative a un host publico fuera de allowedHosts", async () => {
+    const { impl, calls } = createMockFetch((url) => {
+      if (url.startsWith("https://api.allowed.test")) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "//otro-host-publico.example/path" },
+        });
+      }
+      return new Response("no deberia llegar");
+    });
+    await expect(
+      safeSandboxFetch("https://api.allowed.test/start", undefined, policy({ fetchImpl: impl }))
+    ).rejects.toMatchObject({ reason: "host_not_allowed" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("GLM: mide el body en bytes UTF-8 (multi-byte), no en chars UTF-16", async () => {
+    // "é" = 2 bytes UTF-8: 131072 chars = 262144 bytes exactos.
+    const exact = "é".repeat(DEFAULT_MAX_BODY_BYTES / 2);
+    await expect(
+      safeSandboxFetch("https://api.allowed.test/x", { method: "POST", body: `${exact}x` }, policy())
+    ).rejects.toMatchObject({ reason: "body_too_large" });
+    // Emoji (4 bytes UTF-8): 65537 x 4 = 262148 bytes > tope.
+    await expect(
+      safeSandboxFetch("https://api.allowed.test/x", { method: "POST", body: "😀".repeat(65537) }, policy())
+    ).rejects.toMatchObject({ reason: "body_too_large" });
+    const { impl, calls } = createMockFetch(() => new Response("ok"));
+    await safeSandboxFetch("https://api.allowed.test/x", { method: "POST", body: exact }, policy({ fetchImpl: impl }));
+    expect(calls[0]!.init.body).toBe(exact);
+  });
+
+  it("GLM: cancela el cuerpo de la respuesta 3xx intermedia antes de seguir el salto", async () => {
+    let cancelCalled = 0;
+    const { impl } = createMockFetch((url) => {
+      if (url === "https://api.allowed.test/a") {
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(new TextEncoder().encode("ignorado"));
+          },
+          cancel() {
+            cancelCalled++;
+          },
+        });
+        return new Response(body, { status: 302, headers: { location: "https://cdn.allowed.test/b" } });
+      }
+      return new Response("final", { status: 200 });
+    });
+    const body = await safeSandboxFetch("https://api.allowed.test/a", undefined, policy({ fetchImpl: impl }));
+    expect(body).toBe("final");
+    expect(cancelCalled).toBe(1);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -573,6 +647,21 @@ describe("SEC-03: BoundedIsolatePool (tope duro + cola FIFO acotada)", () => {
 
   it("rechaza configuracion invalida (maxIsolates < 1)", () => {
     expect(() => makePool({ maxIsolates: 0 })).toThrow(/maxIsolates/);
+  });
+
+  it("GLM: el segundo release() del mismo isolate es no-op y dos acquire() nunca reciben la misma instancia", async () => {
+    const { pool } = makePool({ maxIsolates: 2 });
+    const a = await pool.acquire();
+    pool.release(a);
+    pool.release(a); // doble release: no-op idempotente
+    const b = await pool.acquire();
+    const c = await pool.acquire();
+    expect(b).toBe(a); // el primero reutiliza el idle
+    expect(c).not.toBe(a); // el segundo crea uno nuevo: nunca la misma instancia dos veces
+    expect(pool.stats).toMatchObject({ live: 2, idle: 0, queued: 0 });
+    pool.release(b);
+    pool.release(c);
+    expect(pool.stats).toMatchObject({ idle: 2, live: 2, queued: 0 });
   });
 });
 

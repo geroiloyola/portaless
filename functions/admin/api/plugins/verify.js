@@ -143,6 +143,9 @@ export async function onRequestPost(context) {
         return json({ ok: false, error: "fetch_failed", message: "Could not fetch remote catalog." }, 502);
       }
     }
+    // SEC-07a: verifyApplinsIndex exige `alg: "ed25519+ml-dsa-65"` de forma
+    // intrinseca (`index_requires_hybrid_pqc`) y no acepta ningun flag del
+    // cliente: `payload.requirePqc` no tiene efecto en esta rama.
     const indexResult = await verifyApplinsIndex(indexDoc, {
       expectedPublisherDid: typeof payload.expectedPublisherDid === "string" ? payload.expectedPublisherDid : null,
       expectedFingerprint: typeof payload.expectedFingerprint === "string" ? payload.expectedFingerprint : null,
@@ -151,10 +154,19 @@ export async function onRequestPost(context) {
     return json({ ok: indexResult.ok, url: fetchedUrl, index: indexResult }, 200);
   }
 
-  // v1.3.0: Strict portaless-plugin-signature/v2 envelope verification
+  // v1.3.0: Strict portaless-plugin-signature/v2 envelope verification.
+  //
+  // SEC-07a (v1.3.1): el requisito PQC NO es negociable por el cliente.
+  // Antes, `payload.requirePqc === false` bajaba el requisito y un sobre v2
+  // `alg: "ed25519"` (sin mitad ML-DSA-65) correctamente firmado se aceptaba
+  // como `legacy_v1`. Ahora se fuerza `requirePqc: true` SIEMPRE: cualquier
+  // sobre v2 degradado se rechaza fail-closed con `pqc_downgrade_rejected`.
+  // La retrocompatibilidad de lectura para sobres v1 (p.ej.
+  // portaless-plugin-forms) vive en la rama legacy de abajo, que no pasa
+  // por este flag.
   if (payload.signatureEnvelope && payload.signatureEnvelope.schema === PLUGIN_SIGNATURE_V2_SCHEMA) {
     const v2Result = await verifyPluginSignature(payload.signatureEnvelope, {
-      requirePqc: payload.requirePqc !== false,
+      requirePqc: true,
       expectedMlDsa65PublicKey:
         typeof payload.expectedMlDsa65PublicKey === "string" ? payload.expectedMlDsa65PublicKey : null,
       verifyMlDsa65: async (bytes, sig, pub) => verifyMlDsa65(bytes, sig, pub),
