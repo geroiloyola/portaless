@@ -1,4 +1,6 @@
 import type { SandboxAdapter, SandboxExecutionInput, SandboxExecutionResult, CapabilityId, CapabilityHostBridge } from "../types";
+import { safeSandboxFetch, type SandboxFetchPolicy } from "./safe-sandbox-fetch";
+import { BoundedIsolatePool } from "./bounded-isolate-pool";
 
 // v0.0.9.6 (PR #18): CapabilityHostBridge en ../types ya declara
 // formalmente contentRead/contentWrite (mismo shape que mediaRead/
@@ -157,54 +159,56 @@ export interface NodeIsolatedVmAdapterConfig {
   installedVersion: string;
   networkAllowlistOverride?: string[];
   poolMaxIsolates?: number;
+  /** SEC-03: timeout de espera en cola del pool (default 5000 ms). */
+  poolAcquireTimeoutMs?: number;
+  /** SEC-03: tamaño maximo de la cola de espera (default maxIsolates * 4). */
+  poolMaxQueueSize?: number;
+  /** SEC-01: timeout global del puente network:fetch (default 8000 ms). */
+  fetchTimeoutMs?: number;
+  /** SEC-01: tope duro de bytes de respuesta (default 1 MiB). */
+  fetchMaxResponseBytes?: number;
 }
 
+// SEC-03: el pool delega en BoundedIsolatePool (helper puro, testeable sin
+// el binding nativo de isolated-vm). Techo duro de maxIsolates (nunca se
+// crea un Isolate extra cuando liveCount >= maxIsolates), cola FIFO
+// acotada con acquireTimeoutMs y rechazo tipado SandboxBusyError
+// (code "sandbox_busy") cuando la espera se agota o la cola esta llena;
+// functions/admin/api/plugins/run.js lo traduce a HTTP 503 + Retry-After.
 class IsolateVmPool {
-  private idle: import("isolated-vm").Isolate[] = [];
-  private liveCount = 0;
+  private readonly impl: BoundedIsolatePool<import("isolated-vm").Isolate>;
 
   constructor(
-    private readonly ivmModule: typeof import("isolated-vm"),
-    private readonly memoryLimitMb: number,
-    private readonly maxIsolates: number
-  ) {}
-
-  get stats() {
-    return { idle: this.idle.length, live: this.liveCount, max: this.maxIsolates };
+    ivmModule: typeof import("isolated-vm"),
+    memoryLimitMb: number,
+    maxIsolates: number,
+    acquireTimeoutMs?: number,
+    maxQueueSize?: number
+  ) {
+    this.impl = new BoundedIsolatePool<import("isolated-vm").Isolate>({
+      maxIsolates,
+      acquireTimeoutMs,
+      maxQueueSize,
+      createIsolate: () => new ivmModule.Isolate({ memoryLimit: memoryLimitMb }),
+      isDisposed: (isolate) => isolate.isDisposed,
+      dispose: (isolate) => isolate.dispose(),
+    });
   }
 
-  async acquire(): Promise<import("isolated-vm").Isolate> {
-    while (this.idle.length > 0) {
-      const candidate = this.idle.pop()!;
-      if (!candidate.isDisposed) return candidate;
-      this.liveCount--;
-    }
-    if (this.liveCount < this.maxIsolates) {
-      this.liveCount++;
-      return new this.ivmModule.Isolate({ memoryLimit: this.memoryLimitMb });
-    }
-    return new this.ivmModule.Isolate({ memoryLimit: this.memoryLimitMb });
+  get stats() {
+    return this.impl.stats;
+  }
+
+  acquire(): Promise<import("isolated-vm").Isolate> {
+    return this.impl.acquire();
   }
 
   release(isolate: import("isolated-vm").Isolate): void {
-    if (isolate.isDisposed) {
-      this.liveCount = Math.max(0, this.liveCount - 1);
-      return;
-    }
-    if (this.idle.length < this.maxIsolates) {
-      this.idle.push(isolate);
-    } else {
-      this.liveCount = Math.max(0, this.liveCount - 1);
-      isolate.dispose();
-    }
+    this.impl.release(isolate);
   }
 
   disposeAll(): void {
-    for (const isolate of this.idle) {
-      if (!isolate.isDisposed) isolate.dispose();
-    }
-    this.idle = [];
-    this.liveCount = 0;
+    this.impl.disposeAll();
   }
 }
 
@@ -220,12 +224,18 @@ export class NodeIsolatedVmAdapter implements SandboxAdapter {
     const maxIsolates = this.config.poolMaxIsolates;
     if (!maxIsolates || maxIsolates <= 0) return null;
     if (!this.pool) {
-      this.pool = new IsolateVmPool(ivm, this.config.memoryLimitMb ?? DEFAULT_MEMORY_LIMIT_MB, maxIsolates);
+      this.pool = new IsolateVmPool(
+        ivm,
+        this.config.memoryLimitMb ?? DEFAULT_MEMORY_LIMIT_MB,
+        maxIsolates,
+        this.config.poolAcquireTimeoutMs,
+        this.config.poolMaxQueueSize
+      );
     }
     return this.pool;
   }
 
-  get poolStats(): { idle: number; live: number; max: number } | null {
+  get poolStats(): { idle: number; live: number; max: number; queued: number } | null {
     return this.pool?.stats ?? null;
   }
 
@@ -276,14 +286,25 @@ export class NodeIsolatedVmAdapter implements SandboxAdapter {
       await jail.set("__portalessLog", (...args: unknown[]) => { console.log(`[plugin:${input.manifest.name}]`, ...args); });
 
       if (grantedSet.has("network:fetch")) {
-        const allowedHosts = new Set(input.manifest.requestedCapabilities.find((c) => c.id === "network:fetch")?.allowedHosts ?? []);
+        const allowedHosts = input.manifest.requestedCapabilities.find((c) => c.id === "network:fetch")?.allowedHosts ?? [];
+        // SEC-01: todo el egress del plugin pasa por safeSandboxFetch --
+        // solo https:, allowlist + anti-SSRF (IPs privadas/loopback/
+        // link-local/CGNAT/ULA/multicast/IPv4-mapped bloqueadas aunque
+        // estuvieran en allowedHosts), opciones sanitizadas con lista
+        // blanca, redirecciones 3xx seguidas manualmente (max 3) y
+        // revalidadas en cada salto, timeout global con AbortSignal y
+        // tope duro de bytes leido en streaming. Las violaciones de
+        // política se registran como intentos denegados, igual que antes.
+        const fetchPolicy: SandboxFetchPolicy = {
+          allowedHosts,
+          timeoutMs: this.config.fetchTimeoutMs,
+          maxResponseBytes: this.config.fetchMaxResponseBytes,
+          onPolicyViolation: () => { deniedAttempts.push("network:fetch"); },
+        };
         const fetchRef = new ivm.Reference((urlStr: string, opts?: string) => {
           const call = (async () => {
-            const parsed = new URL(urlStr);
-            if (!allowedHosts.has(parsed.host)) { deniedAttempts.push("network:fetch"); throw new Error(`Host no autorizado: ${parsed.host}`); }
-            const parsedOpts = opts ? JSON.parse(opts) : undefined;
-            const res = await fetch(urlStr, parsedOpts);
-            return await res.text();
+            const rawOpts = opts ? JSON.parse(opts) : undefined;
+            return await safeSandboxFetch(urlStr, rawOpts, fetchPolicy);
           })();
           pendingFetchCalls.push(call.catch(() => undefined));
           return call;

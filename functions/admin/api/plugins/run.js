@@ -236,16 +236,34 @@ export async function onRequestPost(context, deps = {}) {
   const origin = new URL(request.url).origin;
   const bridgeUrl = `${origin}/api/internal/capability-bridge`;
 
-  const result = await runPluginInProduction(
-    env,
-    {
-      manifest: source.manifest,
-      code: source.code,
-      payload: body?.payload ?? null,
-      bridgeUrl,
-    },
-    { hostBridge: createPortalessCapabilityHostBridge(env), ...deps }
-  );
+  let result;
+  try {
+    result = await runPluginInProduction(
+      env,
+      {
+        manifest: source.manifest,
+        code: source.code,
+        payload: body?.payload ?? null,
+        bridgeUrl,
+      },
+      { hostBridge: createPortalessCapabilityHostBridge(env), ...deps }
+    );
+  } catch (err) {
+    // SEC-03: el pool de isolates agotado (SandboxBusyError, code
+    // "sandbox_busy": cola llena o acquireTimeoutMs excedido) se traduce
+    // en 503 con Retry-After, no en un 500 genérico.
+    if (err && err.code === "sandbox_busy") {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: "sandbox_busy",
+          message: "El sandbox de plugins esta saturado (pool de isolates agotado tras la espera maxima). Reintenta en 2 segundos.",
+        }),
+        { status: 503, headers: { "content-type": "application/json", "Retry-After": "2" } }
+      );
+    }
+    throw err;
+  }
 
   return json(result, 200);
 }

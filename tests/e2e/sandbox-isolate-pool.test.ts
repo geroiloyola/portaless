@@ -94,13 +94,13 @@ describe("NodeIsolatedVmAdapter -- pool de isolates (v0.0.9)", () => {
       expect(result.success, `ejecucion concurrente ${i} deberia tener exito. Error: ${result.error}`).toBe(true);
     }
 
-    // El pico de "live" durante la ejecucion pudo haber superado el tope
-    // momentaneamente (ver nota en IsolateVmPool.acquire: si el pool esta
-    // lleno se crea una instancia EXTRA fuera del pool en vez de bloquear
-    // la ejecucion) -- lo que se garantiza es que, una vez terminadas
-    // todas las ejecuciones y liberados los isolates, el pool en reposo
-    // nunca retiene mas del tope configurado.
+    // SEC-03: con el pool acotado (BoundedIsolatePool), las 6 ejecuciones
+    // concurrentes nunca crean mas de 2 isolates vivos (los 4 restantes
+    // esperan en la cola FIFO, dentro de maxQueueSize = max*4 y del
+    // acquireTimeoutMs por defecto de 5000 ms, porque cada ejecucion es
+    // corta). Al terminar, el pool en reposo retiene solo los del tope.
     const stats = adapter.poolStats!;
+    expect(stats.live).toBeLessThanOrEqual(2);
     expect(stats.idle).toBeLessThanOrEqual(2);
     expect(stats.max).toBe(2);
 
