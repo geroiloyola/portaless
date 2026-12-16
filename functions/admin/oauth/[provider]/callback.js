@@ -25,7 +25,7 @@ import {
   decodeOAuthStateCookieValue,
 } from "@portaless/auth/oauth";
 import { publicOriginFromEnv } from "../../../_shared/public-origin.js";
-import { getCookie, sessionCookie, clearOAuthStateCookie } from "../../../_shared/request-security.js";
+import { getCookie, sessionCookie, clearOAuthStateCookie, mfaChallengeCookie } from "../../../_shared/request-security.js";
 
 function safeStateEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
@@ -126,9 +126,10 @@ export async function onRequestGet(context) {
       return new Response(JSON.stringify({ success: false, error: "rate_limited" }), { status: 429, headers });
     }
     const headers = new Headers({ "Cache-Control": "no-store" });
-    const redirectUrl = new URL("/admin/login-mfa", origin);
-    redirectUrl.searchParams.set("challenge", result.mfaChallengeToken);
-    headers.set("Location", redirectUrl.toString());
+    // SEC-10a: redirect limpio (sin ?challenge=); el token va en la cookie
+    // HttpOnly portaless_mfa_challenge.
+    headers.set("Location", new URL("/admin/login-mfa", origin).toString());
+    headers.append("Set-Cookie", mfaChallengeCookie(result.mfaChallengeToken, request, env));
     headers.append("Set-Cookie", clearOAuthStateCookie(provider, request, env));
     return new Response(null, { status: 302, headers });
   }

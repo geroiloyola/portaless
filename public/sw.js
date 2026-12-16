@@ -9,8 +9,8 @@ function isNeverCacheRequest(request, url) {
   if (request.headers && request.headers.has("Authorization")) return true;
   if (url.hostname === "api.github.com") return true;
   if (url.origin !== self.location.origin) return true;
-  if (/(?:^|\/)admin(?:\/|$)/.test(url.pathname)) return true;
-  if (/(?:^|\/)api(?:\/|$)/.test(url.pathname)) return true;
+  if (/(?:^|\/)admin(?:\/|$)/i.test(url.pathname)) return true;
+  if (/(?:^|\/)api(?:\/|$)/i.test(url.pathname)) return true;
   return false;
 }
 

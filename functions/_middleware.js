@@ -248,7 +248,9 @@ async function migrationsGate(env) {
 }
 
 export async function onRequest(context) {
-  return withSecurityHeaders(await handleRequest(context));
+  // SEC-02: las rutas /admin/* reciben la política estricta (script-src 'self'
+  // sin https:); el resto del sitio conserva la política pública con analítica.
+  return withSecurityHeaders(await handleRequest(context), context.request);
 }
 
 async function handleRequest(context) {

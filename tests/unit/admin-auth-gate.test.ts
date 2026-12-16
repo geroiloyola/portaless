@@ -389,4 +389,19 @@ describe("SEC-09: PAT idle TTL (2 h)", () => {
   it("exporta el TTL de 2 horas", () => {
     expect(PAT_IDLE_TTL_MS).toBe(2 * 60 * 60 * 1000);
   });
+
+  it("un lastActive en el futuro (reloj manipulado) se trata como corrupto y se reinicia a now", () => {
+    installFakeSessionStorage();
+    seedSession();
+    const now = 1_760_000_000_000;
+    markPatActivity(now + 24 * 60 * 60 * 1000); // futuro: +24 h
+
+    // No expira de inmediato ni extiende el TTL indefinidamente:
+    expect(isPatIdleExpired(now)).toBe(false);
+    expect(sessionStorage.getItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY)).toBe(String(now));
+    // Con lastActive reiniciado a now, el TTL corre normal desde ahi.
+    expect(isPatIdleExpired(now + PAT_IDLE_TTL_MS)).toBe(false);
+    expect(isPatIdleExpired(now + PAT_IDLE_TTL_MS + 1)).toBe(true);
+    delete (globalThis as Record<string, unknown>).sessionStorage;
+  });
 });

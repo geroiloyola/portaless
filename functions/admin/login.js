@@ -4,9 +4,14 @@
 //
 // v0.0.9.5: si AuthService.login() devuelve mfaRequired:true (usuario con
 // 2FA activo), este endpoint ya NO lo trata como error generico -- redirige
-// a /admin/login-mfa?challenge=<mfaChallengeToken> para que el usuario
-// complete el segundo paso. Ver docs/architecture/authentication.md,
-// seccion 2FA, y functions/admin/login-mfa.js (segundo paso).
+// a /admin/login-mfa para que el usuario complete el segundo paso. Ver
+// docs/architecture/authentication.md, seccion 2FA, y functions/admin/login-mfa.js
+// (segundo paso).
+//
+// SEC-10a (v1.3.2): el challenge ya NO viaja en la query string
+// (?challenge=<token>) sino en una cookie HttpOnly de vida corta
+// (portaless_mfa_challenge, Path=/admin/login-mfa, Max-Age=300), para que el
+// token no quede en logs, historial del navegador ni Referer.
 //
 // El challenge se guarda con createMfaChallengeStore(env) (D1/SQLite), asi
 // login-mfa.js lo encuentra aunque la request siguiente caiga en otro isolate
@@ -32,7 +37,7 @@ import {
 import { clientIpFromHeaders } from "@portaless/auth/password-reset-rate-limit";
 import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-limited.js";
 import { isTrustedRequestOrigin } from "../_shared/request-origin.js";
-import { sessionCookie } from "../_shared/request-security.js";
+import { sessionCookie, mfaChallengeCookie } from "../_shared/request-security.js";
 import { LoginBusyError, runWithLoginConcurrency } from "../_shared/login-concurrency.js";
 
 export async function onRequestGet(context) {
@@ -142,9 +147,16 @@ export async function onRequestPost(context) {
     }
     const buckets = loginRateLimitBuckets(clientIp, username);
     await clearLoginFailures(rateLimitStore, buckets, Math.floor(Date.now() / LOGIN_WINDOW_MS) * LOGIN_WINDOW_MS);
-    const redirectUrl = new URL("/admin/login-mfa", request.url);
-    redirectUrl.searchParams.set("challenge", result.mfaChallengeToken);
-    return noStoreRedirect(redirectUrl.toString());
+    // SEC-10a: redirect limpio a /admin/login-mfa (sin ?challenge=) y el
+    // token viaja en la cookie HttpOnly portaless_mfa_challenge.
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: new URL("/admin/login-mfa", request.url).toString(),
+        "Cache-Control": "no-store",
+        "Set-Cookie": mfaChallengeCookie(result.mfaChallengeToken, request, env),
+      },
+    });
   }
 
   if (!result.success || !result.session) {

@@ -99,6 +99,20 @@ function context(request: Request, next = async () => new Response("static")) {
   } as any;
 }
 
+// SEC-10a: el challenge MFA viaja en la cookie HttpOnly portaless_mfa_challenge,
+// nunca en la query string ni en el body.
+function mfaChallengeFromResponse(res: Response): string {
+  const cookie = res.headers.getSetCookie().find((c) => c.startsWith("portaless_mfa_challenge="));
+  expect(cookie).toBeTruthy();
+  return cookie!.slice("portaless_mfa_challenge=".length).split(";")[0];
+}
+
+function mfaRequest(url: string, challenge: string | null, body: unknown) {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (challenge) headers.cookie = `portaless_mfa_challenge=${challenge}`;
+  return new Request(url, { method: "POST", headers, body: JSON.stringify(body) });
+}
+
 describe("functions/admin/login.js", () => {
   it("GET deja pasar al siguiente (pagina estatica)", async () => {
     await seedUsers();
@@ -297,16 +311,34 @@ describe("functions/admin/login.js", () => {
     }
   });
 
-  it("usuario con 2FA: redirige a /admin/login-mfa con el challenge", async () => {
+  it("usuario con 2FA: redirige a /admin/login-mfa limpio y emite el challenge en cookie HttpOnly (SEC-10a)", async () => {
     await seedUsers();
     const res = await login.onRequestPost(
       context(formRequest("http://x.test/admin/login", { username: "carol", password: "Carol-Pass-1!" }))
     );
     expect(res!.status).toBe(302);
     const location = res!.headers.get("location")!;
-    expect(location).toContain("http://x.test/admin/login-mfa?challenge=");
-    const challenge = new URL(location).searchParams.get("challenge");
-    expect(challenge).toBeTruthy();
+    // SEC-10a: el Location no lleva ?challenge=...
+    expect(location).toBe("http://x.test/admin/login-mfa");
+    const challengeCookie = res!.headers.getSetCookie().find((c) => c.startsWith("portaless_mfa_challenge="))!;
+    expect(challengeCookie).toBeTruthy();
+    expect(challengeCookie).toContain("HttpOnly");
+    expect(challengeCookie).toContain("SameSite=Strict");
+    expect(challengeCookie).toContain("Max-Age=300");
+    expect(challengeCookie).toContain("Path=/admin/login-mfa");
+    expect(challengeCookie).not.toContain("Secure"); // http local de pruebas
+    expect(mfaChallengeFromResponse(res!)).toBeTruthy();
+  });
+
+  it("usuario con 2FA sobre https: la cookie del challenge lleva Secure", async () => {
+    await seedUsers();
+    const res = await login.onRequestPost(
+      context(formRequest("https://x.test/admin/login", { username: "carol", password: "Carol-Pass-1!" }))
+    );
+    expect(res!.status).toBe(302);
+    expect(res!.headers.get("location")).toBe("https://x.test/admin/login-mfa");
+    const challengeCookie = res!.headers.getSetCookie().find((c) => c.startsWith("portaless_mfa_challenge="))!;
+    expect(challengeCookie).toContain("Secure");
   });
 });
 
@@ -315,7 +347,7 @@ describe("functions/admin/login-mfa.js", () => {
     const request = new Request("https://x.test/admin/login-mfa", {
       method: "POST",
       headers: { origin: "https://attacker.example", "content-type": "application/json" },
-      body: JSON.stringify({ challengeToken: "synthetic", code: "000000" }),
+      body: JSON.stringify({ code: "000000" }),
     });
     const response = await loginMfa.onRequestPost(context(request));
     expect(response!.status).toBe(403);
@@ -327,7 +359,8 @@ describe("functions/admin/login-mfa.js", () => {
     const res = await login.onRequestPost(
       context(formRequest("http://x.test/admin/login", { username: "carol", password: "Carol-Pass-1!" }))
     );
-    return new URL(res!.headers.get("location")!).searchParams.get("challenge")!;
+    // SEC-10a: el challenge sale de la cookie set-cookie, no del Location.
+    return mfaChallengeFromResponse(res!);
   }
 
   it("body que no es JSON valido responde 400", async () => {
@@ -337,68 +370,70 @@ describe("functions/admin/login-mfa.js", () => {
     expect((await res!.json()).error).toContain("inválido");
   });
 
-  it("sin challengeToken o code responde 400", async () => {
-    const request = new Request("http://x.test/admin/login-mfa", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ challengeToken: "", code: "" }),
-    });
-    const res = await loginMfa.onRequestPost(context(request));
-    expect(res!.status).toBe(400);
-    expect((await res!.json()).error).toContain("Faltan");
+  it("sin cookie de challenge o sin code responde 400", async () => {
+    // Sin cookie portaless_mfa_challenge
+    const noCookie = await loginMfa.onRequestPost(
+      context(mfaRequest("http://x.test/admin/login-mfa", null, { code: "123456" }))
+    );
+    expect(noCookie!.status).toBe(400);
+    expect((await noCookie!.json()).error).toContain("Faltan");
+
+    // Con cookie pero sin code
+    const noCode = await loginMfa.onRequestPost(
+      context(mfaRequest("http://x.test/admin/login-mfa", "synthetic", { code: "" }))
+    );
+    expect(noCode!.status).toBe(400);
+    expect((await noCode!.json()).error).toContain("Faltan");
   });
 
-  it("codigo incorrecto responde 401", async () => {
+  it("codigo incorrecto responde 401 y conserva la cookie (el challenge sigue vigente)", async () => {
     const challenge = await challengeForCarol();
-    const request = new Request("http://x.test/admin/login-mfa", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ challengeToken: challenge, code: "000000" }),
-    });
-    const res = await loginMfa.onRequestPost(context(request));
+    const res = await loginMfa.onRequestPost(
+      context(mfaRequest("http://x.test/admin/login-mfa", challenge, { code: "000000" }))
+    );
     expect(res!.status).toBe(401);
     expect((await res!.json()).success).toBe(false);
+    // El challenge sigue en el store: no se limpia la cookie para permitir reintento.
+    expect(res!.headers.getSetCookie().some((c) => c.startsWith("portaless_mfa_challenge="))).toBe(false);
   });
 
-  it("codigo correcto: 200, cookie de sesion y challenge de un solo uso", async () => {
+  it("codigo correcto: 200, cookie de sesion y cookie de challenge limpia (SEC-10a)", async () => {
     const challenge = await challengeForCarol();
     const code = currentTotpCode("CAROLSECRETTOTP2A");
-    const request = new Request("http://x.test/admin/login-mfa", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ challengeToken: challenge, code }),
-    });
-    const res = await loginMfa.onRequestPost(context(request));
+    const res = await loginMfa.onRequestPost(
+      context(mfaRequest("http://x.test/admin/login-mfa", challenge, { code }))
+    );
     expect(res!.status).toBe(200);
     expect(await res!.json()).toEqual({ success: true });
-    const cookie = res!.headers.get("set-cookie")!;
-    expect(cookie).toContain("portaless_session=");
-    expect(cookie).toContain("SameSite=Strict");
-    expect(cookie).not.toContain("Secure");
+    const cookies = res!.headers.getSetCookie();
+    const session = cookies.find((c) => c.startsWith("portaless_session="))!;
+    expect(session).toContain("SameSite=Strict");
+    expect(session).not.toContain("Secure");
+    // El challenge se consume: se emite la cookie de limpieza (Max-Age=0).
+    const cleared = cookies.find((c) => c.startsWith("portaless_mfa_challenge="))!;
+    expect(cleared).toContain("Max-Age=0");
+    expect(cleared).toContain("Path=/admin/login-mfa");
+    expect(cleared).toContain("HttpOnly");
 
-    // Un solo uso: reintentar con el mismo challenge ya consumido falla
+    // Un solo uso: reintentar con el mismo challenge ya consumido falla y limpia la cookie
     // (request nuevo: el body del anterior ya fue leido).
     const replay = await loginMfa.onRequestPost(
-      context(
-        new Request("http://x.test/admin/login-mfa", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ challengeToken: challenge, code }),
-        })
-      )
+      context(mfaRequest("http://x.test/admin/login-mfa", challenge, { code }))
     );
     expect(replay!.status).toBe(401);
+    expect(replay!.headers.getSetCookie().some((c) => c.startsWith("portaless_mfa_challenge=") && c.includes("Max-Age=0"))).toBe(true);
   });
 
   it("sobre https la cookie del segundo paso lleva Secure", async () => {
-    const challenge = await challengeForCarol();
-    const request = new Request("https://x.test/admin/login-mfa", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ challengeToken: challenge, code: currentTotpCode("CAROLSECRETTOTP2A") }),
-    });
-    const res = await loginMfa.onRequestPost(context(request));
+    await seedUsers();
+    const loginRes = await login.onRequestPost(
+      context(formRequest("https://x.test/admin/login", { username: "carol", password: "Carol-Pass-1!" }))
+    );
+    const challenge = mfaChallengeFromResponse(loginRes!);
+    const res = await loginMfa.onRequestPost(
+      context(mfaRequest("https://x.test/admin/login-mfa", challenge, { code: currentTotpCode("CAROLSECRETTOTP2A") }))
+    );
     expect(res!.status).toBe(200);
-    expect(res!.headers.get("set-cookie")).toContain("Secure");
+    expect(res!.headers.getSetCookie().find((c) => c.startsWith("portaless_session="))!).toContain("Secure");
   });
 });

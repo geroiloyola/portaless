@@ -131,10 +131,31 @@ async function loadPluginFromArtifact(env, entry) {
 }
 
 /**
+ * Comparación en tiempo constante de dos digests hex SHA-256 (mismo tamaño).
+ * En Node usa crypto.timingSafeEqual; en workerd (sin node:crypto) cae a la
+ * comparación estricta de strings de igual longitud.
+ */
+async function sha256HexEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  try {
+    const { timingSafeEqual } = await import("node:crypto");
+    const { Buffer } = await import("node:buffer");
+    return timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+  } catch {
+    return a === b;
+  }
+}
+
+/**
  * Resuelve manifiesto + codigo de un plugin desde disco (solo Node).
  * Devuelve { manifest, code } o { error } con el codigo de fallo.
+ *
+ * SEC-05 (v1.3.2): el fallback a disco verifica integridad fail-closed.
+ * `expectedCodeHash` viene del registro del plugin (entry.codeHash, registrado
+ * por el instalador HTTP o por el seed de ejemplos en self-host). Sin hash
+ * registrado o con discrepancia, el codigo NUNCA llega al sandbox.
  */
-async function loadPluginSourceFromDisk(env, pluginId, deps = {}) {
+async function loadPluginSourceFromDisk(env, pluginId, deps = {}, expectedCodeHash) {
   if (!PLUGIN_ID_RE.test(pluginId)) return { error: "invalid_plugin_id" };
   if (deps?.noFs === true) return { error: "plugin_source_backend_unavailable" };
 
@@ -175,6 +196,15 @@ async function loadPluginSourceFromDisk(env, pluginId, deps = {}) {
     code = await fs.readFile(entryPath, "utf8");
   } catch {
     return { error: "plugin_source_not_found" };
+  }
+
+  // SEC-05: verificación SHA-256 (hex, mismo algoritmo que loadPluginFromArtifact).
+  if (typeof expectedCodeHash !== "string" || !/^[0-9a-f]{64}$/.test(expectedCodeHash)) {
+    return { error: "plugin_hash_missing" };
+  }
+  const actualHash = await sha256Hex(new TextEncoder().encode(code));
+  if (!(await sha256HexEqual(actualHash, expectedCodeHash))) {
+    return { error: "plugin_integrity_mismatch" };
   }
 
   return { manifest, code };
@@ -220,13 +250,22 @@ export async function onRequestPost(context, deps = {}) {
     return json({ error: fromArtifact.error, message: fromArtifact.message }, fromArtifact.status ?? 409);
   }
 
-  const source = fromArtifact ?? (await loadPluginSourceFromDisk(env, pluginId, deps));
+  const source = fromArtifact ?? (await loadPluginSourceFromDisk(env, pluginId, deps, entry.codeHash));
   if (source.error) {
-    const status = source.error === "plugin_source_backend_unavailable" ? 503 : 404;
+    const status =
+      source.error === "plugin_source_backend_unavailable"
+        ? 503
+        : source.error === "plugin_hash_missing" || source.error === "plugin_integrity_mismatch"
+          ? 409
+          : 404;
     const message =
       source.error === "plugin_source_backend_unavailable"
         ? `El plugin '${pluginId}' no tiene artefacto guardado en plugin_artifacts y la carga desde disco solo esta disponible en el runtime Node (self-host). En Cloudflare Pages (workerd) instala el plugin con POST /admin/api/plugins/install.`
-        : `No se encontraron artefacto guardado ni manifest.json/entry para '${pluginId}' en ${env.PORTALESS_PLUGIN_DIR || DEFAULT_PLUGIN_DIR}.`;
+        : source.error === "plugin_hash_missing"
+          ? `El plugin '${pluginId}' no tiene un hash SHA-256 registrado (codeHash) y el fallback a disco esta bloqueado fail-closed (SEC-05). Reinstala el plugin con el instalador HTTP.`
+          : source.error === "plugin_integrity_mismatch"
+            ? `El código en disco de '${pluginId}' no coincide con el hash SHA-256 registrado (codeHash). Se rechaza fail-closed (SEC-05).`
+            : `No se encontraron artefacto guardado ni manifest.json/entry para '${pluginId}' en ${env.PORTALESS_PLUGIN_DIR || DEFAULT_PLUGIN_DIR}.`;
     return json({ error: source.error, message }, status);
   }
 

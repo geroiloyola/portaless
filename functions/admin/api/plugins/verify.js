@@ -133,7 +133,11 @@ export async function onRequestPost(context) {
     let fetchedUrl = null;
     if (!indexDoc && typeof payload.repositoryUrl === "string") {
       try {
-        const fetched = await fetchSafeApplinsJson(payload.repositoryUrl);
+        // SEC-06 (v1.3.2): en self-host se inyecta env.__PORTALESS_DIRECTORY_FETCHER
+        // (DNS pinning del runtime Node); en workerd cae al fetch global.
+        const fetched = await fetchSafeApplinsJson(payload.repositoryUrl, {
+          fetchImpl: context.env?.__PORTALESS_DIRECTORY_FETCHER,
+        });
         indexDoc = fetched.data;
         fetchedUrl = fetched.url;
       } catch (err) {

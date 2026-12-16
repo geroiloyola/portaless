@@ -68,6 +68,34 @@ export function clearSessionCookie(request, env) {
   return sessionCookie("", request, env, { maxAge: 0 });
 }
 
+export const MFA_CHALLENGE_COOKIE_NAME = "portaless_mfa_challenge";
+
+/**
+ * SEC-10a: cookie efimera del challenge MFA. El token ya no viaja en la query
+ * string (?challenge=...) sino en una cookie HttpOnly de vida corta, con
+ * Path limitado al endpoint del segundo paso.
+ */
+export function mfaChallengeCookie(token, request, env, { maxAge = 300 } = {}) {
+  const safeToken = String(token ?? "");
+  if (INVALID_COOKIE_VALUE_RE.test(safeToken)) {
+    throw new Error("Invalid MFA challenge cookie token.");
+  }
+  const flags = [
+    `${MFA_CHALLENGE_COOKIE_NAME}=${safeToken}`,
+    "Path=/admin/login-mfa",
+    "HttpOnly",
+    "SameSite=Strict",
+    `Max-Age=${maxAge}`,
+  ];
+  if (isSecureRequest(request, env)) flags.push("Secure");
+  return flags.join("; ");
+}
+
+/** Limpieza de la cookie del challenge MFA con los mismos atributos. */
+export function clearMfaChallengeCookie(request, env) {
+  return mfaChallengeCookie("", request, env, { maxAge: 0 });
+}
+
 import { normalizeOAuthProvider, oauthStateCookieName } from "@portaless/auth/oauth";
 
 /** Cookie efimera de state OAuth ligada al proveedor (M-07). Lax es necesario para el redirect del proveedor; no es la cookie de sesion. */

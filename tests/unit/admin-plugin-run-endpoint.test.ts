@@ -6,10 +6,12 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readFile } from "node:fs/promises";
 import { onRequestPost } from "../../functions/admin/api/plugins/run.js";
 import { createPluginRegistryStore } from "../../packages/plugin-sandbox/src/registry/store-factory";
 import {
   createPluginArtifactStore,
+  sha256Hex,
   __resetPluginArtifactStoreForTests,
 } from "../../packages/plugin-sandbox/src/registry/plugin-artifacts";
 
@@ -17,6 +19,12 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PLUGIN_DIR = join(__dirname, "..", "fixtures", "plugins");
 
 const env = { PORTALESS_PLUGIN_DIR: FIXTURE_PLUGIN_DIR };
+
+// SEC-05: hash SHA-256 real del entry del fixture tiny-plugin en disco.
+async function tinyPluginCodeHash(): Promise<string> {
+  const code = await readFile(join(FIXTURE_PLUGIN_DIR, "tiny-plugin", "index.js"));
+  return sha256Hex(code);
+}
 
 const adminUser = { role: "admin" };
 const viewerUser = { role: "viewer" };
@@ -123,6 +131,7 @@ describe("POST /admin/api/plugins/run", () => {
       requestedCapabilities: [],
       registeredAt: new Date().toISOString(),
       active: true,
+      codeHash: await tinyPluginCodeHash(),
     });
 
     const res = await post({ plugin: "tiny-plugin", payload: { hola: true } }, adminUser);
@@ -131,6 +140,44 @@ describe("POST /admin/api/plugins/run", () => {
     expect(result.success).toBe(true);
     expect(result.output).toBe(42);
     expect(result.provider).toBe("node-isolated-vm");
+  });
+
+  it("SEC-05: registro sin codeHash y fallback a disco -> 409 plugin_hash_missing fail-closed", async () => {
+    const store = await createPluginRegistryStore({});
+    await store.register({
+      pluginId: "tiny-plugin",
+      displayName: "Tiny (fixture)",
+      author: "test",
+      sourceType: "open",
+      requestedCapabilities: [],
+      registeredAt: new Date().toISOString(),
+      active: true,
+      // sin codeHash: el registro no declara hash esperado
+    });
+
+    const res = await post({ plugin: "tiny-plugin" }, adminUser);
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("plugin_hash_missing");
+  });
+
+  it("SEC-05: codeHash registrado que no coincide con el código en disco -> 409 plugin_integrity_mismatch fail-closed", async () => {
+    const store = await createPluginRegistryStore({});
+    await store.register({
+      pluginId: "tiny-plugin",
+      displayName: "Tiny (fixture)",
+      author: "test",
+      sourceType: "open",
+      requestedCapabilities: [],
+      registeredAt: new Date().toISOString(),
+      active: true,
+      codeHash: "0".repeat(64), // hash falso: no coincide con los bytes reales
+    });
+
+    const res = await post({ plugin: "tiny-plugin" }, adminUser);
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("plugin_integrity_mismatch");
   });
 
   it("§14.1: ejecuta desde el artefacto guardado sin necesitar filesystem (cierra el 503 de workerd)", async (t) => {

@@ -187,8 +187,13 @@ describe("functions/admin/oauth/[provider]/{start,callback}.js (M-07)", () => {
     expect(res.status).toBe(302);
     const redirect = new URL(location(res));
     expect(redirect.pathname).toBe("/admin/login-mfa");
-    expect(redirect.searchParams.get("challenge")).toBeTruthy();
+    // SEC-10a: sin ?challenge= en la URL; el token va en la cookie HttpOnly.
+    expect(redirect.search).toBe("");
     const cookies = res.headers.getSetCookie();
+    const challengeCookie = cookies.find((c) => c.startsWith("portaless_mfa_challenge="))!;
+    expect(challengeCookie).toBeTruthy();
+    expect(challengeCookie).toContain("HttpOnly");
+    expect(challengeCookie).toContain("Path=/admin/login-mfa");
     expect(cookies.some((c) => c.startsWith("portaless_session="))).toBe(false);
     expect(cookies.find((c) => c.startsWith("portaless_oauth_state_github="))).toContain("Max-Age=0");
   });

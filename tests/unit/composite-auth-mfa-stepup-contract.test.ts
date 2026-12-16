@@ -135,7 +135,7 @@ describe("E-08 composite contract: login -> MFA -> cookie -> protected -> step-u
   it("completes the full auth lifecycle end-to-end and invalidates the session on logout", async () => {
     const env = makeEnv();
 
-    // 1. POST /admin/login with password on TOTP user -> 302 /admin/login-mfa?challenge=...
+    // 1. POST /admin/login with password on TOTP user -> 302 /admin/login-mfa (limpio)
     const loginRes = await loginEndpoint.onRequestPost({
       request: new Request(`${ORIGIN}/admin/login`, {
         method: "POST",
@@ -151,10 +151,17 @@ describe("E-08 composite contract: login -> MFA -> cookie -> protected -> step-u
       params: {},
     } as any);
     expect(loginRes.status).toBe(302);
-    const challengeToken = new URL(loginRes.headers.get("location")!).searchParams.get("challenge")!;
+    // SEC-10a: el Location no lleva ?challenge=; el token va en la cookie HttpOnly.
+    expect(new URL(loginRes.headers.get("location")!).pathname).toBe("/admin/login-mfa");
+    expect(new URL(loginRes.headers.get("location")!).search).toBe("");
+    const challengeCookie = loginRes.headers
+      .getSetCookie()
+      .find((c) => c.startsWith("portaless_mfa_challenge="))!;
+    expect(challengeCookie).toContain("HttpOnly");
+    const challengeToken = challengeCookie.slice("portaless_mfa_challenge=".length).split(";")[0];
     expect(challengeToken).toBeTruthy();
 
-    // 2. POST /admin/login-mfa with real TOTP code -> 200 + Set-Cookie: portaless_session=...
+    // 2. POST /admin/login-mfa con el codigo TOTP real (challenge en cookie) -> 200 + Set-Cookie: portaless_session=...
     const mfaRes = await loginMfaEndpoint.onRequestPost({
       request: new Request(`${ORIGIN}/admin/login-mfa`, {
         method: "POST",
@@ -162,20 +169,25 @@ describe("E-08 composite contract: login -> MFA -> cookie -> protected -> step-u
           "content-type": "application/json",
           origin: ORIGIN,
           "cf-connecting-ip": "198.51.100.5",
+          Cookie: `portaless_mfa_challenge=${challengeToken}`,
         },
-        body: JSON.stringify({ challengeToken, code: currentTotpCode(TOTP_SECRET) }),
+        body: JSON.stringify({ code: currentTotpCode(TOTP_SECRET) }),
       }),
       env,
       data: {},
       params: {},
     } as any);
     expect(mfaRes.status).toBe(200);
-    const setCookie = mfaRes.headers.get("set-cookie") || "";
+    const setCookie = mfaRes.headers.getSetCookie().find((c) => c.startsWith("portaless_session="))!;
     expect(setCookie).toContain("portaless_session=");
     expect(setCookie).toContain("HttpOnly");
     expect(setCookie).toContain("SameSite=Strict");
     expect(setCookie).toContain("Secure");
     const sessionPair = setCookie.split(";")[0];
+    // SEC-10a: al completar el segundo paso se limpia la cookie del challenge.
+    expect(
+      mfaRes.headers.getSetCookie().some((c) => c.startsWith("portaless_mfa_challenge=") && c.includes("Max-Age=0"))
+    ).toBe(true);
 
     // 3. Create initial site identity through admin/_middleware using the real Set-Cookie
     const createIdRes = await callProtected(

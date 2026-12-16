@@ -382,6 +382,12 @@ export function isPatIdleExpired(now: number = Date.now()): boolean {
       storage.setItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY, String(now));
       return false;
     }
+    // Reloj manipulado hacia el futuro (lastActive > now): tratar como corrupto
+    // y reiniciar a now, para que no extienda el TTL de 2 h indefinidamente.
+    if (lastActive > now) {
+      storage.setItem(GITHUB_PAT_LAST_ACTIVE_STORAGE_KEY, String(now));
+      return false;
+    }
     return now - lastActive > PAT_IDLE_TTL_MS;
   } catch {
     return false;
