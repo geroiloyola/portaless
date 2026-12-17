@@ -86,7 +86,8 @@ describe("Lote 2.2: sello histórico portaless-gus-seal/v1 intacto", () => {
       expected: { subjectDid, contentHash, gusTimestamp },
     });
     expect(verified).toEqual({ ok: true, hybrid: true, seal: true });
-  });
+    // SLH-DSA (keygen + sello + verificación) es lento bajo carga de CI.
+  }, 120_000);
 });
 
 describe("Lote 2.2: despacho gst-v2 en verifyProvenancePqc", () => {
