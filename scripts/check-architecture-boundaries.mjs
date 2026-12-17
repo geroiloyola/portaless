@@ -404,6 +404,7 @@ const VERARED_REQUIRED_PACKAGES = [
   "@verared/trust-layer",
   "@verared/cloud-images",
   "@verared/identity-atproto",
+  "@verared/gerarion-time",
 ];
 
 export function checkVeraredPin(root) {
@@ -430,6 +431,26 @@ export function checkVeraredPin(root) {
   }
   if (!pin.stack?.version || !pin.stack?.tag) {
     violations.push({ file: "SPEC-PIN.json", reason: "missing-stack-version" });
+  }
+
+  // Fase 2 / Lote 2.1: pin.tarball y pin.version se validan de verdad (no solo
+  // commit/tag), y la releaseUrl debe coincidir exactamente con lo declarado
+  // en package.json y package-lock.json.
+  const PIN_SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+  const PIN_SHA256_RE = /^[a-f0-9]{64}$/;
+  if (!PIN_SEMVER_RE.test(pin.version || "")) {
+    violations.push({ file: "SPEC-PIN.json", reason: "invalid-spec-version" });
+  }
+  const pinTarball = pin.tarball || {};
+  if (typeof pinTarball.filename !== "string" || !pinTarball.filename.endsWith(".tgz")) {
+    violations.push({ file: "SPEC-PIN.json", reason: "invalid-tarball-filename" });
+  }
+  if (typeof pinTarball.sha256 !== "string" || !PIN_SHA256_RE.test(pinTarball.sha256)) {
+    violations.push({ file: "SPEC-PIN.json", reason: "invalid-tarball-sha256" });
+  }
+  const expectedSpecReleaseUrl = `https://github.com/verared/vera-trust-spec/releases/download/${pin.tag}/${pinTarball.filename}`;
+  if (pin.tag && pinTarball.filename && pinTarball.releaseUrl !== expectedSpecReleaseUrl) {
+    violations.push({ file: "SPEC-PIN.json", reason: "tarball-release-url-mismatch" });
   }
 
   for (const dir of VERARED_MIGRATED_DIRS) {
@@ -468,7 +489,14 @@ export function checkVeraredPin(root) {
       };
       for (const name of VERARED_REQUIRED_PACKAGES) {
         const spec = allDeps[name];
-        if (spec === undefined) continue;
+        if (spec === undefined) {
+          // @verared/gerarion-time es obligatorio desde v1.9.0 (Lote 2.1):
+          // sin él no hay TCJ/IERS-C-2026.1 y el pin v2 queda incompleto.
+          if (name === "@verared/gerarion-time") {
+            violations.push({ file: "package.json", reason: `missing-verared-package:${name}` });
+          }
+          continue;
+        }
         if (typeof spec !== "string" || !EXACT_SEMVER_RE.test(spec)) {
           violations.push({ file: "package.json", reason: `unpinned-verared-version:${name}` });
         } else if (pin.stack?.version && spec !== pin.stack.version) {
@@ -527,6 +555,65 @@ export function checkVeraredPin(root) {
       }
     } catch {
       violations.push({ file: "package-lock.json", reason: "invalid-package-lock-json" });
+    }
+  }
+
+  // Lote 2.1: la URL del tarball del pin debe coincidir exactamente con la
+  // declarada en package.json (dependencies o devDependencies) y con la
+  // entrada resuelta del lock.
+  if (pin.tag && typeof pinTarball.filename === "string" && pinTarball.filename.endsWith(".tgz")) {
+    const expectedSpecReleaseUrl2 = `https://github.com/verared/vera-trust-spec/releases/download/${pin.tag}/${pinTarball.filename}`;
+    try {
+      const rootPkg2 = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+      const declared = {
+        ...(rootPkg2.dependencies || {}),
+        ...(rootPkg2.devDependencies || {}),
+      }["@verared/spec"];
+      if (declared !== expectedSpecReleaseUrl2) {
+        violations.push({ file: "package.json", reason: "spec-tarball-url-mismatch" });
+      }
+    } catch {
+      violations.push({ file: "package.json", reason: "invalid-root-package-json" });
+    }
+    try {
+      const lock2 = JSON.parse(readFileSync(resolve(root, "package-lock.json"), "utf8"));
+      const resolved2 = String(lock2.packages?.["node_modules/@verared/spec"]?.resolved || "");
+      if (resolved2 !== expectedSpecReleaseUrl2) {
+        violations.push({ file: "package-lock.json", reason: "spec-tarball-url-mismatch" });
+      }
+    } catch {
+      violations.push({ file: "package-lock.json", reason: "invalid-package-lock-json" });
+    }
+
+    // Si el tarball está instalado, valida la presencia de la tabla IERS
+    // IERS-C-2026.1 y de los vectores v2 del release v0.2.0.
+    const installedSpecDir = resolve(root, "node_modules/@verared/spec");
+    if (existsSync(installedSpecDir)) {
+      const iersPath = resolve(installedSpecDir, "spec/vectors/temporal/v0.2/iers-c-2026.1.json");
+      const vectorsPath = resolve(installedSpecDir, "spec/vectors/v2/conformance-v2.0.json");
+      if (!existsSync(iersPath) || !existsSync(vectorsPath)) {
+        violations.push({ file: "node_modules/@verared/spec", reason: "missing-v2-artifacts" });
+      } else {
+        try {
+          const iers = JSON.parse(readFileSync(iersPath, "utf8"));
+          // H-3: además del formato, el digest IERS instalado debe coincidir
+          // exactamente con el pineado en SPEC-PIN.json (v2.iersTable.jcsSha256,
+          // sin prefijo "sha256:").
+          const pinnedJcs = pin.v2?.iersTable?.jcsSha256;
+          const expectedIersDigest =
+            typeof pinnedJcs === "string" && /^[a-f0-9]{64}$/.test(pinnedJcs) ? `sha256:${pinnedJcs}` : null;
+          if (
+            iers.id !== "IERS-C-2026.1" ||
+            typeof iers.digest !== "string" ||
+            !/^sha256:[0-9a-f]{64}$/.test(iers.digest) ||
+            (expectedIersDigest !== null && iers.digest !== expectedIersDigest)
+          ) {
+            violations.push({ file: "node_modules/@verared/spec", reason: "invalid-iers-table" });
+          }
+        } catch {
+          violations.push({ file: "node_modules/@verared/spec", reason: "invalid-iers-table" });
+        }
+      }
     }
   }
 

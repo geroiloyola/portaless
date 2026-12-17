@@ -343,16 +343,35 @@ describe("repository scan and CLI --report / --strict behavior", () => {
     };
 
     const specPin = JSON.stringify({
+      version: "0.1.0-draft.1",
       commit: "7787966a38fb08ceb509df295ee814ba93af4dec",
       tag: "v0.1.0-draft.1",
+      tarball: {
+        filename: "verared-spec-0.1.0-draft.1.tgz",
+        sha256: "a7f1580d3690a4cfe1b33b5267c8a98cc199dbd183579ab6b42c0f4418a18ef5",
+        releaseUrl:
+          "https://github.com/verared/vera-trust-spec/releases/download/v0.1.0-draft.1/verared-spec-0.1.0-draft.1.tgz",
+      },
       stack: { version: "0.1.0-rc.1", tag: "v0.1.0-rc.1" },
       digests: { corpusDigest: "wNQ9gG2BPs8JO1wPsiPgoz265juDT-TCjuGMbTzSYXA" },
     });
+    const specTarballUrl =
+      "https://github.com/verared/vera-trust-spec/releases/download/v0.1.0-draft.1/verared-spec-0.1.0-draft.1.tgz";
+    const dependenciesWithSpec: Record<string, string> = {
+      ...dependencies,
+      "@verared/spec": specTarballUrl,
+      "@verared/gerarion-time": "0.1.0-rc.1",
+    };
+    lockPackages["node_modules/@verared/gerarion-time"] = {
+      version: "0.1.0-rc.1",
+      resolved: "https://registry.npmjs.org/@verared/gerarion-time/-/gerarion-time-0.1.0-rc.1.tgz",
+      integrity: "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+    };
 
     // 1. Valid exact pin + sha512 passes
     const validRoot = makeTempRepo({
       "SPEC-PIN.json": specPin,
-      "package.json": JSON.stringify({ name: "portaless", license: "AGPL-3.0-or-later", dependencies }),
+      "package.json": JSON.stringify({ name: "portaless", license: "AGPL-3.0-or-later", dependencies: dependenciesWithSpec }),
       "package-lock.json": JSON.stringify({ lockfileVersion: 3, packages: lockPackages }),
     });
     const okRes = spawnSync(process.execPath, [scriptPath, "--strict", "--root", validRoot], { cwd: repoRoot, encoding: "utf8" });
@@ -393,6 +412,263 @@ describe("repository scan and CLI --report / --strict behavior", () => {
     expect(badSpecRes.status).toBe(1);
     expect(badSpecRes.stdout).toContain("invalid-verared-tarball-source:@verared/spec");
   });
+
+  test("Lote 2.1: @verared/gerarion-time ausente o con caret en package.json falla cerrado", () => {
+    const basePin = {
+      version: "0.2.0",
+      commit: "21e506ad3d4d4e55230a0db234df4afb8d6c7b18",
+      tag: "v0.2.0",
+      tarball: {
+        filename: "verared-spec-0.2.0.tgz",
+        sha256: "65d03f75055ba09d48eff18c3c049b78b73b2cae94f028f11720dd99d1a27554",
+        releaseUrl: "https://github.com/verared/vera-trust-spec/releases/download/v0.2.0/verared-spec-0.2.0.tgz",
+      },
+      stack: { version: "0.2.0", tag: "v0.2.0" },
+      digests: { corpusDigest: "wNQ9gG2BPs8JO1wPsiPgoz265juDT-TCjuGMbTzSYXA" },
+    };
+    const specUrl = basePin.tarball.releaseUrl;
+    const baseDeps: Record<string, string> = {
+      "@verared/net": "0.2.0",
+      "@verared/apw": "0.2.0",
+      "@verared/local-trust": "0.2.0",
+      "@verared/reputation": "0.2.0",
+      "@verared/trust-layer": "0.2.0",
+      "@verared/cloud-images": "0.2.0",
+      "@verared/identity-atproto": "0.2.0",
+      "@verared/spec": specUrl,
+    };
+    const baseLock: Record<string, Record<string, string>> = {
+      "node_modules/@verared/spec": { version: "0.2.0", resolved: specUrl },
+      "node_modules/@portaless/plugin-sdk": {
+        version: "0.1.0",
+        resolved: "https://github.com/geroiloyola/portaless-plugin-sdk/releases/download/v0.1.0/portaless-plugin-sdk-0.1.0.tgz",
+      },
+      "node_modules/@portaless/templates": {
+        version: "0.1.0",
+        resolved: "https://github.com/geroiloyola/portaless-templates/releases/download/v0.1.0/portaless-templates-0.1.0.tgz",
+      },
+    };
+    for (const name of ["@verared/net", "@verared/apw", "@verared/local-trust", "@verared/reputation", "@verared/trust-layer", "@verared/cloud-images", "@verared/identity-atproto"]) {
+      const short = name.split("/")[1];
+      baseLock[`node_modules/${name}`] = {
+        version: "0.2.0",
+        resolved: `https://registry.npmjs.org/${name}/-/${short}-0.2.0.tgz`,
+        integrity: "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      };
+    }
+    const pinJson = JSON.stringify(basePin);
+
+    // 1. Falta @verared/gerarion-time en package.json -> missing-verared-package
+    const missingRoot = makeTempRepo({
+      "SPEC-PIN.json": pinJson,
+      "package.json": JSON.stringify({ name: "portaless", license: "AGPL-3.0-or-later", dependencies: baseDeps }),
+      "package-lock.json": JSON.stringify({ lockfileVersion: 3, packages: baseLock }),
+    });
+    const missingRes = spawnSync(process.execPath, [scriptPath, "--strict", "--root", missingRoot], { cwd: repoRoot, encoding: "utf8" });
+    expect(missingRes.status).toBe(1);
+    expect(missingRes.stdout).toContain("missing-verared-package:@verared/gerarion-time");
+
+    // 2. Caret ^0.2.0 -> unpinned-verared-version
+    const caretRoot = makeTempRepo({
+      "SPEC-PIN.json": pinJson,
+      "package.json": JSON.stringify({ name: "portaless", license: "AGPL-3.0-or-later", dependencies: { ...baseDeps, "@verared/gerarion-time": "^0.2.0" } }),
+      "package-lock.json": JSON.stringify({ lockfileVersion: 3, packages: baseLock }),
+    });
+    const caretRes = spawnSync(process.execPath, [scriptPath, "--strict", "--root", caretRoot], { cwd: repoRoot, encoding: "utf8" });
+    expect(caretRes.status).toBe(1);
+    expect(caretRes.stdout).toContain("unpinned-verared-version:@verared/gerarion-time");
+  });
+
+  test("Lote 2.1: pin.tarball malformado o releaseUrl discrepante con package.json/lock falla cerrado", () => {
+    const goodTarball = {
+      filename: "verared-spec-0.2.0.tgz",
+      sha256: "65d03f75055ba09d48eff18c3c049b78b73b2cae94f028f11720dd99d1a27554",
+      releaseUrl: "https://github.com/verared/vera-trust-spec/releases/download/v0.2.0/verared-spec-0.2.0.tgz",
+    };
+    const basePin = {
+      version: "0.2.0",
+      commit: "21e506ad3d4d4e55230a0db234df4afb8d6c7b18",
+      tag: "v0.2.0",
+      tarball: goodTarball,
+      stack: { version: "0.2.0", tag: "v0.2.0" },
+      digests: { corpusDigest: "wNQ9gG2BPs8JO1wPsiPgoz265juDT-TCjuGMbTzSYXA" },
+    };
+    const specUrl = goodTarball.releaseUrl;
+    const deps: Record<string, string> = {
+      "@verared/net": "0.2.0",
+      "@verared/apw": "0.2.0",
+      "@verared/local-trust": "0.2.0",
+      "@verared/reputation": "0.2.0",
+      "@verared/trust-layer": "0.2.0",
+      "@verared/cloud-images": "0.2.0",
+      "@verared/identity-atproto": "0.2.0",
+      "@verared/gerarion-time": "0.2.0",
+      "@verared/spec": specUrl,
+    };
+    const lockPackages: Record<string, Record<string, string>> = {
+      "node_modules/@verared/spec": { version: "0.2.0", resolved: specUrl },
+      "node_modules/@portaless/plugin-sdk": {
+        version: "0.1.0",
+        resolved: "https://github.com/geroiloyola/portaless-plugin-sdk/releases/download/v0.1.0/portaless-plugin-sdk-0.1.0.tgz",
+      },
+      "node_modules/@portaless/templates": {
+        version: "0.1.0",
+        resolved: "https://github.com/geroiloyola/portaless-templates/releases/download/v0.1.0/portaless-templates-0.1.0.tgz",
+      },
+      "node_modules/@verared/gerarion-time": {
+        version: "0.2.0",
+        resolved: "https://registry.npmjs.org/@verared/gerarion-time/-/gerarion-time-0.2.0.tgz",
+        integrity: "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      },
+    };
+    for (const name of ["@verared/net", "@verared/apw", "@verared/local-trust", "@verared/reputation", "@verared/trust-layer", "@verared/cloud-images", "@verared/identity-atproto"]) {
+      const short = name.split("/")[1];
+      lockPackages[`node_modules/${name}`] = {
+        version: "0.2.0",
+        resolved: `https://registry.npmjs.org/${name}/-/${short}-0.2.0.tgz`,
+        integrity: "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      };
+    }
+    const pkgJson = JSON.stringify({ name: "portaless", license: "AGPL-3.0-or-later", dependencies: deps });
+    const lockJson = () => JSON.stringify({ lockfileVersion: 3, packages: lockPackages });
+
+    const run = (pin: unknown, pkg = pkgJson, lock = lockJson()) => {
+      const root = makeTempRepo({
+        "SPEC-PIN.json": JSON.stringify(pin),
+        "package.json": pkg,
+        "package-lock.json": lock,
+      });
+      return spawnSync(process.execPath, [scriptPath, "--strict", "--root", root], { cwd: repoRoot, encoding: "utf8" });
+    };
+
+    // 0. Baseline válido -> 0
+    expect(run(basePin).status).toBe(0);
+
+    // 1. sha256 ausente -> invalid-tarball-sha256
+    const noSha = structuredClone(basePin);
+    delete (noSha.tarball as Record<string, unknown>).sha256;
+    const r1 = run(noSha);
+    expect(r1.status).toBe(1);
+    expect(r1.stdout).toContain("invalid-tarball-sha256");
+
+    // 2. sha256 malformado (no hex 64) -> invalid-tarball-sha256
+    const badSha = structuredClone(basePin);
+    (badSha.tarball as Record<string, unknown>).sha256 = "ZZ-not-hex";
+    const r2 = run(badSha);
+    expect(r2.status).toBe(1);
+    expect(r2.stdout).toContain("invalid-tarball-sha256");
+
+    // 3. filename que no es .tgz -> invalid-tarball-filename
+    const badName = structuredClone(basePin);
+    (badName.tarball as Record<string, unknown>).filename = "spec.zip";
+    const r3 = run(badName);
+    expect(r3.status).toBe(1);
+    expect(r3.stdout).toContain("invalid-tarball-filename");
+
+    // 4. releaseUrl del pin que no coincide con package.json/lock -> spec-tarball-url-mismatch
+    const wrongUrl = structuredClone(basePin);
+    (wrongUrl.tarball as Record<string, unknown>).releaseUrl =
+      "https://github.com/verared/vera-trust-spec/releases/download/v0.2.0/otro-nombre.tgz";
+    const r4 = run(wrongUrl);
+    expect(r4.status).toBe(1);
+    expect(r4.stdout).toContain("tarball-release-url-mismatch");
+
+    // 5. package.json declara otra URL de spec -> spec-tarball-url-mismatch en package.json
+    const wrongPkgDeps = { ...deps, "@verared/spec": "https://example.com/spec.tgz" };
+    const r5 = run(basePin, JSON.stringify({ name: "portaless", license: "AGPL-3.0-or-later", dependencies: wrongPkgDeps }));
+    expect(r5.status).toBe(1);
+    expect(r5.stdout).toContain("spec-tarball-url-mismatch");
+  });
+
+  test("Lote 2.1 H-3: el digest IERS instalado debe coincidir con SPEC-PIN.json (v2.iersTable.jcsSha256)", () => {
+    const specUrl = "https://github.com/verared/vera-trust-spec/releases/download/v0.2.0/verared-spec-0.2.0.tgz";
+    const pinnedJcs = "a6187258a85863e259a45f363d98ac5071f007ba4c0b61a1f331bb0b0f562f5b";
+    const basePin = {
+      version: "0.2.0",
+      commit: "21e506ad3d4d4e55230a0db234df4afb8d6c7b18",
+      tag: "v0.2.0",
+      tarball: {
+        filename: "verared-spec-0.2.0.tgz",
+        sha256: "65d03f75055ba09d48eff18c3c049b78b73b2cae94f028f11720dd99d1a27554",
+        releaseUrl: specUrl,
+      },
+      stack: { version: "0.2.0", tag: "v0.2.0" },
+      digests: { corpusDigest: "wNQ9gG2BPs8JO1wPsiPgoz265juDT-TCjuGMbTzSYXA" },
+      v2: { iersTable: { file: "spec/vectors/temporal/v0.2/iers-c-2026.1.json", id: "IERS-C-2026.1", jcsSha256: pinnedJcs } },
+    };
+    const deps: Record<string, string> = {
+      "@verared/net": "0.2.0",
+      "@verared/apw": "0.2.0",
+      "@verared/local-trust": "0.2.0",
+      "@verared/reputation": "0.2.0",
+      "@verared/trust-layer": "0.2.0",
+      "@verared/cloud-images": "0.2.0",
+      "@verared/identity-atproto": "0.2.0",
+      "@verared/gerarion-time": "0.2.0",
+      "@verared/spec": specUrl,
+    };
+    const lockPackages: Record<string, Record<string, string>> = {
+      "node_modules/@verared/spec": { version: "0.2.0", resolved: specUrl },
+      "node_modules/@portaless/plugin-sdk": {
+        version: "0.1.0",
+        resolved: "https://github.com/geroiloyola/portaless-plugin-sdk/releases/download/v0.1.0/portaless-plugin-sdk-0.1.0.tgz",
+      },
+      "node_modules/@portaless/templates": {
+        version: "0.1.0",
+        resolved: "https://github.com/geroiloyola/portaless-templates/releases/download/v0.1.0/portaless-templates-0.1.0.tgz",
+      },
+      "node_modules/@verared/gerarion-time": {
+        version: "0.2.0",
+        resolved: "https://registry.npmjs.org/@verared/gerarion-time/-/gerarion-time-0.2.0.tgz",
+        integrity: "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      },
+    };
+    for (const name of Object.keys(deps)) {
+      if (name === "@verared/gerarion-time" || name === "@verared/spec") continue;
+      const short = name.split("/")[1];
+      lockPackages[`node_modules/${name}`] = {
+        version: "0.2.0",
+        resolved: `https://registry.npmjs.org/${name}/-/${short}-0.2.0.tgz`,
+        integrity: "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      };
+    }
+    const pkgJson = JSON.stringify({ name: "portaless", license: "AGPL-3.0-or-later", dependencies: deps });
+    const lockJson = JSON.stringify({ lockfileVersion: 3, packages: lockPackages });
+    const iersPath = "node_modules/@verared/spec/spec/vectors/temporal/v0.2/iers-c-2026.1.json";
+    const vectorsPath = "node_modules/@verared/spec/spec/vectors/v2/conformance-v2.0.json";
+    const iersWith = (digest: string) =>
+      JSON.stringify({ id: "IERS-C-2026.1", digest, validUntilUnixSeconds: "1809129600", smearPolicy: "reject", entries: [] });
+
+    const run = (pin: unknown, iersDigest: string) => {
+      const root = makeTempRepo({
+        "SPEC-PIN.json": JSON.stringify(pin),
+        "package.json": pkgJson,
+        "package-lock.json": lockJson,
+        [iersPath]: iersWith(iersDigest),
+        [vectorsPath]: JSON.stringify({ suite: "verared-conformance-v2", vectors: [] }),
+      });
+      return spawnSync(process.execPath, [scriptPath, "--strict", "--root", root], { cwd: repoRoot, encoding: "utf8" });
+    };
+
+    // Baseline: digest instalado == pineado -> 0
+    expect(run(basePin, `sha256:${pinnedJcs}`).status).toBe(0);
+
+    // Digest distinto del pineado -> invalid-iers-table fail-closed
+    const tampered = run(basePin, `sha256:${"b".repeat(64)}`);
+    expect(tampered.status).toBe(1);
+    expect(tampered.stdout).toContain("invalid-iers-table");
+
+    // Sin bloque v2 en SPEC-PIN solo se valida el formato (digest bien formado pasa)
+    const pinNoV2 = { ...basePin } as Record<string, unknown>;
+    delete pinNoV2.v2;
+    expect(run(pinNoV2, `sha256:${"b".repeat(64)}`).status).toBe(0);
+
+    // Digest malformado -> invalid-iers-table aunque no haya bloque v2
+    const malformed = run(pinNoV2, "not-a-digest");
+    expect(malformed.status).toBe(1);
+    expect(malformed.stdout).toContain("invalid-iers-table");
+  });
 });
+
 
 

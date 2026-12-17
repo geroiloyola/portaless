@@ -58,6 +58,7 @@
     "@portaless/plugin-sdk": "https://github.com/geroiloyola/portaless-plugin-sdk/releases/download/v0.1.0/portaless-plugin-sdk-0.1.0.tgz",
     "@verared/apw": "0.2.0",
     "@verared/cloud-images": "0.2.0",
+    "@verared/gerarion-time": "0.2.0",
     "@verared/identity-atproto": "0.2.0",
     "@verared/local-trust": "0.2.0",
     "@verared/net": "0.2.0",
@@ -78,7 +79,7 @@
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.64.0",
     "@portaless/templates": "https://github.com/geroiloyola/portaless-templates/releases/download/v0.1.0/portaless-templates-0.1.0.tgz",
-    "@verared/spec": "https://github.com/verared/vera-trust-spec/releases/download/v0.1.0-draft.1/verared-spec-0.1.0-draft.1.tgz",
+    "@verared/spec": "https://github.com/verared/vera-trust-spec/releases/download/v0.2.0/verared-spec-0.2.0.tgz",
     "@vitest/coverage-v8": "^5.0.5",
     "typescript": "~5.6.3",
     "vitest": "^5.0.5"
