@@ -184,6 +184,46 @@ describe("Lote 2.1: formatGusCanonicalV2Tcj paridad con canonicalOf(partsFromIns
   });
 });
 
+describe("Lote 2.1 review H-1..H-4: guardas de entrada y tabla inmutable", () => {
+  it("H-1: formatGusCanonicalV2Tcj(null/undefined/'') devuelve null, nunca el epoch 0", () => {
+    expect(formatGusCanonicalV2Tcj(null as unknown as string)).toBeNull();
+    expect(formatGusCanonicalV2Tcj(undefined as unknown as string)).toBeNull();
+    expect(formatGusCanonicalV2Tcj("")).toBeNull();
+    // Contraste: un instante real sí produce sello (epoch 0 legítimo sigue funcionando).
+    expect(formatGusCanonicalV2Tcj(new Date(0))).toMatch(/-TCJ\+0$/);
+  });
+
+  it("H-2: IERS_C_2026_1_TABLE está congelada en profundidad (tabla, entries y cada entrada)", () => {
+    expect(Object.isFrozen(IERS_C_2026_1_TABLE)).toBe(true);
+    expect(Object.isFrozen(IERS_C_2026_1_TABLE.entries)).toBe(true);
+    expect(IERS_C_2026_1_TABLE.entries.every((entry) => Object.isFrozen(entry))).toBe(true);
+    // Mutación en runtime imposible (modo no estricto: silenciosamente ignorada).
+    try {
+      (IERS_C_2026_1_TABLE as unknown as { digest: string }).digest = "sha256:tampered";
+      (IERS_C_2026_1_TABLE.entries as unknown as unknown[]).push({});
+      (IERS_C_2026_1_TABLE.entries[0] as unknown as { taiMinusUtcSeconds: number }).taiMinusUtcSeconds = 99;
+    } catch {
+      // En modo estricto (ESM) lanza TypeError: igual de fail-closed.
+    }
+    expect(IERS_C_2026_1_TABLE.digest).toBe(IERS_DIGEST);
+    expect(IERS_C_2026_1_TABLE.entries.length).toBe(29);
+    expect(IERS_C_2026_1_TABLE.entries[0].taiMinusUtcSeconds).toBe(10);
+  });
+
+  it("H-4: opts.nanos fuera de [0, 999999999] lanza INVALID_TIME", () => {
+    const bad = [-1, 1_000_000_000, 1.5, NaN, Infinity];
+    for (const nanos of bad) {
+      expect(() => unixSecondsToTcjSeconds(1700000000, { nanos }), `nanos=${String(nanos)}`).toThrowError(
+        expect.objectContaining({ code: "INVALID_TIME" })
+      );
+    }
+    // Límites válidos siguen funcionando (nanos no altera los segundos TCJ).
+    const base = unixSecondsToTcjSeconds(1700000000);
+    expect(unixSecondsToTcjSeconds(1700000000, { nanos: 0 })).toBe(base);
+    expect(unixSecondsToTcjSeconds(1700000000, { nanos: 999_999_999 })).toBe(base);
+  });
+});
+
 describe("Lote 2.1: v1 intacto (paridad y aliases)", () => {
   it("formatGusCanonicalV1Utc y formatGusCanonical son alias de formatGusCanonicalFromUtcDate", () => {
     expect(formatGusCanonicalV1Utc).toBe(formatGusCanonicalFromUtcDate);

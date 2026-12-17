@@ -579,6 +579,96 @@ describe("repository scan and CLI --report / --strict behavior", () => {
     expect(r5.status).toBe(1);
     expect(r5.stdout).toContain("spec-tarball-url-mismatch");
   });
+
+  test("Lote 2.1 H-3: el digest IERS instalado debe coincidir con SPEC-PIN.json (v2.iersTable.jcsSha256)", () => {
+    const specUrl = "https://github.com/verared/vera-trust-spec/releases/download/v0.2.0/verared-spec-0.2.0.tgz";
+    const pinnedJcs = "a6187258a85863e259a45f363d98ac5071f007ba4c0b61a1f331bb0b0f562f5b";
+    const basePin = {
+      version: "0.2.0",
+      commit: "21e506ad3d4d4e55230a0db234df4afb8d6c7b18",
+      tag: "v0.2.0",
+      tarball: {
+        filename: "verared-spec-0.2.0.tgz",
+        sha256: "65d03f75055ba09d48eff18c3c049b78b73b2cae94f028f11720dd99d1a27554",
+        releaseUrl: specUrl,
+      },
+      stack: { version: "0.2.0", tag: "v0.2.0" },
+      digests: { corpusDigest: "wNQ9gG2BPs8JO1wPsiPgoz265juDT-TCjuGMbTzSYXA" },
+      v2: { iersTable: { file: "spec/vectors/temporal/v0.2/iers-c-2026.1.json", id: "IERS-C-2026.1", jcsSha256: pinnedJcs } },
+    };
+    const deps: Record<string, string> = {
+      "@verared/net": "0.2.0",
+      "@verared/apw": "0.2.0",
+      "@verared/local-trust": "0.2.0",
+      "@verared/reputation": "0.2.0",
+      "@verared/trust-layer": "0.2.0",
+      "@verared/cloud-images": "0.2.0",
+      "@verared/identity-atproto": "0.2.0",
+      "@verared/gerarion-time": "0.2.0",
+      "@verared/spec": specUrl,
+    };
+    const lockPackages: Record<string, Record<string, string>> = {
+      "node_modules/@verared/spec": { version: "0.2.0", resolved: specUrl },
+      "node_modules/@portaless/plugin-sdk": {
+        version: "0.1.0",
+        resolved: "https://github.com/geroiloyola/portaless-plugin-sdk/releases/download/v0.1.0/portaless-plugin-sdk-0.1.0.tgz",
+      },
+      "node_modules/@portaless/templates": {
+        version: "0.1.0",
+        resolved: "https://github.com/geroiloyola/portaless-templates/releases/download/v0.1.0/portaless-templates-0.1.0.tgz",
+      },
+      "node_modules/@verared/gerarion-time": {
+        version: "0.2.0",
+        resolved: "https://registry.npmjs.org/@verared/gerarion-time/-/gerarion-time-0.2.0.tgz",
+        integrity: "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      },
+    };
+    for (const name of Object.keys(deps)) {
+      if (name === "@verared/gerarion-time" || name === "@verared/spec") continue;
+      const short = name.split("/")[1];
+      lockPackages[`node_modules/${name}`] = {
+        version: "0.2.0",
+        resolved: `https://registry.npmjs.org/${name}/-/${short}-0.2.0.tgz`,
+        integrity: "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      };
+    }
+    const pkgJson = JSON.stringify({ name: "portaless", license: "AGPL-3.0-or-later", dependencies: deps });
+    const lockJson = JSON.stringify({ lockfileVersion: 3, packages: lockPackages });
+    const iersPath = "node_modules/@verared/spec/spec/vectors/temporal/v0.2/iers-c-2026.1.json";
+    const vectorsPath = "node_modules/@verared/spec/spec/vectors/v2/conformance-v2.0.json";
+    const iersWith = (digest: string) =>
+      JSON.stringify({ id: "IERS-C-2026.1", digest, validUntilUnixSeconds: "1809129600", smearPolicy: "reject", entries: [] });
+
+    const run = (pin: unknown, iersDigest: string) => {
+      const root = makeTempRepo({
+        "SPEC-PIN.json": JSON.stringify(pin),
+        "package.json": pkgJson,
+        "package-lock.json": lockJson,
+        [iersPath]: iersWith(iersDigest),
+        [vectorsPath]: JSON.stringify({ suite: "verared-conformance-v2", vectors: [] }),
+      });
+      return spawnSync(process.execPath, [scriptPath, "--strict", "--root", root], { cwd: repoRoot, encoding: "utf8" });
+    };
+
+    // Baseline: digest instalado == pineado -> 0
+    expect(run(basePin, `sha256:${pinnedJcs}`).status).toBe(0);
+
+    // Digest distinto del pineado -> invalid-iers-table fail-closed
+    const tampered = run(basePin, `sha256:${"b".repeat(64)}`);
+    expect(tampered.status).toBe(1);
+    expect(tampered.stdout).toContain("invalid-iers-table");
+
+    // Sin bloque v2 en SPEC-PIN solo se valida el formato (digest bien formado pasa)
+    const pinNoV2 = { ...basePin } as Record<string, unknown>;
+    delete pinNoV2.v2;
+    expect(run(pinNoV2, `sha256:${"b".repeat(64)}`).status).toBe(0);
+
+    // Digest malformado -> invalid-iers-table aunque no haya bloque v2
+    const malformed = run(pinNoV2, "not-a-digest");
+    expect(malformed.status).toBe(1);
+    expect(malformed.stdout).toContain("invalid-iers-table");
+  });
 });
+
 
 

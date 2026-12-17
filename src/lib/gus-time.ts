@@ -137,56 +137,65 @@ const GUS_UNIX_EPOCH_OFFSET = 62318160000n;
 const TCJ_BRIDGE = BigInt(TCJ_OFFSET_SECONDS) + GUS_UNIX_EPOCH_OFFSET; // 62318168400n
 
 export interface IersTcjEntry {
-  fromUnixSeconds: bigint;
-  taiMinusUtcSeconds: number;
+  readonly fromUnixSeconds: bigint;
+  readonly taiMinusUtcSeconds: number;
 }
 
 export interface IersTcjTable {
-  id: string;
-  digest: string;
-  validUntilUnixSeconds: bigint;
-  smearPolicy: "reject";
-  entries: IersTcjEntry[];
+  readonly id: string;
+  readonly digest: string;
+  readonly validUntilUnixSeconds: bigint;
+  readonly smearPolicy: "reject";
+  readonly entries: readonly IersTcjEntry[];
 }
 
-/** Tabla oficial IERS-C-2026.1 (29 entradas), verbatim del artefacto congelado v0.2.0. */
-export const IERS_C_2026_1_TABLE: IersTcjTable = {
+/**
+ * Entradas de la tabla IERS-C-2026.1 (29), cada una congelada (review H-2):
+ * el artefacto normativo es inmutable en runtime.
+ */
+const IERS_C_2026_1_ENTRIES: readonly IersTcjEntry[] = Object.freeze([
+  Object.freeze({ fromUnixSeconds: -378691200n, taiMinusUtcSeconds: 10 }),
+  Object.freeze({ fromUnixSeconds: 63072000n, taiMinusUtcSeconds: 10 }),
+  Object.freeze({ fromUnixSeconds: 78796800n, taiMinusUtcSeconds: 11 }),
+  Object.freeze({ fromUnixSeconds: 94694400n, taiMinusUtcSeconds: 12 }),
+  Object.freeze({ fromUnixSeconds: 126230400n, taiMinusUtcSeconds: 13 }),
+  Object.freeze({ fromUnixSeconds: 157766400n, taiMinusUtcSeconds: 14 }),
+  Object.freeze({ fromUnixSeconds: 189302400n, taiMinusUtcSeconds: 15 }),
+  Object.freeze({ fromUnixSeconds: 220924800n, taiMinusUtcSeconds: 16 }),
+  Object.freeze({ fromUnixSeconds: 252460800n, taiMinusUtcSeconds: 17 }),
+  Object.freeze({ fromUnixSeconds: 283996800n, taiMinusUtcSeconds: 18 }),
+  Object.freeze({ fromUnixSeconds: 315532800n, taiMinusUtcSeconds: 19 }),
+  Object.freeze({ fromUnixSeconds: 362793600n, taiMinusUtcSeconds: 20 }),
+  Object.freeze({ fromUnixSeconds: 394329600n, taiMinusUtcSeconds: 21 }),
+  Object.freeze({ fromUnixSeconds: 425865600n, taiMinusUtcSeconds: 22 }),
+  Object.freeze({ fromUnixSeconds: 489024000n, taiMinusUtcSeconds: 23 }),
+  Object.freeze({ fromUnixSeconds: 567993600n, taiMinusUtcSeconds: 24 }),
+  Object.freeze({ fromUnixSeconds: 631152000n, taiMinusUtcSeconds: 25 }),
+  Object.freeze({ fromUnixSeconds: 662688000n, taiMinusUtcSeconds: 26 }),
+  Object.freeze({ fromUnixSeconds: 709948800n, taiMinusUtcSeconds: 27 }),
+  Object.freeze({ fromUnixSeconds: 741484800n, taiMinusUtcSeconds: 28 }),
+  Object.freeze({ fromUnixSeconds: 773020800n, taiMinusUtcSeconds: 29 }),
+  Object.freeze({ fromUnixSeconds: 820454400n, taiMinusUtcSeconds: 30 }),
+  Object.freeze({ fromUnixSeconds: 867715200n, taiMinusUtcSeconds: 31 }),
+  Object.freeze({ fromUnixSeconds: 915148800n, taiMinusUtcSeconds: 32 }),
+  Object.freeze({ fromUnixSeconds: 1136073600n, taiMinusUtcSeconds: 33 }),
+  Object.freeze({ fromUnixSeconds: 1230768000n, taiMinusUtcSeconds: 34 }),
+  Object.freeze({ fromUnixSeconds: 1341100800n, taiMinusUtcSeconds: 35 }),
+  Object.freeze({ fromUnixSeconds: 1435708800n, taiMinusUtcSeconds: 36 }),
+  Object.freeze({ fromUnixSeconds: 1483228800n, taiMinusUtcSeconds: 37 }),
+]);
+
+/**
+ * Tabla oficial IERS-C-2026.1 (29 entradas), verbatim del artefacto congelado
+ * v0.2.0 y congelada en profundidad (tabla, array y cada entrada).
+ */
+export const IERS_C_2026_1_TABLE: IersTcjTable = Object.freeze({
   id: "IERS-C-2026.1",
   digest: "sha256:a6187258a85863e259a45f363d98ac5071f007ba4c0b61a1f331bb0b0f562f5b",
   validUntilUnixSeconds: 1809129600n, // 2027-05-01T00:00:00Z inclusive
   smearPolicy: "reject",
-  entries: [
-    { fromUnixSeconds: -378691200n, taiMinusUtcSeconds: 10 },
-    { fromUnixSeconds: 63072000n, taiMinusUtcSeconds: 10 },
-    { fromUnixSeconds: 78796800n, taiMinusUtcSeconds: 11 },
-    { fromUnixSeconds: 94694400n, taiMinusUtcSeconds: 12 },
-    { fromUnixSeconds: 126230400n, taiMinusUtcSeconds: 13 },
-    { fromUnixSeconds: 157766400n, taiMinusUtcSeconds: 14 },
-    { fromUnixSeconds: 189302400n, taiMinusUtcSeconds: 15 },
-    { fromUnixSeconds: 220924800n, taiMinusUtcSeconds: 16 },
-    { fromUnixSeconds: 252460800n, taiMinusUtcSeconds: 17 },
-    { fromUnixSeconds: 283996800n, taiMinusUtcSeconds: 18 },
-    { fromUnixSeconds: 315532800n, taiMinusUtcSeconds: 19 },
-    { fromUnixSeconds: 362793600n, taiMinusUtcSeconds: 20 },
-    { fromUnixSeconds: 394329600n, taiMinusUtcSeconds: 21 },
-    { fromUnixSeconds: 425865600n, taiMinusUtcSeconds: 22 },
-    { fromUnixSeconds: 489024000n, taiMinusUtcSeconds: 23 },
-    { fromUnixSeconds: 567993600n, taiMinusUtcSeconds: 24 },
-    { fromUnixSeconds: 631152000n, taiMinusUtcSeconds: 25 },
-    { fromUnixSeconds: 662688000n, taiMinusUtcSeconds: 26 },
-    { fromUnixSeconds: 709948800n, taiMinusUtcSeconds: 27 },
-    { fromUnixSeconds: 741484800n, taiMinusUtcSeconds: 28 },
-    { fromUnixSeconds: 773020800n, taiMinusUtcSeconds: 29 },
-    { fromUnixSeconds: 820454400n, taiMinusUtcSeconds: 30 },
-    { fromUnixSeconds: 867715200n, taiMinusUtcSeconds: 31 },
-    { fromUnixSeconds: 915148800n, taiMinusUtcSeconds: 32 },
-    { fromUnixSeconds: 1136073600n, taiMinusUtcSeconds: 33 },
-    { fromUnixSeconds: 1230768000n, taiMinusUtcSeconds: 34 },
-    { fromUnixSeconds: 1341100800n, taiMinusUtcSeconds: 35 },
-    { fromUnixSeconds: 1435708800n, taiMinusUtcSeconds: 36 },
-    { fromUnixSeconds: 1483228800n, taiMinusUtcSeconds: 37 },
-  ],
-};
+  entries: IERS_C_2026_1_ENTRIES,
+});
 
 export class GusTimeError extends Error {
   code: string;
@@ -215,7 +224,11 @@ export function unixSecondsToTcjSeconds(unixSeconds: number, opts: TcjConvertOpt
   if (!Number.isSafeInteger(unixSeconds)) {
     throw new GusTimeError("INVALID_TIME", `unixSeconds no es un entero seguro: ${unixSeconds}`);
   }
+  // H-4: nanos debe ser un entero en [0, 999999999], como nanos() de gerarion-time.
   const nanos = opts.nanos ?? 0;
+  if (!Number.isSafeInteger(nanos) || nanos < 0 || nanos > 999_999_999) {
+    throw new GusTimeError("INVALID_TIME", `nanos fuera de rango [0, 999999999]: ${String(opts.nanos)}`);
+  }
   const unix = BigInt(unixSeconds);
   const validUntil = IERS_C_2026_1_TABLE.validUntilUnixSeconds;
   if (unix > validUntil || (unix === validUntil && nanos > 0)) {
@@ -259,9 +272,11 @@ function canonicalFromTcjSeconds(tcjSeconds: bigint): string {
  * fuera del horizonte de la tabla.
  */
 export function formatGusCanonicalV2Tcj(
-  input: string | Date | number,
+  input: string | Date | number | null | undefined,
   opts: TcjConvertOptions = {}
 ): string | null {
+  // H-1: null/undefined/"" nunca deben convertirse en el epoch 0 (sello válido falso).
+  if (input === null || input === undefined || input === "") return null;
   const date = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(date.getTime())) return null;
   const ms = date.getTime();

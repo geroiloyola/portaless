@@ -596,10 +596,17 @@ export function checkVeraredPin(root) {
       } else {
         try {
           const iers = JSON.parse(readFileSync(iersPath, "utf8"));
+          // H-3: además del formato, el digest IERS instalado debe coincidir
+          // exactamente con el pineado en SPEC-PIN.json (v2.iersTable.jcsSha256,
+          // sin prefijo "sha256:").
+          const pinnedJcs = pin.v2?.iersTable?.jcsSha256;
+          const expectedIersDigest =
+            typeof pinnedJcs === "string" && /^[a-f0-9]{64}$/.test(pinnedJcs) ? `sha256:${pinnedJcs}` : null;
           if (
             iers.id !== "IERS-C-2026.1" ||
             typeof iers.digest !== "string" ||
-            !/^sha256:[0-9a-f]{64}$/.test(iers.digest)
+            !/^sha256:[0-9a-f]{64}$/.test(iers.digest) ||
+            (expectedIersDigest !== null && iers.digest !== expectedIersDigest)
           ) {
             violations.push({ file: "node_modules/@verared/spec", reason: "invalid-iers-table" });
           }
