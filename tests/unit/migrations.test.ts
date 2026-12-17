@@ -32,6 +32,8 @@ import {
   AP_INBOX_ACTIVITIES_TABLE_DDL,
 } from "../../packages/persistence-migrations/src/ddl";
 import { currentVersion, migrateSqlite } from "../../packages/persistence-migrations/src/runner";
+import { SQLiteReplayStore, hashNonce } from "../../packages/persistence-migrations/src/replay-store";
+import { GST_REPLAY_NONCES_TABLE_DDL, GST_REPLAY_NONCES_EXPIRES_INDEX_DDL } from "../../packages/persistence-migrations/src/ddl";
 import { openSqlite } from "../../packages/sqlite-driver/src/open";
 import { applySchema } from "../../scripts/setup.mjs";
 
@@ -213,8 +215,8 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result).toMatchObject({
       from: 21,
-      to: 27,
-      applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events"],
+      to: 28,
+      applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"],
     });
     expect(result.backupPath).toBeTruthy();
     const db = new Database(path);
@@ -230,7 +232,7 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result.from).toBe(1);
     expect(result.to).toBe(schemaVersion());
-    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events"]);
+    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"]);
     expect(result.backupPath).toBeTruthy();
 
     const upgraded = await openSqlite(path);
@@ -286,7 +288,7 @@ describe("upgrade histórico y recuperación", () => {
     const recovered = await migrateSqlite(restoredPath);
     expect(recovered.from).toBe(2);
     expect(recovered.to).toBe(schemaVersion());
-    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events"]);
+    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"]);
     const finalDb = await openSqlite(restoredPath);
     expect(currentVersion(finalDb)).toBe(schemaVersion());
     expect(finalDb.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
@@ -693,8 +695,8 @@ describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
     const path = tempDb();
     await makeHistoricalDb(path, 24);
     const migrated = await migrateSqlite(path);
-    expect(migrated.applied).toEqual(["webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events"]);
-    expect(migrated.to).toBe(27);
+    expect(migrated.applied).toEqual(["webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"]);
+    expect(migrated.to).toBe(28);
 
     const db = new Database(path);
     try {
@@ -726,15 +728,16 @@ describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
     expect((await migrateSqlite(path)).applied).toEqual([]);
   });
 
-  it("la cadena completa llega a v27 y schemaVersion la refleja", () => {
-    expect(schemaVersion()).toBe(27);
+  it("la cadena completa llega a v28 y schemaVersion la refleja", () => {
+    expect(schemaVersion()).toBe(28);
     expect(MIGRATIONS.map((migration) => migration.version)).toEqual(
-      Array.from({ length: 27 }, (_, index) => index + 1)
+      Array.from({ length: 28 }, (_, index) => index + 1)
     );
     expect(pendingFrom(24)).toMatchObject([
       { version: 25, name: "webhooks_openapi_sessions_2fa" },
       { version: 26, name: "activitypub_inbox" },
       { version: 27, name: "did_key_events" },
+      { version: 28, name: "v28_gst_v2_replay_store" },
     ] as any);
   });
 
@@ -782,9 +785,9 @@ describe("migracion v26: activitypub_inbox", () => {
     const path = tempDb();
     await makeHistoricalDb(path, 25);
     const migrated = await migrateSqlite(path);
-    expect(migrated.applied).toEqual(["activitypub_inbox", "did_key_events"]);
+    expect(migrated.applied).toEqual(["activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"]);
     expect(migrated.from).toBe(25);
-    expect(migrated.to).toBe(27);
+    expect(migrated.to).toBe(28);
 
     const db = new Database(path);
     try {
@@ -841,15 +844,20 @@ describe("migracion v26: activitypub_inbox", () => {
     expect((await migrateSqlite(path)).applied).toEqual([]);
   });
 
-  it("la cadena completa llega a v27, con v27 como ultima migracion pendiente desde v26", () => {
-    expect(schemaVersion()).toBe(27);
-    expect(MIGRATIONS).toHaveLength(27);
+  it("la cadena completa llega a v28, con v28 como ultima migracion pendiente desde v27", () => {
+    expect(schemaVersion()).toBe(28);
+    expect(MIGRATIONS).toHaveLength(28);
     expect(pendingFrom(25)).toMatchObject([
       { version: 26, name: "activitypub_inbox" },
       { version: 27, name: "did_key_events" },
+      { version: 28, name: "v28_gst_v2_replay_store" },
     ] as any);
-    expect(pendingFrom(26)).toMatchObject([{ version: 27, name: "did_key_events" }] as any);
-    expect(pendingFrom(27)).toEqual([]);
+    expect(pendingFrom(26)).toMatchObject([
+      { version: 27, name: "did_key_events" },
+      { version: 28, name: "v28_gst_v2_replay_store" },
+    ] as any);
+    expect(pendingFrom(27)).toMatchObject([{ version: 28, name: "v28_gst_v2_replay_store" }] as any);
+    expect(pendingFrom(28)).toEqual([]);
   });
 
   it("migration v26 y schema-additions comparten una unica definicion de DDL", () => {
@@ -888,5 +896,90 @@ describe("migracion v26: activitypub_inbox", () => {
     // Ninguna columna persistida guarda firma o clave.
     expect(REQUIRED_SCHEMA_COLUMNS.ap_inbox_activities).not.toContain("signature");
     expect(REQUIRED_SCHEMA_COLUMNS.ap_followers).not.toContain("public_key");
+  });
+});
+
+describe("v28: gst_replay_nonces (anti-replay GST v2) + SQLiteReplayStore", () => {
+  it("schema.sql declara la tabla y el índice; el contrato exige sus 5 columnas", () => {
+    const root = join(__dirname, "../..");
+    const schema = readFileSync(join(root, "schema.sql"), "utf8");
+    expect(schema).toContain("CREATE TABLE IF NOT EXISTS gst_replay_nonces (");
+    expect(schema.replace(/\s+/g, " ")).toContain("CREATE INDEX IF NOT EXISTS idx_gst_replay_nonces_expires ON gst_replay_nonces(expires_at)");
+    expect(REQUIRED_SCHEMA_COLUMNS.gst_replay_nonces).toEqual([
+      "nonce_hash",
+      "scope",
+      "issuer_id",
+      "seen_at",
+      "expires_at",
+    ]);
+    expect(GST_REPLAY_NONCES_TABLE_DDL).toContain("gst_replay_nonces");
+    expect(GST_REPLAY_NONCES_EXPIRES_INDEX_DDL).toContain("idx_gst_replay_nonces_expires");
+  });
+
+  it("la cadena v1 -> v28 es idempotente en SQLite real y crea la tabla con índice", async () => {
+    const path = tempDb();
+    await makeHistoricalDb(path, 1);
+    const result = await migrateSqlite(path);
+    expect(result.to).toBe(28);
+    expect(result.applied.at(-1)).toBe("v28_gst_v2_replay_store");
+    // Re-ejecutar no hace nada (idempotente, sin duplicados).
+    expect((await migrateSqlite(path)).applied).toEqual([]);
+
+    const db = new Database(path);
+    const cols = (db.prepare("PRAGMA table_info(gst_replay_nonces)").all() as any[]).map((c) => c.name);
+    expect(cols.sort()).toEqual(["expires_at", "issuer_id", "nonce_hash", "scope", "seen_at"]);
+    const idx = db.prepare("PRAGMA index_list(gst_replay_nonces)").all() as any[];
+    expect(idx.some((i) => i.name === "idx_gst_replay_nonces_expires")).toBe(true);
+    db.close();
+  });
+
+  it("SQLiteReplayStore: primer consumo ok, replay REPLAY_DETECTED, purga de vencidos e input inválido", async () => {
+    const path = tempDb();
+    await applySchema(path, { quiet: true });
+    const db = new Database(path);
+    db.exec(GST_REPLAY_NONCES_TABLE_DDL);
+    db.exec(GST_REPLAY_NONCES_EXPIRES_INDEX_DDL);
+    const store = new SQLiteReplayStore(db);
+
+    const now = 1_800_000_000;
+    const first = store.consumeNonce({ scope: "gst-v2", issuerId: "did:apw:nodo.example", nonce: "abc123", nowSec: now, ttlSec: 300 });
+    expect(first).toEqual({ ok: true, firstSeen: true });
+    // El nonce crudo NUNCA se persiste: solo su hash.
+    const rows = db.prepare("SELECT nonce_hash, scope, issuer_id FROM gst_replay_nonces").all() as any[];
+    expect(rows).toHaveLength(1);
+    expect(rows[0].nonce_hash).toBe(hashNonce("abc123"));
+    expect(rows[0].nonce_hash).not.toContain("abc123");
+    expect(rows[0].scope).toBe("gst-v2");
+
+    // Replay dentro del TTL -> REPLAY_DETECTED (fail-closed, changes === 0).
+    const replay = store.consumeNonce({ scope: "gst-v2", issuerId: "did:apw:nodo.example", nonce: "abc123", nowSec: now + 10, ttlSec: 300 });
+    expect(replay).toEqual({ ok: false, code: "REPLAY_DETECTED" });
+
+    // Otro nonce sí entra.
+    expect(store.consumeNonce({ scope: "gst-v2", issuerId: "did:apw:nodo.example", nonce: "xyz789", nowSec: now + 10, ttlSec: 300 }).ok).toBe(true);
+
+    // Entrada inválida -> INVALID_INPUT sin tocar la tabla.
+    for (const bad of [
+      { scope: "", issuerId: "i", nonce: "n", nowSec: now, ttlSec: 300 },
+      { scope: "gst-v2", issuerId: "", nonce: "n", nowSec: now, ttlSec: 300 },
+      { scope: "gst-v2", issuerId: "i", nonce: "", nowSec: now, ttlSec: 300 },
+      { scope: "gst-v2", issuerId: "i", nonce: "n", nowSec: now, ttlSec: 0 },
+      { scope: "gst-v2", issuerId: "i", nonce: "n", nowSec: now, ttlSec: NaN },
+    ]) {
+      expect(store.consumeNonce(bad as any)).toEqual({ ok: false, code: "INVALID_INPUT" });
+    }
+
+    // Purga acotada: un nonce vencido se elimina en la siguiente escritura.
+    store.consumeNonce({ scope: "gst-v2", issuerId: "i", nonce: "old", nowSec: now - 1000, ttlSec: 10 }); // ya vencido al crearse? no: seen now-1000, expira now-990
+    const before = (db.prepare("SELECT COUNT(*) AS c FROM gst_replay_nonces").get() as any).c;
+    store.consumeNonce({ scope: "gst-v2", issuerId: "i", nonce: "fresh", nowSec: now + 5000, ttlSec: 300 });
+    const afterRows = db.prepare("SELECT nonce_hash FROM gst_replay_nonces").all() as any[];
+    expect(afterRows.some((r) => r.nonce_hash === hashNonce("old"))).toBe(false);
+    expect(afterRows.length).toBeLessThanOrEqual(before);
+
+    // Tras expirar el TTL, el mismo nonce puede usarse de nuevo (ventana cerrada).
+    const reused = store.consumeNonce({ scope: "gst-v2", issuerId: "did:apw:nodo.example", nonce: "abc123", nowSec: now + 400, ttlSec: 300 });
+    expect(reused).toEqual({ ok: true, firstSeen: true });
+    db.close();
   });
 });

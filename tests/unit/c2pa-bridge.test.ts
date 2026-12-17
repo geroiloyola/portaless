@@ -178,3 +178,73 @@ describe("C2PA: sidecar JUMBF", () => {
     expect(() => decodeJumbfManifest(sidecar)).toThrow(/unexpected claim_generator/);
   });
 });
+
+describe("C2PA: perfil v2 (org.verared.pqc, Lote 2.2)", () => {
+  const pqcV2 = {
+    hybridAlg: "ed25519+ml-dsa-65",
+    hybridSignature: '{"schema":"portaless-pqc-hybrid/v2","version":2,"alg":"ed25519+ml-dsa-65","kid":"k1"}',
+    slhSeal: null,
+    witnessReceipt: null,
+    v2: {
+      kid: "k1",
+      kidClassical: "ed25519-default",
+      kidPqc: "mldsa65-default",
+      gstV2Seal: { gst_version: "2.0", ts: "2031DY-03-08-T-09:30:00-SC-TCJ+0", kid: "k1", issuer: "gerarion-parity-test" },
+      tcjTimestamp: "2031DY-03-08-T-09:30:00-SC-TCJ+0",
+    },
+  };
+
+  it("v1 por defecto no emite org.verared.pqc (regresión intacta)", async () => {
+    const manifest = await buildC2paManifest({ version: "1.9.0", record: record(), pqc: pqcV2 });
+    expect(manifest.assertions.some((a) => a.label === "org.verared.pqc")).toBe(false);
+    expect(manifest.assertions.some((a) => a.label === "org.portaless.pqc")).toBe(true);
+  });
+
+  it("profile v2 emite org.verared.pqc alineada con el vector c2pa.v2 del spec", async () => {
+    const manifest = await buildC2paManifest({ version: "1.9.0", record: record(), pqc: pqcV2 }, { profile: "v2" });
+    const labels = manifest.assertions.map((a) => a.label);
+    expect(labels).toContain("org.portaless.pqc");
+    expect(labels).toContain("org.portaless.apwc");
+    const verared = manifest.assertions.find((a) => a.label === "org.verared.pqc")!;
+    expect(verared.data).toMatchObject({
+      alg: "HYBRID-ED25519-ML-DSA-65",
+      algClassical: "ED25519",
+      algPqc: "ML-DSA-65",
+      kid: "k1",
+      kidClassical: "ed25519-default",
+      kidPqc: "mldsa65-default",
+      binding: "gst-v2-jcs-sha256/1",
+      tcjTimestamp: "2031DY-03-08-T-09:30:00-SC-TCJ+0",
+    });
+    expect((verared.data as any).gstV2Seal.gst_version).toBe("2.0");
+
+    // Round-trip JUMBF del manifiesto v2 y validación al decodificar.
+    const sidecar = encodeJumbfManifest(manifest);
+    expect(decodeJumbfManifest(sidecar)).toEqual(manifest);
+  });
+
+  it("rechaza profile desconocido", async () => {
+    await expect(
+      buildC2paManifest({ version: "1.9.0", record: record() }, { profile: "v3" as never })
+    ).rejects.toThrow(/unknown profile/);
+  });
+
+  it("rechaza al decodificar una caja con org.verared.pqc adulterada (alg/kid/binding)", async () => {
+    const manifest = await buildC2paManifest({ version: "1.9.0", record: record(), pqc: pqcV2 }, { profile: "v2" });
+    const mutate = (fn: (data: any) => void) => {
+      const m = structuredClone(manifest);
+      const a = m.assertions.find((x: any) => x.label === "org.verared.pqc");
+      fn(a.data);
+      return encodeJumbfManifest(m);
+    };
+    expect(() => decodeJumbfManifest(mutate((d) => { d.alg = "HYBRID-ED25519-ML-DSA-44"; }))).toThrow(/algPqc\/algClassical incoherentes|alg inválido/);
+    expect(() => decodeJumbfManifest(mutate((d) => { d.alg = "ed25519"; }))).toThrow(/alg inválido/);
+    expect(() => decodeJumbfManifest(mutate((d) => { d.kid = ""; }))).toThrow(/kid no vacío/);
+    expect(() => decodeJumbfManifest(mutate((d) => { d.binding = "otro/1"; }))).toThrow(/binding debe ser/);
+    // Mutación de 1 byte en la cabecera de la superbox -> rechazo estructural de caja
+    const sidecar = encodeJumbfManifest(manifest);
+    const flipped = new Uint8Array(sidecar);
+    flipped[5] ^= 0x01; // tipo de caja "jumb" adulterado
+    expect(() => decodeJumbfManifest(flipped)).toThrow(/expected a jumb superbox/);
+  });
+});

@@ -461,3 +461,18 @@ export const SLH_DSA_WITNESS_RECEIPTS_TABLE_DDL =
 
 export const SLH_DSA_WITNESS_RECEIPTS_SEAL_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_slh_dsa_witness_receipts_seal ON slh_dsa_witness_receipts(seal_hash, witnessed_at DESC)";
+
+// v1.9.0 (Fase 2, Lote 2.2) — migración v28: anti-replay de sellos GST v2.
+// nonce_hash es PRIMARY KEY: el INSERT atómico con UNIQUE es la detección de
+// replay (sin carrera TOCTOU SELECT -> INSERT). expires_at (epoch s) con
+// purga acotada en cada escritura da el TTL. Ver replay-store.ts.
+export const GST_REPLAY_NONCES_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS gst_replay_nonces (" +
+  "nonce_hash TEXT PRIMARY KEY, " +
+  "scope TEXT NOT NULL, " +
+  "issuer_id TEXT NOT NULL, " +
+  "seen_at TEXT NOT NULL, " +
+  "expires_at TEXT NOT NULL)";
+
+export const GST_REPLAY_NONCES_EXPIRES_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_gst_replay_nonces_expires ON gst_replay_nonces(expires_at)";
