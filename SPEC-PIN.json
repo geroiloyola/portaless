@@ -1,13 +1,13 @@
 {
   "repository": "https://github.com/verared/vera-trust-spec",
   "package": "@verared/spec",
-  "version": "0.1.0-draft.1",
-  "tag": "v0.1.0-draft.1",
-  "commit": "7787966a38fb08ceb509df295ee814ba93af4dec",
+  "version": "0.2.0",
+  "tag": "v0.2.0",
+  "commit": "21e506ad3d4d4e55230a0db234df4afb8d6c7b18",
   "tarball": {
-    "filename": "verared-spec-0.1.0-draft.1.tgz",
-    "sha256": "a7f1580d3690a4cfe1b33b5267c8a98cc199dbd183579ab6b42c0f4418a18ef5",
-    "releaseUrl": "https://github.com/verared/vera-trust-spec/releases/download/v0.1.0-draft.1/verared-spec-0.1.0-draft.1.tgz"
+    "filename": "verared-spec-0.2.0.tgz",
+    "sha256": "65d03f75055ba09d48eff18c3c049b78b73b2cae94f028f11720dd99d1a27554",
+    "releaseUrl": "https://github.com/verared/vera-trust-spec/releases/download/v0.2.0/verared-spec-0.2.0.tgz"
   },
   "stack": {
     "repository": "https://github.com/verared/vera-trust-stack",
@@ -21,5 +21,19 @@
     "previousCorpusDigest": "wpevxHbAUDyL5OVybTC2ANQ8ISby1hkCefwUgfSNeVg",
     "corpusDigest": "wNQ9gG2BPs8JO1wPsiPgoz265juDT-TCjuGMbTzSYXA",
     "numericExtensionDigest": "RLmrcBc3SjFN1Mephzw6y7h3N5_mzKN9oLxLRkTZH1g"
+  },
+  "v2": {
+    "iersTable": {
+      "file": "spec/vectors/temporal/v0.2/iers-c-2026.1.json",
+      "id": "IERS-C-2026.1",
+      "jcsSha256": "a6187258a85863e259a45f363d98ac5071f007ba4c0b61a1f331bb0b0f562f5b"
+    },
+    "vectorsV2": {
+      "file": "spec/vectors/v2/conformance-v2.0.json",
+      "sha256": "561635bdf3392001bcd714178ea2b007d90bb135765b2bf61c131bbc8316230e",
+      "jcsSha256": "f043bacd1ff24297be36904d6b9ae7627d912d6c8ef774edeb35512b7b2c1769"
+    },
+    "tarballSizeBytes": 1304981,
+    "tarballFiles": 177
   }
 }

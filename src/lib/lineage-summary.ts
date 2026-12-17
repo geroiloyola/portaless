@@ -13,7 +13,7 @@
  */
 
 import type { ApwcChannel, ApwcEntity, ApwcHost, ApwcLineage, ParsedApwc } from "./apwc";
-import { formatGusCanonicalFromUtcDate } from "./gus-time";
+import { formatGusCanonicalFromUtcDate, formatGusCanonicalV2Tcj } from "./gus-time";
 
 export type SvriLevel = "confiable" | "seguro" | "pendiente" | "verificar" | "bajo";
 export type SvriTone = "emerald" | "blue" | "slate" | "amber" | "orange";
@@ -253,6 +253,18 @@ export function formatGusTimestamp(input?: string | Date | number | null): strin
   const date = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(date.getTime())) return null;
   return `gt-${formatGusCanonicalFromUtcDate(date)}`;
+}
+
+/**
+ * Fase 2 / Lote 2.1: sello GUS v2 con TCJ real (IERS-C-2026.1), prefijo `gt-`
+ * centralizado. Degrada a null (nunca lanza) fuera del horizonte de la tabla
+ * o con entrada inválida, para UI de solo lectura. La emisión por defecto
+ * sigue siendo v1 (formatGusTimestamp) hasta el Lote 2.3.
+ */
+export function formatGusTimestampV2Tcj(input?: string | Date | number | null): string | null {
+  if (input === null || input === undefined || input === "") return null;
+  const canonical = formatGusCanonicalV2Tcj(input, { strict: false });
+  return canonical === null ? null : `gt-${canonical}`;
 }
 
 /**

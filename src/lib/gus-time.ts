@@ -110,3 +110,164 @@ export function formatGusCanonicalFromUtcDate(date: Date): string {
   const cycle = hour >= 6 && hour < 18 ? "SC" : "LC";
   return `${pad4(yy)}${era}-${pad2(g.month)}-${pad2(g.day)}-${g.abbr}-${pad2(hour)}:${pad2(minute)}:${pad2(second)}-${cycle}-TCJ+0`;
 }
+
+/**
+ * Alias explícito v1: el comportamiento UTC civil existente no cambia en
+ * Fase 2 (la emisión por defecto sigue siendo v1 hasta el Lote 2.3).
+ */
+export const formatGusCanonical = formatGusCanonicalFromUtcDate;
+export const formatGusCanonicalV1Utc = formatGusCanonicalFromUtcDate;
+
+// ---------------------------------------------------------------------------
+// Fase 2 / Lote 2.1 — TCJ real con la tabla IERS-C-2026.1 (v0.2.0 de
+// @verared/spec), embebida como literal puro: 0 imports, 0 requires.
+//
+// La tabla está en la forma "revived" que validateTcjTable() de
+// @verared/gerarion-time@0.2.0 exige (fromUnixSeconds/validUntilUnixSeconds
+// como BigInt; el preimage del digest usa .toString(), así que el digest
+// sha256:a6187258... coincide bit-a-bit con el artefacto congelado
+// spec/vectors/temporal/v0.2/iers-c-2026.1.json).
+// ---------------------------------------------------------------------------
+
+/** TCJ = TAI + 8400 s. 8437 es una lectura derivada (8400 + TAI-UTC=37), nunca una constante. */
+export const TCJ_OFFSET_SECONDS = 8400;
+
+/** Segundos TCJ en el epoch Unix (0): GUS_UNIX_EPOCH_OFFSET de gerarion-time. */
+const GUS_UNIX_EPOCH_OFFSET = 62318160000n;
+const TCJ_BRIDGE = BigInt(TCJ_OFFSET_SECONDS) + GUS_UNIX_EPOCH_OFFSET; // 62318168400n
+
+export interface IersTcjEntry {
+  fromUnixSeconds: bigint;
+  taiMinusUtcSeconds: number;
+}
+
+export interface IersTcjTable {
+  id: string;
+  digest: string;
+  validUntilUnixSeconds: bigint;
+  smearPolicy: "reject";
+  entries: IersTcjEntry[];
+}
+
+/** Tabla oficial IERS-C-2026.1 (29 entradas), verbatim del artefacto congelado v0.2.0. */
+export const IERS_C_2026_1_TABLE: IersTcjTable = {
+  id: "IERS-C-2026.1",
+  digest: "sha256:a6187258a85863e259a45f363d98ac5071f007ba4c0b61a1f331bb0b0f562f5b",
+  validUntilUnixSeconds: 1809129600n, // 2027-05-01T00:00:00Z inclusive
+  smearPolicy: "reject",
+  entries: [
+    { fromUnixSeconds: -378691200n, taiMinusUtcSeconds: 10 },
+    { fromUnixSeconds: 63072000n, taiMinusUtcSeconds: 10 },
+    { fromUnixSeconds: 78796800n, taiMinusUtcSeconds: 11 },
+    { fromUnixSeconds: 94694400n, taiMinusUtcSeconds: 12 },
+    { fromUnixSeconds: 126230400n, taiMinusUtcSeconds: 13 },
+    { fromUnixSeconds: 157766400n, taiMinusUtcSeconds: 14 },
+    { fromUnixSeconds: 189302400n, taiMinusUtcSeconds: 15 },
+    { fromUnixSeconds: 220924800n, taiMinusUtcSeconds: 16 },
+    { fromUnixSeconds: 252460800n, taiMinusUtcSeconds: 17 },
+    { fromUnixSeconds: 283996800n, taiMinusUtcSeconds: 18 },
+    { fromUnixSeconds: 315532800n, taiMinusUtcSeconds: 19 },
+    { fromUnixSeconds: 362793600n, taiMinusUtcSeconds: 20 },
+    { fromUnixSeconds: 394329600n, taiMinusUtcSeconds: 21 },
+    { fromUnixSeconds: 425865600n, taiMinusUtcSeconds: 22 },
+    { fromUnixSeconds: 489024000n, taiMinusUtcSeconds: 23 },
+    { fromUnixSeconds: 567993600n, taiMinusUtcSeconds: 24 },
+    { fromUnixSeconds: 631152000n, taiMinusUtcSeconds: 25 },
+    { fromUnixSeconds: 662688000n, taiMinusUtcSeconds: 26 },
+    { fromUnixSeconds: 709948800n, taiMinusUtcSeconds: 27 },
+    { fromUnixSeconds: 741484800n, taiMinusUtcSeconds: 28 },
+    { fromUnixSeconds: 773020800n, taiMinusUtcSeconds: 29 },
+    { fromUnixSeconds: 820454400n, taiMinusUtcSeconds: 30 },
+    { fromUnixSeconds: 867715200n, taiMinusUtcSeconds: 31 },
+    { fromUnixSeconds: 915148800n, taiMinusUtcSeconds: 32 },
+    { fromUnixSeconds: 1136073600n, taiMinusUtcSeconds: 33 },
+    { fromUnixSeconds: 1230768000n, taiMinusUtcSeconds: 34 },
+    { fromUnixSeconds: 1341100800n, taiMinusUtcSeconds: 35 },
+    { fromUnixSeconds: 1435708800n, taiMinusUtcSeconds: 36 },
+    { fromUnixSeconds: 1483228800n, taiMinusUtcSeconds: 37 },
+  ],
+};
+
+export class GusTimeError extends Error {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "GusTimeError";
+    this.code = code;
+  }
+}
+
+export interface TcjConvertOptions {
+  /** Nanosegundos adicionales del instante (0 por defecto). */
+  nanos?: number;
+  /** strict (default true): lanza TABLE_EXTRAPOLATED fuera del horizonte; con false devuelve null. */
+  strict?: boolean;
+}
+
+/**
+ * Conversión entera Unix → TCJ con la tabla IERS-C-2026.1, replicando
+ * bit-a-bit unixToTcjValue de @verared/gerarion-time@0.2.0:
+ *   tcjSeconds = unixSeconds + (8400 + 62318160000) + taiMinusUtc(unixSeconds)
+ * Horizonte: unixSeconds <= validUntilUnixSeconds (inclusive) es válido;
+ * mayor (o igual con nanos > 0) es TABLE_EXTRAPOLATED.
+ */
+export function unixSecondsToTcjSeconds(unixSeconds: number, opts: TcjConvertOptions = {}): bigint | null {
+  if (!Number.isSafeInteger(unixSeconds)) {
+    throw new GusTimeError("INVALID_TIME", `unixSeconds no es un entero seguro: ${unixSeconds}`);
+  }
+  const nanos = opts.nanos ?? 0;
+  const unix = BigInt(unixSeconds);
+  const validUntil = IERS_C_2026_1_TABLE.validUntilUnixSeconds;
+  if (unix > validUntil || (unix === validUntil && nanos > 0)) {
+    if (opts.strict === false) return null;
+    throw new GusTimeError(
+      "TABLE_EXTRAPOLATED",
+      `unixSeconds ${unixSeconds} está fuera del horizonte de IERS-C-2026.1 (válido hasta ${validUntil})`
+    );
+  }
+  let offset = 0;
+  for (const entry of IERS_C_2026_1_TABLE.entries) {
+    if (entry.fromUnixSeconds > unix) break;
+    offset = entry.taiMinusUtcSeconds;
+  }
+  return unix + TCJ_BRIDGE + BigInt(offset);
+}
+
+/** Descompone segundos TCJ en partes Gerarion (espejo de instantParts/partsFromInstant). */
+function canonicalFromTcjSeconds(tcjSeconds: bigint): string {
+  let day = tcjSeconds / 86400n;
+  let rem = tcjSeconds % 86400n;
+  if (rem < 0n) {
+    day -= 1n;
+    rem += 86400n;
+  }
+  const hour = Number(rem / 3600n);
+  const minute = Number((rem % 3600n) / 60n);
+  const second = Number(rem % 60n);
+  const g = toGerarionDate(Number(day));
+  const era = g.year >= 0 ? "DY" : "AY";
+  const yy = Math.abs(g.year);
+  const cycle = hour >= 6 && hour < 18 ? "SC" : "LC";
+  return `${pad4(yy)}${era}-${pad2(g.month)}-${pad2(g.day)}-${g.abbr}-${pad2(hour)}:${pad2(minute)}:${pad2(second)}-${cycle}-TCJ+0`;
+}
+
+/**
+ * Formato canónico GUS v2 (TCJ real): convierte el instante Unix a segundos
+ * TCJ con IERS-C-2026.1 y lo formatea como canonicalOf(partsFromInstant(...))
+ * de @verared/gerarion-time@0.2.0, SIN el prefijo gt-.
+ * Devuelve null si la entrada es inválida o (con { strict: false }) si cae
+ * fuera del horizonte de la tabla.
+ */
+export function formatGusCanonicalV2Tcj(
+  input: string | Date | number,
+  opts: TcjConvertOptions = {}
+): string | null {
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return null;
+  const ms = date.getTime();
+  const unixSeconds = Math.floor(ms / 1000);
+  const nanos = (ms - unixSeconds * 1000) * 1e6;
+  const tcj = unixSecondsToTcjSeconds(unixSeconds, { nanos, strict: opts.strict ?? true });
+  if (tcj === null) return null;
+  return canonicalFromTcjSeconds(tcj);
+}
