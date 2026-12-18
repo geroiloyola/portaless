@@ -357,9 +357,31 @@ export async function evaluateStaticVectorV2(vector) {
     }
     case "gus.tcj.rejectUtcLabeledTcj": {
       const actualGt = formatGusTimestamp(input.utc);
-      const valid = typeof actualGt === "string" && actualGt === input.claimedGt;
-      return valid
-        ? { valid: true, actualGt }
+      // H-B (v2.0.0): ademas del rechazo de la etiqueta UTC disfrazada, se
+      // aserta la MAGNITUD exacta del desfase post-2017: TCJ real - instante
+      // civil UTC = 8400 (offset) + 37 (TAI-UTC) = 8437 s.
+      const { dayIndexFromGregorian, instantFromParts } = await import("@verared/gerarion-time");
+      const date = new Date(input.utc);
+      const utcInstant = instantFromParts(
+        dayIndexFromGregorian(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate()),
+        date.getUTCHours(),
+        date.getUTCMinutes(),
+        date.getUTCSeconds(),
+        0
+      );
+      const tcjSeconds = unixSecondsToTcjSeconds(Math.floor(date.getTime() / 1000), {
+        nanos: 0,
+        strict: true,
+      });
+      const deltaSeconds = tcjSeconds === null ? null : Number(tcjSeconds - utcInstant);
+      // Si la magnitud del desfase no es exactamente 8437 s post-2017, el
+      // propio evaluador falla (no solo el rechazo de la etiqueta).
+      if (deltaSeconds !== 8437) {
+        return { valid: false, reason: "TCJ_DELTA_MISMATCH", actualGt, deltaSeconds };
+      }
+      const matchesLabel = typeof actualGt === "string" && actualGt === input.claimedGt;
+      return matchesLabel
+        ? { valid: true, actualGt, deltaSeconds }
         : { valid: false, reason: "TCJ_UTC_OFFSET_MISMATCH", actualGt };
     }
     case "hybrid.v2.verify": {
