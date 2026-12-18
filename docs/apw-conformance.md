@@ -7,7 +7,8 @@ vectors — and the same suite gates every pull request in CI.
 
 ```bash
 npm ci
-npm run conformance:apw              # human-readable report (all 71 vectors)
+npm run conformance:apw              # human-readable report (all 71 v1 vectors)
+npm run conformance:apw:v2           # parallel v2 suite (23 vectors: apw-apwc-2.0.json)
 npm run conformance:apw -- --json    # machine-readable JSON on stdout
 npm run conformance:apw -- --level L0
 npm run conformance:apw -- --area gus-gt
@@ -116,6 +117,26 @@ Regenerate it after changing any implementation behaviour:
 npm run generate:conformance-vectors   # rewrites the JSON from the reference implementation
 npm run conformance:apw                # every normative vector must still pass
 ```
+
+## Parallel v2 conformance vector set (`apw-apwc-2.0.json`)
+
+Added in **v1.9.0** (Phase 2 — Dual-Verification Bridge), `spec/conformance-vectors/apw-apwc-2.0.json` runs in parallel to `apw-apwc-1.0.json` without modifying the 71/71 `v1` suite:
+
+```bash
+npm run conformance:apw:v2                 # human-readable report (23 v2 vectors)
+npm run conformance:apw:v2 -- --json       # machine-readable JSON on stdout
+npm run conformance:apw -- --spec v2 --list
+```
+
+| Level | Area | Vectors | What it guarantees |
+| --- | --- | --- | --- |
+| `L0` | `gus-tcj-v2` | 7 | Embedded `IERS-C-2026.1` leap-second table (`2016→2017` jump, inclusive horizon, fail-closed `TABLE_EXTRAPOLATED`, bit-for-bit parity with `@verared/gerarion-time@0.2.0`, and public-material-only guard). |
+| `L1` | `hybrid-v2` | 5 | `portaless-pqc-hybrid/v2` signed `alg` + `kid`, substitution rejection, `minVersion: 2` anti-downgrade, and fail-closed invalid `minVersion`. |
+| `L1` | `gst-v2` | 4 | Offline GST v2 seal verification, whitespace `kid` rejection, domain-bound `REPLAY_DETECTED`, and fail-closed `UNSUPPORTED_SEAL_SCHEMA`. |
+| `L2` | `c2pa-v2` | 2 | C2PA v2 `org.verared.pqc` assertion JUMBF round-trip and fail-closed decode of corrupted JUMBF payloads. |
+| `L3` | `release-manifest-v2` | 5 | Dual-verify `portaless-release-manifest/v2` with signed `alg`/`kid`, substitution rejection, unknown schema rejection, and `pqc_unavailable` fail-closed. |
+
+Total: **7 + 5 + 4 + 2 + 5 = 23 vectors** (`7 L0 + 9 L1 + 2 L2 + 5 L3`), carrying public material only (enforced on both `apw-apwc-1.0.json` and `apw-apwc-2.0.json` in `tests/unit/apw-conformance.test.ts`).
 
 ## Machine-readable output
 

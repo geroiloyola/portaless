@@ -169,6 +169,9 @@ async function verifyGstV2Seal(seal, input) {
   if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) {
     return { ok: false, reason: "gst_v2_envelope_missing" };
   }
+  if (typeof envelope.kid !== "string" || envelope.kid.trim().length === 0) {
+    return { ok: false, reason: "gst_v2_kid_missing" };
+  }
   const eventHash = input.evidence?.eventHash;
   if (typeof eventHash !== "string" || !eventHash) {
     return { ok: false, reason: "gst_v2_event_hash_missing" };

@@ -148,6 +148,17 @@ describe("Lote 2.2: despacho gst-v2 en verifyProvenancePqc", () => {
     });
     expect(res).toEqual({ ok: false, reason: "gst_v2_envelope_missing" });
   });
+
+  it("H-3: sello gst-v2 con kid en blanco ('   ') o vacío -> gst_v2_kid_missing", async () => {
+    for (const badKid of ["   ", "", null, undefined]) {
+      const envelope = { ...structuredClone(ENVELOPE), kid: badKid };
+      const res = await verifyProvenancePqc({
+        evidence: gstV2Evidence({ slhSeal: JSON.stringify({ schema: GST_V2_SEAL_SCHEMA, envelope }) }),
+        trustedIssuers: TRUSTED_ISSUERS,
+      });
+      expect(res).toEqual({ ok: false, reason: "gst_v2_kid_missing" });
+    }
+  });
 });
 
 describe("Lote 2.2: anti-replay GST v2 sobre SQLite real (migración v28)", () => {
@@ -196,7 +207,7 @@ describe("Lote 2.2: anti-replay GST v2 sobre SQLite real (migración v28)", () =
 
     const rows = db.prepare("SELECT nonce_hash FROM gst_replay_nonces").all() as Array<{ nonce_hash: string }>;
     expect(rows.length).toBe(1);
-    expect(rows[0].nonce_hash).toBe(createHash("sha256").update(nonce, "utf8").digest("hex"));
+    expect(rows[0].nonce_hash).toBe(createHash("sha256").update(JSON.stringify([GST_REPLAY_SCOPE, issuerId, nonce]), "utf8").digest("hex"));
     expect(rows[0].nonce_hash).not.toContain(nonce);
   });
 

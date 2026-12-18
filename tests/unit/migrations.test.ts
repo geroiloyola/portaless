@@ -947,13 +947,21 @@ describe("v28: gst_replay_nonces (anti-replay GST v2) + SQLiteReplayStore", () =
     // El nonce crudo NUNCA se persiste: solo su hash.
     const rows = db.prepare("SELECT nonce_hash, scope, issuer_id FROM gst_replay_nonces").all() as any[];
     expect(rows).toHaveLength(1);
-    expect(rows[0].nonce_hash).toBe(hashNonce("abc123"));
+    expect(rows[0].nonce_hash).toBe(hashNonce("gst-v2", "did:apw:nodo.example", "abc123"));
     expect(rows[0].nonce_hash).not.toContain("abc123");
     expect(rows[0].scope).toBe("gst-v2");
 
     // Replay dentro del TTL -> REPLAY_DETECTED (fail-closed, changes === 0).
     const replay = store.consumeNonce({ scope: "gst-v2", issuerId: "did:apw:nodo.example", nonce: "abc123", nowSec: now + 10, ttlSec: 300 });
     expect(replay).toEqual({ ok: false, code: "REPLAY_DETECTED" });
+
+    // H-1: mismo nonce en otro scope o en otro issuerId NO colisiona.
+    expect(store.consumeNonce({ scope: "other-scope", issuerId: "did:apw:nodo.example", nonce: "abc123", nowSec: now + 10, ttlSec: 300 })).toEqual({ ok: true, firstSeen: true });
+    expect(store.consumeNonce({ scope: "gst-v2", issuerId: "did:apw:other.example", nonce: "abc123", nowSec: now + 10, ttlSec: 300 })).toEqual({ ok: true, firstSeen: true });
+    // Repetir el mismo (scope, issuerId, nonce) en el nuevo dominio sí devuelve REPLAY_DETECTED.
+    expect(store.consumeNonce({ scope: "other-scope", issuerId: "did:apw:nodo.example", nonce: "abc123", nowSec: now + 15, ttlSec: 300 })).toEqual({ ok: false, code: "REPLAY_DETECTED" });
+    // Sin ambigüedad de fronteras de concatenación ("a"+"bc" vs "ab"+"c").
+    expect(hashNonce("a", "bc", "d")).not.toBe(hashNonce("ab", "c", "d"));
 
     // Otro nonce sí entra.
     expect(store.consumeNonce({ scope: "gst-v2", issuerId: "did:apw:nodo.example", nonce: "xyz789", nowSec: now + 10, ttlSec: 300 }).ok).toBe(true);
@@ -974,7 +982,7 @@ describe("v28: gst_replay_nonces (anti-replay GST v2) + SQLiteReplayStore", () =
     const before = (db.prepare("SELECT COUNT(*) AS c FROM gst_replay_nonces").get() as any).c;
     store.consumeNonce({ scope: "gst-v2", issuerId: "i", nonce: "fresh", nowSec: now + 5000, ttlSec: 300 });
     const afterRows = db.prepare("SELECT nonce_hash FROM gst_replay_nonces").all() as any[];
-    expect(afterRows.some((r) => r.nonce_hash === hashNonce("old"))).toBe(false);
+    expect(afterRows.some((r) => r.nonce_hash === hashNonce("gst-v2", "i", "old"))).toBe(false);
     expect(afterRows.length).toBeLessThanOrEqual(before);
 
     // Tras expirar el TTL, el mismo nonce puede usarse de nuevo (ventana cerrada).

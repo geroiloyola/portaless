@@ -4,10 +4,13 @@ import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
   CONFORMANCE_AREAS,
+  CONFORMANCE_AREAS_V2,
   SUITE_ID,
+  SUITE_ID_V2,
   SUITE_VERSION,
   formatReport,
   runConformance,
+  runConformanceV2,
 } from "../../scripts/apw-conformance.mjs";
 
 const ROOT = process.cwd();
@@ -200,5 +203,70 @@ describe("apw-conformance (v0.12.0 public Conformance Suite)", () => {
     // It must stay out of the shipped bundle: no dist/ import, no astro import.
     expect(source).not.toMatch(/from\s+["'][^"']*dist\//);
     expect(source).not.toMatch(/from\s+["']astro/);
+  });
+});
+
+describe("apw-conformance v2 (v1.9.0 parallel apw-apwc-2.0.json suite)", () => {
+  let reportV2: Awaited<ReturnType<typeof runConformanceV2>>;
+
+  beforeAll(async () => {
+    reportV2 = await runConformanceV2();
+  }, SUITE_TIMEOUT);
+
+  it("passes every v2 positive and negative vector across all 5 v2 areas and L0-L3 levels", () => {
+    expect(reportV2.suite).toBe(SUITE_ID_V2);
+    expect(reportV2.failed).toBe(0);
+    expect(reportV2.passed).toBe(reportV2.total);
+    expect(reportV2.ok).toBe(true);
+    expect(reportV2.total).toBeGreaterThanOrEqual(20);
+
+    const coveredAreas = new Set(reportV2.vectors.map((v: { area: string }) => v.area));
+    expect([...coveredAreas].sort()).toEqual(CONFORMANCE_AREAS_V2.map((a) => a.id).sort());
+    expect(reportV2.levels.L0).toBeGreaterThan(0);
+    expect(reportV2.levels.L1).toBeGreaterThan(0);
+    expect(reportV2.levels.L2).toBeGreaterThan(0);
+    expect(reportV2.levels.L3).toBeGreaterThan(0);
+  });
+
+  it("validates apw-apwc-2.0.json and enforces zero private material on both 1.0 and 2.0", () => {
+    for (const rel of [
+      "spec/conformance-vectors/apw-apwc-1.0.json",
+      "spec/conformance-vectors/apw-apwc-2.0.json",
+    ]) {
+      const raw = readFileSync(resolve(ROOT, rel), "utf8");
+      expect(raw, rel).not.toMatch(/private\s*key/i);
+      expect(raw, rel).not.toMatch(/secret\s*key/i);
+      expect(raw, rel).not.toMatch(/PRIVATE KEY/);
+      expect(raw, rel).not.toMatch(/"seed"/i);
+      expect(raw, rel).not.toMatch(/seedPhrase/i);
+    }
+
+    const rawV2 = readFileSync(resolve(ROOT, "spec/conformance-vectors/apw-apwc-2.0.json"), "utf8");
+    const setV2 = JSON.parse(rawV2);
+    expect(setV2.vectorSet).toBe("apw-apwc-2.0.cross-language");
+    expect(setV2.suite).toBe(SUITE_ID_V2);
+    expect(setV2.vectorCount).toBe(setV2.vectors.length);
+    for (const vector of setV2.vectors as Array<{ id: string; area: string; kind: string; expected: unknown }>) {
+      expect(CONFORMANCE_AREAS_V2.some((area) => area.id === vector.area)).toBe(true);
+      expect(["positive", "negative"]).toContain(vector.kind);
+      expect(vector.expected).not.toBeUndefined();
+      expect(
+        reportV2.vectors.some(
+          (entry: { id: string; status: string; area: string }) =>
+            entry.id === `json-v2:${vector.id}` && entry.status === "pass" && entry.area === vector.area
+        )
+      ).toBe(true);
+    }
+  });
+
+  it("supports --spec v2 --json via CLI and exits 0", { timeout: CLI_TIMEOUT }, () => {
+    const result = runCli(["--spec", "v2", "--json"]);
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+    const parsed = JSON.parse(result.stdout);
+    expect(parsed.suite).toBe(SUITE_ID_V2);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.failed).toBe(0);
+    expect(parsed.passed).toBe(parsed.total);
   });
 });

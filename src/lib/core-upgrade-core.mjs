@@ -23,9 +23,12 @@ export { OFFICIAL_PLUGIN_SIGNING_DIDS };
 export const MAX_TARBALL_BYTES = 50 * 1024 * 1024;
 /** U1: hard cap for release-manifest.json downloads (64 KB). */
 export const MAX_RELEASE_MANIFEST_BYTES = 64 * 1024;
-/** U1: release-manifest.json format identifier. */
+/** U1: release-manifest.json format identifier (v1 historic + v2 dual-verify bridge). */
 export const RELEASE_MANIFEST_SCHEMA = "portaless-release-manifest/v1";
 export const RELEASE_MANIFEST_SCHEMA_VERSION = 1;
+export const RELEASE_MANIFEST_SCHEMA_V2 = "portaless-release-manifest/v2";
+export const RELEASE_MANIFEST_SCHEMA_VERSION_V2 = 2;
+export const RELEASE_MANIFEST_HYBRID_ALG = "ed25519+ml-dsa-65";
 
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
@@ -213,6 +216,31 @@ export function canonicalReleaseManifestPayload(manifest) {
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 /**
+ * Resolves the release manifest version strictly (fail-closed, no fallback):
+ *   - v2: schema === "portaless-release-manifest/v2" and (schemaVersion === 2 or omitted)
+ *   - v1: (schema omitted or "portaless-release-manifest/v1") and schemaVersion === 1
+ *   - anything else (unknown schema, mismatched schema/schemaVersion, unknown version) => null.
+ */
+export function resolveReleaseManifestVersion(manifest) {
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) return null;
+  const schema = manifest.schema;
+  const ver = manifest.schemaVersion;
+  if (
+    schema === RELEASE_MANIFEST_SCHEMA_V2 &&
+    (ver === undefined || ver === RELEASE_MANIFEST_SCHEMA_VERSION_V2)
+  ) {
+    return 2;
+  }
+  if (
+    (schema === undefined || schema === RELEASE_MANIFEST_SCHEMA) &&
+    ver === RELEASE_MANIFEST_SCHEMA_VERSION
+  ) {
+    return 1;
+  }
+  return null;
+}
+
+/**
  * Structural validation of release-manifest.json against the expected
  * upstream repo and tag. Returns { valid, reasons[] }.
  */
@@ -221,7 +249,8 @@ export function validateReleaseManifestShape(manifest, { repo, tag } = {}) {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
     return { valid: false, reasons: ["manifest_not_an_object"] };
   }
-  if (manifest.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) {
+  const manifestVersion = resolveReleaseManifestVersion(manifest);
+  if (manifestVersion === null) {
     reasons.push("unsupported_schema_version");
   }
   if (repo && manifest.repo !== repo) reasons.push("repo_mismatch");
@@ -247,16 +276,38 @@ export function validateReleaseManifestShape(manifest, { repo, tag } = {}) {
   if (typeof manifest.signature !== "string" || !manifest.signature.trim()) {
     reasons.push("missing_signature");
   }
-  // v0.9.0 PQC: sobre hibrido opcional. Si existe, su forma debe ser exacta:
-  // alg "ed25519+ml-dsa-65" + firma ML-DSA-65 + clave publica. Un sobre
-  // hibrido malformado invalida el manifest (fail-closed, nunca downgrade).
-  if (manifest.pqc !== undefined && manifest.pqc !== null) {
+  if (manifestVersion === 2) {
+    // v1.9.0 (Phase 2 bridge): v2 requires explicit alg, non-empty kid, and
+    // a complete hybrid Ed25519 + ML-DSA-65 envelope (no silent fallback to v1).
+    if (manifest.alg !== RELEASE_MANIFEST_HYBRID_ALG) {
+      reasons.push("invalid_alg");
+    }
+    if (typeof manifest.kid !== "string" || !manifest.kid.trim()) {
+      reasons.push("missing_kid");
+    }
     const pqc = manifest.pqc;
     if (
       !pqc ||
       typeof pqc !== "object" ||
       Array.isArray(pqc) ||
-      pqc.alg !== "ed25519+ml-dsa-65" ||
+      pqc.alg !== RELEASE_MANIFEST_HYBRID_ALG ||
+      typeof pqc.mlDsa65 !== "string" ||
+      !pqc.mlDsa65.trim() ||
+      typeof pqc.mlDsa65PublicKey !== "string" ||
+      !pqc.mlDsa65PublicKey.trim()
+    ) {
+      reasons.push("invalid_pqc_envelope");
+    }
+  } else if (manifest.pqc !== undefined && manifest.pqc !== null) {
+    // v0.9.0 PQC (v1): sobre hibrido opcional. Si existe, su forma debe ser exacta:
+    // alg "ed25519+ml-dsa-65" + firma ML-DSA-65 + clave publica. Un sobre
+    // hibrido malformado invalida el manifest (fail-closed, nunca downgrade).
+    const pqc = manifest.pqc;
+    if (
+      !pqc ||
+      typeof pqc !== "object" ||
+      Array.isArray(pqc) ||
+      pqc.alg !== RELEASE_MANIFEST_HYBRID_ALG ||
       typeof pqc.mlDsa65 !== "string" ||
       !pqc.mlDsa65.trim() ||
       typeof pqc.mlDsa65PublicKey !== "string" ||
@@ -286,6 +337,12 @@ export function validateReleaseManifestShape(manifest, { repo, tag } = {}) {
  * MUST declare that exact key and the signature is verified against it. A
  * manifest without `pqc`, or with a substituted key, is rejected: otherwise a
  * CRQC that breaks Ed25519 could re-sign with its own ML-DSA-65 key.
+ *
+ * v1.9.0 dual v1 | v2: dispatches strictly by schema/schemaVersion without
+ * silent fallback. v2 ("portaless-release-manifest/v2") requires non-empty
+ * `kid`, explicit `alg` ("ed25519+ml-dsa-65"), and BOTH valid Ed25519 and
+ * ML-DSA-65 signatures over the canonical payload (which binds schema, alg,
+ * kid, signerDid, pqc.alg, pqc.mlDsa65PublicKey, and release metadata).
  */
 export async function verifyReleaseManifestSignature(
   manifest,
@@ -297,8 +354,20 @@ export async function verifyReleaseManifestSignature(
   if (!signerDid) {
     return { valid: false, reason: "missing_signer_did", signerDid: null };
   }
-  if (manifest?.schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) {
+  const manifestVersion = resolveReleaseManifestVersion(manifest);
+  if (manifestVersion === null) {
     return { valid: false, reason: "unsupported_schema_version", signerDid };
+  }
+  if (manifestVersion === 2) {
+    if (manifest.alg !== RELEASE_MANIFEST_HYBRID_ALG) {
+      return { valid: false, reason: "invalid_alg", signerDid };
+    }
+    if (typeof manifest.kid !== "string" || !manifest.kid.trim()) {
+      return { valid: false, reason: "missing_kid", signerDid };
+    }
+    if (!manifest.pqc || typeof manifest.pqc !== "object" || Array.isArray(manifest.pqc)) {
+      return { valid: false, reason: "pqc_envelope_incomplete", signerDid };
+    }
   }
   const trusted = new Set(trustedDids ?? OFFICIAL_PLUGIN_SIGNING_DIDS);
   if (!trusted.has(signerDid)) {
@@ -318,9 +387,9 @@ export async function verifyReleaseManifestSignature(
   if (!ok) {
     return { valid: false, reason: "invalid_ed25519_signature", signerDid };
   }
-  // v0.9.0 PQC: si el manifest declara sobre hibrido, la mitad ML-DSA-65
-  // tambien debe verificar sobre el MISMO payload canonico (que incluye el
-  // campo pqc, asi la firma Ed25519 autentica la clave ML-DSA publicada).
+  // v0.9.0 PQC: si el manifest declara sobre hibrido (o es v2, donde es
+  // obligatorio), la mitad ML-DSA-65 tambien debe verificar sobre el MISMO
+  // payload canonico (que incluye schema, alg, kid y pqc.mlDsa65PublicKey).
   // Fail-closed: verificador PQC no disponible o firma invalida => rechaza.
   const pinnedMlDsa65 =
     typeof options.expectedMlDsa65PublicKeyB64u === "string" &&
@@ -333,12 +402,13 @@ export async function verifyReleaseManifestSignature(
     return { valid: false, reason: "pqc_pin_missing_envelope", signerDid };
   }
 
-  if (manifest.pqc !== undefined && manifest.pqc !== null) {
+  if (manifestVersion === 2 || (manifest.pqc !== undefined && manifest.pqc !== null)) {
     const pqc = manifest.pqc;
     if (
       !pqc ||
       typeof pqc !== "object" ||
-      pqc.alg !== "ed25519+ml-dsa-65" ||
+      Array.isArray(pqc) ||
+      pqc.alg !== RELEASE_MANIFEST_HYBRID_ALG ||
       typeof pqc.mlDsa65 !== "string" ||
       !pqc.mlDsa65.trim() ||
       typeof pqc.mlDsa65PublicKey !== "string" ||

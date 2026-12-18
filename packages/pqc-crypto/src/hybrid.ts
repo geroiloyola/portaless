@@ -375,6 +375,9 @@ async function verifyBothHalves(
  *   - `minVersion: 2` rechaza cualquier sobre v1/legacy (pqc_downgrade_rejected).
  */
 export async function verifyHybrid(input: VerifyHybridInput): Promise<VerifyHybridResult> {
+  if (input.minVersion !== undefined && input.minVersion !== 1 && input.minVersion !== 2) {
+    return { valid: false, reason: "invalid_envelope" };
+  }
   const env = input.envelope as (HybridSignatureEnvelope & Record<string, unknown>) | null | undefined;
   if (!env || typeof env !== "object" || typeof env.alg !== "string") {
     return { valid: false, reason: "invalid_envelope" };

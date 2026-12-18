@@ -39,8 +39,10 @@ export interface ConsumeNonceInput {
   ttlSec: number;
 }
 
-export function hashNonce(nonce: string): string {
-  return createHash("sha256").update(nonce, "utf8").digest("hex");
+export function hashNonce(scope: string, issuerId: string, nonce: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify([scope, issuerId, nonce]), "utf8")
+    .digest("hex");
 }
 
 export class SQLiteReplayStore {
@@ -61,7 +63,7 @@ export class SQLiteReplayStore {
     ) {
       return { ok: false, code: "INVALID_INPUT" };
     }
-    const nonceHash = hashNonce(nonce);
+    const nonceHash = hashNonce(scope, issuerId, nonce);
     const seenAt = new Date(nowSec * 1000).toISOString();
     const expiresAt = new Date((nowSec + ttlSec) * 1000).toISOString();
 
