@@ -212,10 +212,14 @@ class BaseProvenanceStore {
    * v0.9.0 PQC: evidencia hibrida (Ed25519+ML-DSA-65) y sello SLH-DSA de un
    * evento, SIN tocar el evento canonico (los campos extra romperian el hash
    * de la cadena). Devuelve nulls para eventos legados.
+   *
+   * v2.0.0 (H-A): incluye `createdAt` (created_at) para que la politica de
+   * cutover v2 de verifyProvenancePqc pueda aplicarse con la evidencia real
+   * del store (created_at forma parte del event_hash firmado).
    */
   async getEventPqcEvidence(eventId) {
     const row = await this.one(
-      "SELECT event_id, event_hash, hybrid_alg, hybrid_signature, slh_seal FROM provenance_events WHERE event_id = ? LIMIT 1",
+      "SELECT event_id, event_hash, hybrid_alg, hybrid_signature, slh_seal, created_at FROM provenance_events WHERE event_id = ? LIMIT 1",
       [eventId]
     );
     if (!row) return null;
@@ -225,6 +229,7 @@ class BaseProvenanceStore {
       hybridAlg: row.hybrid_alg ?? null,
       hybridSignature: row.hybrid_signature ?? null,
       slhSeal: row.slh_seal ?? null,
+      createdAt: row.created_at ?? null,
     };
   }
 

@@ -10,11 +10,13 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { migrateSqlite } from "../../packages/persistence-migrations/src/runner";
 import { applySchema } from "../../scripts/setup.mjs";
+import { createProvenanceStore } from "../../functions/_shared/provenance-store.js";
+import { rawEd25519ToDidKey } from "../../src/lib/ed25519-signing-core.mjs";
 import { SQLiteReplayStore, GST_REPLAY_SCOPE } from "@portaless/persistence-migrations/replay-store";
-import { generateHybridKeyPair, generateSlhKeyPair } from "@portaless/pqc-crypto";
+import { generateHybridKeyPair, generateSlhKeyPair, signHybridV1 } from "@portaless/pqc-crypto";
 import {
   buildProvenancePqc,
   verifyProvenancePqc,
@@ -309,5 +311,135 @@ describe("Lote 3.1: buildProvenancePqc emite gst-v2 POR DEFECTO con par híbrido
       artifactCreatedAt: "2026-12-17T12:00:00.000Z",
     });
     expect(replay).toEqual({ ok: false, reason: "REPLAY_DETECTED" });
+  }, 120_000);
+});
+
+describe("Lote 3.2 (H-2): artifactCreatedAt estricto y fail-closed en verifyProvenancePqc", () => {
+  it("post-cutover con sobre v1 -> rechazado; pre-cutover con sobre v1 -> aceptado; malformado con sobre v1 -> fail-closed", async () => {
+    const { signHybridV1 } = await import("@portaless/pqc-crypto");
+    const identity = await generateHybridKeyPair();
+    const v1Envelope = await signHybridV1({
+      domain: "apw-provenance",
+      payload: EVENT_HASH,
+      ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+      mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+    });
+    const evidenceV1 = {
+      eventHash: EVENT_HASH,
+      hybridAlg: v1Envelope.alg,
+      hybridSignature: JSON.stringify(v1Envelope),
+      slhSeal: null,
+    };
+
+    // Post-cutover (>= 2026-12-18T00:00:00.000Z) con sobre v1 -> rechazado (hybrid_pqc_downgrade_rejected).
+    const postCutover = await verifyProvenancePqc({
+      evidence: evidenceV1,
+      ed25519PublicKey: identity.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+      artifactCreatedAt: "2026-12-19T00:00:00.000Z",
+    });
+    expect(postCutover).toEqual({ ok: false, reason: "hybrid_pqc_downgrade_rejected" });
+
+    // También aplica cuando viene en el campo persistido `evidence.createdAt`.
+    const postCutoverFromEvent = await verifyProvenancePqc({
+      evidence: { ...evidenceV1, createdAt: "2026-12-18T00:00:00.000Z" },
+      ed25519PublicKey: identity.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+    });
+    expect(postCutoverFromEvent).toEqual({ ok: false, reason: "hybrid_pqc_downgrade_rejected" });
+
+    // Pre-cutover con sobre v1 histórico -> aceptado en solo-lectura (incl. offset TZ numérico: 2026-12-18T01:00:00+02:00 == 2026-12-17T23:00:00Z).
+    for (const preTs of ["2026-12-17T23:59:59.000Z", "2026-12-18T01:00:00+02:00"]) {
+      const preCutover = await verifyProvenancePqc({
+        evidence: evidenceV1,
+        ed25519PublicKey: identity.ed25519.publicKeyJwk,
+        mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+        artifactCreatedAt: preTs,
+      });
+      expect(preCutover, `preTs=${preTs}`).toEqual({ ok: true, hybrid: true, seal: false });
+    }
+
+    // artifactCreatedAt malformado ("invalid", "", NaN, fecha sin zona) -> fail-closed (minVersion: 2 -> rechazado).
+    for (const badTs of ["invalid", "", Number.NaN, "2026-12-15", "2026-12-15 12:00:00"]) {
+      const res = await verifyProvenancePqc({
+        evidence: evidenceV1,
+        ed25519PublicKey: identity.ed25519.publicKeyJwk,
+        mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+        artifactCreatedAt: badTs as any,
+      });
+      expect(res, `badTs=${String(badTs)}`).toEqual({ ok: false, reason: "hybrid_pqc_downgrade_rejected" });
+    }
+  });
+});
+
+describe("Lote 3.2 (H-A): getEventPqcEvidence expone createdAt y verifyProvenancePqc lo aplica con el store real", () => {
+  async function makeStoreWithEvent(createdAt: string, identity: Awaited<ReturnType<typeof generateHybridKeyPair>>) {
+    const path = tempDbPath();
+    await applySchema(path, { quiet: true });
+    await migrateSqlite(path);
+    const env = { PORTALESS_SQLITE_PATH: path };
+    const store = await createProvenanceStore(env);
+    if (!store) throw new Error("createProvenanceStore returned null");
+
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const spkiPub = publicKey.export({ format: "der", type: "spki" }) as Buffer;
+    const nodeDid = rawEd25519ToDidKey(new Uint8Array(spkiPub.subarray(-32)));
+    await store.upsertActor({ did: nodeDid, type: "human", displayName: "Nodo H-A", verification: "node_key" });
+
+    const event = await store.appendProvenanceEvent({
+      targetType: "publication",
+      targetKey: "h-a-cutover",
+      actorDid: nodeDid,
+      actorType: "human",
+      action: "publish",
+      createdAt,
+      signer: {
+        did: nodeDid,
+        signBytes: async (payload: Uint8Array) => new Uint8Array(nodeSign(null, Buffer.from(payload), privateKey)),
+      },
+      // Sobre híbrido v1 explícito (fixture histórico) sobre el event_hash.
+      pqc: async (signedEvent: any) => {
+        const envelope = await signHybridV1({
+          domain: "apw-provenance",
+          payload: signedEvent.event_hash,
+          ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+          mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+        });
+        return { hybridAlg: envelope.alg, hybridSignature: JSON.stringify(envelope) };
+      },
+    });
+    return { store, event, env };
+  }
+
+  it("post-cutover: createdAt del store real fuerza minVersion 2 y rechaza el sobre v1 (sin artifactCreatedAt)", async () => {
+    const identity = await generateHybridKeyPair();
+    const { store, event } = await makeStoreWithEvent("2026-12-19T00:00:00.000Z", identity);
+    const evidence = await store.getEventPqcEvidence(event.event_id);
+    expect(evidence?.createdAt).toBe("2026-12-19T00:00:00.000Z");
+    expect(evidence?.hybridAlg).toBe("ed25519+ml-dsa-65");
+
+    const res = await verifyProvenancePqc({
+      evidence,
+      ed25519PublicKey: identity.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+      // Sin artifactCreatedAt: la fecha sale de evidence.createdAt (store real).
+    });
+    expect(res).toEqual({ ok: false, reason: "hybrid_pqc_downgrade_rejected" });
+    store.db?.close?.();
+  }, 120_000);
+
+  it("pre-cutover: createdAt del store real mantiene el histórico v1 en solo-lectura", async () => {
+    const identity = await generateHybridKeyPair();
+    const { store, event } = await makeStoreWithEvent("2026-12-10T00:00:00.000Z", identity);
+    const evidence = await store.getEventPqcEvidence(event.event_id);
+    expect(evidence?.createdAt).toBe("2026-12-10T00:00:00.000Z");
+
+    const res = await verifyProvenancePqc({
+      evidence,
+      ed25519PublicKey: identity.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+    });
+    expect(res).toEqual({ ok: true, hybrid: true, seal: false });
+    store.db?.close?.();
   }, 120_000);
 });
