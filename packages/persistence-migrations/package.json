@@ -22,6 +22,10 @@
     "./runner": {
       "types": "./src/runner.ts",
       "import": "./src/runner.ts"
+    },
+    "./replay-store": {
+      "types": "./src/replay-store.ts",
+      "import": "./src/replay-store.ts"
     }
   },
   "dependencies": {}

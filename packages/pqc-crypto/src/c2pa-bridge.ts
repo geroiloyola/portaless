@@ -16,6 +16,12 @@
 
 export const C2PA_MANIFEST_VERSION = "portaless-c2pa-manifest/v1";
 export const C2PA_CLAIM_GENERATOR_NAME = "Portaless";
+/** Fase 2 / Lote 2.2 (v1.9.0): perfil v2 alineado con vera-trust-spec v0.2.0. */
+export const C2PA_PROFILE_V2 = "v2";
+/** Aserción normativa neutral del ecosistema vera (spec v0.2.0, vector c2pa.v2). */
+export const C2PA_ASSERTION_VERARED_PQC = "org.verared.pqc";
+/** Binding del sello temporal GST v2 (JCS + SHA-256) sobre el sobre. */
+export const GST_V2_BINDING = "gst-v2-jcs-sha256/1";
 
 /** UUID de descripcion C2PA dentro de la superbox JUMBF. */
 const C2PA_JUMBF_UUID = new Uint8Array([
@@ -47,6 +53,18 @@ export interface C2paPqcEvidence {
   hybridSignature?: string | null;
   slhSeal?: unknown;
   witnessReceipt?: unknown;
+  /**
+   * Fase 2 / Lote 2.2 — evidencia v2 (perfil "v2"): descriptor híbrido con kid
+   * y, cuando exista, el sello temporal GST v2 (TCJ / IERS-C-2026.1).
+   */
+  v2?: {
+    kid: string;
+    kidClassical?: string;
+    kidPqc?: string;
+    alg?: string;
+    gstV2Seal?: unknown;
+    tcjTimestamp?: string;
+  } | null;
 }
 
 export interface C2paRecordInput {
@@ -132,13 +150,24 @@ export function buildC2paActions(type: C2paProvenanceType): Array<Record<string,
 /**
  * Construye el manifiesto de aserciones C2PA 2.x de un registro APWC.
  * Determinista: no lee el reloj ni genera identificadores aleatorios.
+ *
+ * `options.profile` (default "v1") preserva el comportamiento histórico
+ * (portaless-c2pa-manifest/v1 + org.portaless.pqc). Con profile "v2" se
+ * añade además la aserción normativa org.verared.pqc alineada con
+ * vera-trust-spec v0.2.0 (alg/kid híbridos + binding gst-v2-jcs-sha256/1 y,
+ * si existe, el sello temporal GST v2/TCJ).
  */
-export async function buildC2paManifest(input: {
-  version: string;
-  record: C2paRecordInput;
-  pqc?: C2paPqcEvidence | null;
-}): Promise<C2paManifest> {
+export async function buildC2paManifest(
+  input: {
+    version: string;
+    record: C2paRecordInput;
+    pqc?: C2paPqcEvidence | null;
+  },
+  options: { profile?: "v1" | "v2" } = {}
+): Promise<C2paManifest> {
   const { version, record, pqc } = input ?? ({} as never);
+  const profile = options.profile ?? "v1";
+  if (profile !== "v1" && profile !== "v2") throw new Error(`buildC2paManifest: unknown profile "${profile}"`);
   if (!version) throw new Error("buildC2paManifest: version is required");
   if (!record?.apwc || !record?.did) throw new Error("buildC2paManifest: record.apwc and record.did are required");
   if (!record.gusTimestamp) throw new Error("buildC2paManifest: record.gusTimestamp is required");
@@ -197,6 +226,29 @@ export async function buildC2paManifest(input: {
         hybridSignature: pqc.hybridSignature ?? null,
         slhSeal: pqc.slhSeal ?? null,
         witnessReceipt: pqc.witnessReceipt ?? null,
+      },
+    });
+  }
+
+  if (profile === "v2" && pqc?.v2) {
+    // Aserción normativa org.verared.pqc (espacio de nombres neutral de
+    // vera-trust-spec v0.2.0), alineada con el vector c2pa.v2.assertion.
+    const rawAlg = pqc.v2.alg ?? pqc.hybridAlg ?? "ed25519+ml-dsa-65";
+    const alg = rawAlg.toUpperCase().startsWith("HYBRID-")
+      ? rawAlg.toUpperCase()
+      : `HYBRID-${rawAlg.toUpperCase().replace(/\+/g, "-")}`;
+    assertions.push({
+      label: C2PA_ASSERTION_VERARED_PQC,
+      data: {
+        alg,
+        algClassical: "ED25519",
+        algPqc: "ML-DSA-65",
+        kid: pqc.v2.kid,
+        kidClassical: pqc.v2.kidClassical ?? "ed25519-default",
+        kidPqc: pqc.v2.kidPqc ?? "mldsa65-default",
+        binding: GST_V2_BINDING,
+        gstV2Seal: pqc.v2.gstV2Seal ?? null,
+        tcjTimestamp: pqc.v2.tcjTimestamp ?? null,
       },
     });
   }
@@ -335,5 +387,31 @@ export function decodeJumbfManifest(bytes: Uint8Array): C2paManifest {
     throw new Error("decodeJumbfManifest: unexpected claim_generator");
   }
   if (!Array.isArray(manifest.assertions)) throw new Error("decodeJumbfManifest: the manifest has no assertions");
+  validateManifestAssertions(manifest);
   return manifest;
+}
+
+/**
+ * Validación fail-closed de aserciones v2 dentro de un manifiesto decodificado:
+ * si existe org.verared.pqc, sus campos obligatorios deben ser consistentes
+ * (alg híbrido bien formado, kid no vacío, binding GST v2 y coherencia
+ * alg/algPqc/algClassical). Cualquier inconsistencia rechaza la caja.
+ */
+export function validateManifestAssertions(manifest: C2paManifest): void {
+  for (const assertion of manifest.assertions ?? []) {
+    if (assertion?.label !== C2PA_ASSERTION_VERARED_PQC) continue;
+    const data = assertion.data ?? {};
+    const alg = typeof data.alg === "string" ? data.alg : "";
+    const m = /^HYBRID-ED25519-(ML-DSA-(?:44|65|87))$/.exec(alg);
+    if (!m) throw new Error(`decodeJumbfManifest: org.verared.pqc alg inválido "${alg}"`);
+    if (data.algPqc !== m[1] || data.algClassical !== "ED25519") {
+      throw new Error("decodeJumbfManifest: org.verared.pqc algPqc/algClassical incoherentes con alg");
+    }
+    if (typeof data.kid !== "string" || !data.kid) {
+      throw new Error("decodeJumbfManifest: org.verared.pqc requiere kid no vacío");
+    }
+    if (data.binding !== GST_V2_BINDING) {
+      throw new Error(`decodeJumbfManifest: org.verared.pqc binding debe ser "${GST_V2_BINDING}"`);
+    }
+  }
 }

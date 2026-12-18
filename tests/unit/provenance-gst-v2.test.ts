@@ -1,0 +1,233 @@
+// Fase 2 / Lote 2.2 — despacho por `schema` en functions/_shared/provenance-pqc.js:
+//   - portaless-gus-seal/v1 (histórico) verifica intacto via SLH-DSA.
+//   - gst-v2 verifica offline con @verared/gerarion-time (vectores spec v0.2.0)
+//     + anti-replay opcional sobre gst_replay_nonces (migración v28).
+//   - schema desconocido / vacío / tipo inválido -> UNSUPPORTED_SEAL_SCHEMA.
+// Los imports de @verared/* viven SOLO en tests/ (nunca en src/).
+import { describe, it, expect, afterEach } from "vitest";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import Database from "better-sqlite3";
+import { createHash } from "node:crypto";
+import { migrateSqlite } from "../../packages/persistence-migrations/src/runner";
+import { applySchema } from "../../scripts/setup.mjs";
+import { SQLiteReplayStore, GST_REPLAY_SCOPE } from "@portaless/persistence-migrations/replay-store";
+import { generateHybridKeyPair, generateSlhKeyPair } from "@portaless/pqc-crypto";
+import {
+  buildProvenancePqc,
+  verifyProvenancePqc,
+  GST_V2_SEAL_SCHEMA,
+} from "../../functions/_shared/provenance-pqc.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const root = resolve(__dirname, "../..");
+const VECTORS_V2 = join(root, "node_modules/@verared/spec/spec/vectors/v2/conformance-v2.0.json");
+
+const doc = JSON.parse(readFileSync(VECTORS_V2, "utf8"));
+const ENVELOPE = structuredClone(doc.materials.envelope);
+const TRUSTED_ISSUERS = structuredClone(doc.materials.trustedIssuers);
+const EVENT_HASH = doc.materials.eventHash as string;
+
+const cleanup: string[] = [];
+afterEach(() => {
+  while (cleanup.length) rmSync(cleanup.pop()!, { recursive: true, force: true });
+});
+
+function tempDbPath(): string {
+  const dir = mkdtempSync(join(tmpdir(), "portaless-gstv2-"));
+  cleanup.push(dir);
+  return join(dir, "portaless.db");
+}
+
+function gstV2Evidence(overrides: Record<string, unknown> = {}) {
+  return {
+    eventHash: EVENT_HASH,
+    slhSeal: JSON.stringify({ schema: GST_V2_SEAL_SCHEMA, envelope: structuredClone(ENVELOPE) }),
+    ...overrides,
+  };
+}
+
+describe("Lote 2.2: sello histórico portaless-gus-seal/v1 intacto", () => {
+  it("buildProvenancePqc (default v1) -> verifyProvenancePqc verifica ok con SLH-DSA", async () => {
+    const identity = await generateHybridKeyPair();
+    const slhKey = await generateSlhKeyPair("slh-node-1");
+    const subjectDid = "did:apw:example";
+    const contentHash = `sha256:${"ab".repeat(32)}`;
+    const gusTimestamp = "gt-2031DY-09-14-L-12:00:00-SC-TCJ+0";
+
+    const pqc = await buildProvenancePqc({
+      event: { event_hash: EVENT_HASH },
+      ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+      mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+      slh: {
+        subjectDid,
+        contentHash,
+        gusTimestamp,
+        utcTimestamp: "2026-11-25T12:00:00.000Z",
+        version: 1,
+        keyId: slhKey.keyId,
+        secretKeyB64u: slhKey.secretKeyB64u,
+      },
+    });
+    expect(JSON.parse(pqc.slhSeal!).schema).toBe("portaless-gus-seal/v1");
+
+    const verified = await verifyProvenancePqc({
+      evidence: {
+        eventHash: EVENT_HASH,
+        hybridAlg: pqc.hybridAlg,
+        hybridSignature: pqc.hybridSignature,
+        slhSeal: pqc.slhSeal,
+      },
+      ed25519PublicKey: identity.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+      slhPublicKeyB64u: slhKey.publicKeyB64u,
+      expected: { subjectDid, contentHash, gusTimestamp },
+    });
+    expect(verified).toEqual({ ok: true, hybrid: true, seal: true });
+    // SLH-DSA (keygen + sello + verificación) es lento bajo carga de CI.
+  }, 120_000);
+});
+
+describe("Lote 2.2: despacho gst-v2 en verifyProvenancePqc", () => {
+  it("sello gst-v2 válido (vector gst-v2.offline.sealed.ok del spec v0.2.0) verifica ok", async () => {
+    const res = await verifyProvenancePqc({
+      evidence: gstV2Evidence(),
+      trustedIssuers: TRUSTED_ISSUERS,
+    });
+    expect(res).toEqual({ ok: true, hybrid: false, seal: true });
+  });
+
+  it("event_hash distinto al del sobre -> gst_v2_EVENT_HASH_MISMATCH (fail-closed)", async () => {
+    const res = await verifyProvenancePqc({
+      evidence: gstV2Evidence({ eventHash: `sha256:${"cd".repeat(32)}` }),
+      trustedIssuers: TRUSTED_ISSUERS,
+    });
+    expect(res.ok).toBe(false);
+    expect((res as any).reason).toBe("gst_v2_EVENT_HASH_MISMATCH");
+  });
+
+  it("emisor sin política autorizada -> falla cerrado (sin trustedIssuers)", async () => {
+    const res = await verifyProvenancePqc({
+      evidence: gstV2Evidence(),
+      trustedIssuers: {},
+    });
+    expect(res.ok).toBe(false);
+    expect((res as any).reason).toMatch(/^gst_v2_[A-Z_]+$/);
+  });
+
+  it("sobre adulterado (1 byte en la firma) -> falla cerrado", async () => {
+    const envelope = structuredClone(ENVELOPE);
+    const sigs = envelope.sigs.sigs;
+    const key = Object.keys(sigs)[0];
+    sigs[key] = (sigs[key] as string).slice(0, -2) + (sigs[key].endsWith("aa") ? "bb" : "aa");
+    const res = await verifyProvenancePqc({
+      evidence: gstV2Evidence({ slhSeal: JSON.stringify({ schema: GST_V2_SEAL_SCHEMA, envelope }) }),
+      trustedIssuers: TRUSTED_ISSUERS,
+    });
+    expect(res.ok).toBe(false);
+    expect((res as any).reason).toMatch(/^gst_v2_[A-Z_]+$/);
+  });
+
+  it("schema desconocido, vacío o de tipo inválido -> UNSUPPORTED_SEAL_SCHEMA", async () => {
+    for (const schema of ["gst-v3", "", 42, true, ["gst-v2"]]) {
+      const res = await verifyProvenancePqc({
+        evidence: { eventHash: EVENT_HASH, slhSeal: JSON.stringify({ schema, envelope: structuredClone(ENVELOPE) }) },
+        trustedIssuers: TRUSTED_ISSUERS,
+      });
+      expect(res.ok).toBe(false);
+      expect((res as any).reason).toBe("UNSUPPORTED_SEAL_SCHEMA");
+    }
+  });
+
+  it("sello gst-v2 sin envelope -> gst_v2_envelope_missing", async () => {
+    const res = await verifyProvenancePqc({
+      evidence: { eventHash: EVENT_HASH, slhSeal: JSON.stringify({ schema: GST_V2_SEAL_SCHEMA }) },
+      trustedIssuers: TRUSTED_ISSUERS,
+    });
+    expect(res).toEqual({ ok: false, reason: "gst_v2_envelope_missing" });
+  });
+});
+
+describe("Lote 2.2: anti-replay GST v2 sobre SQLite real (migración v28)", () => {
+  async function makeStore() {
+    const path = tempDbPath();
+    await applySchema(path, { quiet: true });
+    const result = await migrateSqlite(path);
+    expect(result.to).toBe(28);
+    const db = new Database(path);
+    cleanup.push(path);
+    return { db, store: new SQLiteReplayStore(db) };
+  }
+
+  it("primer intento ok; segundo intento con el mismo nonce -> REPLAY_DETECTED", async () => {
+    const { store } = await makeStore();
+    const nowSec = 1_800_000_000;
+    const first = await verifyProvenancePqc({
+      evidence: gstV2Evidence(),
+      trustedIssuers: TRUSTED_ISSUERS,
+      replayStore: store,
+      nowSec,
+      replayTtlSec: 300,
+    });
+    expect(first).toEqual({ ok: true, hybrid: false, seal: true });
+
+    const second = await verifyProvenancePqc({
+      evidence: gstV2Evidence(),
+      trustedIssuers: TRUSTED_ISSUERS,
+      replayStore: store,
+      nowSec: nowSec + 10,
+      replayTtlSec: 300,
+    });
+    expect(second).toEqual({ ok: false, reason: "REPLAY_DETECTED" });
+  });
+
+  it("el nonce nunca se persiste crudo (solo SHA-256 hex) y se purga tras el TTL", async () => {
+    const { db, store } = await makeStore();
+    const nonce = ENVELOPE.nonce as string;
+    const issuerId = ENVELOPE.issuer as string;
+
+    expect(store.consumeNonce({ scope: GST_REPLAY_SCOPE, issuerId, nonce, nowSec: 1000, ttlSec: 300 })).toEqual({ ok: true, firstSeen: true });
+    // Repetición dentro del TTL: replay detectado (INSERT OR IGNORE atómico).
+    expect(store.consumeNonce({ scope: GST_REPLAY_SCOPE, issuerId, nonce, nowSec: 1200, ttlSec: 300 })).toEqual({ ok: false, code: "REPLAY_DETECTED" });
+    // Tras el TTL la purga acotada elimina la fila y el nonce se acepta de nuevo.
+    expect(store.consumeNonce({ scope: GST_REPLAY_SCOPE, issuerId, nonce, nowSec: 1301, ttlSec: 300 })).toEqual({ ok: true, firstSeen: true });
+
+    const rows = db.prepare("SELECT nonce_hash FROM gst_replay_nonces").all() as Array<{ nonce_hash: string }>;
+    expect(rows.length).toBe(1);
+    expect(rows[0].nonce_hash).toBe(createHash("sha256").update(nonce, "utf8").digest("hex"));
+    expect(rows[0].nonce_hash).not.toContain(nonce);
+  });
+
+  it("entradas inválidas -> INVALID_INPUT (fail-closed)", async () => {
+    const { store } = await makeStore();
+    const base = { scope: GST_REPLAY_SCOPE, issuerId: "iss", nonce: "n", nowSec: 1000, ttlSec: 300 };
+    for (const bad of [
+      { ...base, scope: "" },
+      { ...base, issuerId: "" },
+      { ...base, nonce: "" },
+      { ...base, ttlSec: 0 },
+      { ...base, ttlSec: Number.NaN },
+      { ...base, nowSec: Number.POSITIVE_INFINITY },
+    ]) {
+      expect(store.consumeNonce(bad)).toEqual({ ok: false, code: "INVALID_INPUT" });
+    }
+  });
+});
+
+describe("Lote 2.2: buildProvenancePqc emite v2 solo de forma opcional", () => {
+  it("con gstV2.envelope emite { schema: 'gst-v2', envelope }; sin él, la emisión default sigue v1", async () => {
+    const v2 = await buildProvenancePqc({
+      event: { event_hash: EVENT_HASH },
+      gstV2: { envelope: structuredClone(ENVELOPE) },
+    });
+    const seal = JSON.parse(v2.slhSeal!);
+    expect(seal.schema).toBe(GST_V2_SEAL_SCHEMA);
+    expect(seal.envelope.event_hash).toBe(ENVELOPE.event_hash);
+
+    // Default (sin gstV2 y sin slh): no hay sello; con slh, schema v1.
+    const none = await buildProvenancePqc({ event: { event_hash: EVENT_HASH } });
+    expect(none.slhSeal).toBeNull();
+  });
+});

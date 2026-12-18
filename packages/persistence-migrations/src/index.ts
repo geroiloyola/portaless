@@ -19,7 +19,7 @@
 // Modulo PURO (sin I/O, sin SQLite): lo importan el runner, el doctor y los
 // tests, y tambien `functions/` y `server/`.
 
-import { AP_FOLLOWERS_STATUS_INDEX_DDL, AP_FOLLOWERS_TABLE_DDL, AP_INBOX_ACTIVITIES_ACTOR_INDEX_DDL, AP_INBOX_ACTIVITIES_TABLE_DDL, DID_KEY_EVENTS_DID_INDEX_DDL, DID_KEY_EVENTS_TABLE_DDL, SLH_DSA_WITNESS_RECEIPTS_SEAL_INDEX_DDL, SLH_DSA_WITNESS_RECEIPTS_TABLE_DDL } from "./ddl";
+import { AP_FOLLOWERS_STATUS_INDEX_DDL, AP_FOLLOWERS_TABLE_DDL, AP_INBOX_ACTIVITIES_ACTOR_INDEX_DDL, AP_INBOX_ACTIVITIES_TABLE_DDL, DID_KEY_EVENTS_DID_INDEX_DDL, DID_KEY_EVENTS_TABLE_DDL, GST_REPLAY_NONCES_EXPIRES_INDEX_DDL, GST_REPLAY_NONCES_TABLE_DDL, SLH_DSA_WITNESS_RECEIPTS_SEAL_INDEX_DDL, SLH_DSA_WITNESS_RECEIPTS_TABLE_DDL } from "./ddl";
 import { API_KEYS_PREFIX_INDEX_DDL, API_KEYS_TABLE_DDL, TOTP_BACKUP_CODES_TABLE_DDL, TOTP_BACKUP_CODES_USER_INDEX_DDL, WEBHOOKS_ENABLED_INDEX_DDL, WEBHOOKS_TABLE_DDL, WEBHOOK_DELIVERIES_TABLE_DDL, WEBHOOK_DELIVERIES_WEBHOOK_INDEX_DDL, ACTORS_TABLE_DDL, CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, FEDERATED_ITEMS_PUBLISHED_INDEX_DDL, FEDERATED_ITEMS_TABLE_DDL, FEDERATED_PEERS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL, NEWSLETTER_DELIVERIES_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_CONFIRM_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_STATUS_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_UNSUB_INDEX_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PROVENANCE_EVENTS_HASH_INDEX_DDL, PROVENANCE_EVENTS_NO_DELETE_DDL, PROVENANCE_EVENTS_NO_UPDATE_DDL, PROVENANCE_EVENTS_TABLE_DDL, PROVENANCE_EVENTS_TARGET_INDEX_DDL, PUBLIC_RATE_LIMITS_TABLE_DDL, PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL, SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL, SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL, VOTER_REPUTATION_TABLE_DDL, VOTER_REPUTATION_WEIGHT_INDEX_DDL, WEBMENTIONS_TABLE_DDL, WEBMENTIONS_TARGET_STATUS_INDEX_DDL } from "./ddl";
 
 export interface Migration {
@@ -584,6 +584,19 @@ export const MIGRATIONS: readonly Migration[] = [
       ],
     },
   },
+  {
+    // v1.9.0 (Fase 2, Lote 2.2): anti-replay de sellos GST v2 (gst-v2).
+    // gst_replay_nonces guarda el hash del nonce (nunca el nonce crudo) como
+    // PRIMARY KEY: el INSERT OR IGNORE atómico detecta el replay sin carrera
+    // TOCTOU. expires_at (epoch s, ISO-8601 TEXT) con índice de expiración y
+    // purga acotada en SQLiteReplayStore (packages/.../replay-store.ts).
+    version: 28,
+    name: "v28_gst_v2_replay_store",
+    statements: [GST_REPLAY_NONCES_TABLE_DDL, GST_REPLAY_NONCES_EXPIRES_INDEX_DDL],
+    createsTables: {
+      gst_replay_nonces: ["nonce_hash", "scope", "issuer_id", "seen_at", "expires_at"],
+    },
+  },
 ];
 
 /**
@@ -652,6 +665,8 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   // v0.14.0 (v27): Key Event Log de did:apw y recibos de witnessing SLH-DSA.
   did_key_events: ["seq", "did", "event_type", "event_hash", "prev_event_hash", "signature_json", "occurred_at"],
   slh_dsa_witness_receipts: ["id", "seal_hash", "gus_timestamp", "witness_id", "witness_alg", "log_url", "tree_size", "leaf_index", "root_hash", "inclusion_proof_json", "checkpoint_signature", "ml_dsa65_signature", "witnessed_at"],
+  // v1.9.0 (v28): anti-replay GST v2.
+  gst_replay_nonces: ["nonce_hash", "scope", "issuer_id", "seen_at", "expires_at"],
 };
 
 export const BASELINE_REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
