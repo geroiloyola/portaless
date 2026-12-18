@@ -127,7 +127,7 @@ export function domainSeparatedMessage(domain: PqcDomain, payload: string | Uint
 // ------------------------------------------- v2: canonical preimage (JCS)
 
 /** JCS (RFC 8785) mínimo: claves ordenadas, sin espacios. Puro, sin imports. */
-function jcsCanonicalize(value: unknown): string {
+export function jcsCanonicalize(value: unknown): string {
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return "[" + value.map((v) => jcsCanonicalize(v)).join(",") + "]";
   const record = value as Record<string, unknown>;
@@ -229,7 +229,58 @@ async function importEd25519Public(key: JsonWebKey | string): Promise<CryptoKey>
  * Signs `payload` with BOTH Ed25519 and ML-DSA-65 under `domain`, producing
  * the canonical hybrid envelope { alg, ed25519, mlDsa65 } (base64url).
  */
+/**
+ * Deriva un `kid` determinista de la clave pública Ed25519 (sha256 del byte
+ * crudo `x` de la JWK pública, 16 hex chars con prefijo `k-`): estable por
+ * clave, sin entrada del llamador y nunca vacío.
+ */
+async function deriveKidFromEd25519Jwk(privateJwk: JsonWebKey): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    privateJwk as unknown as JsonWebKey,
+    { name: "Ed25519" },
+    true,
+    ["sign"]
+  );
+  const pubJwk = (await crypto.subtle.exportKey("jwk", key)) as JsonWebKey;
+  const x = typeof pubJwk.x === "string" ? pubJwk.x : "";
+  const digest = await sha256Hex(x);
+  return `k-${digest.slice(0, 16)}`;
+}
+
+/**
+ * Fase 3 / Lote 3.1: la EMISIÓN POR DEFECTO pasa a sobre v2
+ * (portaless-pqc-hybrid/v2, alg + kid dentro de la preimagen JCS firmada).
+ * Si no se pasa `kid`, se deriva deterministamente de la clave pública
+ * Ed25519 (nunca vacío ni whitespace). El formato histórico v1 queda
+ * disponible explícitamente en signHybridV1 (solo fixtures/tests de
+ * verificación histórica; nunca un fallback de producción).
+ */
 export async function signHybrid(input: {
+  domain: PqcDomain;
+  payload: string | Uint8Array;
+  kid?: string;
+  ed25519PrivateKeyJwk: JsonWebKey;
+  mlDsa65SecretKeyB64u: string;
+}): Promise<HybridSignatureEnvelopeV2> {
+  const kid =
+    typeof input.kid === "string" && input.kid.trim()
+      ? input.kid
+      : await deriveKidFromEd25519Jwk(input.ed25519PrivateKeyJwk);
+  return signHybridV2({
+    domain: input.domain,
+    payload: input.payload,
+    kid,
+    ed25519PrivateKeyJwk: input.ed25519PrivateKeyJwk,
+    mlDsa65SecretKeyB64u: input.mlDsa65SecretKeyB64u,
+  });
+}
+
+/**
+ * Emisión explícita v1 (portaless-pqc-hybrid/v1) — SOLO para generar fixtures
+ * de verificación histórica en tests; la producción emite v2 por defecto.
+ */
+export async function signHybridV1(input: {
   domain: PqcDomain;
   payload: string | Uint8Array;
   ed25519PrivateKeyJwk: JsonWebKey;
@@ -264,7 +315,8 @@ export async function signEd25519Only(input: {
 /**
  * Firma híbrida v2 (portaless-pqc-hybrid/v2): alg + kid + domain + digest del
  * payload quedan dentro de la preimagen canónica firmada por Ed25519 y
- * ML-DSA-65. La emisión por defecto sigue siendo v1 (signHybrid).
+ * ML-DSA-65. Desde el Lote 3.1 es la emisión por defecto (signHybrid delega
+ * aquí); aquí se exige `kid` explícito no vacío.
  */
 export async function signHybridV2(input: {
   domain: PqcDomain;

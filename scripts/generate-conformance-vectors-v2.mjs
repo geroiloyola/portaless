@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import {
   PQC_HYBRID_ALG,
   generateHybridKeyPair,
-  signHybrid,
+  signHybridV1,
   signHybridV2,
 } from "@portaless/pqc-crypto";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
@@ -62,7 +62,7 @@ async function buildVectors() {
     ed25519PrivateKeyJwk: hybridKp.ed25519.privateKeyJwk,
     mlDsa65SecretKeyB64u: hybridKp.mlDsa65.secretKeyB64u,
   });
-  const envV1 = await signHybrid({
+  const envV1 = await signHybridV1({
     domain: "apw-provenance",
     payload: hybridPayload,
     ed25519PrivateKeyJwk: hybridKp.ed25519.privateKeyJwk,

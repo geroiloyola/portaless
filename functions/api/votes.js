@@ -31,6 +31,7 @@ import { getClientIp } from "../_shared/client-ip.js";
 import { checkPublicRateLimit, resetPublicRateLimitFallbackForTests } from "../_shared/public-rate-limit-store.js";
 import { readDidKeyState } from "../_shared/did-key-log.js";
 import { PQC_HYBRID_ALG, verifyHybrid } from "../_shared/pqc-hybrid.js";
+import { PQC_HYBRID_V2_CUTOVER_AT } from "../_shared/provenance-pqc.js";
 import {
   PqcKeyPinConfigError,
   normalizeMlDsa65PublicKey,
@@ -175,6 +176,17 @@ async function verifyVotePqcEnvelope(body, vote, env = {}) {
     issuedAt: vote.issuedAt,
     jti: vote.jti,
   });
+  // Fase 3 / Lote 3.1: identidad enrolada/pineada (requirePqc) con firma
+  // emitida tras el cutover exige sobre v2 (minVersion: 2); los votos
+  // históricos anteriores al corte siguen aceptando v1. Votantes externos
+  // no enrolados siguen en Ed25519-only (requirePqc false). Sin flag global
+  // allowLegacyV1.
+  const cutoverAt =
+    typeof env.__PORTALESS_PQC_V2_CUTOVER_AT === "string" && env.__PORTALESS_PQC_V2_CUTOVER_AT
+      ? env.__PORTALESS_PQC_V2_CUTOVER_AT
+      : PQC_HYBRID_V2_CUTOVER_AT;
+  const minVersion =
+    requirePqc && typeof vote.issuedAt === "string" && vote.issuedAt >= cutoverAt ? 2 : 1;
   const result = await verifyHybrid({
     domain: "apw-vote",
     payload: message,
@@ -182,6 +194,7 @@ async function verifyVotePqcEnvelope(body, vote, env = {}) {
     ed25519PublicKey: ed25519PublicKeyB64uFromDidKey(vote.voterDid),
     mlDsa65PublicKeyB64u: pinned ?? registeredKey?.mlDsa65PublicKey ?? declaredKey,
     requirePqc,
+    minVersion,
   });
   if (!result.valid || result.reason !== "ok") {
     // El downgrade explicito se nombra una sola vez (`pqc_downgrade_rejected`)

@@ -48,12 +48,13 @@ Options:
   --record <file>        registration JSON (see scripts/export-c2pa.mjs header)
   --out <file>           JUMBF sidecar output (default: <record>.c2pa)
   --manifest-json <file> also write the C2PA assertion manifest as JSON
+  --profile <v1|v2>      C2PA profile (default: v2, emits org.verared.pqc when pqc.v2 exists)
   --check                only validate the round-trip, write nothing
   --help                 show this help
 `;
 
 function parseArgs(argv) {
-  const args = { record: null, out: null, manifestJson: null, check: false, help: false };
+  const args = { record: null, out: null, manifestJson: null, profile: "v2", check: false, help: false };
   const readValue = (index, flag) => {
     const value = argv[index + 1];
     if (!value || value.startsWith("--")) throw new Error(`${flag} requires a value`);
@@ -72,6 +73,10 @@ function parseArgs(argv) {
     } else if (arg === "--manifest-json") {
       args.manifestJson = readValue(index, "--manifest-json");
       index += 1;
+    } else if (arg === "--profile") {
+      args.profile = readValue(index, "--profile");
+      index += 1;
+      if (args.profile !== "v1" && args.profile !== "v2") throw new Error("--profile must be v1 or v2");
     } else {
       throw new Error(`unknown option: ${arg}`);
     }
@@ -101,11 +106,14 @@ async function main(argv = process.argv.slice(2)) {
   const source = JSON.parse(readFileSync(resolve(args.record), "utf8"));
   if (!source?.record) throw new Error("the record file must contain a `record` object");
 
-  const manifest = await buildC2paManifest({
-    version: source.version ?? "0.0.0",
-    record: source.record,
-    pqc: source.pqc ?? null,
-  });
+  const manifest = await buildC2paManifest(
+    {
+      version: source.version ?? "0.0.0",
+      record: source.record,
+      pqc: source.pqc ?? null,
+    },
+    { profile: args.profile }
+  );
   const sidecar = encodeJumbfManifest(manifest, { id: source.record.apwc });
 
   // Round-trip obligatorio: lo que se escribe tiene que volver a leerse igual.

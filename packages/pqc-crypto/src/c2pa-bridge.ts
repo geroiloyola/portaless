@@ -151,11 +151,11 @@ export function buildC2paActions(type: C2paProvenanceType): Array<Record<string,
  * Construye el manifiesto de aserciones C2PA 2.x de un registro APWC.
  * Determinista: no lee el reloj ni genera identificadores aleatorios.
  *
- * `options.profile` (default "v1") preserva el comportamiento histórico
- * (portaless-c2pa-manifest/v1 + org.portaless.pqc). Con profile "v2" se
- * añade además la aserción normativa org.verared.pqc alineada con
- * vera-trust-spec v0.2.0 (alg/kid híbridos + binding gst-v2-jcs-sha256/1 y,
- * si existe, el sello temporal GST v2/TCJ).
+ * `options.profile` (default "v2" desde el Lote 3.1) emite además la
+ * aserción normativa org.verared.pqc alineada con vera-trust-spec v0.2.0
+ * (alg/kid híbridos + binding gst-v2-jcs-sha256/1 y, si existe, el sello
+ * temporal GST v2/TCJ). Con profile explícito "v1" se preserva el
+ * comportamiento histórico (portaless-c2pa-manifest/v1 + org.portaless.pqc).
  */
 export async function buildC2paManifest(
   input: {
@@ -166,7 +166,7 @@ export async function buildC2paManifest(
   options: { profile?: "v1" | "v2" } = {}
 ): Promise<C2paManifest> {
   const { version, record, pqc } = input ?? ({} as never);
-  const profile = options.profile ?? "v1";
+  const profile = options.profile ?? "v2";
   if (profile !== "v1" && profile !== "v2") throw new Error(`buildC2paManifest: unknown profile "${profile}"`);
   if (!version) throw new Error("buildC2paManifest: version is required");
   if (!record?.apwc || !record?.did) throw new Error("buildC2paManifest: record.apwc and record.did are required");

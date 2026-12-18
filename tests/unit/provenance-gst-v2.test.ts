@@ -49,8 +49,8 @@ function gstV2Evidence(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("Lote 2.2: sello histórico portaless-gus-seal/v1 intacto", () => {
-  it("buildProvenancePqc (default v1) -> verifyProvenancePqc verifica ok con SLH-DSA", async () => {
+describe("Lote 2.2/3.1: sello histórico portaless-gus-seal/v1 intacto (sealFormat explícito v1)", () => {
+  it("buildProvenancePqc con sealFormat v1 -> verifyProvenancePqc verifica ok con SLH-DSA", async () => {
     const identity = await generateHybridKeyPair();
     const slhKey = await generateSlhKeyPair("slh-node-1");
     const subjectDid = "did:apw:example";
@@ -61,6 +61,7 @@ describe("Lote 2.2: sello histórico portaless-gus-seal/v1 intacto", () => {
       event: { event_hash: EVENT_HASH },
       ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
       mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+      sealFormat: "v1",
       slh: {
         subjectDid,
         contentHash,
@@ -227,8 +228,8 @@ describe("Lote 2.2: anti-replay GST v2 sobre SQLite real (migración v28)", () =
   });
 });
 
-describe("Lote 2.2: buildProvenancePqc emite v2 solo de forma opcional", () => {
-  it("con gstV2.envelope emite { schema: 'gst-v2', envelope }; sin él, la emisión default sigue v1", async () => {
+describe("Lote 3.1: buildProvenancePqc emite gst-v2 POR DEFECTO con par híbrido", () => {
+  it("con gstV2.envelope emite { schema: 'gst-v2', envelope }; con par híbrido (default) también gst-v2; sin nada, null", async () => {
     const v2 = await buildProvenancePqc({
       event: { event_hash: EVENT_HASH },
       gstV2: { envelope: structuredClone(ENVELOPE) },
@@ -237,8 +238,76 @@ describe("Lote 2.2: buildProvenancePqc emite v2 solo de forma opcional", () => {
     expect(seal.schema).toBe(GST_V2_SEAL_SCHEMA);
     expect(seal.envelope.event_hash).toBe(ENVELOPE.event_hash);
 
-    // Default (sin gstV2 y sin slh): no hay sello; con slh, schema v1.
     const none = await buildProvenancePqc({ event: { event_hash: EVENT_HASH } });
     expect(none.slhSeal).toBeNull();
   });
+
+  it("default con par híbrido: sello gst-v2 real (TCJ + firma dual) que verifica offline y con anti-replay", async () => {
+    const identity = await generateHybridKeyPair();
+    const b64uToHex = (b64u: string) =>
+      [...Buffer.from(b64u, "base64url")].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const trustedIssuers = {
+      "portaless-node": {
+        ed25519: b64uToHex(String(identity.ed25519.publicKeyJwk.x)),
+        mldsa: b64uToHex(identity.mlDsa65.publicKeyB64u),
+      },
+    };
+
+    const pqc = await buildProvenancePqc({
+      event: { event_hash: EVENT_HASH },
+      ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+      mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+      nowMs: new Date("2026-12-17T12:00:00.000Z").getTime(),
+    });
+    const seal = JSON.parse(pqc.slhSeal!);
+    expect(seal.schema).toBe(GST_V2_SEAL_SCHEMA);
+    expect(seal.envelope.gst_version).toBe("2.0");
+    expect(seal.envelope.scale).toBe("TCJ");
+    expect(seal.envelope.event_hash).toBe(EVENT_HASH);
+    expect(seal.envelope.issuer).toBe("portaless-node");
+    expect(typeof seal.envelope.nonce).toBe("string");
+    expect(seal.envelope.nonce).toMatch(/^[0-9a-f]{32}$/);
+    // Firma híbrida v2 por defecto en la mitad hybridSignature
+    expect(JSON.parse(pqc.hybridSignature!).schema).toBe("portaless-pqc-hybrid/v2");
+
+    // Verificación completa: firma híbrida v2 + sello gst-v2 + anti-replay (SQLite real v28)
+    const path = tempDbPath();
+    await applySchema(path, { quiet: true });
+    await migrateSqlite(path);
+    const db = new Database(path);
+    cleanup.push(path);
+    const store = new SQLiteReplayStore(db);
+    const nowSec = Math.floor(new Date("2026-12-17T12:00:00.000Z").getTime() / 1000);
+
+    const evidence = {
+      eventHash: EVENT_HASH,
+      hybridAlg: pqc.hybridAlg,
+      hybridSignature: pqc.hybridSignature,
+      slhSeal: pqc.slhSeal,
+    };
+    const verified = await verifyProvenancePqc({
+      evidence,
+      ed25519PublicKey: identity.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+      trustedIssuers,
+      replayStore: store,
+      nowSec,
+      replayTtlSec: 300,
+      artifactCreatedAt: "2026-12-17T12:00:00.000Z", // post-cutover => minVersion 2 en la firma híbrida
+    });
+    expect(verified).toEqual({ ok: true, hybrid: true, seal: true });
+
+    // Replay del mismo sello: REPLAY_DETECTED fail-closed
+    const replay = await verifyProvenancePqc({
+      evidence,
+      ed25519PublicKey: identity.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+      trustedIssuers,
+      replayStore: store,
+      nowSec: nowSec + 5,
+      replayTtlSec: 300,
+      artifactCreatedAt: "2026-12-17T12:00:00.000Z",
+    });
+    expect(replay).toEqual({ ok: false, reason: "REPLAY_DETECTED" });
+  }, 120_000);
 });

@@ -36,10 +36,10 @@ import {
   merkleRoot,
   sealGusTimestamp,
   signDidKeyEvent,
-  signHybrid,
+  signHybridV1,
 } from "@portaless/pqc-crypto";
 import { APWC_BASE58_ALPHABET, computeContentHash, generateApwc } from "../src/lib/apwc.ts";
-import { formatGusTimestamp } from "../src/lib/lineage-summary.ts";
+import { formatGusTimestampV1Utc } from "../src/lib/lineage-summary.ts";
 import { STATIC_VECTOR_SET_ID, evaluateStaticVector } from "./apw-conformance.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -183,7 +183,7 @@ async function didKeyLogVectors() {
 async function hybridVectors() {
   const identity = await generateHybridKeyPair();
   const payload = await computeContentHash("portaless conformance vector");
-  const envelope = await signHybrid({
+  const envelope = await signHybridV1({
     domain: PROVENANCE_DOMAIN,
     payload,
     ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
@@ -247,7 +247,7 @@ async function hybridVectors() {
 
 async function witnessVectors() {
   const slh = await generateSlhKeyPair("slh-conformance-1");
-  const gusTimestamp = formatGusTimestamp("2026-12-05T00:00:00.000Z");
+  const gusTimestamp = formatGusTimestampV1Utc("2026-12-05T00:00:00.000Z");
   const contentHash = await computeContentHash("sello SLH-DSA de conformidad");
   const seal = await sealGusTimestamp({
     subjectDid: DID,
@@ -284,7 +284,7 @@ async function witnessVectors() {
       input: {
         seal,
         publicKeyB64u: slh.publicKeyB64u,
-        expected: { ...expected, gusTimestamp: formatGusTimestamp("2026-12-05T00:00:01.000Z") },
+        expected: { ...expected, gusTimestamp: formatGusTimestampV1Utc("2026-12-05T00:00:01.000Z") },
       },
     },
     {
@@ -444,7 +444,7 @@ async function apwcAndGusVectors() {
       kind: "positive",
       title: "gt-* canonico aceptado",
       check: "gus.valid",
-      input: { gt: formatGusTimestamp("2026-11-25T12:00:00.000Z") },
+      input: { gt: formatGusTimestampV1Utc("2026-11-25T12:00:00.000Z") },
     },
     {
       id: "gus.valid.iso-rejected",
