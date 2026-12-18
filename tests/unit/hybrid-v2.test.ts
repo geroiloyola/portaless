@@ -167,4 +167,20 @@ describe("Lote 2.2: signHybridV2 / verifyHybrid dual v1|v2", () => {
     const bad = await verifyHybrid({ domain: "apw-provenance", payload: "evt-2", envelope: v1, ed25519PublicKey: k.edPubX, mlDsa65PublicKeyB64u: k.mlPub });
     expect(bad.valid).toBe(false);
   });
+
+  it("H-2: minVersion inválido (0, 3, NaN) rechaza fail-closed sin caer al default", async () => {
+    const k = await keys();
+    const v2 = await signHybridV2({ domain: "apw-vote", payload: "p", kid: "k1", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
+    for (const badMin of [0, 3, Number.NaN]) {
+      const res = await verifyHybrid({
+        domain: "apw-vote",
+        payload: "p",
+        envelope: v2,
+        ed25519PublicKey: k.edPubX,
+        mlDsa65PublicKeyB64u: k.mlPub,
+        minVersion: badMin as any,
+      });
+      expect(res).toEqual({ valid: false, reason: "invalid_envelope" });
+    }
+  });
 });

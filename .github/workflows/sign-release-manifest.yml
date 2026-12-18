@@ -13,6 +13,11 @@
 # (workflow_dispatch, input `tag`) to re-sign an already published release —
 # e.g. v0.2.6 after fixing PORTALESS_RELEASE_SIGNING_KEY normalization —
 # without recreating the tag. The upload uses `gh release upload --clobber`.
+#
+# v1.9.0 (Phase 2 bridge): core-upgrade-core.mjs verifies both v1
+# (portaless-release-manifest/v1) and v2 (portaless-release-manifest/v2, with
+# signed alg + kid + hybrid Ed25519/ML-DSA-65). Default emission here stays on
+# v1 during the bridge window so existing zero-deps satellites keep verifying.
 
 name: Sign release manifest
 

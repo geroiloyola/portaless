@@ -1055,3 +1055,103 @@ describe("v0.13.0: release manifest con clave ML-DSA-65 pineada", () => {
     expect(() => resolveReleaseMlDsa65Pin({ PORTALESS_PQC_KEY_PINS: JSON.stringify({ [did]: "no b64u!" }) }, did)).toThrow();
   });
 });
+
+// ---------------------------------------------------------------------------
+// v1.9.0 (Fase 2, Lote 2.3) — Release Manifest dual v1 | v2
+// ---------------------------------------------------------------------------
+describe("v1.9.0: release manifest dual v1 | v2 (portaless-release-manifest/v2)", () => {
+  const V2_SEED = new Uint8Array(32).fill(11);
+
+  function verifyMlDsa65(payloadBytes: Uint8Array, mlDsa65B64u: string, mlDsa65PublicKeyB64u: string) {
+    try {
+      return ml_dsa65.verify(
+        new Uint8Array(Buffer.from(mlDsa65B64u, "base64url")),
+        payloadBytes,
+        new Uint8Array(Buffer.from(mlDsa65PublicKeyB64u, "base64url"))
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  async function buildSignedV2Manifest(
+    signer: { did: string; signManifest: (m: Record<string, unknown>) => Promise<any> },
+    overrides: Record<string, unknown> = {}
+  ) {
+    const { publicKey, secretKey } = ml_dsa65.keygen(V2_SEED);
+    const pqcPublicKey = toBase64Url(publicKey);
+    const base = {
+      ...buildUnsignedManifest({
+        schema: "portaless-release-manifest/v2",
+        schemaVersion: 2,
+        alg: "ed25519+ml-dsa-65",
+        kid: "release-key-2026-q4",
+        signerDid: signer.did,
+        ...overrides,
+      }),
+      pqc: { alg: "ed25519+ml-dsa-65", mlDsa65PublicKey: pqcPublicKey },
+    };
+    const payload = new TextEncoder().encode(canonicalReleaseManifestPayload(base));
+    const mlSig = toBase64Url(ml_dsa65.sign(payload, secretKey));
+    return {
+      manifest: await signer.signManifest({ ...base, pqc: { ...base.pqc, mlDsa65: mlSig } }),
+      pqcPublicKey,
+    };
+  }
+
+  it("round-trip v2 válido con schema, alg y kid firmados por Ed25519 + ML-DSA-65", async () => {
+    const signer = await createReleaseSigner();
+    const { manifest: m2, pqcPublicKey } = await buildSignedV2Manifest(signer);
+
+    const shape = validateReleaseManifestShape(m2, { repo: "geroiloyola/portaless", tag: "v9.9.9" });
+    expect(shape).toEqual({ valid: true, reasons: [] });
+
+    const res = await verifyReleaseManifestSignature(m2, [signer.did], {
+      verifyMlDsa65,
+      expectedMlDsa65PublicKeyB64u: pqcPublicKey,
+    });
+    expect(res).toEqual({ valid: true, reason: "ok", signerDid: signer.did });
+  });
+
+  it("rechaza sustitución de alg y de kid en v2 (ambos van dentro del payload canónico firmado)", async () => {
+    const signer = await createReleaseSigner();
+    const { manifest: m2 } = await buildSignedV2Manifest(signer);
+
+    // Sustitución de alg -> fail-closed invalid_alg (sin fallback a v1).
+    const badAlg = await verifyReleaseManifestSignature({ ...m2, alg: "ed25519" }, [signer.did], { verifyMlDsa65 });
+    expect(badAlg).toMatchObject({ valid: false, reason: "invalid_alg" });
+
+    // Sustitución de kid -> el payload canónico cambia y la firma Ed25519 falla.
+    const badKid = await verifyReleaseManifestSignature({ ...m2, kid: "attacker-kid" }, [signer.did], { verifyMlDsa65 });
+    expect(badKid).toMatchObject({ valid: false, reason: "invalid_ed25519_signature" });
+
+    // kid vacío o solo espacios -> fail-closed missing_kid.
+    for (const emptyKid of ["", "   ", undefined]) {
+      const res = await verifyReleaseManifestSignature({ ...m2, kid: emptyKid }, [signer.did], { verifyMlDsa65 });
+      expect(res).toMatchObject({ valid: false, reason: "missing_kid" });
+    }
+  });
+
+  it("rechaza schema desconocido o versión inconsistente (fail-closed) y ausencia de verifyMlDsa65 (pqc_unavailable)", async () => {
+    const signer = await createReleaseSigner();
+    const { manifest: m2 } = await buildSignedV2Manifest(signer);
+
+    for (const bad of [
+      { ...m2, schema: "portaless-release-manifest/v3" },
+      { ...m2, schema: "portaless-release-manifest/v2", schemaVersion: 1 },
+      { ...m2, schema: undefined, schemaVersion: 2 },
+      { ...m2, schema: "unknown", schemaVersion: 1 },
+    ]) {
+      const shape = validateReleaseManifestShape(bad, { repo: "geroiloyola/portaless", tag: "v9.9.9" });
+      expect(shape.valid).toBe(false);
+      expect(shape.reasons).toContain("unsupported_schema_version");
+
+      const sig = await verifyReleaseManifestSignature(bad, [signer.did], { verifyMlDsa65 });
+      expect(sig).toMatchObject({ valid: false, reason: "unsupported_schema_version" });
+    }
+
+    // Sin callback verifyMlDsa65 en v2 -> pqc_unavailable (fail-closed, sin fallback a v1).
+    const noPqc = await verifyReleaseManifestSignature(m2, [signer.did]);
+    expect(noPqc).toMatchObject({ valid: false, reason: "pqc_unavailable" });
+  });
+});
