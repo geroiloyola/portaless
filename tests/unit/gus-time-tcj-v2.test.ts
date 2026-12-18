@@ -26,7 +26,7 @@ import {
   formatGusCanonicalFromUtcDate,
   GusTimeError,
 } from "../../src/lib/gus-time";
-import { formatGusTimestamp, formatGusTimestampV2Tcj } from "../../src/lib/lineage-summary";
+import { formatGusTimestamp, formatGusTimestampV1Utc, formatGusTimestampV2Tcj } from "../../src/lib/lineage-summary";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "../..");
@@ -225,12 +225,19 @@ describe("Lote 2.1 review H-1..H-4: guardas de entrada y tabla inmutable", () =>
 });
 
 describe("Lote 2.1: v1 intacto (paridad y aliases)", () => {
-  it("formatGusCanonicalV1Utc y formatGusCanonical son alias de formatGusCanonicalFromUtcDate", () => {
+  it("formatGusCanonicalV1Utc sigue siendo alias intacto de formatGusCanonicalFromUtcDate", () => {
     expect(formatGusCanonicalV1Utc).toBe(formatGusCanonicalFromUtcDate);
-    expect(formatGusCanonical).toBe(formatGusCanonicalFromUtcDate);
   });
 
-  it("formatGusTimestamp (v1) sigue produciendo gt-<canonical UTC> idéntico a la librería", () => {
+  it("Lote 3.1: formatGusCanonical emite TCJ real por defecto (delega en formatGusCanonicalV2Tcj)", () => {
+    const iso = "2026-11-25T12:00:00.000Z";
+    expect(formatGusCanonical(iso)).toBe(formatGusCanonicalV2Tcj(iso, { strict: false }));
+    // Post-2017 el TCJ real difiere del civil UTC en >= 8437 s (8400 + TAI-UTC 37).
+    expect(formatGusCanonical(iso)).not.toBe(formatGusCanonicalFromUtcDate(new Date(iso)));
+    expect(formatGusCanonical(null)).toBeNull();
+  });
+
+  it("formatGusTimestampV1Utc (v1) sigue produciendo gt-<canonical UTC> idéntico a la librería", () => {
     const samples = [
       "2000-01-01T00:00:00.000Z",
       "2024-02-29T12:00:00.000Z",
@@ -246,8 +253,28 @@ describe("Lote 2.1: v1 intacto (paridad y aliases)", () => {
         d.getUTCSeconds(),
         0
       );
-      expect(formatGusTimestamp(iso)).toBe(`gt-${canonicalOf(partsFromInstant(inst, 0))}`);
+      expect(formatGusTimestampV1Utc(iso)).toBe(`gt-${canonicalOf(partsFromInstant(inst, 0))}`);
     }
+    expect(formatGusTimestampV1Utc("basura")).toBeNull();
+    expect(formatGusTimestampV1Utc(null)).toBeNull();
+  });
+
+  it("Lote 3.1: formatGusTimestamp emite TCJ real por defecto; una cadena UTC rotulada TCJ+0 difiere >= 8437 s post-2017", () => {
+    const iso = "2026-11-25T12:00:00.000Z";
+    const utcLabelled = formatGusTimestampV1Utc(iso)!; // p.ej. gt-2031DY-...-TCJ+0 (civil UTC)
+    const tcjReal = formatGusTimestamp(iso)!; // TCJ real (IERS-C-2026.1)
+    expect(tcjReal).toBe(formatGusTimestampV2Tcj(iso));
+    expect(tcjReal).not.toBe(utcLabelled);
+    // Diferencia exacta en segundos TCJ: 8400 (offset) + 37 (TAI-UTC post-2017) = 8437.
+    const ms = new Date(iso).getTime();
+    const unixSec = Math.floor(ms / 1000);
+    const tcj = unixSecondsToTcjSeconds(unixSec, { nanos: 0, strict: true })!;
+    const d = new Date(iso);
+    const utcInstant = instantFromParts(
+      dayIndexFromGregorian(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()),
+      d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), 0
+    );
+    expect(tcj - utcInstant).toBe(8437n);
     expect(formatGusTimestamp("basura")).toBeNull();
     expect(formatGusTimestamp(null)).toBeNull();
   });

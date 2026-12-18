@@ -20,18 +20,124 @@
 
 import {
   PQC_HYBRID_ALG,
+  PQC_HYBRID_SCHEMA_V2,
   SLH_SEAL_SCHEMA,
   signHybrid,
   verifyHybrid,
   sealGusTimestamp,
   verifySlhTimestampSeal,
+  jcsCanonicalize,
+  sha256Hex,
+  bytesToBase64Url,
+  base64UrlToBytes,
 } from "./pqc-hybrid.js";
-import { formatGusTimestamp } from "../../src/lib/lineage-summary.ts";
+import { formatGusTimestampV1Utc } from "../../src/lib/lineage-summary.ts";
+import { unixSecondsToTcjSeconds, formatGusCanonicalV2Tcj } from "../../src/lib/gus-time.ts";
 import { GST_REPLAY_SCOPE } from "@portaless/persistence-migrations/replay-store";
 
 export const PROVENANCE_PQC_DOMAIN = "apw-provenance";
 export const GST_V2_SEAL_SCHEMA = "gst-v2";
 export const GST_V2_DEFAULT_REPLAY_TTL_SEC = 300;
+/**
+ * Corte de Fase 3 / Lote 3.1: las firmas híbridas emitidas por identidades
+ * enroladas/pineadas tras esta fecha deben ser sobre v2 (minVersion: 2).
+ * Los artefactos anteriores siguen verificando como v1 (solo lectura).
+ */
+export const PQC_HYBRID_V2_CUTOVER_AT = "2026-12-18T00:00:00.000Z";
+
+function bytesToHex(bytes) {
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Construye y firma un sobre GST v2 (gst_version "2.0", escala TCJ real con
+ * IERS-C-2026.1) sobre el event_hash: preimagen canónica
+ * `GUS3-GST-V2\0 || JCS(payload sin sigs)` firmada por Ed25519 (WebCrypto) y
+ * ML-DSA-65 (@noble, contexto "GUS2-TS"), igual que verifyGstV2Offline.
+ */
+async function buildGstV2Envelope(input) {
+  const {
+    eventHash,
+    issuer,
+    kid,
+    ed25519PrivateKeyJwk,
+    mlDsa65SecretKeyB64u,
+    nowMs,
+    seq = 0,
+    policyVersion = "gus-sec-v1",
+    kidClassical = "ed25519-default",
+    kidPqc = "mldsa65-default",
+  } = input;
+  if (typeof eventHash !== "string" || !/^sha256:[0-9a-f]{64}$/.test(eventHash)) {
+    throw new Error("buildGstV2Envelope: eventHash debe ser sha256:<64 hex>");
+  }
+  if (typeof issuer !== "string" || !issuer.trim()) {
+    throw new Error("buildGstV2Envelope: issuer es obligatorio");
+  }
+  const { GST_V2_DOMAIN } = await import("@verared/gerarion-time");
+  const { ml_dsa65 } = await import("@noble/post-quantum/ml-dsa.js");
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const unixSeconds = Math.floor(now / 1000);
+  const nanos = (now - unixSeconds * 1000) * 1e6;
+  const tcj = unixSecondsToTcjSeconds(unixSeconds, { nanos, strict: true });
+  if (tcj === null) throw new Error("buildGstV2Envelope: instante fuera del horizonte IERS-C-2026.1");
+  const ts = formatGusCanonicalV2Tcj(now, { strict: true });
+  if (!ts) throw new Error("buildGstV2Envelope: no se pudo derivar el ts canónico TCJ");
+
+  const edPriv = await crypto.subtle.importKey(
+    "jwk",
+    ed25519PrivateKeyJwk,
+    { name: "Ed25519" },
+    true,
+    ["sign"]
+  );
+  const edPrivJwk = await crypto.subtle.exportKey("jwk", edPriv);
+  const edPubX = edPrivJwk.x;
+  if (typeof edPubX !== "string" || !edPubX) throw new Error("buildGstV2Envelope: clave Ed25519 sin x pública");
+  const pubClassical = bytesToHex(base64UrlToBytes(edPubX));
+  const resolvedKid =
+    typeof kid === "string" && kid.trim() ? kid : `k-${(await sha256Hex(edPubX)).slice(0, 16)}`;
+
+  const mlSecret = base64UrlToBytes(mlDsa65SecretKeyB64u);
+  if (!mlSecret) throw new Error("buildGstV2Envelope: clave ML-DSA-65 inválida");
+  const mlPub = ml_dsa65.internal.getPublicKey(mlSecret);
+  const pubPqc = bytesToHex(mlPub);
+
+  const nonceBytes = new Uint8Array(16);
+  crypto.getRandomValues(nonceBytes);
+
+  const alg = "HYBRID-ED25519-ML-DSA-65";
+  const payload = {
+    gst_version: "2.0",
+    ts,
+    ins: Number(tcj),
+    nanos,
+    scale: "TCJ",
+    event_hash: eventHash,
+    kid: resolvedKid,
+    issuer,
+    nonce: bytesToHex(nonceBytes),
+    seq,
+    policy_version: policyVersion,
+    alg,
+    alg_classical: "ED25519",
+    alg_pqc: "ML-DSA-65",
+    kid_classical: kidClassical,
+    kid_pqc: kidPqc,
+    pub_classical: pubClassical,
+    pub_pqc: pubPqc,
+  };
+  const body = new TextEncoder().encode(jcsCanonicalize(payload));
+  const message = new Uint8Array(GST_V2_DOMAIN.length + body.length);
+  message.set(GST_V2_DOMAIN, 0);
+  message.set(body, GST_V2_DOMAIN.length);
+  const edSig = new Uint8Array(await crypto.subtle.sign("Ed25519", edPriv, message));
+  const mlSig = ml_dsa65.sign(message, mlSecret, { context: new TextEncoder().encode("GUS2-TS") });
+  return {
+    ...payload,
+    sigs: { alg, sigs: { ed25519: bytesToHex(edSig), mldsa: bytesToHex(mlSig) } },
+  };
+}
 
 /**
  * Construye la evidencia PQC de un evento de provenance recien firmado.
@@ -54,10 +160,28 @@ export async function buildProvenancePqc(input) {
     pqc.hybridSignature = JSON.stringify(envelope);
   }
 
-  // Emision opcional del sello GST v2 (schema "gst-v2"); por defecto sigue
-  // la emision v1 (SLH-DSA) sin cambios.
+  // Emision opcional de un sobre GST v2 ya construido (schema "gst-v2").
   if (gstV2?.envelope && typeof gstV2.envelope === "object") {
     pqc.slhSeal = JSON.stringify({ schema: GST_V2_SEAL_SCHEMA, envelope: gstV2.envelope });
+    return pqc;
+  }
+
+  // Fase 3 / Lote 3.1: con par de claves híbridas la EMISIÓN POR DEFECTO del
+  // sello de procedencia es gst-v2 (TCJ real + firma híbrida sobre el
+  // event_hash). El sello v1 (SLH-DSA) queda como ruta explícita
+  // (sealFormat: "v1") para compatibilidad histórica, o como fallback cuando
+  // no hay par híbrido.
+  if (ed25519PrivateKeyJwk && mlDsa65SecretKeyB64u && input.sealFormat !== "v1") {
+    const envelope = await buildGstV2Envelope({
+      eventHash: event.event_hash,
+      issuer: typeof input.issuer === "string" && input.issuer.trim() ? input.issuer : "portaless-node",
+      kid: typeof input.kid === "string" && input.kid.trim() ? input.kid : undefined,
+      ed25519PrivateKeyJwk,
+      mlDsa65SecretKeyB64u,
+      nowMs: Number.isFinite(input.nowMs) ? input.nowMs : undefined,
+      seq: Number.isSafeInteger(input.seq) && input.seq >= 0 ? input.seq : 0,
+    });
+    pqc.slhSeal = JSON.stringify({ schema: GST_V2_SEAL_SCHEMA, envelope });
     return pqc;
   }
 
@@ -65,7 +189,7 @@ export async function buildProvenancePqc(input) {
     const gusTimestamp =
       typeof slh.gusTimestamp === "string" && slh.gusTimestamp
         ? slh.gusTimestamp
-        : formatGusTimestamp(slh.utcTimestamp ?? new Date());
+        : formatGusTimestampV1Utc(slh.utcTimestamp ?? new Date());
     if (!gusTimestamp) throw new Error("buildProvenancePqc: could not derive a canonical gt-* timestamp");
     const seal = await sealGusTimestamp({
       subjectDid: slh.subjectDid,
@@ -106,6 +230,12 @@ export async function verifyProvenancePqc(input) {
     if (envelope?.alg !== PQC_HYBRID_ALG) {
       return { ok: false, reason: "hybrid_alg_downgrade" };
     }
+    // Anti-downgrade por corte (Lote 3.1): artefactos emitidos tras el
+    // cutover deben ser sobre v2; los históricos pre-corte siguen aceptando
+    // v1 en solo lectura. Sin flag global allowLegacyV1.
+    const cutoverAt = typeof input.cutoverAt === "string" ? input.cutoverAt : PQC_HYBRID_V2_CUTOVER_AT;
+    const minVersion =
+      input.artifactCreatedAt && String(input.artifactCreatedAt) >= cutoverAt ? 2 : 1;
     const verified = await verifyHybrid({
       domain: PROVENANCE_PQC_DOMAIN,
       payload: evidence.eventHash,
@@ -113,6 +243,7 @@ export async function verifyProvenancePqc(input) {
       ed25519PublicKey,
       mlDsa65PublicKeyB64u,
       requirePqc: true,
+      minVersion,
     });
     if (!verified.valid) {
       return { ok: false, reason: `hybrid_${verified.reason}` };

@@ -36,7 +36,7 @@ import {
 } from "../../functions/_shared/federation-pqc.js";
 import { FEDERATION_FEED_SCHEMA } from "../../src/lib/content-federation";
 import { buildProvenancePqc, verifyProvenancePqc } from "../../functions/_shared/provenance-pqc.js";
-import { formatGusTimestamp } from "../../src/lib/lineage-summary";
+import { formatGusTimestampV1Utc } from "../../src/lib/lineage-summary";
 import { createProvenanceStore } from "../../functions/_shared/provenance-store.js";
 import { createPublicationsStore } from "../../functions/_shared/publications-store.js";
 import {
@@ -428,6 +428,7 @@ describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentH
           event: signedEvent,
           ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
           mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+          sealFormat: "v1", // Lote 3.1: el default es gst-v2; aquí se ejercita la ruta histórica v1
           slh: {
             subjectDid: SUBJECT,
             contentHash: HASH,
@@ -491,11 +492,11 @@ describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentH
 
   it("el ciclo real buildProvenancePqc -> verifyProvenancePqc usa el gt-* canonico derivado", async () => {
     // Sin `gusTimestamp` explicito: buildProvenancePqc lo deriva con
-    // formatGusTimestamp, y el verificador debe aceptar esa misma gramatica.
+    // formatGusTimestampV1Utc (el sello v1 etiqueta gt-* en civil UTC), y el verificador lo acepta.
     const identity = await makeHybridIdentity();
     const slhKey = await generateSlhKeyPair("slh-node-1");
     const utc = "2026-11-25T12:00:00.000Z";
-    const gt = formatGusTimestamp(utc);
+    const gt = formatGusTimestampV1Utc(utc);
     expect(gt).toBe("gt-2031DY-09-14-L-12:00:00-SC-TCJ+0");
     const eventHash = `sha256:${"a".repeat(64)}`;
 
@@ -503,6 +504,7 @@ describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentH
       event: { event_hash: eventHash },
       ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
       mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+      sealFormat: "v1", // Lote 3.1: ruta histórica explícita; el default emite gst-v2
       slh: {
         subjectDid: SUBJECT,
         contentHash: HASH,

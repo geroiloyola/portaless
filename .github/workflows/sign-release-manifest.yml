@@ -16,8 +16,12 @@
 #
 # v1.9.0 (Phase 2 bridge): core-upgrade-core.mjs verifies both v1
 # (portaless-release-manifest/v1) and v2 (portaless-release-manifest/v2, with
-# signed alg + kid + hybrid Ed25519/ML-DSA-65). Default emission here stays on
-# v1 during the bridge window so existing zero-deps satellites keep verifying.
+# signed alg + kid + hybrid Ed25519/ML-DSA-65).
+#
+# Fase 3 / Lote 3.1: when PORTALESS_PQC_ML_DSA_SEED is configured, the signer
+# emits portaless-release-manifest/v2 (schemaVersion 2, alg + kid inside the
+# canonico firmado por ambas mitades); without the seed it keeps emitting v1
+# Ed25519-only, so zero-deps satellites on v1.x keep verifying.
 
 name: Sign release manifest
 

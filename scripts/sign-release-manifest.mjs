@@ -20,6 +20,9 @@ import { fileURLToPath } from "node:url";
 import {
   MAX_TARBALL_BYTES,
   RELEASE_MANIFEST_SCHEMA_VERSION,
+  RELEASE_MANIFEST_SCHEMA_V2,
+  RELEASE_MANIFEST_SCHEMA_VERSION_V2,
+  RELEASE_MANIFEST_HYBRID_ALG,
   canonicalReleaseManifestPayload,
   readResponseWithByteLimit,
   validateReleaseManifestShape,
@@ -249,27 +252,38 @@ export async function signReleaseManifest({
     publishedAt: publishedAt || new Date().toISOString(),
     signerDid: signingKey.did,
   };
-  const payload = new TextEncoder().encode(canonicalReleaseManifestPayload(manifest));
-  manifest.signature = encodeBase64Url(signingKey.signBytes(payload));
-
-  // v0.9.0 PQC (opcional): sobre hibrido Ed25519 + ML-DSA-65 cuando el
-  // operador configura PORTALESS_PQC_ML_DSA_SEED (semilla FIPS 204 de 32
-  // bytes en base64/base64url/hex). La mitad ML-DSA firma el MISMO canonico
-  // (que excluye el propio valor mlDsa65). Sin semilla el manifest sale
-  // Ed25519-only, igual que siempre (retrocompatible).
+  // Fase 3 / Lote 3.1: con semilla PQC configurada (PORTALESS_PQC_ML_DSA_SEED)
+  // el manifest se emite como portaless-release-manifest/v2 (schemaVersion 2,
+  // alg + kid dentro del canonico firmado por AMBAS mitades). Sin semilla
+  // sigue la emisión v1 Ed25519-only (retrocompatible con nodos v1.x).
   const pqcSeedRaw = pqcSeed;
   if (pqcSeedRaw) {
     const impl = await loadPqcImpl();
     const seed = decodeSeed(pqcSeedRaw);
     const { publicKey, secretKey } = impl.keygenMlDsa65(seed);
+    manifest.schema = RELEASE_MANIFEST_SCHEMA_V2;
+    manifest.schemaVersion = RELEASE_MANIFEST_SCHEMA_VERSION_V2;
+    manifest.alg = RELEASE_MANIFEST_HYBRID_ALG;
+    // kid determinista derivado de la clave pública ML-DSA-65 (nunca vacío).
+    manifest.kid = `k-${(await sha256Hex(encodeBase64Url(publicKey))).slice(0, 16)}`;
     manifest.pqc = {
-      alg: "ed25519+ml-dsa-65",
+      alg: RELEASE_MANIFEST_HYBRID_ALG,
       mlDsa65PublicKey: encodeBase64Url(publicKey),
     };
+  }
+
+  const payload = new TextEncoder().encode(canonicalReleaseManifestPayload(manifest));
+  manifest.signature = encodeBase64Url(signingKey.signBytes(payload));
+
+  // v0.9.0 PQC: la mitad ML-DSA firma el MISMO canonico (que excluye el
+  // propio valor mlDsa65 pero incluye schema, alg, kid y pqc.mlDsa65PublicKey).
+  if (pqcSeedRaw) {
+    const impl = await loadPqcImpl();
+    const seed = decodeSeed(pqcSeedRaw);
+    const { secretKey } = impl.keygenMlDsa65(seed);
     const pqcPayload = new TextEncoder().encode(canonicalReleaseManifestPayload(manifest));
     manifest.pqc.mlDsa65 = encodeBase64Url(impl.signMlDsa65(pqcPayload, secretKey));
-    // La mitad Ed25519 se re-firma sobre el canonico final (que ya incluye
-    // pqc.alg + pqc.mlDsa65PublicKey).
+    // La mitad Ed25519 se re-firma sobre el canonico final.
     manifest.signature = encodeBase64Url(signingKey.signBytes(pqcPayload));
   }
 

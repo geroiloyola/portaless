@@ -245,10 +245,22 @@ function formatHandle(raw?: string | null): string | null {
 }
 
 /**
- * Formats an ISO/Date/Unix timestamp into the deterministic Gerarion GUS calendar
- * stamp (`gt-<canonicalOf>`). Returns `null` if input is empty or invalid.
+ * Fase 3 / Lote 3.1: la EMISIÓN POR DEFECTO pasa a TCJ real (IERS-C-2026.1).
+ * Formatea un timestamp ISO/Date/Unix en el sello GUS canónico
+ * (`gt-<canonicalOf>`) con TCJ real. Devuelve `null` si la entrada está
+ * vacía, es inválida o cae fuera del horizonte de la tabla (nunca lanza).
  */
 export function formatGusTimestamp(input?: string | Date | number | null): string | null {
+  if (input === null || input === undefined || input === "") return null;
+  const canonical = formatGusCanonicalV2Tcj(input, { strict: false });
+  return canonical === null ? null : `gt-${canonical}`;
+}
+
+/**
+ * Alias explícito v1 (solo lectura/regresión histórica): sello GUS con la
+ * fecha civil UTC original, inmutable.
+ */
+export function formatGusTimestampV1Utc(input?: string | Date | number | null): string | null {
   if (input === null || input === undefined || input === "") return null;
   const date = input instanceof Date ? input : new Date(input);
   if (Number.isNaN(date.getTime())) return null;
@@ -256,10 +268,9 @@ export function formatGusTimestamp(input?: string | Date | number | null): strin
 }
 
 /**
- * Fase 2 / Lote 2.1: sello GUS v2 con TCJ real (IERS-C-2026.1), prefijo `gt-`
- * centralizado. Degrada a null (nunca lanza) fuera del horizonte de la tabla
- * o con entrada inválida, para UI de solo lectura. La emisión por defecto
- * sigue siendo v1 (formatGusTimestamp) hasta el Lote 2.3.
+ * Sello GUS v2 con TCJ real (IERS-C-2026.1), prefijo `gt-` centralizado.
+ * En Lote 3.1 es semánticamente equivalente a la emisión por defecto
+ * (formatGusTimestamp); se mantiene como alias explícito v2.
  */
 export function formatGusTimestampV2Tcj(input?: string | Date | number | null): string | null {
   if (input === null || input === undefined || input === "") return null;

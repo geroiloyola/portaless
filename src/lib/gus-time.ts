@@ -112,11 +112,21 @@ export function formatGusCanonicalFromUtcDate(date: Date): string {
 }
 
 /**
- * Alias explícito v1: el comportamiento UTC civil existente no cambia en
- * Fase 2 (la emisión por defecto sigue siendo v1 hasta el Lote 2.3).
+ * Alias explícito v1 (solo lectura/regresión histórica): el comportamiento
+ * UTC civil original, inmutable.
  */
-export const formatGusCanonical = formatGusCanonicalFromUtcDate;
 export const formatGusCanonicalV1Utc = formatGusCanonicalFromUtcDate;
+
+/**
+ * Fase 3 / Lote 3.1: la EMISIÓN POR DEFECTO pasa a TCJ real
+ * (IERS-C-2026.1, TCJ_OFFSET_SECONDS = 8400), delegando en
+ * formatGusCanonicalV2Tcj. Devuelve null (nunca lanza) con entrada inválida
+ * o fuera del horizonte de la tabla; el formato histórico v1 queda disponible
+ * en formatGusCanonicalV1Utc / formatGusCanonicalFromUtcDate.
+ */
+export function formatGusCanonical(input: string | Date | number | null | undefined): string | null {
+  return formatGusCanonicalV2Tcj(input, { strict: false });
+}
 
 // ---------------------------------------------------------------------------
 // Fase 2 / Lote 2.1 — TCJ real con la tabla IERS-C-2026.1 (v0.2.0 de

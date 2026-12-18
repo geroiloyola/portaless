@@ -347,15 +347,25 @@ describe("lineage-summary (v0.7.6 asymmetric human signaling & provenance)", () 
     );
   });
 
-  it("matches @verared/gerarion-time 100% across 12 varied UTC dates with zero external deps in src/lib (v0.7.9)", async () => {
+  it("Lote 3.1: formatGusTimestamp (TCJ real por defecto) matches @verared/gerarion-time 100% across 12 varied dates, with zero external deps in src/lib", async () => {
     const { readFileSync } = await import("node:fs");
     const { resolve } = await import("node:path");
     const {
       canonicalOf,
-      dayIndexFromGregorian,
-      instantFromParts,
       partsFromInstant,
+      unixToTcjChecked,
     } = await import("@verared/gerarion-time");
+    const { IERS_C_2026_1_TABLE } = await import("../../src/lib/gus-time");
+    const table = {
+      id: IERS_C_2026_1_TABLE.id,
+      digest: IERS_C_2026_1_TABLE.digest,
+      validUntilUnixSeconds: IERS_C_2026_1_TABLE.validUntilUnixSeconds,
+      smearPolicy: IERS_C_2026_1_TABLE.smearPolicy,
+      entries: IERS_C_2026_1_TABLE.entries.map((e) => ({
+        fromUnixSeconds: e.fromUnixSeconds,
+        taiMinusUtcSeconds: e.taiMinusUtcSeconds,
+      })),
+    };
 
     const sampleDates = [
       "2000-01-01T00:00:00.000Z", // Y2K midnight UTC (LC)
@@ -373,20 +383,13 @@ describe("lineage-summary (v0.7.6 asymmetric human signaling & provenance)", () 
     ];
 
     for (const iso of sampleDates) {
-      const d = new Date(iso);
-      const dayIdx = dayIndexFromGregorian(
-        d.getUTCFullYear(),
-        d.getUTCMonth() + 1,
-        d.getUTCDate()
-      );
-      const inst = instantFromParts(
-        dayIdx,
-        d.getUTCHours(),
-        d.getUTCMinutes(),
-        d.getUTCSeconds(),
-        0
-      );
-      const expected = `gt-${canonicalOf(partsFromInstant(inst, 0))}`;
+      const ms = new Date(iso).getTime();
+      const unixSec = Math.floor(ms / 1000);
+      const nanos = (ms - unixSec * 1000) * 1e6;
+      const ref = await unixToTcjChecked({ unixSeconds: BigInt(unixSec), nanos }, table as never, table.digest);
+      expect(ref.ok, iso).toBe(true);
+      if (!ref.ok) continue;
+      const expected = `gt-${canonicalOf(partsFromInstant(ref.value.seconds, ref.value.nanos))}`;
       expect(formatGusTimestamp(iso)).toBe(expected);
     }
 

@@ -12,6 +12,7 @@ import {
   PQC_HYBRID_SCHEMA_V2,
   generateHybridKeyPair,
   signHybrid,
+  signHybridV1,
   signHybridV2,
   verifyHybrid,
   isHybridEnvelopeV2,
@@ -143,7 +144,7 @@ describe("Lote 2.2: signHybridV2 / verifyHybrid dual v1|v2", () => {
 
   it("minVersion: 2 rechaza un sobre v1 válido (pqc_downgrade_rejected)", async () => {
     const k = await keys();
-    const v1 = await signHybrid({ domain: "apw-vote", payload: "p", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
+    const v1 = await signHybridV1({ domain: "apw-vote", payload: "p", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
     const okDefault = await verifyHybrid({ domain: "apw-vote", payload: "p", envelope: v1, ed25519PublicKey: k.edPubX, mlDsa65PublicKeyB64u: k.mlPub });
     expect(okDefault).toEqual({ valid: true, reason: "ok" }); // default minVersion=1: v1 sigue andando
     const strict = await verifyHybrid({ domain: "apw-vote", payload: "p", envelope: v1, ed25519PublicKey: k.edPubX, mlDsa65PublicKeyB64u: k.mlPub, minVersion: 2 });
@@ -154,9 +155,20 @@ describe("Lote 2.2: signHybridV2 / verifyHybrid dual v1|v2", () => {
     expect(okV2).toEqual({ valid: true, reason: "ok" });
   });
 
-  it("regresión v1: signHybrid emite v1 intacto (sin schema/version) y verifica", async () => {
+  it("Lote 3.1: signHybrid emite v2 por defecto (kid derivado); signHybridV1 emite v1 intacto y verifica", async () => {
     const k = await keys();
-    const v1 = await signHybrid({ domain: "apw-provenance", payload: "evt", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
+    const def = await signHybrid({ domain: "apw-provenance", payload: "evt", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
+    expect(def.schema).toBe(PQC_HYBRID_SCHEMA_V2);
+    expect(def.version).toBe(2);
+    expect(typeof def.kid).toBe("string");
+    expect(def.kid.length).toBeGreaterThan(0);
+    // kid derivado determinista: misma clave -> mismo kid
+    const def2 = await signHybrid({ domain: "apw-provenance", payload: "evt", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
+    expect(def2.kid).toBe(def.kid);
+    const okDef = await verifyHybrid({ domain: "apw-provenance", payload: "evt", envelope: def, ed25519PublicKey: k.edPubX, mlDsa65PublicKeyB64u: k.mlPub, requirePqc: true, minVersion: 2 });
+    expect(okDef).toEqual({ valid: true, reason: "ok" });
+
+    const v1 = await signHybridV1({ domain: "apw-provenance", payload: "evt", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
     expect(v1).toEqual({ alg: PQC_HYBRID_ALG, ed25519: expect.any(String), mlDsa65: expect.any(String) });
     expect((v1 as any).schema).toBeUndefined();
     expect((v1 as any).version).toBeUndefined();

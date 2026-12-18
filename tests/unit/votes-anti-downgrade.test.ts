@@ -22,6 +22,7 @@ import {
   generateHybridKeyPair,
   signDidKeyEvent,
   signHybrid,
+  signHybridV1,
 } from "@portaless/pqc-crypto";
 import { canonicalVoteMessage, signContentVote } from "../../src/lib/did-vote";
 import { rawEd25519ToDidKey } from "../../src/lib/ed25519-signing-core.mjs";
@@ -80,6 +81,7 @@ async function voteBody(
     declareKey?: string;
     keyId?: string;
     alg?: string;
+    issuedAt?: string;
   }
 ): Promise<Record<string, unknown>> {
   const vote = options.vote ?? 1;
@@ -87,6 +89,7 @@ async function voteBody(
   const payload = await signContentVote({
     targetKey,
     vote,
+    issuedAt: options.issuedAt,
     voterDid,
     privateKey: await ed25519CryptoKey(identity),
   });
@@ -101,12 +104,22 @@ async function voteBody(
     issuedAt: payload.issuedAt,
     jti: payload.jti,
   });
-  const envelope = await signHybrid({
-    domain: "apw-vote",
-    payload: message,
-    ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
-    mlDsa65SecretKeyB64u: signer.mlDsa65.secretKeyB64u,
-  });
+  // Lote 3.1: emisión por defecto v2 (signHybrid); el fixture de downgrade
+  // {alg:"ed25519"} se firma explícitamente como v1 (signHybridV1).
+  const envelope =
+    options.alg === "ed25519"
+      ? await signHybridV1({
+          domain: "apw-vote",
+          payload: message,
+          ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+          mlDsa65SecretKeyB64u: signer.mlDsa65.secretKeyB64u,
+        })
+      : await signHybrid({
+          domain: "apw-vote",
+          payload: message,
+          ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+          mlDsa65SecretKeyB64u: signer.mlDsa65.secretKeyB64u,
+        });
   const pqc: Record<string, unknown> = {
     ...envelope,
     mlDsa65PublicKey: options.declareKey ?? signer.mlDsa65.publicKeyB64u,
@@ -396,5 +409,95 @@ describe("v1.2.1 — el modo estricto no cambia hybrid.ts ni el sobre canonico",
 
     expect(verified.valid).toBe(false);
     expect(verified.reason).toBe("hybrid_ml_dsa65_invalid");
+  });
+});
+
+describe("Fase 3 / Lote 3.1 — cutover v2 para identidades enroladas/pineadas (minVersion por fecha)", () => {
+  let identity: HybridIdentity;
+  let voterDid: string;
+  let dbPath: string;
+  let pinned: Map<string, string>;
+
+  beforeAll(async () => {
+    identity = await generateHybridKeyPair();
+    voterDid = didFor(identity);
+    dbPath = tempDbPath("cutover");
+    pinned = new Map<string, string>([[voterDid, identity.mlDsa65.publicKeyB64u]]);
+  });
+
+  async function v1Body(issuedAt?: string): Promise<Record<string, unknown>> {
+    const body = await voteBody(identity, voterDid, { withPqc: true, issuedAt });
+    const message = canonicalVoteMessage({
+      targetKey: body.targetKey as string,
+      vote: body.vote as 1,
+      voterDid: body.voterDid as string,
+      issuedAt: (body.issuedAt as string) ?? new Date().toISOString(),
+      jti: body.jti as string,
+    });
+    const v1Envelope = await signHybridV1({
+      domain: "apw-vote",
+      payload: message,
+      ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+      mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+    });
+    (body.pqc as Record<string, unknown>) = {
+      ...v1Envelope,
+      mlDsa65PublicKey: identity.mlDsa65.publicKeyB64u,
+    };
+    return body;
+  }
+
+  it("post-cutover: un sobre v1 de votante pineado se rechaza (pqc_downgrade_rejected)", async () => {
+    // Cutover fijado en el pasado (vía env) para poder firmar con issuedAt=now.
+    const res = await postVote(
+      voteCtx(await v1Body(), {
+        PORTALESS_SQLITE_PATH: dbPath,
+        __PORTALESS_PQC_KEY_PINS: pinned,
+        __PORTALESS_PQC_V2_CUTOVER_AT: "2026-12-01T00:00:00.000Z",
+      })
+    );
+    expect(res.status).toBe(401);
+    expect((await res.json()).error).toBe("pqc_downgrade_rejected");
+  });
+
+  it("pre-cutover: un sobre v1 de votante pineado sigue aceptándose (histórico solo lectura)", async () => {
+    const res = await postVote(
+      voteCtx(await v1Body(), {
+        PORTALESS_SQLITE_PATH: dbPath,
+        __PORTALESS_PQC_KEY_PINS: pinned,
+        __PORTALESS_PQC_V2_CUTOVER_AT: "2027-06-01T00:00:00.000Z",
+      })
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).ok).toBe(true);
+  });
+
+  it("H-1 fail-closed: un __PORTALESS_PQC_V2_CUTOVER_AT malformado cae al cutover seguro (v1 rechazado)", async () => {
+    // El override de entorno solo se acepta si es ISO-8601 válido; "invalid",
+    // "not-a-date", "" o no-string deben caer al default PQC_HYBRID_V2_CUTOVER_AT
+    // (2026-12-18T00:00:00Z, ya pasado) y forzar minVersion: 2.
+    for (const badCutover of ["invalid", "not-a-date", "2026-99-99T00:00:00Z", "", 42 as unknown as string]) {
+      const res = await postVote(
+        voteCtx(await v1Body(), {
+          PORTALESS_SQLITE_PATH: dbPath,
+          __PORTALESS_PQC_KEY_PINS: pinned,
+          __PORTALESS_PQC_V2_CUTOVER_AT: badCutover,
+        })
+      );
+      expect(res.status, `cutover=${String(badCutover)}`).toBe(401);
+      expect((await res.json()).error, `cutover=${String(badCutover)}`).toBe("pqc_downgrade_rejected");
+    }
+  });
+
+  it("post-cutover: la emisión por defecto v2 de votante pineado se acepta", async () => {
+    const res = await postVote(
+      voteCtx(await voteBody(identity, voterDid, { withPqc: true }), {
+        PORTALESS_SQLITE_PATH: dbPath,
+        __PORTALESS_PQC_KEY_PINS: pinned,
+        __PORTALESS_PQC_V2_CUTOVER_AT: "2026-12-01T00:00:00.000Z",
+      })
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).ok).toBe(true);
   });
 });

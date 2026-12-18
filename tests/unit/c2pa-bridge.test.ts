@@ -194,8 +194,11 @@ describe("C2PA: perfil v2 (org.verared.pqc, Lote 2.2)", () => {
     },
   };
 
-  it("v1 por defecto no emite org.verared.pqc (regresión intacta)", async () => {
-    const manifest = await buildC2paManifest({ version: "1.9.0", record: record(), pqc: pqcV2 });
+  it("Lote 3.1: por defecto (perfil v2) emite org.verared.pqc; con profile explícito v1 no (regresión intacta)", async () => {
+    const def = await buildC2paManifest({ version: "1.9.0", record: record(), pqc: pqcV2 });
+    expect(def.assertions.some((a) => a.label === "org.verared.pqc")).toBe(true);
+    expect(def.assertions.some((a) => a.label === "org.portaless.pqc")).toBe(true);
+    const manifest = await buildC2paManifest({ version: "1.9.0", record: record(), pqc: pqcV2 }, { profile: "v1" });
     expect(manifest.assertions.some((a) => a.label === "org.verared.pqc")).toBe(false);
     expect(manifest.assertions.some((a) => a.label === "org.portaless.pqc")).toBe(true);
   });

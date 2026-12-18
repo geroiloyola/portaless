@@ -31,6 +31,7 @@ import { getClientIp } from "../_shared/client-ip.js";
 import { checkPublicRateLimit, resetPublicRateLimitFallbackForTests } from "../_shared/public-rate-limit-store.js";
 import { readDidKeyState } from "../_shared/did-key-log.js";
 import { PQC_HYBRID_ALG, verifyHybrid } from "../_shared/pqc-hybrid.js";
+import { PQC_HYBRID_V2_CUTOVER_AT } from "../_shared/provenance-pqc.js";
 import {
   PqcKeyPinConfigError,
   normalizeMlDsa65PublicKey,
@@ -109,6 +110,25 @@ async function resolveRegisteredVoterPqcKeys(env, voterDid) {
  *   - clave publica o keyId que no
  *     corresponde al registro        -> rechazado (clave sustituida).
  */
+
+/** ISO-8601 estricto (fecha + hora + segundos, TZ `Z` o `±HH:MM`). */
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * Resuelve el cutover v2 fail-closed: el override de entorno
+ * (`__PORTALESS_PQC_V2_CUTOVER_AT`, hook de test) solo se acepta si es una
+ * fecha ISO-8601 válida; ausente o malformado cae SIEMPRE al default seguro
+ * PQC_HYBRID_V2_CUTOVER_AT (nunca degrada a minVersion: 1).
+ */
+function resolveV2CutoverAt(env) {
+  const raw = env?.__PORTALESS_PQC_V2_CUTOVER_AT;
+  if (typeof raw !== "string") return PQC_HYBRID_V2_CUTOVER_AT;
+  const trimmed = raw.trim();
+  if (!ISO_DATETIME_RE.test(trimmed)) return PQC_HYBRID_V2_CUTOVER_AT;
+  if (Number.isNaN(Date.parse(trimmed))) return PQC_HYBRID_V2_CUTOVER_AT;
+  return trimmed;
+}
+
 async function verifyVotePqcEnvelope(body, vote, env = {}) {
   const pqc = body?.pqc;
   let pinned = null;
@@ -175,6 +195,19 @@ async function verifyVotePqcEnvelope(body, vote, env = {}) {
     issuedAt: vote.issuedAt,
     jti: vote.jti,
   });
+  // Fase 3 / Lote 3.1: identidad enrolada/pineada (requirePqc) con firma
+  // emitida tras el cutover exige sobre v2 (minVersion: 2); los votos
+  // históricos anteriores al corte siguen aceptando v1. Votantes externos
+  // no enrolados siguen en Ed25519-only (requirePqc false). Sin flag global
+  // allowLegacyV1.
+  //
+  // H-3: `vote.issuedAt` llega aquí ya autenticado (firma Ed25519) y acotado
+  // a ±5 min del reloj del servidor por verifySignedContentVote.
+  const effectiveCutoverAt = resolveV2CutoverAt(env);
+  const cutoverMs = Date.parse(effectiveCutoverAt);
+  const issuedAtMs = typeof vote.issuedAt === "string" ? Date.parse(vote.issuedAt) : Number.NaN;
+  // Fail-closed: una fecha de voto no parseable nunca relaja la política.
+  const minVersion = !requirePqc ? 1 : Number.isNaN(issuedAtMs) || issuedAtMs >= cutoverMs ? 2 : 1;
   const result = await verifyHybrid({
     domain: "apw-vote",
     payload: message,
@@ -182,6 +215,7 @@ async function verifyVotePqcEnvelope(body, vote, env = {}) {
     ed25519PublicKey: ed25519PublicKeyB64uFromDidKey(vote.voterDid),
     mlDsa65PublicKeyB64u: pinned ?? registeredKey?.mlDsa65PublicKey ?? declaredKey,
     requirePqc,
+    minVersion,
   });
   if (!result.valid || result.reason !== "ok") {
     // El downgrade explicito se nombra una sola vez (`pqc_downgrade_rejected`)
