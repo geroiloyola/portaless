@@ -472,6 +472,23 @@ describe("Fase 3 / Lote 3.1 — cutover v2 para identidades enroladas/pineadas (
     expect((await res.json()).ok).toBe(true);
   });
 
+  it("H-1 fail-closed: un __PORTALESS_PQC_V2_CUTOVER_AT malformado cae al cutover seguro (v1 rechazado)", async () => {
+    // El override de entorno solo se acepta si es ISO-8601 válido; "invalid",
+    // "not-a-date", "" o no-string deben caer al default PQC_HYBRID_V2_CUTOVER_AT
+    // (2026-12-18T00:00:00Z, ya pasado) y forzar minVersion: 2.
+    for (const badCutover of ["invalid", "not-a-date", "2026-99-99T00:00:00Z", "", 42 as unknown as string]) {
+      const res = await postVote(
+        voteCtx(await v1Body(), {
+          PORTALESS_SQLITE_PATH: dbPath,
+          __PORTALESS_PQC_KEY_PINS: pinned,
+          __PORTALESS_PQC_V2_CUTOVER_AT: badCutover,
+        })
+      );
+      expect(res.status, `cutover=${String(badCutover)}`).toBe(401);
+      expect((await res.json()).error, `cutover=${String(badCutover)}`).toBe("pqc_downgrade_rejected");
+    }
+  });
+
   it("post-cutover: la emisión por defecto v2 de votante pineado se acepta", async () => {
     const res = await postVote(
       voteCtx(await voteBody(identity, voterDid, { withPqc: true }), {
