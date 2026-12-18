@@ -24,7 +24,7 @@ Do not publish exploitation details until an assessment and coordinated disclosu
 
 ## Security status
 
-Portaless **v1.2.1** is open: anyone can create their own site today, free, on GitHub Pages or on their own node — no invitation and no waitlist. It is under active development, so it must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
+Portaless **v2.0.0** is open: anyone can create their own site today, free, on GitHub Pages or on their own node — no invitation and no waitlist. It is under active development, so it must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
 
 Areas that require special attention:
 
@@ -150,58 +150,65 @@ a **step inside the `build` job** of `ci.yml`, not a separate commit status;
 requiring `build` therefore requires Playwright, and requiring `audit`
 therefore requires Gitleaks plus `npm audit` and the `isolated-vm` check.
 
-## Technical transparency (v1.2.1)
+## Technical transparency (v2.0.0)
 
 Three verifiable facts about the current cryptographic surface, stated without
-polish. Each one is a known gap with a named owner and a named release; none of
-them is presented here as shipped.
+polish.
 
-### 1. Signing-input coverage (`alg` / `keyId`)
+### 1. Signing-input coverage (`alg` / `kid`), `gst-v2` & anti-downgrade
 
-`packages/pqc-crypto/src/witness.ts` and `release-manifest.json` already carry
-the algorithm and key descriptors **inside the signed bytes**: the witness
-receipt signs `witnessAlg` inside `canonicalWitnessReceiptPayload()`, and the
-release manifest re-signs its Ed25519 half over the canonical payload that
-already contains `pqc.alg` and `pqc.mlDsa65PublicKey`, so a signature over
-either artifact cannot be re-labelled with a different algorithm or key without
-invalidating it. `packages/pqc-crypto/src/hybrid.ts` and
-`packages/pqc-crypto/src/slh.ts` do not: there, `alg` and the key descriptor
-travel today as **external envelope metadata**, outside the signed payload.
-Verification is still fail-closed (the expected algorithm is asserted before
-either half is checked, and a hybrid-marked object rejects an Ed25519-only
-envelope), but the descriptor itself is not covered by the signature. Moving
-those descriptors into the signed bytes and unifying them with the GST envelope
-is planned for **v2.0**, because it changes the wire format. It is not in
-v1.2.1.
+Since **v2.0.0** (Phase 3 cutover), `alg` and `kid` travel **inside the signed
+bytes by default** across all active emission surfaces:
 
-### 2. TCJ+0 time-scale note
+- `packages/pqc-crypto/src/hybrid.ts` emits `portaless-pqc-hybrid/v2` by default,
+  signing `{ schema, version, alg, kid, domain, payloadSha256 }` via JCS under
+  both Ed25519 and ML-DSA-65.
+- `packages/pqc-crypto/src/witness.ts`, `portaless-plugin-signature/v2`, and
+  `portaless-release-manifest/v2` (`src/lib/core-upgrade-core.mjs`, zero PQC
+  imports in `src/`) bind `alg`, `kid`, and the public key descriptors inside
+  the canonical signed payload.
+- `functions/_shared/provenance-pqc.js` emits `gst-v2` seals by default paired
+  with atomic domain-bound anti-replay (`SQLiteReplayStore` on migration `v28`,
+  `gst_replay_nonces`), and enforces fail-closed per-identity anti-downgrade
+  post-cutover (`minVersion: 2`, including on malformed `artifactCreatedAt`).
+- Anti-downgrade is enforced **per identity** (`POST /api/votes` and
+  `verifyProvenancePqc`): there is **no global `allowLegacyV1` flag**. External
+  voters without a pinned or KEL-registered PQC key keep Ed25519-only voting,
+  and historical `v1` artifacts (`portaless-gus-seal/v1` via `slh.ts` and
+  pre-cutover `v1` hybrid envelopes) remain permanently verifiable in read-only
+  mode.
 
-`src/lib/gus-time.ts` formats `gt-*` timestamps with a fixed **UTC** parity: it
-reproduces the 11 `gus-gt` conformance vectors that are in force today, and
-changing it unilaterally would break every satellite site built from this core.
-The time-scale alignment that the specification describes elsewhere
-(`TCJ = TAI + 8400 s`, i.e. 8437 s ahead of UTC) is therefore **not** applied in
-this release. It will be resolved in a coordinated specification cut with
-`vera-trust-spec` and `gerarion-time` for **v2.0**, together with the vectors
-that must change with it.
+### 2. TCJ+0 time-scale (resolved in v2.0.0)
+
+`src/lib/gus-time.ts` embeds the frozen **`IERS-C-2026.1`** leap-second table
+(zero external imports in `src/`, bit-for-bit parity with
+`@verared/gerarion-time@0.2.0`) and emits **real TCJ** (`TCJ = TAI + 8400 s`,
+8,437 s ahead of UTC post-2017) by default. Legacy UTC-labeled `gt-*` timestamps
+are rejected by the `v2.0.0` conformance suite (`gus-tcj-v2.reject.utc-labeled-tcj`)
+and remain accepted only on the read-only historical `v1` verification path.
+Existing `v1.x` satellite sites must upgrade via the `v1.9.0` dual-verification
+bridge (`v1.x → v1.9.0 → v2.0.0`).
 
 ### 3. Reference-model status (open walls)
 
-Portaless / VeraPQC is a reference implementation, not a standard. Two external
-requirements stay open before that claim could be made, and neither can be
+Portaless / VeraPQC is a reference implementation, not a standard. Three
+external requirements stay open before that claim could be made, and none can be
 closed from inside this repository:
 
 - **(a) A second independent implementer.** Someone else, working from the
   specification and the published conformance vectors rather than from this
   code, must pass **L0** and **L1** of the APW / APWC conformance suite
-  (`npm run conformance:l0`, `npm run conformance:l1`). Until then, "conformant"
-  means "agrees with this implementation".
+  (`npm run conformance:l0`, `npm run conformance:l1`, `npm run conformance:apw:v2`).
+  Until then, "conformant" means "agrees with this implementation".
 - **(b) An independent external cryptographic audit.** No third party has
-  audited the hybrid Ed25519 + ML-DSA-65 envelope, the SLH-DSA seals, the
-  `did:apw` key-event log or the witness/transparency-log path.
+  audited the hybrid Ed25519 + ML-DSA-65 v2 envelope, the `gst-v2` / SLH-DSA
+  seals, the `did:apw` key-event log or the witness/transparency-log path.
+- **(c) External CA-backed C2PA COSE_Sign1 / X.509 signing.** The C2PA `v2`
+  bridge (`org.verared.pqc` + JUMBF sidecar) remains unsigned; claim-level
+  COSE_Sign1 signatures with a C2PA-trusted CA certificate are external.
 
-Both are tracked as external milestones in [`ROADMAP.md`](./ROADMAP.md). The
-repository does not describe either of them as done.
+All three are tracked as external milestones in [`ROADMAP.md`](./ROADMAP.md).
+The repository does not describe any of them as done.
 
 ## Scope and limitations
 

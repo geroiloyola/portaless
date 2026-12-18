@@ -206,6 +206,39 @@ export async function buildProvenancePqc(input) {
   return pqc;
 }
 
+/** ISO-8601 estricto (fecha + hora + segundos, TZ `Z` o `±HH:MM`), alineado con votes.js. */
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function parseStrictIsoMs(value) {
+  if (typeof value !== "string") return Number.NaN;
+  const trimmed = value.trim();
+  if (!ISO_DATETIME_RE.test(trimmed)) return Number.NaN;
+  return Date.parse(trimmed);
+}
+
+/**
+ * Resuelve `minVersion` (1 | 2) para el sobre híbrido de un evento de provenance
+ * con validación ISO-8601 estricta y comparación numérica de timestamp (H-2):
+ *   - Ausente (`undefined` / `null`): verificación histórica en solo lectura (`minVersion: 1`).
+ *   - Presente pero malformado (`"invalid"`, `""`, `NaN`, tipo inválido): fail-closed (`minVersion: 2`).
+ *   - `cutoverAt` ausente o malformado: cae al default seguro `PQC_HYBRID_V2_CUTOVER_AT`.
+ *   - Comparación numérica `Date.parse`: `>= cutoverMs` -> `2`, `< cutoverMs` -> `1`.
+ */
+function resolveProvenanceHybridMinVersion(artifactCreatedAt, cutoverAt) {
+  if (artifactCreatedAt === undefined || artifactCreatedAt === null) {
+    return 1;
+  }
+  const artifactMs = parseStrictIsoMs(artifactCreatedAt);
+  if (!Number.isFinite(artifactMs)) {
+    return 2;
+  }
+  const cutoverMsRaw = parseStrictIsoMs(cutoverAt);
+  const cutoverMs = Number.isFinite(cutoverMsRaw)
+    ? cutoverMsRaw
+    : Date.parse(PQC_HYBRID_V2_CUTOVER_AT);
+  return artifactMs >= cutoverMs ? 2 : 1;
+}
+
 /**
  * Verifica la evidencia PQC persistida de un evento (fail-closed).
  * `evidence` es lo retornado por store.getEventPqcEvidence(eventId).
@@ -230,12 +263,14 @@ export async function verifyProvenancePqc(input) {
     if (envelope?.alg !== PQC_HYBRID_ALG) {
       return { ok: false, reason: "hybrid_alg_downgrade" };
     }
-    // Anti-downgrade por corte (Lote 3.1): artefactos emitidos tras el
-    // cutover deben ser sobre v2; los históricos pre-corte siguen aceptando
-    // v1 en solo lectura. Sin flag global allowLegacyV1.
-    const cutoverAt = typeof input.cutoverAt === "string" ? input.cutoverAt : PQC_HYBRID_V2_CUTOVER_AT;
-    const minVersion =
-      input.artifactCreatedAt && String(input.artifactCreatedAt) >= cutoverAt ? 2 : 1;
+    // Anti-downgrade por corte (Lote 3.1 + H-2 Lote 3.2): artefactos emitidos
+    // tras el cutover (o con artifactCreatedAt malformado) exigen sobre v2
+    // (fail-closed); los históricos pre-corte siguen aceptando v1 en solo lectura.
+    // Si el caller no pasa artifactCreatedAt pero el evento persistido trae
+    // createdAt, se toma del campo persistido del evento.
+    const rawArtifactCreatedAt =
+      input.artifactCreatedAt !== undefined ? input.artifactCreatedAt : evidence.createdAt;
+    const minVersion = resolveProvenanceHybridMinVersion(rawArtifactCreatedAt, input.cutoverAt);
     const verified = await verifyHybrid({
       domain: PROVENANCE_PQC_DOMAIN,
       payload: evidence.eventHash,

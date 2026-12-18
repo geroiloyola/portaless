@@ -206,7 +206,7 @@ describe("apw-conformance (v0.12.0 public Conformance Suite)", () => {
   });
 });
 
-describe("apw-conformance v2 (v1.9.0 parallel apw-apwc-2.0.json suite)", () => {
+describe("apw-conformance v2 (v2.0.0 apw-apwc-2.0.json suite)", () => {
   let reportV2: Awaited<ReturnType<typeof runConformanceV2>>;
 
   beforeAll(async () => {
@@ -214,11 +214,13 @@ describe("apw-conformance v2 (v1.9.0 parallel apw-apwc-2.0.json suite)", () => {
   }, SUITE_TIMEOUT);
 
   it("passes every v2 positive and negative vector across all 5 v2 areas and L0-L3 levels", () => {
+    expect(SUITE_VERSION).toBe("2.0.0");
     expect(reportV2.suite).toBe(SUITE_ID_V2);
+    expect(reportV2.version).toBe("2.0.0");
     expect(reportV2.failed).toBe(0);
     expect(reportV2.passed).toBe(reportV2.total);
     expect(reportV2.ok).toBe(true);
-    expect(reportV2.total).toBeGreaterThanOrEqual(20);
+    expect(reportV2.total).toBeGreaterThanOrEqual(24);
 
     const coveredAreas = new Set(reportV2.vectors.map((v: { area: string }) => v.area));
     expect([...coveredAreas].sort()).toEqual(CONFORMANCE_AREAS_V2.map((a) => a.id).sort());
@@ -226,6 +228,12 @@ describe("apw-conformance v2 (v1.9.0 parallel apw-apwc-2.0.json suite)", () => {
     expect(reportV2.levels.L1).toBeGreaterThan(0);
     expect(reportV2.levels.L2).toBeGreaterThan(0);
     expect(reportV2.levels.L3).toBeGreaterThan(0);
+    expect(
+      reportV2.vectors.some(
+        (v: { id: string; status: string }) =>
+          v.id === "json-v2:gus-tcj-v2.reject.utc-labeled-tcj" && v.status === "pass"
+      )
+    ).toBe(true);
   });
 
   it("validates apw-apwc-2.0.json and enforces zero private material on both 1.0 and 2.0", () => {
@@ -244,6 +252,7 @@ describe("apw-conformance v2 (v1.9.0 parallel apw-apwc-2.0.json suite)", () => {
     const rawV2 = readFileSync(resolve(ROOT, "spec/conformance-vectors/apw-apwc-2.0.json"), "utf8");
     const setV2 = JSON.parse(rawV2);
     expect(setV2.vectorSet).toBe("apw-apwc-2.0.cross-language");
+    expect(setV2.version).toBe("2.0.0");
     expect(setV2.suite).toBe(SUITE_ID_V2);
     expect(setV2.vectorCount).toBe(setV2.vectors.length);
     for (const vector of setV2.vectors as Array<{ id: string; area: string; kind: string; expected: unknown }>) {

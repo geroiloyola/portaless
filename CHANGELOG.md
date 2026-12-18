@@ -35,6 +35,13 @@ closed).
 
 ## Unreleased
 
+## [2.0.0] - 2026-12-18
+
+> **Mandatory satellite upgrade path:** existing `v1.x` satellite sites must upgrade through the **`v1.9.0`** dual-verification bridge before jumping to **`v2.0.0`** (`v1.x → v1.9.0 → v2.0.0`). Historical `v1` artifacts remain permanently verifiable in read-only mode.
+
+- **Phase 3 (Default v2 Cutover — Lote 3.1):** Switched default emission across the core to `v2` aligned with `@verared/spec` `v0.2.0`: real TCJ (`IERS-C-2026.1`, resolving the 8,437 s post-2017 UTC offset with zero external imports in `src/`), `portaless-pqc-hybrid/v2` (signed `alg` + `kid` inside the canonical preimage), `gst-v2` default provenance seals with atomic `SQLiteReplayStore` anti-replay (migration `v28`), C2PA `v2` (`org.verared.pqc`), and `portaless-release-manifest/v2` (with fail-closed per-identity anti-downgrade post-cutover, zero global `allowLegacyV1`, and preserved Ed25519-only voting for un-enrolled external voters).
+- **Phase 3 (Closure & Promotion — Lote 3.2):** Closed `H-2` in `functions/_shared/provenance-pqc.js` with strict ISO-8601 numeric timestamp comparison and fail-closed `minVersion: 2` on malformed `artifactCreatedAt` (and persisted `evidence.createdAt` fallback); promoted the conformance suite (`SUITE_VERSION`) and `spec/conformance-vectors/apw-apwc-2.0.json` to `2.0.0` (**24/24** `v2` vectors across `L0–L3`, including a negative vector rejecting UTC mislabeled as `TCJ+0`, alongside the intact **71/71** `v1` read-only regression suite); synchronized all manifests, `CORE_VERSION`, OpenAPI 3.1 (`public/openapi.json`), `SECURITY.md`, `README.md`, `ROADMAP.md`, and conformance/C2PA docs to `v2.0.0`.
+
 ## [1.9.0] - 2026-12-18
 
 - **Phase 2 (Dual-Verification Bridge — Lote 2.1):** Pinned `@verared/spec` `v0.2.0` and `@verared/*` `0.2.0` in `SPEC-PIN.json` and `package-lock.json`; embedded the frozen `IERS-C-2026.1` TCJ leap-second table directly in `src/lib/gus-time.ts` with zero external imports in `src/` (preserving the satellite boundary) and bit-for-bit parity with `@verared/gerarion-time@0.2.0`.

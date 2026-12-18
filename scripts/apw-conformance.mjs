@@ -52,7 +52,7 @@ import {
   validateApwc,
 } from "../src/lib/apwc.ts";
 import { IERS_C_2026_1_TABLE, unixSecondsToTcjSeconds } from "../src/lib/gus-time.ts";
-import { formatGusTimestampV1Utc } from "../src/lib/lineage-summary.ts";
+import { formatGusTimestamp, formatGusTimestampV1Utc } from "../src/lib/lineage-summary.ts";
 import { validateReleaseManifestShape, verifyReleaseManifestSignature } from "../src/lib/core-upgrade-core.mjs";
 // Public package entrypoint (never a deep packages/*/src/ import: the
 // architecture boundary check treats those as Export-Ready violations).
@@ -86,9 +86,9 @@ import {
 
 export const SUITE_ID = "apw-apwc-1.0";
 export const SUITE_ID_V2 = "apw-apwc-2.0";
-// Version propia de la suite, independiente de la version del Core: v1.2.0
-// anade los niveles de conformidad L0..L3 (metadato, cero vectores nuevos).
-export const SUITE_VERSION = "1.2.0";
+// Version propia de la suite, promovida a 2.0.0 en el corte de Fase 3
+// (conserva los 71 vectores historicos v1 en solo lectura + la suite v2 L0..L3).
+export const SUITE_VERSION = "2.0.0";
 
 export const CONFORMANCE_AREAS = Object.freeze([
   { id: "apwc-1.0", title: "APWC 1.0 codes" },
@@ -355,6 +355,13 @@ export async function evaluateStaticVectorV2(vector) {
         matched,
       };
     }
+    case "gus.tcj.rejectUtcLabeledTcj": {
+      const actualGt = formatGusTimestamp(input.utc);
+      const valid = typeof actualGt === "string" && actualGt === input.claimedGt;
+      return valid
+        ? { valid: true, actualGt }
+        : { valid: false, reason: "TCJ_UTC_OFFSET_MISMATCH", actualGt };
+    }
     case "hybrid.v2.verify": {
       const result = await verifyHybrid({
         domain: input.domain,
@@ -405,7 +412,7 @@ export async function evaluateStaticVectorV2(vector) {
     }
     case "c2pa.v2.roundtrip": {
       const manifest = await buildC2paManifest(
-        { version: input.version ?? "1.9.0", record: input.record, pqc: input.pqc },
+        { version: input.version ?? "2.0.0", record: input.record, pqc: input.pqc },
         { profile: C2PA_PROFILE_V2 }
       );
       const encoded = encodeJumbfManifest(manifest);

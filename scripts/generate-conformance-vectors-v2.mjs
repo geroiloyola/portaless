@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Genera spec/conformance-vectors/apw-apwc-2.0.json (v1.9.0, Fase 2 / Lote 2.3).
+ * Genera spec/conformance-vectors/apw-apwc-2.0.json (v2.0.0, Fase 3 / Lote 3.2).
  *
  * Conjunto paralelo de vectores normativos v2 (TCJ IERS-C-2026.1, hybrid v2,
  * gst-v2, C2PA org.verared.pqc y release manifest v2) libre de claves privadas
@@ -28,6 +28,7 @@ import { encodeBase64Url, rawEd25519ToDidKey } from "../src/lib/ed25519-signing-
 import {
   STATIC_VECTOR_SET_ID_V2,
   SUITE_ID_V2,
+  SUITE_VERSION,
   evaluateStaticVectorV2,
 } from "./apw-conformance.mjs";
 
@@ -82,9 +83,9 @@ async function buildVectors() {
     alg: PQC_HYBRID_ALG,
     kid: "release-key-2026-v2",
     repo: "geroiloyola/portaless",
-    tag: "v1.9.0",
-    version: "1.9.0",
-    tarballUrl: "https://github.com/geroiloyola/portaless/archive/refs/tags/v1.9.0.tar.gz",
+    tag: "v2.0.0",
+    version: "2.0.0",
+    tarballUrl: "https://github.com/geroiloyola/portaless/archive/refs/tags/v2.0.0.tar.gz",
     tarballSha256: "a".repeat(64),
     sizeBytes: 4096,
     publishedAt: "2026-12-18T00:00:00.000Z",
@@ -152,6 +153,17 @@ async function buildVectors() {
       title: "embedded IERS-C-2026.1 matches @verared/gerarion-time@0.2.0 bit-for-bit",
       check: "gus.tcj.parity",
       input: { unixSecondsList: [1483228799, 1483228800, 1798761599, 1809129600] },
+    },
+    {
+      id: "gus-tcj-v2.reject.utc-labeled-tcj",
+      area: "gus-tcj-v2",
+      kind: "negative",
+      title: "rejects a legacy UTC instant mislabeled as TCJ+0 (8437s post-2017 offset)",
+      check: "gus.tcj.rejectUtcLabeledTcj",
+      input: {
+        utc: "2026-11-25T12:00:00.000Z",
+        claimedGt: "gt-2031DY-09-14-L-12:00:00-SC-TCJ+0",
+      },
     },
 
     // --- hybrid-v2 (L1) ---
@@ -282,14 +294,14 @@ async function buildVectors() {
       title: "C2PA v2 manifest with org.verared.pqc survives JUMBF encode/decode round-trip",
       check: "c2pa.v2.roundtrip",
       input: {
-        version: "1.9.0",
+        version: "2.0.0",
         record: {
           apwc: "AW2490000000GHPPESGD1",
           did: "did:apw:portaless.example",
           title: "APW v2 conformance sample",
           author: "did:apw:portaless.example",
           provenanceType: "manual",
-          gusTimestamp: "gt-2031DY-09-14-L-12:00:00-SC-TCJ+0",
+          gusTimestamp: "gt-2031DY-09-14-L-14:20:37-SC-TCJ+0",
           utcTimestamp: "2026-11-25T12:00:00.000Z",
           content: "conformance body",
         },
@@ -323,7 +335,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v1.9.0",
+        tag: "v2.0.0",
         trustedDids: [signerDid],
         expectedMlDsa65PublicKeyB64u: releaseMlPub,
         manifest: releaseManifestV2,
@@ -337,7 +349,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v1.9.0",
+        tag: "v2.0.0",
         trustedDids: [signerDid],
         manifest: { ...releaseManifestV2, alg: "ed25519" },
       },
@@ -350,7 +362,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v1.9.0",
+        tag: "v2.0.0",
         trustedDids: [signerDid],
         manifest: { ...releaseManifestV2, kid: "attacker-kid" },
       },
@@ -363,7 +375,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v1.9.0",
+        tag: "v2.0.0",
         trustedDids: [signerDid],
         manifest: { ...releaseManifestV2, schema: "portaless-release-manifest/v3" },
       },
@@ -376,7 +388,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v1.9.0",
+        tag: "v2.0.0",
         trustedDids: [signerDid],
         omitMlDsa65Verifier: true,
         manifest: releaseManifestV2,
@@ -393,6 +405,7 @@ async function buildVectors() {
 
   return {
     vectorSet: STATIC_VECTOR_SET_ID_V2,
+    version: SUITE_VERSION,
     suite: SUITE_ID_V2,
     specVersion: "0.2.0",
     materialNotice: "Public verification fixtures only (ephemeral public keys, digests, envelopes, and expected verdicts).",
