@@ -395,8 +395,17 @@ describe("Lote 3.2 (H-2) + Fase 4 (H-C): artifactCreatedAt estricto y fail-close
       expect(preCutover, `preTs=${preTs}`).toEqual({ ok: true, hybrid: true, seal: false });
     }
 
-    // artifactCreatedAt malformado ("invalid", "", NaN, fecha sin zona) -> fail-closed (minVersion: 2 -> rechazado).
-    for (const badTs of ["invalid", "", Number.NaN, "2026-12-15", "2026-12-15 12:00:00"]) {
+    // artifactCreatedAt malformado ("invalid", "", NaN, fecha sin zona, o espacios circundantes P2-2) -> fail-closed (minVersion: 2 -> rechazado).
+    for (const badTs of [
+      "invalid",
+      "",
+      Number.NaN,
+      "2026-12-15",
+      "2026-12-15 12:00:00",
+      " 2026-12-10T00:00:00Z ",
+      " 2026-12-10T00:00:00Z",
+      "2026-12-10T00:00:00Z ",
+    ]) {
       const res = await verifyProvenancePqc({
         evidence: evidenceV1,
         ed25519PublicKey: identity.ed25519.publicKeyJwk,

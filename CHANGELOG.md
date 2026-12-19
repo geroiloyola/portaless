@@ -35,6 +35,11 @@ closed).
 
 ## Unreleased
 
+## [2.1.1] - 2026-12-19
+
+- **Security hygiene (PR #241 P2s):** Removed the unused `requirePqc` parameter from `resolveProvenanceHybridMinVersion` in `functions/_shared/provenance-pqc.js` so missing timestamps fail closed unconditionally (`minVersion: 2`); removed `.trim()` from `parseStrictIsoMs` so ISO-8601 timestamps with surrounding whitespace are rejected fail-closed (`hybrid_pqc_downgrade_rejected`), with dedicated negative test coverage in `tests/unit/provenance-gst-v2.test.ts`.
+- **Docs & leak prevention:** Cleaned residual wording in `docs/START_HERE.md` and hardened `.gitignore` to ignore exported backup directories and files (`backups/`, `*portaless-backup*.json`) so drafts/private content in exported backups are not accidentally committed.
+
 ## [2.1.0] - 2026-12-18
 
 > **Master Plan Phases 0–4 completed:** `v1` emission APIs are safely retired while read-only verification of historical `v1` artifacts (`portaless-gus-seal/v1`, pre-cutover `v1` hybrid envelopes, C2PA `v1` sidecars, `portaless-release-manifest/v1`, and `formatGusTimestampV1Utc`) remains permanently intact. Existing `v1.x` satellite sites must still pass through the **`v1.9.0`** dual-verification bridge before jumping to **`v2.x`** (`v1.x → v1.9.0 → v2.0.0 → v2.1.0`).

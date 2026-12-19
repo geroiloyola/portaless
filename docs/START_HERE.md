@@ -1,6 +1,6 @@
 # Start Here — Launch your Portaless site in 4 missions
 
-> This onboarding follows the Linsall method ("link for everyone"): every step is designed so anyone can use Portaless without prior technical experience.
+> Every step in this onboarding is designed so anyone can launch and use Portaless without prior technical experience.
 
 ---
 
