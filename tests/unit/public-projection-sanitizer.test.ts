@@ -371,4 +371,137 @@ describe("public-projection-sanitizer gate", () => {
     expect(parsed.ok).toBe(true);
     expect(parsed.files).toEqual(run1.files);
   });
+
+  it("F-1/F-3: rejects outDir inside sourceDir (existing, non-existent, or via symlink alias) with or without --clean", async () => {
+    const src = makeTempDir("portaless-f1-src-");
+    createBasePrivateFixture(src);
+    mkdirSync(join(src, ".git"), { recursive: true });
+    writeFileSync(join(src, ".git/HEAD"), "ref: refs/heads/main\n");
+    const sentinelBefore = readFileSync(join(src, "src/config/header.json"), "utf8");
+    const gitHeadBefore = readFileSync(join(src, ".git/HEAD"), "utf8");
+
+    const insideTargets = [
+      join(src, "public"),
+      join(src, ".git"),
+      join(src, "dist-public"),
+    ];
+
+    for (const target of insideTargets) {
+      for (const cleanFlag of [true, false]) {
+        await expect(
+          exportPublicProjection({
+            sourceDir: src,
+            outDir: target,
+            clean: cleanFlag,
+            now: FIXED_NOW,
+          })
+        ).rejects.toThrow(/inside sourceDir/i);
+      }
+    }
+
+    // Symlink alias: external linkToSource -> src, then outDir = linkToSource/sub
+    const aliasParent = makeTempDir("portaless-f1-alias-");
+    const linkToSource = join(aliasParent, "linkToSource");
+    symlinkSync(src, linkToSource);
+    await expect(
+      exportPublicProjection({
+        sourceDir: src,
+        outDir: join(linkToSource, "sub"),
+        clean: true,
+        now: FIXED_NOW,
+      })
+    ).rejects.toThrow(/inside sourceDir/i);
+
+    // Verify sourceDir remains 100% untouched
+    expect(existsSync(join(src, "dist-public"))).toBe(false);
+    expect(readFileSync(join(src, "src/config/header.json"), "utf8")).toBe(sentinelBefore);
+    expect(readFileSync(join(src, ".git/HEAD"), "utf8")).toBe(gitHeadBefore);
+  });
+
+  it("F-2: recursively strips non-allowlisted sub-keys inside provenance, apwc, certification, repostOf, and translations", async () => {
+    const src = makeTempDir("portaless-f2-src-");
+    const out = makeTempDir("portaless-f2-out-");
+    writeFixtureFile(
+      src,
+      "src/content/posts/nested.md",
+      [
+        "---",
+        "title: Nested Sanitization",
+        "pubDate: 2026-12-01",
+        "provenance:",
+        "  type: manual",
+        "  publisher: did:key:z6MkPublic",
+        "  reviewerEmail: secret@corp.internal",
+        "  internalNotes: DO_NOT_LEAK",
+        "  author_id: usr_42",
+        "apwc:",
+        "  code: abcdefghijklmnopqrstu",
+        "  subjectDid: did:apw:pub.example",
+        "  version: 1",
+        "  contentHash: deadbeef",
+        "  internalSecret: HIDDEN",
+        "translations:",
+        "  es: hola-mundo",
+        '  "bad key with spaces": should-be-stripped',
+        "---",
+        "",
+        "Clean body.",
+        "",
+      ].join("\n")
+    );
+
+    const report = await exportPublicProjection({
+      sourceDir: src,
+      outDir: out,
+      now: FIXED_NOW,
+    });
+
+    expect(report.ok).toBe(true);
+    expect(report.summary.strippedFrontmatterKeys).toBe(5);
+
+    const projected = readFileSync(join(out, "src/content/posts/nested.md"), "utf8");
+    expect(projected).toContain("type:");
+    expect(projected).toContain("did:key:z6MkPublic");
+    expect(projected).toContain("code:");
+    expect(projected).toContain("hola-mundo");
+
+    for (const leaked of [
+      "reviewerEmail",
+      "secret@corp.internal",
+      "internalNotes",
+      "DO_NOT_LEAK",
+      "author_id",
+      "usr_42",
+      "internalSecret",
+      "HIDDEN",
+      "bad key with spaces",
+      "should-be-stripped",
+    ]) {
+      expect(projected).not.toContain(leaked);
+    }
+  });
+
+  it("F-5: leak scanner blocks sk_live_, gho_, and AWS AKIA keys without writing outDir", async () => {
+    const vectors = [
+      { label: "sk_live", secret: ["sk_", "live_", "1234567890abcdef"].join("") },
+      { label: "gho", secret: ["gho_", "1234567890abcdef1234"].join("") },
+      { label: "aws_akia", secret: ["AKIA", "IOSFODNN7EXAMPLE"].join("") },
+    ];
+
+    for (const vec of vectors) {
+      const src = makeTempDir(`portaless-f5-${vec.label}-`);
+      const out = join(makeTempDir(`portaless-f5-out-${vec.label}-`), "projected");
+      writeFixtureFile(
+        src,
+        "src/content/posts/f5.md",
+        `---\ntitle: F5 Test\npubDate: 2026-12-01\n---\n\n${vec.secret}\n`
+      );
+
+      await expect(
+        exportPublicProjection({ sourceDir: src, outDir: out, now: FIXED_NOW })
+      ).rejects.toThrow(/Leak scanner blocked/i);
+      expect(existsSync(out)).toBe(false);
+    }
+  });
 });
+

@@ -8,10 +8,11 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 /**
  * Exact public frontmatter allowlist derived from `src/content.config.ts`.
@@ -58,8 +59,11 @@ const SECRET_RULES = Object.freeze([
     pattern: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP |)PRIVATE KEY-----/,
   },
   { name: "stripe_live_pk", pattern: /\bpk_live_[A-Za-z0-9_]+\b/ },
+  { name: "stripe_live_sk", pattern: /\bsk_live_[A-Za-z0-9_]+\b/ },
   { name: "github_classic_pat", pattern: /\bghp_[A-Za-z0-9_]+\b/ },
+  { name: "github_oauth_token", pattern: /\bgho_[A-Za-z0-9_]+\b/ },
   { name: "github_fine_pat", pattern: /\bgithub_pat_[A-Za-z0-9_]+\b/ },
+  { name: "aws_access_key_id", pattern: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: "ml_dsa65_secret_key", pattern: /\bmlDsa65SecretKey\b/ },
   { name: "ed25519_private_key", pattern: /\bed25519PrivateKey\b/ },
   { name: "portaless_release_signing_key", pattern: /\bPORTALESS_RELEASE_SIGNING_KEY\b/ },
@@ -558,15 +562,185 @@ function isTruthyFlag(value, fieldName, filePath) {
   throw new Error(`Invalid boolean value for "${fieldName}" in ${filePath}`);
 }
 
+const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+const REPOST_OF_KEYS = new Set([
+  "kind",
+  "url",
+  "title",
+  "author",
+  "origin",
+  "excerpt",
+  "did",
+]);
+
+const PROVENANCE_KEYS = new Set([
+  "type",
+  "publisher",
+  "dids",
+  "agentName",
+  "agentRuntime",
+  "tool",
+  "via",
+  "agents",
+  "svri",
+  "generatedAt",
+  "display",
+  "reviewedBy",
+  "source",
+  "head",
+]);
+
+const PROVENANCE_AGENT_KEYS = new Set(["provider", "model", "role", "tool"]);
+
+const CERTIFICATION_KEYS = new Set([
+  "certified",
+  "scoreOutOf10",
+  "distinctIssuers",
+]);
+
+const APWC_KEYS = new Set([
+  "code",
+  "subjectDid",
+  "version",
+  "parentApwc",
+  "previousHash",
+  "contentHash",
+]);
+
+const COMPOSITE_FIELD_ALLOWLISTS = new Map([
+  ["repostOf", REPOST_OF_KEYS],
+  ["provenance", PROVENANCE_KEYS],
+  ["certification", CERTIFICATION_KEYS],
+  ["apwc", APWC_KEYS],
+]);
+
+function isPlainObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isPrimitiveOrPrimitiveArray(value) {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.every(
+      (item) =>
+        item === null ||
+        typeof item === "string" ||
+        typeof item === "number" ||
+        typeof item === "boolean"
+    );
+  }
+  return false;
+}
+
+function sanitizeCompositeObject(rawObj, allowedSubKeys, prefix, stripped) {
+  const out = {};
+  for (const [subKey, subVal] of Object.entries(rawObj)) {
+    if (DANGEROUS_KEYS.has(subKey) || !allowedSubKeys.has(subKey)) {
+      stripped.push(`${prefix}.${subKey}`);
+      continue;
+    }
+    if (prefix === "provenance" && subKey === "agents") {
+      if (!Array.isArray(subVal)) {
+        stripped.push("provenance.agents");
+        continue;
+      }
+      const cleanAgents = [];
+      for (const agent of subVal) {
+        if (!isPlainObject(agent)) {
+          stripped.push("provenance.agents");
+          continue;
+        }
+        const cleanAgent = {};
+        for (const [ak, av] of Object.entries(agent)) {
+          if (DANGEROUS_KEYS.has(ak) || !PROVENANCE_AGENT_KEYS.has(ak) || !isPrimitiveOrPrimitiveArray(av)) {
+            stripped.push(`provenance.agents.${ak}`);
+            continue;
+          }
+          cleanAgent[ak] = av;
+        }
+        if (Object.keys(cleanAgent).length > 0) {
+          cleanAgents.push(cleanAgent);
+        }
+      }
+      if (cleanAgents.length > 0) {
+        out.agents = cleanAgents;
+      }
+      continue;
+    }
+    if (!isPrimitiveOrPrimitiveArray(subVal)) {
+      stripped.push(`${prefix}.${subKey}`);
+      continue;
+    }
+    out[subKey] = Array.isArray(subVal) ? [...subVal] : subVal;
+  }
+  return out;
+}
+
+function sanitizeTranslationsMap(rawVal, stripped) {
+  if (!isPlainObject(rawVal)) {
+    stripped.push("translations");
+    return null;
+  }
+  const out = {};
+  for (const [lang, slug] of Object.entries(rawVal)) {
+    if (
+      DANGEROUS_KEYS.has(lang) ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(lang) ||
+      typeof slug !== "string" ||
+      slug.trim().length === 0 ||
+      slug.length > 200
+    ) {
+      stripped.push(`translations.${lang}`);
+      continue;
+    }
+    out[lang] = slug;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 function sanitizeFrontmatter(rawFm) {
   const sanitized = {};
   const stripped = [];
   for (const [key, value] of Object.entries(rawFm)) {
-    if (PUBLIC_FRONTMATTER_SET.has(key)) {
-      sanitized[key] = value;
-    } else {
+    if (DANGEROUS_KEYS.has(key) || !PUBLIC_FRONTMATTER_SET.has(key)) {
       stripped.push(key);
+      continue;
     }
+
+    if (key === "translations") {
+      const cleanTranslations = sanitizeTranslationsMap(value, stripped);
+      if (cleanTranslations) {
+        sanitized.translations = cleanTranslations;
+      }
+      continue;
+    }
+
+    const compositeAllowlist = COMPOSITE_FIELD_ALLOWLISTS.get(key);
+    if (compositeAllowlist) {
+      if (!isPlainObject(value)) {
+        stripped.push(key);
+        continue;
+      }
+      const cleanComposite = sanitizeCompositeObject(value, compositeAllowlist, key, stripped);
+      if (Object.keys(cleanComposite).length > 0) {
+        sanitized[key] = cleanComposite;
+      }
+      continue;
+    }
+
+    if (!isPrimitiveOrPrimitiveArray(value)) {
+      stripped.push(key);
+      continue;
+    }
+    sanitized[key] = Array.isArray(value) ? [...value] : value;
   }
   stripped.sort();
   return { sanitized, stripped };
@@ -678,6 +852,31 @@ function scanProjectedFiles(fileMap) {
 // Main programmatic API
 // ---------------------------------------------------------------------------
 
+function resolveRealPathOrAncestor(targetPath) {
+  const abs = resolve(targetPath);
+  const trailing = [];
+  let cursor = abs;
+
+  while (true) {
+    let stat = null;
+    try {
+      stat = lstatSync(cursor);
+    } catch (err) {
+      if (!err || err.code !== "ENOENT") throw err;
+    }
+    if (stat) {
+      const realAncestor = realpathSync(cursor);
+      return trailing.length > 0 ? join(realAncestor, ...trailing) : realAncestor;
+    }
+    const parent = dirname(cursor);
+    if (parent === cursor) {
+      return abs;
+    }
+    trailing.unshift(basename(cursor));
+    cursor = parent;
+  }
+}
+
 export async function exportPublicProjection(options = {}) {
   const sourceDir = resolve(options.sourceDir ?? process.cwd());
   const dryRun = Boolean(options.dryRun);
@@ -693,6 +892,7 @@ export async function exportPublicProjection(options = {}) {
   if (!sourceStat || !sourceStat.isDirectory()) {
     throw new Error(`Source directory does not exist or is not a directory: ${sourceDir}`);
   }
+  const realSource = realpathSync(sourceDir);
 
   let outDir = null;
   if (options.outDir !== undefined && options.outDir !== null && String(options.outDir).length > 0) {
@@ -704,18 +904,23 @@ export async function exportPublicProjection(options = {}) {
   }
 
   if (outDir) {
-    if (outDir === "/") {
-      throw new Error("Refusing to project into root directory /");
-    }
-    if (outDir === sourceDir) {
-      throw new Error("Refusing to project into sourceDir itself");
-    }
-    if (sourceDir.startsWith(`${outDir}${sep}`)) {
-      throw new Error("Refusing to project into an ancestor of sourceDir");
-    }
     const existingOutStat = lstatSafe(outDir, outDir);
     if (existingOutStat && !existingOutStat.isDirectory()) {
       throw new Error(`outDir exists and is not a directory: ${outDir}`);
+    }
+
+    const realOut = resolveRealPathOrAncestor(outDir);
+    if (parse(realOut).root === realOut) {
+      throw new Error("Refusing to project into filesystem root directory");
+    }
+    if (realOut === realSource) {
+      throw new Error("Refusing to project into sourceDir itself");
+    }
+    if (realSource.startsWith(`${realOut}${sep}`)) {
+      throw new Error("Refusing to project into an ancestor of sourceDir");
+    }
+    if (realOut.startsWith(`${realSource}${sep}`)) {
+      throw new Error("Refusing to project inside sourceDir (would mutate private repository)");
     }
   }
 
