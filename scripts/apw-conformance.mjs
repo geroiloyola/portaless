@@ -73,9 +73,7 @@ import {
   parseSignatureHeader,
   parseSignatureInput,
   parseSignatureInputList,
-  sealGusTimestamp,
   signEd25519Only,
-  signHybridV1,
   validateManifestAssertions,
   verifyDidKeyLog,
   verifyHybrid,
@@ -86,9 +84,9 @@ import {
 
 export const SUITE_ID = "apw-apwc-1.0";
 export const SUITE_ID_V2 = "apw-apwc-2.0";
-// Version propia de la suite, promovida a 2.0.0 en el corte de Fase 3
-// (conserva los 71 vectores historicos v1 en solo lectura + la suite v2 L0..L3).
-export const SUITE_VERSION = "2.0.0";
+// Version propia de la suite, promovida a 2.1.0 en el corte de Fase 4
+// (emisión v1 retirada; conserva 68 vectores históricos v1 de solo lectura + 24 vectores v2 L0..L3).
+export const SUITE_VERSION = "2.1.0";
 
 export const CONFORMANCE_AREAS = Object.freeze([
   { id: "apwc-1.0", title: "APWC 1.0 codes" },
@@ -434,7 +432,7 @@ export async function evaluateStaticVectorV2(vector) {
     }
     case "c2pa.v2.roundtrip": {
       const manifest = await buildC2paManifest(
-        { version: input.version ?? "2.0.0", record: input.record, pqc: input.pqc },
+        { version: input.version ?? "2.1.0", record: input.record, pqc: input.pqc },
         { profile: C2PA_PROFILE_V2 }
       );
       const encoded = encodeJumbfManifest(manifest);
@@ -626,7 +624,6 @@ const SEAL_SUBJECT_DID = "did:apw:portaless.example:publications:hello-world:v2"
 
 async function buildFixture() {
   const hybrid = await generateHybridKeyPair();
-  const slh = await generateSlhKeyPair("conformance-seal-1");
   const ed25519 = generateEd25519KeyPair();
 
   const apwcSample = await generateApwc(APWC_SAMPLE);
@@ -648,24 +645,18 @@ async function buildFixture() {
   const lineageV1 = await evolveApwcLineage(undefined, hashV1, lineageParams);
   const lineageV2 = await evolveApwcLineage(lineageV1, hashV2, lineageParams);
 
-  const sealContentHash = hashV2;
-  const seal = await sealGusTimestamp({
-    subjectDid: SEAL_SUBJECT_DID,
-    contentHash: sealContentHash,
-    gusTimestamp: SEAL_GUS_TIMESTAMP,
-    utcTimestamp: "2026-11-25T12:00:00.000Z",
-    version: 2,
-    keyId: slh.keyId,
-    secretKeyB64u: slh.secretKeyB64u,
-  });
+  // Fase 4 (v2.1.0): la emisión v1 está retirada; los vectores de verificación
+  // histórica v1 cargan fixtures públicos congelados de apw-apwc-1.0.json.
+  const { set: v1Set } = loadStaticVectorSet();
+  const slhFixture = v1Set.vectors.find((v) => v.id === "slh.seal.valid")?.input;
+  assert(slhFixture?.seal && slhFixture?.publicKeyB64u && slhFixture?.expected, "slh.seal.valid fixture missing in apw-apwc-1.0.json");
+  const hybridV1Fixture = v1Set.vectors.find((v) => v.id === "hybrid.verify.valid")?.input;
+  assert(
+    hybridV1Fixture?.envelope && hybridV1Fixture?.ed25519PublicKeyJwk && hybridV1Fixture?.mlDsa65PublicKeyB64u,
+    "hybrid.verify.valid fixture missing in apw-apwc-1.0.json"
+  );
 
   const hybridPayload = "apw conformance payload";
-  const hybridEnvelope = await signHybridV1({
-    domain: "apw-did",
-    payload: hybridPayload,
-    ed25519PrivateKeyJwk: hybrid.ed25519.privateKeyJwk,
-    mlDsa65SecretKeyB64u: hybrid.mlDsa65.secretKeyB64u,
-  });
   const legacyEnvelope = await signEd25519Only({
     domain: "apw-did",
     payload: hybridPayload,
@@ -674,7 +665,6 @@ async function buildFixture() {
 
   return {
     hybrid,
-    slh,
     ed25519,
     apwcSample,
     lineageParams,
@@ -683,10 +673,9 @@ async function buildFixture() {
     contentV1,
     lineageV1,
     lineageV2,
-    seal,
-    sealContentHash,
+    slhFixture,
+    hybridV1Fixture,
     hybridPayload,
-    hybridEnvelope,
     legacyEnvelope,
   };
 }
@@ -1147,33 +1136,26 @@ function lineageVectors(ctx) {
 }
 
 function hybridVectorVectors(ctx) {
-  const publicKey = ctx.hybrid.ed25519.publicKeyJwk;
-  const mlDsa65PublicKeyB64u = ctx.hybrid.mlDsa65.publicKeyB64u;
+  const f = ctx.hybridV1Fixture;
   const base = {
+    domain: f.domain,
+    payload: f.payload,
+    ed25519PublicKey: f.ed25519PublicKeyJwk,
+    mlDsa65PublicKeyB64u: f.mlDsa65PublicKeyB64u,
+  };
+  const legacyBase = {
     domain: "apw-did",
     payload: ctx.hybridPayload,
-    ed25519PublicKey: publicKey,
-    mlDsa65PublicKeyB64u,
+    ed25519PublicKey: ctx.hybrid.ed25519.publicKeyJwk,
+    mlDsa65PublicKeyB64u: ctx.hybrid.mlDsa65.publicKeyB64u,
   };
   return [
     {
-      id: "hybrid.envelope.shape",
-      kind: "positive",
-      title: "signHybridV1 emits the v1 ed25519+ml-dsa-65 envelope with both halves (fixture histórico)",
-      run: () => {
-        const envelope = ctx.hybridEnvelope;
-        assertEqual(envelope.alg, PQC_HYBRID_ALG, "alg");
-        assert(typeof envelope.ed25519 === "string" && envelope.ed25519.length > 0, "ed25519 half missing");
-        assert(typeof envelope.mlDsa65 === "string" && envelope.mlDsa65.length > 0, "mlDsa65 half missing");
-        return `alg=${envelope.alg}`;
-      },
-    },
-    {
       id: "hybrid.verify.ok",
       kind: "positive",
-      title: "a hybrid envelope with both valid halves verifies",
+      title: "a historical v1 hybrid envelope with both valid halves verifies (read-only)",
       run: async () => {
-        const result = await verifyHybrid({ ...base, envelope: ctx.hybridEnvelope });
+        const result = await verifyHybrid({ ...base, envelope: f.envelope });
         assertEqual(result.valid, true, "valid");
         assertEqual(result.reason, "ok", "reason");
         return "reason=ok";
@@ -1184,7 +1166,7 @@ function hybridVectorVectors(ctx) {
       kind: "negative",
       title: "a tampered Ed25519 half is rejected fail-closed",
       run: async () => {
-        const envelope = { ...ctx.hybridEnvelope, ed25519: tamperMiddleChar(ctx.hybridEnvelope.ed25519, BASE64URL_ALPHABET) };
+        const envelope = { ...f.envelope, ed25519: tamperMiddleChar(f.envelope.ed25519, BASE64URL_ALPHABET) };
         const result = await verifyHybrid({ ...base, envelope });
         assertEqual(result.valid, false, "valid");
         assertEqual(result.reason, "hybrid_ed25519_invalid", "reason");
@@ -1196,7 +1178,7 @@ function hybridVectorVectors(ctx) {
       kind: "negative",
       title: "a tampered ML-DSA-65 half is rejected fail-closed",
       run: async () => {
-        const envelope = { ...ctx.hybridEnvelope, mlDsa65: tamperMiddleChar(ctx.hybridEnvelope.mlDsa65, BASE64URL_ALPHABET) };
+        const envelope = { ...f.envelope, mlDsa65: tamperMiddleChar(f.envelope.mlDsa65, BASE64URL_ALPHABET) };
         const result = await verifyHybrid({ ...base, envelope });
         assertEqual(result.valid, false, "valid");
         assertEqual(result.reason, "hybrid_ml_dsa65_invalid", "reason");
@@ -1208,7 +1190,7 @@ function hybridVectorVectors(ctx) {
       kind: "negative",
       title: "a hybrid envelope missing one half is incomplete, never valid",
       run: async () => {
-        const envelope = { alg: PQC_HYBRID_ALG, ed25519: ctx.hybridEnvelope.ed25519 };
+        const envelope = { alg: PQC_HYBRID_ALG, ed25519: f.envelope.ed25519 };
         const result = await verifyHybrid({ ...base, envelope });
         assertEqual(result.valid, false, "valid");
         assertEqual(result.reason, "hybrid_signature_incomplete", "reason");
@@ -1220,10 +1202,10 @@ function hybridVectorVectors(ctx) {
       kind: "negative",
       title: "an Ed25519-only envelope cannot downgrade a hybrid-protected object",
       run: async () => {
-        const lenient = await verifyHybrid({ ...base, envelope: ctx.legacyEnvelope });
+        const lenient = await verifyHybrid({ ...legacyBase, envelope: ctx.legacyEnvelope });
         assertEqual(lenient.valid, true, "legacy envelope with requirePqc=false");
         assertEqual(lenient.reason, "ok", "legacy reason");
-        const strict = await verifyHybrid({ ...base, envelope: ctx.legacyEnvelope, requirePqc: true });
+        const strict = await verifyHybrid({ ...legacyBase, envelope: ctx.legacyEnvelope, requirePqc: true });
         assertEqual(strict.valid, false, "legacy envelope with requirePqc=true");
         assertEqual(strict.reason, "pqc_downgrade_rejected", "downgrade reason");
         return "reason=pqc_downgrade_rejected";
@@ -1234,7 +1216,8 @@ function hybridVectorVectors(ctx) {
       kind: "negative",
       title: "a one-byte payload change invalidates the whole envelope",
       run: async () => {
-        const result = await verifyHybrid({ ...base, payload: "apw conformance payloaE", envelope: ctx.hybridEnvelope });
+        const mutatedPayload = `${f.payload.slice(0, -1)}${f.payload.endsWith("0") ? "1" : "0"}`;
+        const result = await verifyHybrid({ ...base, payload: mutatedPayload, envelope: f.envelope });
         assertEqual(result.valid, false, "valid");
         assert(result.reason !== "ok", `reason must not be ok, got ${result.reason}`);
         return `reason=${result.reason}`;
@@ -1255,35 +1238,20 @@ function hybridVectorVectors(ctx) {
 }
 
 function slhVectors(ctx) {
-  const expected = {
-    subjectDid: SEAL_SUBJECT_DID,
-    contentHash: ctx.sealContentHash,
-    gusTimestamp: SEAL_GUS_TIMESTAMP,
-  };
+  const { seal, publicKeyB64u, expected } = ctx.slhFixture;
+  const shiftedGus = expected.gusTimestamp.replace(/:(\d{2})-/, (_, sec) => {
+    const next = String((Number(sec) + 1) % 60).padStart(2, "0");
+    return `:${next}-`;
+  });
   return [
-    {
-      id: "slh.seal.shape",
-      kind: "positive",
-      title: "sealGusTimestamp emits a portaless-gus-seal/v1 SLH-DSA seal",
-      run: () => {
-        const seal = ctx.seal;
-        assertEqual(seal.schema, "portaless-gus-seal/v1", "schema");
-        assertEqual(seal.alg, "slh-dsa-sha2-128s", "alg");
-        assertEqual(seal.keyId, ctx.slh.keyId, "keyId");
-        assert(typeof seal.signature === "string" && seal.signature.length > 0, "signature missing");
-        assertEqual(seal.gusTimestamp, SEAL_GUS_TIMESTAMP, "sealed gusTimestamp");
-        assertEqual(seal.contentHash, ctx.sealContentHash, "sealed contentHash");
-        return `keyId=${seal.keyId} schema=${seal.schema}`;
-      },
-    },
     {
       id: "slh.verify.ok",
       kind: "positive",
-      title: "a seal verifies against its exact expected binding",
+      title: "a historical v1 SLH-DSA seal verifies against its exact expected binding (read-only)",
       run: async () => {
         const result = await verifySlhTimestampSeal({
-          seal: ctx.seal,
-          publicKeyB64u: ctx.slh.publicKeyB64u,
+          seal,
+          publicKeyB64u,
           expected,
         });
         assertEqual(result.valid, true, "valid");
@@ -1296,10 +1264,11 @@ function slhVectors(ctx) {
       kind: "negative",
       title: "a one-second shift in gt-* invalidates the seal",
       run: async () => {
+        assert(shiftedGus !== expected.gusTimestamp, "shifted gt-* must differ");
         const result = await verifySlhTimestampSeal({
-          seal: ctx.seal,
-          publicKeyB64u: ctx.slh.publicKeyB64u,
-          expected: { ...expected, gusTimestamp: "gt-2031DY-09-14-L-12:00:01-SC-TCJ+0" },
+          seal,
+          publicKeyB64u,
+          expected: { ...expected, gusTimestamp: shiftedGus },
         });
         assertEqual(result.valid, false, "valid");
         assertEqual(result.reason, "gus_timestamp_mismatch", "reason");
@@ -1311,11 +1280,11 @@ function slhVectors(ctx) {
       kind: "negative",
       title: "a one-byte contentHash change invalidates the seal",
       run: async () => {
-        const tamperedHash = `${ctx.sealContentHash.slice(0, -1)}${ctx.sealContentHash.endsWith("0") ? "1" : "0"}`;
-        assert(tamperedHash !== ctx.sealContentHash, "tampered hash must differ");
+        const tamperedHash = `${expected.contentHash.slice(0, -1)}${expected.contentHash.endsWith("0") ? "1" : "0"}`;
+        assert(tamperedHash !== expected.contentHash, "tampered hash must differ");
         const result = await verifySlhTimestampSeal({
-          seal: ctx.seal,
-          publicKeyB64u: ctx.slh.publicKeyB64u,
+          seal,
+          publicKeyB64u,
           expected: { ...expected, contentHash: tamperedHash },
         });
         assertEqual(result.valid, false, "valid");
@@ -1329,8 +1298,8 @@ function slhVectors(ctx) {
       title: "a seal cannot be replayed onto a different subject DID",
       run: async () => {
         const result = await verifySlhTimestampSeal({
-          seal: ctx.seal,
-          publicKeyB64u: ctx.slh.publicKeyB64u,
+          seal,
+          publicKeyB64u,
           expected: { ...expected, subjectDid: "did:apw:attacker.example:publications:hello-world:v2" },
         });
         assertEqual(result.valid, false, "valid");
@@ -1344,9 +1313,9 @@ function slhVectors(ctx) {
       title: "a seal does not verify under a foreign SLH-DSA key",
       run: async () => {
         const foreign = await generateSlhKeyPair("conformance-seal-foreign");
-        assert(foreign.publicKeyB64u !== ctx.slh.publicKeyB64u, "foreign key must differ");
+        assert(foreign.publicKeyB64u !== publicKeyB64u, "foreign key must differ");
         const result = await verifySlhTimestampSeal({
-          seal: ctx.seal,
+          seal,
           publicKeyB64u: foreign.publicKeyB64u,
           expected,
         });
@@ -1361,44 +1330,20 @@ function slhVectors(ctx) {
       title: "seals with a wrong schema or algorithm are rejected before verifying",
       run: async () => {
         const wrongSchema = await verifySlhTimestampSeal({
-          seal: { ...ctx.seal, schema: "portaless-gus-seal/v0" },
-          publicKeyB64u: ctx.slh.publicKeyB64u,
+          seal: { ...seal, schema: "portaless-gus-seal/v0" },
+          publicKeyB64u,
           expected,
         });
         assertEqual(wrongSchema.valid, false, "wrong schema valid");
         assertEqual(wrongSchema.reason, "invalid_seal", "wrong schema reason");
         const wrongAlg = await verifySlhTimestampSeal({
-          seal: { ...ctx.seal, alg: "slh-dsa-sha2-256s" },
-          publicKeyB64u: ctx.slh.publicKeyB64u,
+          seal: { ...seal, alg: "slh-dsa-sha2-256s" },
+          publicKeyB64u,
           expected,
         });
         assertEqual(wrongAlg.valid, false, "wrong alg valid");
         assertEqual(wrongAlg.reason, "invalid_seal", "wrong alg reason");
         return "reason=invalid_seal";
-      },
-    },
-    {
-      id: "slh.reject.seal_malformed_gus",
-      kind: "negative",
-      title: "sealing a malformed gt-* throws instead of producing a seal",
-      run: async () => {
-        let threw = false;
-        try {
-          await sealGusTimestamp({
-            subjectDid: SEAL_SUBJECT_DID,
-            contentHash: ctx.sealContentHash,
-            gusTimestamp: "gt-2031-09-14-12-00-00",
-            utcTimestamp: "2026-11-25T12:00:00.000Z",
-            version: 2,
-            keyId: ctx.slh.keyId,
-            secretKeyB64u: ctx.slh.secretKeyB64u,
-          });
-        } catch (err) {
-          threw = true;
-          assert(/Invalid canonical GUS timestamp/.test(String(err?.message)), `unexpected error: ${err?.message}`);
-        }
-        assert(threw, "sealGusTimestamp must refuse a malformed gt-* timestamp");
-        return "sealGusTimestamp threw";
       },
     },
   ];

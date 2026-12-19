@@ -22,8 +22,8 @@ import {
   generateHybridKeyPair,
   signDidKeyEvent,
   signHybrid,
-  signHybridV1,
 } from "@portaless/pqc-crypto";
+import { buildHistoricalHybridV1Fixture } from "./_helpers/legacy-v1-fixtures";
 import { canonicalVoteMessage, signContentVote } from "../../src/lib/did-vote";
 import { rawEd25519ToDidKey } from "../../src/lib/ed25519-signing-core.mjs";
 import { onRequestPost as postVote } from "../../functions/api/votes.js";
@@ -108,7 +108,7 @@ async function voteBody(
   // {alg:"ed25519"} se firma explícitamente como v1 (signHybridV1).
   const envelope =
     options.alg === "ed25519"
-      ? await signHybridV1({
+      ? await buildHistoricalHybridV1Fixture({
           domain: "apw-vote",
           payload: message,
           ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
@@ -434,7 +434,7 @@ describe("Fase 3 / Lote 3.1 — cutover v2 para identidades enroladas/pineadas (
       issuedAt: (body.issuedAt as string) ?? new Date().toISOString(),
       jti: body.jti as string,
     });
-    const v1Envelope = await signHybridV1({
+    const v1Envelope = await buildHistoricalHybridV1Fixture({
       domain: "apw-vote",
       payload: message,
       ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,

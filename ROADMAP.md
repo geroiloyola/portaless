@@ -40,7 +40,7 @@ Read this table first; every row links to the section that justifies it. A row i
 | **v1.1.0** — accessible `/admin/` UX, 4-language admin i18n (en/es/zh/pt), public locale switcher, AI/MCP theme contract, full CSP A-07 | `[x]` shipped | [Shipped in v1.1.0](#shipped-in-v110) |
 | **v1.9.0 (Phase 2 — Dual-Verification Bridge)** — `@verared/spec` `v0.2.0` pin, embedded TCJ `IERS-C-2026.1` (0 imports in `src/`), dual `v1 \| v2` verification (`hybrid`, `c2pa` `org.verared.pqc`, `provenance-pqc` `gst-v2`, `core-upgrade` release manifest), migration v28 `gst_replay_nonces`, parallel `apw-apwc-2.0.json` conformance | `[x]` shipped (bridge release) | [Shipped in v1.9.0](#shipped-in-v190-phase-2--dual-verification-bridge) |
 | **v2.0.0 (Phase 3 — Default `v2` Cutover)** — default emission switched to real TCJ (`IERS-C-2026.1`), `hybrid v2`, `gst-v2` + `SQLiteReplayStore`, C2PA `org.verared.pqc`, `release-manifest/v2`, per-identity anti-downgrade, conformance `v2.0.0` (71 `v1` + 24 `v2`) | `[x]` shipped — **satellites must upgrade `v1.x → v1.9.0 → v2.0.0`**; historical `v1` verification stays permanently read-only | [Shipped in v2.0.0](#shipped-in-v200-phase-3--default-v2-cutover) |
-| **v2.1.0 (Phase 4 — Prune `v1` Emission)** — remove opt-in `v1` emission helpers while permanently preserving read-only historical `v1` verifiers | `[ ]` next milestone | [Shipped in v2.0.0](#shipped-in-v200-phase-3--default-v2-cutover) |
+| **v2.1.0 (Phase 4 — Safe Prune of `v1` Emission)** — retired public `v1` emission helpers (`signHybridV1`, `sealGusTimestamp`, `sealFormat: "v1"`, C2PA `profile: "v1"`), closed `H-C` (missing timestamp fail-closed to `minVersion: 2`), conformance `v2.1.0` (68 `v1` read-only + 24 `v2`) | `[x]` shipped — **Master Plan Phases 0–4 completed**; historical `v1` verification remains permanently read-only | [Shipped in v2.1.0](#shipped-in-v210-phase-4--safe-prune) |
 | **Layer 1 — Core** (`v1.2.x` WebApp-grade UI/UX + Simple Mode, PWA, backup restore, video/PDF media, SDK hooks, Applins client) | `[ ]` planned | [Layer 1](#layer-1--portaless-core-0-github-pages--optional-node-mode) |
 | **Layer 2 — Applins** (F-Droid-style verified `isolated-vm` plugins & themes, comments, memberships, SSO, E2E DMs) | `[ ]` planned | [Layer 2](#layer-2--applins-for-portaless-f-droid-style-verified-isolated-vm-plugins--themes) |
 | **Layer 3 — External** (public catalogue, transparency log, KERL/`did:webvh`, E-01/E-02, audit, 2nd implementer, C2PA CA, multi-maintainer) | `[ ]` external / v1.x+ | [Layer 3](#layer-3--external-infrastructure--open-standards-verared-v1x) |
@@ -90,26 +90,32 @@ All core engineering work through `v0.14.0` is shipped and consolidated into **`
 - `[x]` **Default emission cutover (`v1 → v2`)** — real TCJ (`IERS-C-2026.1`, resolving the 8,437 s post-2017 UTC offset with zero external imports in `src/`), `portaless-pqc-hybrid/v2` (signed `alg` + `kid`), `gst-v2` provenance seals + atomic `SQLiteReplayStore` (migration `v28`), C2PA `v2` (`org.verared.pqc`), and `portaless-release-manifest/v2`.
 - `[x]` **Per-identity anti-downgrade & fail-closed cutover** — post-cutover enforcement (`minVersion: 2`) in `POST /api/votes` and `verifyProvenancePqc` (including strict ISO-8601 numeric timestamp validation and fail-closed rejection on malformed `artifactCreatedAt`), with zero global `allowLegacyV1` flag and preserved Ed25519-only voting for un-enrolled external voters.
 - `[x]` **Conformance suite promoted to `v2.0.0`** — `SUITE_VERSION = "2.0.0"`, **24/24** `v2` vectors across `L0–L3` (`npm run conformance:apw:v2`, including negative rejection of UTC mislabeled as `TCJ+0`), preserving the **71/71** `v1` read-only historical regression suite (`apw-apwc-1.0.json`).
-- `[ ]` **Phase 4 (`v2.1.0` — Prune `v1` emission)** — next milestone: remove opt-in `v1` emission helpers while permanently preserving read-only historical `v1` verification.
+
+## Shipped in v2.1.0 (Phase 4 — Safe Prune)
+
+> **Master Plan Phases 0–4 completed:** `v1` emission is retired across all public production APIs while read-only verification of historical `v1` artifacts (`portaless-gus-seal/v1`, pre-cutover `v1` hybrid envelopes, C2PA `v1` sidecars, `portaless-release-manifest/v1`, and `formatGusTimestampV1Utc`) remains permanently intact.
+
+- `[x]` **Safe retirement of `v1` emission APIs** — removed `signHybridV1` (`packages/pqc-crypto/src/hybrid.ts`) and `sealGusTimestamp` (`packages/pqc-crypto/src/slh.ts`) from the public `@portaless/pqc-crypto` surface; `buildProvenancePqc` (`functions/_shared/provenance-pqc.js`) rejects `sealFormat: "v1"` / `slh` emission fail-closed (`V1_EMISSION_RETIRED`); `buildC2paManifest` (`packages/pqc-crypto/src/c2pa-bridge.ts`) and `scripts/export-c2pa.mjs` reject `profile: "v1"` fail-closed (`V1_EMISSION_RETIRED`). All read-only `v1` verifiers (`verifySlhTimestampSeal`, `verifyWitnessReceipt`, `verifyHybrid`, `decodeJumbfManifest`, `verifyReleaseManifest`) and immutable `provenance_events` SQLite triggers stay intact.
+- `[x]` **Closure of `H-C` (provenance fail-closed on missing timestamp)** — `resolveProvenanceHybridMinVersion` in `functions/_shared/provenance-pqc.js` now enforces `minVersion: 2` fail-closed when `requirePqc` applies and both `input.artifactCreatedAt` and `evidence.createdAt` are absent; historical `v1` read-only acceptance requires a valid strict ISO-8601 date strictly `< cutoverAt` from the signed/persisted record.
+- `[x]` **Conformance suite `v2.1.0`** — retired only the 3 `v1` emission vectors, retaining **68/68** `v1` read-only historical regression vectors (`25 L0 + 20 L1 + 12 L2 + 11 L3`) + **24/24** `v2` vectors (`8 L0 + 9 L1 + 2 L2 + 5 L3`), with zero private key material across `apw-apwc-1.0.json` and `apw-apwc-2.0.json`.
 
 ---
 
-## Conformance levels L0–L3 (shipped in v1.2.1)
+## Conformance levels L0–L3 (shipped in v1.2.1 · updated in v2.1.0)
 
-The 71 vectors of the APW / APWC suite (`scripts/apw-conformance.mjs`) are graded
-by **conformance level**. The grading is metadata: it adds no vector, changes no
-assertion and ships no byte to `dist/` — `npm run conformance:apw` still runs
-71/71 and now prints the L0–L3 breakdown. The point is that a third-party
+The 68 read-only historical regression vectors of the `v1` APW / APWC suite (`scripts/apw-conformance.mjs`) are graded
+by **conformance level** (alongside the 24-vector `v2.1.0` suite via `npm run conformance:apw:v2`). The grading is metadata: it ships no byte to `dist/` — `npm run conformance:apw` runs
+68/68 and prints the L0–L3 breakdown. The point is that a third-party
 implementer can state exactly what it implements, instead of "all or nothing".
 
 | Level | Name | Areas | Vectors | What it proves | Command |
 |---|---|---|---|---|---|
 | **L0** | Core Time & Quick Verify | `apwc-1.0`, `gus-gt` | 25 | APWC codes are shaped, parsed, canonicalised and rejected fail-closed; `gt-*` instants are formatted and validated. The minimum gate for a new implementer. | `npm run conformance:l0` |
-| **L1** | Hybrid Envelope & Anti-Downgrade | `hybrid-signatures`, `slh-dsa-seals` | 23 | Hybrid Ed25519 + ML-DSA-65 envelopes and SLH-DSA seals verify with both halves; a degraded, stripped or tampered half is rejected. | `npm run conformance:l1` |
+| **L1** | Hybrid Envelope & Anti-Downgrade | `hybrid-signatures`, `slh-dsa-seals` | 20 | Historical hybrid Ed25519 + ML-DSA-65 envelopes and SLH-DSA seals verify read-only with both halves; a degraded, stripped or tampered half is rejected. | `npm run conformance:l1` |
 | **L2** | Identity & Key Event Log | `did-apw`, `witness-merkle` | 12 | `did:apw` documents, key rotation/revocation and RFC 6962 inclusion proofs. | `npm run conformance:l2` |
 | **L3** | Local Policy & Trust Evidence | `lineage-provenance`, `rfc9421-multilabel` | 11 | Lineage/provenance states and the signed request evidence a node evaluates under its own Local Trust Protocol policy. | `npm run conformance:l3` |
 
-`L0 + L1 + L2 + L3 = 71`, asserted by `tests/unit/conformance-levels.test.ts`.
+`L0 + L1 + L2 + L3 = 68` (plus 24 `v2` vectors: `8 L0 + 9 L1 + 2 L2 + 5 L3`), asserted by `tests/unit/conformance-levels.test.ts`.
 `--level` combines with `--area` (intersection, and an empty selection fails
 instead of reporting a silent PASS). The level of a vector is derived
 deterministically from its area, so there is only one list to maintain.

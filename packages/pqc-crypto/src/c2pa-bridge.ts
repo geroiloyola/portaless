@@ -151,11 +151,11 @@ export function buildC2paActions(type: C2paProvenanceType): Array<Record<string,
  * Construye el manifiesto de aserciones C2PA 2.x de un registro APWC.
  * Determinista: no lee el reloj ni genera identificadores aleatorios.
  *
- * `options.profile` (default "v2" desde el Lote 3.1) emite además la
+ * `options.profile` (único perfil activo "v2" desde Fase 4 / v2.1.0) emite la
  * aserción normativa org.verared.pqc alineada con vera-trust-spec v0.2.0
  * (alg/kid híbridos + binding gst-v2-jcs-sha256/1 y, si existe, el sello
- * temporal GST v2/TCJ). Con profile explícito "v1" se preserva el
- * comportamiento histórico (portaless-c2pa-manifest/v1 + org.portaless.pqc).
+ * temporal GST v2/TCJ). Pasar `profile: "v1"` falla cerrado (`V1_EMISSION_RETIRED`);
+ * `decodeJumbfManifest` conserva permanentemente la lectura dual v1 | v2.
  */
 export async function buildC2paManifest(
   input: {
@@ -163,11 +163,16 @@ export async function buildC2paManifest(
     record: C2paRecordInput;
     pqc?: C2paPqcEvidence | null;
   },
-  options: { profile?: "v1" | "v2" } = {}
+  options: { profile?: "v2" } = {}
 ): Promise<C2paManifest> {
   const { version, record, pqc } = input ?? ({} as never);
   const profile = options.profile ?? "v2";
-  if (profile !== "v1" && profile !== "v2") throw new Error(`buildC2paManifest: unknown profile "${profile}"`);
+  if ((profile as string) === "v1") {
+    throw new Error(
+      'buildC2paManifest: V1_EMISSION_RETIRED — profile "v1" emission is retired in v2.1.0; use profile "v2" (decodeJumbfManifest remains dual v1|v2 read-only)'
+    );
+  }
+  if (profile !== "v2") throw new Error(`buildC2paManifest: unknown profile "${profile}"`);
   if (!version) throw new Error("buildC2paManifest: version is required");
   if (!record?.apwc || !record?.did) throw new Error("buildC2paManifest: record.apwc and record.did are required");
   if (!record.gusTimestamp) throw new Error("buildC2paManifest: record.gusTimestamp is required");

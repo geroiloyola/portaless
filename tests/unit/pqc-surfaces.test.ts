@@ -37,6 +37,7 @@ import {
 import { FEDERATION_FEED_SCHEMA } from "../../src/lib/content-federation";
 import { buildProvenancePqc, verifyProvenancePqc } from "../../functions/_shared/provenance-pqc.js";
 import { formatGusTimestampV1Utc } from "../../src/lib/lineage-summary";
+import { buildHistoricalSlhV1SealFixture } from "./_helpers/legacy-v1-fixtures";
 import { createProvenanceStore } from "../../functions/_shared/provenance-store.js";
 import { createPublicationsStore } from "../../functions/_shared/publications-store.js";
 import {
@@ -423,22 +424,28 @@ describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentH
       actorType: "human",
       action: "publish",
       signer,
-      pqc: async (signedEvent: any) =>
-        buildProvenancePqc({
-          event: signedEvent,
+      pqc: async (signedEvent: any) => {
+        const envelope = await signHybrid({
+          domain: "apw-provenance",
+          payload: signedEvent.event_hash,
           ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
           mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
-          sealFormat: "v1", // Lote 3.1: el default es gst-v2; aquí se ejercita la ruta histórica v1
-          slh: {
-            subjectDid: SUBJECT,
-            contentHash: HASH,
-            gusTimestamp: GT,
-            utcTimestamp: "2026-12-03T06:19:00.000Z",
-            version: 1,
-            keyId: slhKey.keyId,
-            secretKeyB64u: slhKey.secretKeyB64u,
-          },
-        }),
+        });
+        const historicalSeal = await buildHistoricalSlhV1SealFixture({
+          subjectDid: SUBJECT,
+          contentHash: HASH,
+          gusTimestamp: GT,
+          utcTimestamp: "2026-12-03T06:19:00.000Z",
+          version: 1,
+          keyId: slhKey.keyId,
+          secretKeyB64u: slhKey.secretKeyB64u,
+        });
+        return {
+          hybridAlg: envelope.alg,
+          hybridSignature: JSON.stringify(envelope),
+          slhSeal: JSON.stringify(historicalSeal),
+        };
+      },
     });
 
     const evidence = await store!.getEventPqcEvidence(event.event_id);
@@ -490,9 +497,10 @@ describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentH
     store!.db?.close?.();
   });
 
-  it("el ciclo real buildProvenancePqc -> verifyProvenancePqc usa el gt-* canonico derivado", async () => {
-    // Sin `gusTimestamp` explicito: buildProvenancePqc lo deriva con
-    // formatGusTimestampV1Utc (el sello v1 etiqueta gt-* en civil UTC), y el verificador lo acepta.
+  it("verifyProvenancePqc verifica sellos historicos v1 en solo-lectura mientras buildProvenancePqc rechaza sealFormat v1", async () => {
+    // v2.1.0 (Fase 4): buildProvenancePqc retira la emision v1 (fail-closed),
+    // pero verifyProvenancePqc conserva permanentemente la verificacion de solo lectura
+    // de sellos historicos portaless-gus-seal/v1 derivados con formatGusTimestampV1Utc.
     const identity = await makeHybridIdentity();
     const slhKey = await generateSlhKeyPair("slh-node-1");
     const utc = "2026-11-25T12:00:00.000Z";
@@ -500,28 +508,37 @@ describe("S4 — provenance/APWC: firma híbrida + sello SLH-DSA sobre (contentH
     expect(gt).toBe("gt-2031DY-09-14-L-12:00:00-SC-TCJ+0");
     const eventHash = `sha256:${"a".repeat(64)}`;
 
+    await expect(
+      buildProvenancePqc({
+        event: { event_hash: eventHash },
+        ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+        mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+        sealFormat: "v1",
+      })
+    ).rejects.toThrow(/V1_EMISSION_RETIRED/);
+
     const pqc = await buildProvenancePqc({
       event: { event_hash: eventHash },
       ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
       mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
-      sealFormat: "v1", // Lote 3.1: ruta histórica explícita; el default emite gst-v2
-      slh: {
-        subjectDid: SUBJECT,
-        contentHash: HASH,
-        utcTimestamp: utc,
-        version: 1,
-        keyId: slhKey.keyId,
-        secretKeyB64u: slhKey.secretKeyB64u,
-      },
     });
-    expect(JSON.parse(pqc.slhSeal!).gusTimestamp).toBe(gt);
+    const historicalSeal = await buildHistoricalSlhV1SealFixture({
+      subjectDid: SUBJECT,
+      contentHash: HASH,
+      gusTimestamp: gt!,
+      utcTimestamp: utc,
+      version: 1,
+      keyId: slhKey.keyId,
+      secretKeyB64u: slhKey.secretKeyB64u,
+    });
+    expect(historicalSeal.gusTimestamp).toBe(gt);
 
     const verified = await verifyProvenancePqc({
       evidence: {
         eventHash,
         hybridAlg: pqc.hybridAlg,
         hybridSignature: pqc.hybridSignature,
-        slhSeal: pqc.slhSeal,
+        slhSeal: JSON.stringify(historicalSeal),
       },
       ed25519PublicKey: identity.ed25519.publicKeyJwk,
       mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,

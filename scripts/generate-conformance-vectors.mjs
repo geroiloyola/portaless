@@ -25,22 +25,54 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { slh_dsa_sha2_128s } from "@noble/post-quantum/slh-dsa.js";
 import {
+  PQC_HYBRID_ALG,
+  SLH_DSA_ALG,
+  SLH_SEAL_DOMAIN,
+  SLH_SEAL_SCHEMA,
+  base64UrlToBytes,
+  bytesToBase64Url,
+  canonicalGusSealPayload,
   computeKeyCommitment,
   computeSealHash,
   createEd25519DidKeySigner,
+  domainSeparatedMessage,
   generateHybridKeyPair,
   generateSlhKeyPair,
   hashLeaf,
   buildInclusionProof,
   merkleRoot,
-  sealGusTimestamp,
   signDidKeyEvent,
-  signHybridV1,
 } from "@portaless/pqc-crypto";
 import { APWC_BASE58_ALPHABET, computeContentHash, generateApwc } from "../src/lib/apwc.ts";
 import { formatGusTimestampV1Utc } from "../src/lib/lineage-summary.ts";
 import { STATIC_VECTOR_SET_ID, evaluateStaticVector } from "./apw-conformance.mjs";
+
+const _te = new TextEncoder();
+async function signHybridV1(input) {
+  const message = domainSeparatedMessage(input.domain, input.payload);
+  const edKey = await crypto.subtle.importKey("jwk", input.ed25519PrivateKeyJwk, { name: "Ed25519" }, false, ["sign"]);
+  const edSig = new Uint8Array(await crypto.subtle.sign("Ed25519", edKey, message));
+  const mlSig = ml_dsa65.sign(message, base64UrlToBytes(input.mlDsa65SecretKeyB64u));
+  return { alg: PQC_HYBRID_ALG, ed25519: bytesToBase64Url(edSig), mlDsa65: bytesToBase64Url(mlSig) };
+}
+async function sealGusTimestamp(input) {
+  const message = _te.encode(`${SLH_SEAL_DOMAIN}\u0000${canonicalGusSealPayload(input)}`);
+  const signature = slh_dsa_sha2_128s.sign(message, base64UrlToBytes(input.secretKeyB64u));
+  return {
+    schema: SLH_SEAL_SCHEMA,
+    alg: SLH_DSA_ALG,
+    subjectDid: input.subjectDid,
+    contentHash: input.contentHash,
+    gusTimestamp: input.gusTimestamp,
+    utcTimestamp: input.utcTimestamp,
+    version: input.version,
+    keyId: input.keyId,
+    signature: bytesToBase64Url(signature),
+  };
+}
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT = join(ROOT, "spec/conformance-vectors/apw-apwc-1.0.json");

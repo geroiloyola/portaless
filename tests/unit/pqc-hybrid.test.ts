@@ -17,13 +17,13 @@ import {
   verifyHybrid,
   isHybridEnvelope,
   generateSlhKeyPair,
-  sealGusTimestamp,
   verifySlhTimestampSeal,
   canonicalGusSealPayload,
   isValidGusTimestamp,
   parseSignatureInput,
   buildSignatureBase,
 } from "@portaless/pqc-crypto";
+import { buildHistoricalSlhV1SealFixture } from "./_helpers/legacy-v1-fixtures";
 
 const PAYLOAD = JSON.stringify({ hello: "portaless", n: 42 });
 
@@ -253,7 +253,7 @@ describe("SLH-DSA: long-lived GUS timestamp seals (FIPS 205)", { timeout: 90000 
 
   it("emits a seal that VERIFIES against the expected binding", async () => {
     const key = await generateSlhKeyPair("slh-node-1");
-    const seal = await sealGusTimestamp({
+    const seal = await buildHistoricalSlhV1SealFixture({
       subjectDid: SUBJECT,
       contentHash: HASH,
       gusTimestamp: GT,
@@ -274,7 +274,7 @@ describe("SLH-DSA: long-lived GUS timestamp seals (FIPS 205)", { timeout: 90000 
 
   it("REJECTS a 1-second shift in gt-* (fail-closed)", async () => {
     const key = await generateSlhKeyPair();
-    const seal = await sealGusTimestamp({
+    const seal = await buildHistoricalSlhV1SealFixture({
       subjectDid: SUBJECT,
       contentHash: HASH,
       gusTimestamp: GT,
@@ -293,7 +293,7 @@ describe("SLH-DSA: long-lived GUS timestamp seals (FIPS 205)", { timeout: 90000 
 
   it("REJECTS a 1-byte change in contentHash (fail-closed)", async () => {
     const key = await generateSlhKeyPair();
-    const seal = await sealGusTimestamp({
+    const seal = await buildHistoricalSlhV1SealFixture({
       subjectDid: SUBJECT,
       contentHash: HASH,
       gusTimestamp: GT,
@@ -313,7 +313,7 @@ describe("SLH-DSA: long-lived GUS timestamp seals (FIPS 205)", { timeout: 90000 
 
   it("rejects a tampered seal signature and a wrong subject (fail-closed)", async () => {
     const key = await generateSlhKeyPair();
-    const seal = await sealGusTimestamp({
+    const seal = await buildHistoricalSlhV1SealFixture({
       subjectDid: SUBJECT,
       contentHash: HASH,
       gusTimestamp: GT,
@@ -346,7 +346,7 @@ describe("SLH-DSA: long-lived GUS timestamp seals (FIPS 205)", { timeout: 90000 
       expected: { subjectDid: SUBJECT, contentHash: HASH, gusTimestamp: GT },
     });
     expect(res).toEqual({ valid: false, reason: "invalid_seal" });
-    const badGt = await sealGusTimestamp({
+    const badGt = await buildHistoricalSlhV1SealFixture({
       subjectDid: SUBJECT,
       contentHash: HASH,
       gusTimestamp: "2026-12-03",

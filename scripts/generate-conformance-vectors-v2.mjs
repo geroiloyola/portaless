@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Genera spec/conformance-vectors/apw-apwc-2.0.json (v2.0.0, Fase 3 / Lote 3.2).
+ * Genera spec/conformance-vectors/apw-apwc-2.0.json (v2.1.0, Fase 4).
  *
  * Conjunto paralelo de vectores normativos v2 (TCJ IERS-C-2026.1, hybrid v2,
  * gst-v2, C2PA org.verared.pqc y release manifest v2) libre de claves privadas
@@ -18,8 +18,10 @@ import { fileURLToPath } from "node:url";
 
 import {
   PQC_HYBRID_ALG,
+  base64UrlToBytes,
+  bytesToBase64Url,
+  domainSeparatedMessage,
   generateHybridKeyPair,
-  signHybridV1,
   signHybridV2,
 } from "@portaless/pqc-crypto";
 import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
@@ -38,6 +40,18 @@ const SPEC_V2_VECTORS = join(ROOT, "node_modules/@verared/spec/spec/vectors/v2/c
 
 function toB64u(bytes) {
   return Buffer.from(bytes).toString("base64url");
+}
+
+async function buildHistoricalV1DowngradeFixture(input) {
+  const message = domainSeparatedMessage(input.domain, input.payload);
+  const edKey = await crypto.subtle.importKey("jwk", input.ed25519PrivateKeyJwk, { name: "Ed25519" }, false, ["sign"]);
+  const edSig = new Uint8Array(await crypto.subtle.sign("Ed25519", edKey, message));
+  const mlSig = ml_dsa65.sign(message, base64UrlToBytes(input.mlDsa65SecretKeyB64u));
+  return {
+    alg: PQC_HYBRID_ALG,
+    ed25519: bytesToBase64Url(edSig),
+    mlDsa65: bytesToBase64Url(mlSig),
+  };
 }
 
 async function buildVectors() {
@@ -63,7 +77,7 @@ async function buildVectors() {
     ed25519PrivateKeyJwk: hybridKp.ed25519.privateKeyJwk,
     mlDsa65SecretKeyB64u: hybridKp.mlDsa65.secretKeyB64u,
   });
-  const envV1 = await signHybridV1({
+  const envV1 = await buildHistoricalV1DowngradeFixture({
     domain: "apw-provenance",
     payload: hybridPayload,
     ed25519PrivateKeyJwk: hybridKp.ed25519.privateKeyJwk,
@@ -83,9 +97,9 @@ async function buildVectors() {
     alg: PQC_HYBRID_ALG,
     kid: "release-key-2026-v2",
     repo: "geroiloyola/portaless",
-    tag: "v2.0.0",
-    version: "2.0.0",
-    tarballUrl: "https://github.com/geroiloyola/portaless/archive/refs/tags/v2.0.0.tar.gz",
+    tag: "v2.1.0",
+    version: "2.1.0",
+    tarballUrl: "https://github.com/geroiloyola/portaless/archive/refs/tags/v2.1.0.tar.gz",
     tarballSha256: "a".repeat(64),
     sizeBytes: 4096,
     publishedAt: "2026-12-18T00:00:00.000Z",
@@ -294,7 +308,7 @@ async function buildVectors() {
       title: "C2PA v2 manifest with org.verared.pqc survives JUMBF encode/decode round-trip",
       check: "c2pa.v2.roundtrip",
       input: {
-        version: "2.0.0",
+        version: "2.1.0",
         record: {
           apwc: "AW2490000000GHPPESGD1",
           did: "did:apw:portaless.example",
@@ -335,7 +349,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v2.0.0",
+        tag: "v2.1.0",
         trustedDids: [signerDid],
         expectedMlDsa65PublicKeyB64u: releaseMlPub,
         manifest: releaseManifestV2,
@@ -349,7 +363,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v2.0.0",
+        tag: "v2.1.0",
         trustedDids: [signerDid],
         manifest: { ...releaseManifestV2, alg: "ed25519" },
       },
@@ -362,7 +376,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v2.0.0",
+        tag: "v2.1.0",
         trustedDids: [signerDid],
         manifest: { ...releaseManifestV2, kid: "attacker-kid" },
       },
@@ -375,7 +389,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v2.0.0",
+        tag: "v2.1.0",
         trustedDids: [signerDid],
         manifest: { ...releaseManifestV2, schema: "portaless-release-manifest/v3" },
       },
@@ -388,7 +402,7 @@ async function buildVectors() {
       check: "release.v2.verify",
       input: {
         repo: "geroiloyola/portaless",
-        tag: "v2.0.0",
+        tag: "v2.1.0",
         trustedDids: [signerDid],
         omitMlDsa65Verifier: true,
         manifest: releaseManifestV2,

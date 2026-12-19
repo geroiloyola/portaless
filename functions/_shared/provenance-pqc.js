@@ -24,14 +24,12 @@ import {
   SLH_SEAL_SCHEMA,
   signHybrid,
   verifyHybrid,
-  sealGusTimestamp,
   verifySlhTimestampSeal,
   jcsCanonicalize,
   sha256Hex,
   bytesToBase64Url,
   base64UrlToBytes,
 } from "./pqc-hybrid.js";
-import { formatGusTimestampV1Utc } from "../../src/lib/lineage-summary.ts";
 import { unixSecondsToTcjSeconds, formatGusCanonicalV2Tcj } from "../../src/lib/gus-time.ts";
 import { GST_REPLAY_SCOPE } from "@portaless/persistence-migrations/replay-store";
 
@@ -147,6 +145,25 @@ async function buildGstV2Envelope(input) {
 export async function buildProvenancePqc(input) {
   const { event, ed25519PrivateKeyJwk, mlDsa65SecretKeyB64u, slh, gstV2 } = input;
   if (!event?.event_hash) throw new Error("buildProvenancePqc: event.event_hash is required");
+
+  // Fase 4 (v2.1.0): la emisión de sellos v1 (SLH-DSA / sealFormat "v1")
+  // está retirada. Cualquier intento explícito falla cerrado; la verificación
+  // histórica de portaless-gus-seal/v1 sigue intacta en verifyProvenancePqc.
+  if (input.sealFormat !== undefined && input.sealFormat !== GST_V2_SEAL_SCHEMA) {
+    const err = new Error(
+      `V1_EMISSION_RETIRED: sealFormat "${String(input.sealFormat)}" is no longer supported; buildProvenancePqc emits "${GST_V2_SEAL_SCHEMA}" only`
+    );
+    err.code = "V1_EMISSION_RETIRED";
+    throw err;
+  }
+  if (slh?.secretKeyB64u) {
+    const err = new Error(
+      `V1_EMISSION_RETIRED: SLH-DSA v1 seal emission is retired in v2.1.0; use "${GST_V2_SEAL_SCHEMA}"`
+    );
+    err.code = "V1_EMISSION_RETIRED";
+    throw err;
+  }
+
   const pqc = { hybridAlg: null, hybridSignature: null, slhSeal: null };
 
   if (ed25519PrivateKeyJwk && mlDsa65SecretKeyB64u) {
@@ -160,18 +177,16 @@ export async function buildProvenancePqc(input) {
     pqc.hybridSignature = JSON.stringify(envelope);
   }
 
-  // Emision opcional de un sobre GST v2 ya construido (schema "gst-v2").
+  // Emision de un sobre GST v2 ya construido (schema "gst-v2").
   if (gstV2?.envelope && typeof gstV2.envelope === "object") {
     pqc.slhSeal = JSON.stringify({ schema: GST_V2_SEAL_SCHEMA, envelope: gstV2.envelope });
     return pqc;
   }
 
-  // Fase 3 / Lote 3.1: con par de claves híbridas la EMISIÓN POR DEFECTO del
-  // sello de procedencia es gst-v2 (TCJ real + firma híbrida sobre el
-  // event_hash). El sello v1 (SLH-DSA) queda como ruta explícita
-  // (sealFormat: "v1") para compatibilidad histórica, o como fallback cuando
-  // no hay par híbrido.
-  if (ed25519PrivateKeyJwk && mlDsa65SecretKeyB64u && input.sealFormat !== "v1") {
+  // Fase 3/4 (v2.0.0–v2.1.0): con par de claves híbridas la emisión del sello
+  // de procedencia es exclusivamente gst-v2 (TCJ real + firma híbrida sobre el
+  // event_hash).
+  if (ed25519PrivateKeyJwk && mlDsa65SecretKeyB64u) {
     const envelope = await buildGstV2Envelope({
       eventHash: event.event_hash,
       issuer: typeof input.issuer === "string" && input.issuer.trim() ? input.issuer : "portaless-node",
@@ -183,24 +198,6 @@ export async function buildProvenancePqc(input) {
     });
     pqc.slhSeal = JSON.stringify({ schema: GST_V2_SEAL_SCHEMA, envelope });
     return pqc;
-  }
-
-  if (slh?.secretKeyB64u) {
-    const gusTimestamp =
-      typeof slh.gusTimestamp === "string" && slh.gusTimestamp
-        ? slh.gusTimestamp
-        : formatGusTimestampV1Utc(slh.utcTimestamp ?? new Date());
-    if (!gusTimestamp) throw new Error("buildProvenancePqc: could not derive a canonical gt-* timestamp");
-    const seal = await sealGusTimestamp({
-      subjectDid: slh.subjectDid,
-      contentHash: slh.contentHash,
-      gusTimestamp,
-      utcTimestamp: typeof slh.utcTimestamp === "string" ? slh.utcTimestamp : new Date(slh.utcTimestamp ?? Date.now()).toISOString(),
-      version: slh.version ?? 1,
-      keyId: slh.keyId ?? "slh-node-1",
-      secretKeyB64u: slh.secretKeyB64u,
-    });
-    pqc.slhSeal = JSON.stringify(seal);
   }
 
   return pqc;
@@ -218,15 +215,16 @@ function parseStrictIsoMs(value) {
 
 /**
  * Resuelve `minVersion` (1 | 2) para el sobre híbrido de un evento de provenance
- * con validación ISO-8601 estricta y comparación numérica de timestamp (H-2):
- *   - Ausente (`undefined` / `null`): verificación histórica en solo lectura (`minVersion: 1`).
+ * con validación ISO-8601 estricta y comparación numérica de timestamp (H-2 + H-C):
+ *   - Ausente (`undefined` / `null`) cuando `requirePqc` aplica (H-C): fail-closed (`minVersion: 2`).
  *   - Presente pero malformado (`"invalid"`, `""`, `NaN`, tipo inválido): fail-closed (`minVersion: 2`).
  *   - `cutoverAt` ausente o malformado: cae al default seguro `PQC_HYBRID_V2_CUTOVER_AT`.
- *   - Comparación numérica `Date.parse`: `>= cutoverMs` -> `2`, `< cutoverMs` -> `1`.
+ *   - Comparación numérica `Date.parse`: solo `< cutoverMs` permite `minVersion: 1`
+ *     en solo lectura para eventos históricos firmados/persistidos pre-cutover.
  */
-function resolveProvenanceHybridMinVersion(artifactCreatedAt, cutoverAt) {
+function resolveProvenanceHybridMinVersion(artifactCreatedAt, cutoverAt, requirePqc = true) {
   if (artifactCreatedAt === undefined || artifactCreatedAt === null) {
-    return 1;
+    return requirePqc ? 2 : 1;
   }
   const artifactMs = parseStrictIsoMs(artifactCreatedAt);
   if (!Number.isFinite(artifactMs)) {
@@ -263,14 +261,14 @@ export async function verifyProvenancePqc(input) {
     if (envelope?.alg !== PQC_HYBRID_ALG) {
       return { ok: false, reason: "hybrid_alg_downgrade" };
     }
-    // Anti-downgrade por corte (Lote 3.1 + H-2 Lote 3.2): artefactos emitidos
-    // tras el cutover (o con artifactCreatedAt malformado) exigen sobre v2
-    // (fail-closed); los históricos pre-corte siguen aceptando v1 en solo lectura.
-    // Si el caller no pasa artifactCreatedAt pero el evento persistido trae
-    // createdAt, se toma del campo persistido del evento.
+    // Anti-downgrade por corte (Lote 3.1 + H-2 Lote 3.2 + H-C Fase 4):
+    // artefactos emitidos tras el cutover, con fecha ausente en ambas fuentes
+    // (input.artifactCreatedAt y evidence.createdAt) o malformada exigen sobre
+    // v2 (fail-closed). Solo una fecha ISO-8601 válida pre-cutover proveniente
+    // del registro firmado/persistido permite verificación histórica v1.
     const rawArtifactCreatedAt =
       input.artifactCreatedAt !== undefined ? input.artifactCreatedAt : evidence.createdAt;
-    const minVersion = resolveProvenanceHybridMinVersion(rawArtifactCreatedAt, input.cutoverAt);
+    const minVersion = resolveProvenanceHybridMinVersion(rawArtifactCreatedAt, input.cutoverAt, true);
     const verified = await verifyHybrid({
       domain: PROVENANCE_PQC_DOMAIN,
       payload: evidence.eventHash,
