@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -466,5 +467,175 @@ describe("Mode 1 workflow security invariants (.github/workflows/sync-public-pro
         }
       }
     }
+  });
+});
+
+describe("v2.2.1 P2 hardening (review F-1/F-2/F-3/F-5)", () => {
+  const secret = "whsec_bridge_v221_review_secret_32bytes";
+  const rawBody = JSON.stringify({ event: "webmention", slug: "hardening" });
+  const nowMs = Date.parse("2026-12-19T12:00:00Z");
+  const nowSec = Math.floor(nowMs / 1000);
+
+  function headersFor(ts: number, delivery: string, timestampHeader?: string) {
+    const sig = createHmac("sha256", secret).update(`${ts}.${rawBody}`).digest("hex");
+    return {
+      "x-portaless-signature-256": `sha256=${sig}`,
+      "x-portaless-timestamp": timestampHeader ?? String(ts),
+      "x-portaless-delivery": delivery,
+    };
+  }
+
+  function makeReplayStore() {
+    const seen = new Set<string>();
+    return {
+      seen,
+      has: (id: string) => seen.has(id),
+      mark: (id: string) => seen.add(id),
+    };
+  }
+
+  function extractWorkflowBlock(firstLineMatcher: (line: string) => boolean, endMarker: string): string {
+    const lines = readFileSync(WORKFLOW_PATH, "utf8").split(/\r?\n/);
+    const start = lines.findIndex(firstLineMatcher);
+    expect(start, "block not found in workflow").toBeGreaterThan(-1);
+    const block: string[] = [];
+    for (let i = start; i < lines.length; i += 1) {
+      block.push(lines[i].replace(/^ {10}/, ""));
+      if (lines[i].trim() === endMarker) break;
+    }
+    return block.join("\n");
+  }
+
+  function runShell(script: string, cwd?: string): number {
+    try {
+      execFileSync("bash", ["-c", script], { cwd, stdio: "pipe" });
+      return 0;
+    } catch (err) {
+      return typeof (err as { status?: number }).status === "number"
+        ? ((err as { status?: number }).status as number)
+        : 1;
+    }
+  }
+
+  it("F-5: rejects X-Portaless-Timestamp with surrounding whitespace and never marks the replay store", () => {
+    for (const rawTimestamp of [` ${nowSec} `, `\t${nowSec}`, `${nowSec} `, ` ${nowSec}`]) {
+      const store = makeReplayStore();
+      const result = verifyPublicBridgeWebhook({
+        secret,
+        headers: headersFor(nowSec, "deliv-whitespace", rawTimestamp),
+        rawBody,
+        now: nowMs,
+        replayStore: store,
+      });
+      expect(result, `timestamp header ${JSON.stringify(rawTimestamp)}`).toMatchObject({
+        ok: false,
+        reason: "INVALID_TIMESTAMP",
+      });
+      expect(store.seen.size).toBe(0);
+    }
+  });
+
+  it("F-5: rejects X-Portaless-Delivery over 128 chars, padded with whitespace, or containing control chars", () => {
+    const invalidDeliveries = [
+      "d".repeat(129),
+      " deliv-201",
+      "deliv-201 ",
+      "deliv\n201",
+      "deliv\u007f201",
+      "deliv\u0000201",
+    ];
+    for (const delivery of invalidDeliveries) {
+      const store = makeReplayStore();
+      const result = verifyPublicBridgeWebhook({
+        secret,
+        headers: headersFor(nowSec, delivery),
+        rawBody,
+        now: nowMs,
+        replayStore: store,
+      });
+      expect(result, `delivery ${JSON.stringify(delivery)}`).toMatchObject({
+        ok: false,
+        reason: "INVALID_DELIVERY_ID",
+      });
+      expect(store.seen.size).toBe(0);
+    }
+
+    // Boundary: exactly 128 chars is accepted and marked only after a valid signature.
+    const store = makeReplayStore();
+    const boundaryId = "d".repeat(128);
+    const accepted = verifyPublicBridgeWebhook({
+      secret,
+      headers: headersFor(nowSec, boundaryId),
+      rawBody,
+      now: nowMs,
+      replayStore: store,
+    });
+    expect(accepted).toMatchObject({ ok: true, deliveryId: boundaryId });
+    expect(store.seen.has(boundaryId)).toBe(true);
+  });
+
+  it("F-1: target_repo guard rejects '..' segments and leading '-' (behavioral, extracted from the workflow)", () => {
+    const yml = readFileSync(WORKFLOW_PATH, "utf8");
+    const guard = extractWorkflowBlock((line) => line.includes('case "$TARGET_REPO" in'), "esac");
+
+    for (const valid of ["alice/alice.github.io", "acme-org/site_2"]) {
+      expect(runShell(`set -euo pipefail\nTARGET_REPO=${JSON.stringify(valid)}\n${guard}`), valid).toBe(0);
+    }
+    for (const invalid of ["foo/../bar", "a..b/repo", "-x/repo", "../escape"]) {
+      expect(runShell(`set -euo pipefail\nTARGET_REPO=${JSON.stringify(invalid)}\n${guard}`), invalid).toBe(1);
+    }
+  });
+
+  it("F-2: generated GIT_ASKPASS script starts with '#!/bin/sh' at byte 0 and stays 0700", () => {
+    const yml = readFileSync(WORKFLOW_PATH, "utf8");
+    // The old heredoc left indented lines before the shebang; that must be gone.
+    expect(yml).not.toMatch(/^\s+#!\//m);
+
+    const printfLine = yml
+      .split(/\r?\n/)
+      .find((line) => line.trim().startsWith("printf '#!/bin/sh"));
+    expect(printfLine, "askpass printf generator not found").toBeTruthy();
+
+    const dir = makeTempDir("portaless-askpass-probe-");
+    const askpassPath = join(dir, "askpass.sh");
+    const script = [
+      "set -euo pipefail",
+      `ASKPASS_SCRIPT=${JSON.stringify(askpassPath)}`,
+      ': > "$ASKPASS_SCRIPT"',
+      'chmod 0700 "$ASKPASS_SCRIPT"',
+      (printfLine as string).trim(),
+    ].join("\n");
+    expect(runShell(script)).toBe(0);
+
+    const generated = readFileSync(askpassPath, "utf8");
+    expect(generated.startsWith("#!/bin/sh\n")).toBe(true);
+    expect(statSync(askpassPath).mode & 0o777).toBe(0o700);
+    // The token is read from the environment at invocation time, never embedded in the file.
+    expect(generated).toContain('"$PUBLIC_SYNC_TOKEN"');
+  });
+
+  it("F-3: git add iterates managed pathspecs so a missing path never aborts staging", () => {
+    const yml = readFileSync(WORKFLOW_PATH, "utf8");
+    expect(yml).toContain("for managed_path in");
+    expect(yml).toContain('git ls-files --error-unmatch -- "$managed_path"');
+    expect(yml).toContain('git add -A -- "$managed_path"');
+    expect(yml).not.toMatch(/git add -A -- src\/content .*\|\| true/);
+
+    const loop = extractWorkflowBlock((line) => line.includes("for managed_path in"), "done");
+
+    const repo = makeTempDir("portaless-git-add-loop-");
+    expect(runShell(["set -euo pipefail", "git init -q", 'git config user.email "probe@example.org"', 'git config user.name "probe"'].join("\n"), repo)).toBe(0);
+    writeFixtureFile(repo, "src/content/posts/a.md", "---\ntitle: A\n---\nold\n");
+    writeFixtureFile(repo, "public/images/i.png", "png");
+    expect(runShell("git add -A && git commit -qm base", repo)).toBe(0);
+
+    // Target repo without CNAME / src/styles/custom.css: the monolithic git add would abort.
+    writeFixtureFile(repo, "src/content/posts/a.md", "---\ntitle: A\n---\nnew\n");
+    writeFixtureFile(repo, "public/images/new.png", "png2");
+    expect(runShell(`set -euo pipefail\n${loop}`, repo)).toBe(0);
+
+    const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, encoding: "utf8" });
+    expect(staged).toContain("src/content/posts/a.md");
+    expect(staged).toContain("public/images/new.png");
   });
 });
