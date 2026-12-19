@@ -24,7 +24,7 @@ Do not publish exploitation details until an assessment and coordinated disclosu
 
 ## Security status
 
-Portaless **v2.0.0** is open: anyone can create their own site today, free, on GitHub Pages or on their own node — no invitation and no waitlist. It is under active development, so it must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
+Portaless **v2.1.0** is open: anyone can create their own site today, free, on GitHub Pages or on their own node — no invitation and no waitlist. It is under active development, so it must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
 
 Areas that require special attention:
 
@@ -150,33 +150,44 @@ a **step inside the `build` job** of `ci.yml`, not a separate commit status;
 requiring `build` therefore requires Playwright, and requiring `audit`
 therefore requires Gitleaks plus `npm audit` and the `isolated-vm` check.
 
-## Technical transparency (v2.0.0)
+## Technical transparency (v2.1.0)
 
 Three verifiable facts about the current cryptographic surface, stated without
 polish.
 
-### 1. Signing-input coverage (`alg` / `kid`), `gst-v2` & anti-downgrade
+### 1. Signing-input coverage (`alg` / `kid`), `gst-v2`, `v1` emission retirement & anti-downgrade
 
-Since **v2.0.0** (Phase 3 cutover), `alg` and `kid` travel **inside the signed
-bytes by default** across all active emission surfaces:
+Since **v2.0.0** (Phase 3 cutover) and finalized in **v2.1.0** (Phase 4 safe
+prune), `alg` and `kid` travel **inside the signed bytes** across all active
+emission surfaces and public `v1` emission APIs are retired:
 
-- `packages/pqc-crypto/src/hybrid.ts` emits `portaless-pqc-hybrid/v2` by default,
-  signing `{ schema, version, alg, kid, domain, payloadSha256 }` via JCS under
-  both Ed25519 and ML-DSA-65.
+- `packages/pqc-crypto/src/hybrid.ts` emits `portaless-pqc-hybrid/v2` only
+  (`signHybridV1` is retired from `@portaless/pqc-crypto`), signing
+  `{ schema, version, alg, kid, domain, payloadSha256 }` via JCS under both
+  Ed25519 and ML-DSA-65.
+- `packages/pqc-crypto/src/slh.ts` retires public `sealGusTimestamp` emission
+  while permanently preserving read-only `verifySlhTimestampSeal` and
+  `verifyWitnessReceipt` for historical `portaless-gus-seal/v1` artifacts.
 - `packages/pqc-crypto/src/witness.ts`, `portaless-plugin-signature/v2`, and
   `portaless-release-manifest/v2` (`src/lib/core-upgrade-core.mjs`, zero PQC
   imports in `src/`) bind `alg`, `kid`, and the public key descriptors inside
-  the canonical signed payload.
-- `functions/_shared/provenance-pqc.js` emits `gst-v2` seals by default paired
-  with atomic domain-bound anti-replay (`SQLiteReplayStore` on migration `v28`,
-  `gst_replay_nonces`), and enforces fail-closed per-identity anti-downgrade
-  post-cutover (`minVersion: 2`, including on malformed `artifactCreatedAt`).
+  the canonical signed payload. `packages/pqc-crypto/src/c2pa-bridge.ts` and
+  `scripts/export-c2pa.mjs` emit `org.verared.pqc` (`v2`) only and reject
+  `profile: "v1"` fail-closed (`V1_EMISSION_RETIRED`), while
+  `decodeJumbfManifest` remains dual `v1 | v2` read-only.
+- `functions/_shared/provenance-pqc.js` emits `gst-v2` seals exclusively
+  (rejecting `sealFormat: "v1"` / `slh` emission fail-closed with
+  `V1_EMISSION_RETIRED`), paired with atomic domain-bound anti-replay
+  (`SQLiteReplayStore` on migration `v28`, `gst_replay_nonces`), and enforces
+  fail-closed per-identity anti-downgrade (`minVersion: 2`) post-cutover, on
+  malformed `artifactCreatedAt`, and — since `v2.1.0` (`H-C`) — when both
+  `artifactCreatedAt` and `evidence.createdAt` are absent.
 - Anti-downgrade is enforced **per identity** (`POST /api/votes` and
   `verifyProvenancePqc`): there is **no global `allowLegacyV1` flag**. External
   voters without a pinned or KEL-registered PQC key keep Ed25519-only voting,
   and historical `v1` artifacts (`portaless-gus-seal/v1` via `slh.ts` and
-  pre-cutover `v1` hybrid envelopes) remain permanently verifiable in read-only
-  mode.
+  pre-cutover `v1` hybrid envelopes with a valid signed/persisted pre-cutover
+  timestamp) remain permanently verifiable in read-only mode.
 
 ### 2. TCJ+0 time-scale (resolved in v2.0.0)
 
@@ -184,10 +195,10 @@ bytes by default** across all active emission surfaces:
 (zero external imports in `src/`, bit-for-bit parity with
 `@verared/gerarion-time@0.2.0`) and emits **real TCJ** (`TCJ = TAI + 8400 s`,
 8,437 s ahead of UTC post-2017) by default. Legacy UTC-labeled `gt-*` timestamps
-are rejected by the `v2.0.0` conformance suite (`gus-tcj-v2.reject.utc-labeled-tcj`)
+are rejected by the `v2.1.0` conformance suite (`gus-tcj-v2.reject.utc-labeled-tcj`)
 and remain accepted only on the read-only historical `v1` verification path.
 Existing `v1.x` satellite sites must upgrade via the `v1.9.0` dual-verification
-bridge (`v1.x → v1.9.0 → v2.0.0`).
+bridge (`v1.x → v1.9.0 → v2.0.0 → v2.1.0`).
 
 ### 3. Reference-model status (open walls)
 

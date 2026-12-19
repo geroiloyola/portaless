@@ -194,17 +194,23 @@ describe("C2PA: perfil v2 (org.verared.pqc, Lote 2.2)", () => {
     },
   };
 
-  it("Lote 3.1: por defecto (perfil v2) emite org.verared.pqc; con profile explícito v1 no (regresión intacta)", async () => {
-    const def = await buildC2paManifest({ version: "1.9.0", record: record(), pqc: pqcV2 });
+  it("Fase 4 (v2.1.0): emite perfil v2 (org.verared.pqc) por defecto, rechaza profile v1 fail-closed y decodifica históricos v1 en solo lectura", async () => {
+    const def = await buildC2paManifest({ version: "2.1.0", record: record(), pqc: pqcV2 });
     expect(def.assertions.some((a) => a.label === "org.verared.pqc")).toBe(true);
     expect(def.assertions.some((a) => a.label === "org.portaless.pqc")).toBe(true);
-    const manifest = await buildC2paManifest({ version: "1.9.0", record: record(), pqc: pqcV2 }, { profile: "v1" });
-    expect(manifest.assertions.some((a) => a.label === "org.verared.pqc")).toBe(false);
-    expect(manifest.assertions.some((a) => a.label === "org.portaless.pqc")).toBe(true);
+    await expect(
+      buildC2paManifest({ version: "2.1.0", record: record(), pqc: pqcV2 }, { profile: "v1" as never })
+    ).rejects.toThrow(/V1_EMISSION_RETIRED/);
+    // Lectura histórica v1 intacta: un sidecar sin org.verared.pqc sigue decodificándose ok.
+    const historicalV1 = {
+      ...def,
+      assertions: def.assertions.filter((a) => a.label !== "org.verared.pqc"),
+    };
+    expect(decodeJumbfManifest(encodeJumbfManifest(historicalV1))).toEqual(historicalV1);
   });
 
   it("profile v2 emite org.verared.pqc alineada con el vector c2pa.v2 del spec", async () => {
-    const manifest = await buildC2paManifest({ version: "1.9.0", record: record(), pqc: pqcV2 }, { profile: "v2" });
+    const manifest = await buildC2paManifest({ version: "2.1.0", record: record(), pqc: pqcV2 }, { profile: "v2" });
     const labels = manifest.assertions.map((a) => a.label);
     expect(labels).toContain("org.portaless.pqc");
     expect(labels).toContain("org.portaless.apwc");
@@ -228,7 +234,7 @@ describe("C2PA: perfil v2 (org.verared.pqc, Lote 2.2)", () => {
 
   it("rechaza profile desconocido", async () => {
     await expect(
-      buildC2paManifest({ version: "1.9.0", record: record() }, { profile: "v3" as never })
+      buildC2paManifest({ version: "2.1.0", record: record() }, { profile: "v3" as never })
     ).rejects.toThrow(/unknown profile/);
   });
 

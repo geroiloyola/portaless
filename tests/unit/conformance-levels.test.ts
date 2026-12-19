@@ -69,9 +69,9 @@ describe("v1.2.1 — niveles de conformidad L0..L3", () => {
     }
   });
 
-  it("los 71 vectores declaran un nivel válido y la suma L0+L1+L2+L3 es 71", () => {
-    expect(report.total).toBe(71);
-    expect(report.vectors).toHaveLength(71);
+  it("los 68 vectores históricos v1 declaran un nivel válido y la suma L0+L1+L2+L3 es 68", () => {
+    expect(report.total).toBe(68);
+    expect(report.vectors).toHaveLength(68);
 
     const invalid = report.vectors.filter(
       (vector: { level?: string }) => !CONFORMANCE_LEVEL_IDS.includes(vector.level ?? "")
@@ -81,11 +81,11 @@ describe("v1.2.1 — niveles de conformidad L0..L3", () => {
     const perLevel = report.levels as Record<string, number>;
     expect(Object.keys(perLevel).sort()).toEqual(["L0", "L1", "L2", "L3"]);
     const sum = CONFORMANCE_LEVEL_IDS.reduce((total, id) => total + perLevel[id], 0);
-    expect(sum).toBe(71);
+    expect(sum).toBe(68);
     expect(sum).toBe(report.total);
 
-    // Reparto estable y auditable: dos areas por nivel como maximo.
-    expect(perLevel).toEqual({ L0: 25, L1: 23, L2: 12, L3: 11 });
+    // Reparto estable y auditable tras retirar los 3 vectores de emisión v1 en Fase 4 (v2.1.0).
+    expect(perLevel).toEqual({ L0: 25, L1: 20, L2: 12, L3: 11 });
   });
 
   it("el nivel de cada vector es determinista a partir de su área", () => {
@@ -99,7 +99,7 @@ describe("v1.2.1 — niveles de conformidad L0..L3", () => {
     for (const level of CONFORMANCE_LEVELS as Array<{ id: string; title: string }>) {
       expect(text).toContain(`Level ${level.id} — ${level.title}:`);
     }
-    expect(text).toContain("Summary: 71 passed, 0 failed, 71 total");
+    expect(text).toContain("Summary: 68 passed, 0 failed, 68 total");
     expect(text).toContain("Result: PASS");
   });
 
@@ -114,11 +114,11 @@ describe("v1.2.1 — niveles de conformidad L0..L3", () => {
     expect(parsed.vectors.every((vector: { level: string }) => vector.level === "L0")).toBe(true);
   });
 
-  it("--level L1 ejecuta solo el sobre híbrido y los sellos SLH-DSA", { timeout: CLI_TIMEOUT }, () => {
+  it("--level L1 ejecuta solo el sobre híbrido y los sellos SLH-DSA (solo lectura histórica)", { timeout: CLI_TIMEOUT }, () => {
     const parsed = JSON.parse(runCli(["--level=L1", "--json"]).stdout);
     expect(parsed.ok).toBe(true);
-    expect(parsed.total).toBe(23);
-    expect(parsed.levels).toEqual({ L0: 0, L1: 23, L2: 0, L3: 0 });
+    expect(parsed.total).toBe(20);
+    expect(parsed.levels).toEqual({ L0: 0, L1: 20, L2: 0, L3: 0 });
     const areas = new Set(parsed.vectors.map((vector: { area: string }) => vector.area));
     expect([...areas].sort()).toEqual(["hybrid-signatures", "slh-dsa-seals"]);
   });
@@ -168,16 +168,16 @@ describe("v1.2.1 — niveles de conformidad L0..L3", () => {
     }
   });
 
-  it("docs/apw-conformance.md documenta el total exacto de 71 vectores, --level L0..L3 y conformance:l0..l3", async () => {
+  it("docs/apw-conformance.md documenta el total exacto de 68 vectores v1 + 24 v2, --level L0..L3 y conformance:l0..l3", async () => {
     const { readFileSync } = await import("node:fs");
     const doc = readFileSync(resolve(ROOT, "docs/apw-conformance.md"), "utf8");
-    expect(doc).toContain("71");
+    expect(doc).toContain("68");
     expect(doc).toContain("--level");
     expect(doc).toContain("conformance:l0");
     expect(doc).toContain("conformance:l1");
     expect(doc).toContain("conformance:l2");
     expect(doc).toContain("conformance:l3");
-    expect(doc).toContain("25 L0 + 23 L1 + 12 L2 + 11 L3");
+    expect(doc).toContain("25 L0 + 20 L1 + 12 L2 + 11 L3");
     expect(doc).not.toContain('"version": "1.1.0"');
   });
 });

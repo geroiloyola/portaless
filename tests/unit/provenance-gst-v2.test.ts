@@ -16,7 +16,11 @@ import { applySchema } from "../../scripts/setup.mjs";
 import { createProvenanceStore } from "../../functions/_shared/provenance-store.js";
 import { rawEd25519ToDidKey } from "../../src/lib/ed25519-signing-core.mjs";
 import { SQLiteReplayStore, GST_REPLAY_SCOPE } from "@portaless/persistence-migrations/replay-store";
-import { generateHybridKeyPair, generateSlhKeyPair, signHybridV1 } from "@portaless/pqc-crypto";
+import { generateHybridKeyPair, generateSlhKeyPair, signHybrid } from "@portaless/pqc-crypto";
+import {
+  buildHistoricalHybridV1Fixture,
+  buildHistoricalSlhV1SealFixture,
+} from "./_helpers/legacy-v1-fixtures";
 import {
   buildProvenancePqc,
   verifyProvenancePqc,
@@ -51,37 +55,62 @@ function gstV2Evidence(overrides: Record<string, unknown> = {}) {
   };
 }
 
-describe("Lote 2.2/3.1: sello histórico portaless-gus-seal/v1 intacto (sealFormat explícito v1)", () => {
-  it("buildProvenancePqc con sealFormat v1 -> verifyProvenancePqc verifica ok con SLH-DSA", async () => {
+describe("Fase 4 (v2.1.0): emisión v1 retirada (V1_EMISSION_RETIRED) + verificación histórica portaless-gus-seal/v1 intacta", () => {
+  it("buildProvenancePqc rechaza sealFormat: 'v1' y slh fail-closed; verifyProvenancePqc sigue verificando sellos históricos v1", async () => {
     const identity = await generateHybridKeyPair();
     const slhKey = await generateSlhKeyPair("slh-node-1");
     const subjectDid = "did:apw:example";
     const contentHash = `sha256:${"ab".repeat(32)}`;
     const gusTimestamp = "gt-2031DY-09-14-L-12:00:00-SC-TCJ+0";
 
-    const pqc = await buildProvenancePqc({
-      event: { event_hash: EVENT_HASH },
+    // Emisión v1 retirada en producción (fail-closed V1_EMISSION_RETIRED).
+    await expect(
+      buildProvenancePqc({
+        event: { event_hash: EVENT_HASH },
+        ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
+        mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
+        sealFormat: "v1",
+      })
+    ).rejects.toThrow(/V1_EMISSION_RETIRED/);
+    await expect(
+      buildProvenancePqc({
+        event: { event_hash: EVENT_HASH },
+        slh: {
+          subjectDid,
+          contentHash,
+          gusTimestamp,
+          utcTimestamp: "2026-11-25T12:00:00.000Z",
+          version: 1,
+          keyId: slhKey.keyId,
+          secretKeyB64u: slhKey.secretKeyB64u,
+        },
+      })
+    ).rejects.toThrow(/V1_EMISSION_RETIRED/);
+
+    // Verificación histórica de solo lectura de un sello portaless-gus-seal/v1 sigue intacta.
+    const hybridV2 = await signHybrid({
+      domain: "apw-provenance",
+      payload: EVENT_HASH,
       ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
       mlDsa65SecretKeyB64u: identity.mlDsa65.secretKeyB64u,
-      sealFormat: "v1",
-      slh: {
-        subjectDid,
-        contentHash,
-        gusTimestamp,
-        utcTimestamp: "2026-11-25T12:00:00.000Z",
-        version: 1,
-        keyId: slhKey.keyId,
-        secretKeyB64u: slhKey.secretKeyB64u,
-      },
     });
-    expect(JSON.parse(pqc.slhSeal!).schema).toBe("portaless-gus-seal/v1");
+    const historicalSeal = await buildHistoricalSlhV1SealFixture({
+      subjectDid,
+      contentHash,
+      gusTimestamp,
+      utcTimestamp: "2026-11-25T12:00:00.000Z",
+      version: 1,
+      keyId: slhKey.keyId,
+      secretKeyB64u: slhKey.secretKeyB64u,
+    });
+    expect(historicalSeal.schema).toBe("portaless-gus-seal/v1");
 
     const verified = await verifyProvenancePqc({
       evidence: {
         eventHash: EVENT_HASH,
-        hybridAlg: pqc.hybridAlg,
-        hybridSignature: pqc.hybridSignature,
-        slhSeal: pqc.slhSeal,
+        hybridAlg: hybridV2.alg,
+        hybridSignature: JSON.stringify(hybridV2),
+        slhSeal: JSON.stringify(historicalSeal),
       },
       ed25519PublicKey: identity.ed25519.publicKeyJwk,
       mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
@@ -314,11 +343,10 @@ describe("Lote 3.1: buildProvenancePqc emite gst-v2 POR DEFECTO con par híbrido
   }, 120_000);
 });
 
-describe("Lote 3.2 (H-2): artifactCreatedAt estricto y fail-closed en verifyProvenancePqc", () => {
-  it("post-cutover con sobre v1 -> rechazado; pre-cutover con sobre v1 -> aceptado; malformado con sobre v1 -> fail-closed", async () => {
-    const { signHybridV1 } = await import("@portaless/pqc-crypto");
+describe("Lote 3.2 (H-2) + Fase 4 (H-C): artifactCreatedAt estricto y fail-closed en verifyProvenancePqc", () => {
+  it("post-cutover con sobre v1 -> rechazado; pre-cutover con sobre v1 -> aceptado; ausente o malformado con sobre v1 -> fail-closed", async () => {
     const identity = await generateHybridKeyPair();
-    const v1Envelope = await signHybridV1({
+    const v1Envelope = await buildHistoricalHybridV1Fixture({
       domain: "apw-provenance",
       payload: EVENT_HASH,
       ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,
@@ -330,6 +358,14 @@ describe("Lote 3.2 (H-2): artifactCreatedAt estricto y fail-closed en verifyProv
       hybridSignature: JSON.stringify(v1Envelope),
       slhSeal: null,
     };
+
+    // H-C: fecha ausente en AMBAS fuentes (ni artifactCreatedAt ni evidence.createdAt) -> fail-closed (minVersion: 2).
+    const missingBoth = await verifyProvenancePqc({
+      evidence: evidenceV1,
+      ed25519PublicKey: identity.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: identity.mlDsa65.publicKeyB64u,
+    });
+    expect(missingBoth).toEqual({ ok: false, reason: "hybrid_pqc_downgrade_rejected" });
 
     // Post-cutover (>= 2026-12-18T00:00:00.000Z) con sobre v1 -> rechazado (hybrid_pqc_downgrade_rejected).
     const postCutover = await verifyProvenancePqc({
@@ -397,9 +433,9 @@ describe("Lote 3.2 (H-A): getEventPqcEvidence expone createdAt y verifyProvenanc
         did: nodeDid,
         signBytes: async (payload: Uint8Array) => new Uint8Array(nodeSign(null, Buffer.from(payload), privateKey)),
       },
-      // Sobre híbrido v1 explícito (fixture histórico) sobre el event_hash.
+      // Sobre híbrido v1 explícito (fixture histórico solo de test) sobre el event_hash.
       pqc: async (signedEvent: any) => {
-        const envelope = await signHybridV1({
+        const envelope = await buildHistoricalHybridV1Fixture({
           domain: "apw-provenance",
           payload: signedEvent.event_hash,
           ed25519PrivateKeyJwk: identity.ed25519.privateKeyJwk,

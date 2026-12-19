@@ -6,19 +6,20 @@ import { readFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyGstV2Offline } from "@verared/gerarion-time";
+import * as pqcCrypto from "@portaless/pqc-crypto";
 import {
   PQC_HYBRID_ALG,
   PQC_HYBRID_SCHEMA,
   PQC_HYBRID_SCHEMA_V2,
   generateHybridKeyPair,
   signHybrid,
-  signHybridV1,
   signHybridV2,
   verifyHybrid,
   isHybridEnvelopeV2,
   bytesToBase64Url,
   base64UrlToBytes,
 } from "@portaless/pqc-crypto";
+import { buildHistoricalHybridV1Fixture } from "./_helpers/legacy-v1-fixtures";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "../..");
@@ -144,9 +145,9 @@ describe("Lote 2.2: signHybridV2 / verifyHybrid dual v1|v2", () => {
 
   it("minVersion: 2 rechaza un sobre v1 válido (pqc_downgrade_rejected)", async () => {
     const k = await keys();
-    const v1 = await signHybridV1({ domain: "apw-vote", payload: "p", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
+    const v1 = await buildHistoricalHybridV1Fixture({ domain: "apw-vote", payload: "p", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
     const okDefault = await verifyHybrid({ domain: "apw-vote", payload: "p", envelope: v1, ed25519PublicKey: k.edPubX, mlDsa65PublicKeyB64u: k.mlPub });
-    expect(okDefault).toEqual({ valid: true, reason: "ok" }); // default minVersion=1: v1 sigue andando
+    expect(okDefault).toEqual({ valid: true, reason: "ok" }); // default minVersion=1: v1 lectura histórica sigue andando
     const strict = await verifyHybrid({ domain: "apw-vote", payload: "p", envelope: v1, ed25519PublicKey: k.edPubX, mlDsa65PublicKeyB64u: k.mlPub, minVersion: 2 });
     expect(strict).toEqual({ valid: false, reason: "pqc_downgrade_rejected" });
     // y un sobre v2 sí pasa con minVersion: 2
@@ -155,7 +156,10 @@ describe("Lote 2.2: signHybridV2 / verifyHybrid dual v1|v2", () => {
     expect(okV2).toEqual({ valid: true, reason: "ok" });
   });
 
-  it("Lote 3.1: signHybrid emite v2 por defecto (kid derivado); signHybridV1 emite v1 intacto y verifica", async () => {
+  it("Fase 4 (v2.1.0): signHybrid emite v2, signHybridV1 está retirado de la API pública, y verifyHybrid lee v1 históricos", async () => {
+    expect((pqcCrypto as Record<string, unknown>).signHybridV1).toBeUndefined();
+    expect((pqcCrypto as Record<string, unknown>).sealGusTimestamp).toBeUndefined();
+
     const k = await keys();
     const def = await signHybrid({ domain: "apw-provenance", payload: "evt", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
     expect(def.schema).toBe(PQC_HYBRID_SCHEMA_V2);
@@ -168,7 +172,7 @@ describe("Lote 2.2: signHybridV2 / verifyHybrid dual v1|v2", () => {
     const okDef = await verifyHybrid({ domain: "apw-provenance", payload: "evt", envelope: def, ed25519PublicKey: k.edPubX, mlDsa65PublicKeyB64u: k.mlPub, requirePqc: true, minVersion: 2 });
     expect(okDef).toEqual({ valid: true, reason: "ok" });
 
-    const v1 = await signHybridV1({ domain: "apw-provenance", payload: "evt", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
+    const v1 = await buildHistoricalHybridV1Fixture({ domain: "apw-provenance", payload: "evt", ed25519PrivateKeyJwk: k.edPriv, mlDsa65SecretKeyB64u: k.mlSec });
     expect(v1).toEqual({ alg: PQC_HYBRID_ALG, ed25519: expect.any(String), mlDsa65: expect.any(String) });
     expect((v1 as any).schema).toBeUndefined();
     expect((v1 as any).version).toBeUndefined();

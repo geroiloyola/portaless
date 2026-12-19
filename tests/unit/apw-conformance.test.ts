@@ -206,7 +206,7 @@ describe("apw-conformance (v0.12.0 public Conformance Suite)", () => {
   });
 });
 
-describe("apw-conformance v2 (v2.0.0 apw-apwc-2.0.json suite)", () => {
+describe("apw-conformance v2 (v2.1.0 apw-apwc-2.0.json suite)", () => {
   let reportV2: Awaited<ReturnType<typeof runConformanceV2>>;
 
   beforeAll(async () => {
@@ -214,9 +214,9 @@ describe("apw-conformance v2 (v2.0.0 apw-apwc-2.0.json suite)", () => {
   }, SUITE_TIMEOUT);
 
   it("passes every v2 positive and negative vector across all 5 v2 areas and L0-L3 levels", () => {
-    expect(SUITE_VERSION).toBe("2.0.0");
+    expect(SUITE_VERSION).toBe("2.1.0");
     expect(reportV2.suite).toBe(SUITE_ID_V2);
-    expect(reportV2.version).toBe("2.0.0");
+    expect(reportV2.version).toBe("2.1.0");
     expect(reportV2.failed).toBe(0);
     expect(reportV2.passed).toBe(reportV2.total);
     expect(reportV2.ok).toBe(true);
@@ -252,7 +252,7 @@ describe("apw-conformance v2 (v2.0.0 apw-apwc-2.0.json suite)", () => {
     const rawV2 = readFileSync(resolve(ROOT, "spec/conformance-vectors/apw-apwc-2.0.json"), "utf8");
     const setV2 = JSON.parse(rawV2);
     expect(setV2.vectorSet).toBe("apw-apwc-2.0.cross-language");
-    expect(setV2.version).toBe("2.0.0");
+    expect(setV2.version).toBe("2.1.0");
     expect(setV2.suite).toBe(SUITE_ID_V2);
     expect(setV2.vectorCount).toBe(setV2.vectors.length);
     for (const vector of setV2.vectors as Array<{ id: string; area: string; kind: string; expected: unknown }>) {

@@ -35,6 +35,14 @@ closed).
 
 ## Unreleased
 
+## [2.1.0] - 2026-12-18
+
+> **Master Plan Phases 0–4 completed:** `v1` emission APIs are safely retired while read-only verification of historical `v1` artifacts (`portaless-gus-seal/v1`, pre-cutover `v1` hybrid envelopes, C2PA `v1` sidecars, `portaless-release-manifest/v1`, and `formatGusTimestampV1Utc`) remains permanently intact. Existing `v1.x` satellite sites must still pass through the **`v1.9.0`** dual-verification bridge before jumping to **`v2.x`** (`v1.x → v1.9.0 → v2.0.0 → v2.1.0`).
+
+- **Phase 4 (Safe Prune of `v1` Emission):** Removed public `v1` emission exports `signHybridV1` (`packages/pqc-crypto/src/hybrid.ts`) and `sealGusTimestamp` (`packages/pqc-crypto/src/slh.ts`); hardened `buildProvenancePqc` (`functions/_shared/provenance-pqc.js`) to emit `gst-v2` exclusively and fail closed (`V1_EMISSION_RETIRED`) on `sealFormat: "v1"` or `slh` emission; hardened `buildC2paManifest` (`packages/pqc-crypto/src/c2pa-bridge.ts`) and `scripts/export-c2pa.mjs` to reject `profile: "v1"` fail-closed (`V1_EMISSION_RETIRED`). Preserved all read-only historical `v1` verifiers (`verifySlhTimestampSeal`, `verifyWitnessReceipt`, `verifyHybrid`, `decodeJumbfManifest`, `verifyReleaseManifest`) and immutable `provenance_events` SQLite triggers intact.
+- **Closure of `H-C` (PR #240 P2):** Hardened `resolveProvenanceHybridMinVersion` in `functions/_shared/provenance-pqc.js` so that when `requirePqc` applies and both `input.artifactCreatedAt` and `evidence.createdAt` are absent (`undefined`/`null`), verification fails closed with `minVersion: 2` (`hybrid_pqc_downgrade_rejected`); historical `v1` read-only acceptance requires a valid strict ISO-8601 timestamp strictly `< cutoverAt` from the signed/persisted record.
+- **Conformance `v2.1.0` & Version Sync:** Retired only the 3 `v1` emission vectors from `scripts/apw-conformance.mjs`, retaining **68/68** `v1` read-only historical regression vectors (`25 L0 + 20 L1 + 12 L2 + 11 L3`) + **24/24** `v2` vectors (`8 L0 + 9 L1 + 2 L2 + 5 L3`, zero private key material across `apw-apwc-1.0.json` and `apw-apwc-2.0.json`); synchronized manifests, `CORE_VERSION`, OpenAPI 3.1 (`public/openapi.json`), `SECURITY.md`, `README.md`, `ROADMAP.md`, and conformance/C2PA docs to `v2.1.0`.
+
 ## [2.0.0] - 2026-12-18
 
 > **Mandatory satellite upgrade path:** existing `v1.x` satellite sites must upgrade through the **`v1.9.0`** dual-verification bridge before jumping to **`v2.0.0`** (`v1.x → v1.9.0 → v2.0.0`). Historical `v1` artifacts remain permanently verifiable in read-only mode.

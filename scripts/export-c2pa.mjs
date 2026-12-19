@@ -48,7 +48,7 @@ Options:
   --record <file>        registration JSON (see scripts/export-c2pa.mjs header)
   --out <file>           JUMBF sidecar output (default: <record>.c2pa)
   --manifest-json <file> also write the C2PA assertion manifest as JSON
-  --profile <v1|v2>      C2PA profile (default: v2, emits org.verared.pqc when pqc.v2 exists)
+  --profile <v2>         C2PA profile (default and only active profile: v2; emits org.verared.pqc when pqc.v2 exists)
   --check                only validate the round-trip, write nothing
   --help                 show this help
 `;
@@ -76,7 +76,10 @@ function parseArgs(argv) {
     } else if (arg === "--profile") {
       args.profile = readValue(index, "--profile");
       index += 1;
-      if (args.profile !== "v1" && args.profile !== "v2") throw new Error("--profile must be v1 or v2");
+      if (args.profile === "v1") {
+        throw new Error("--profile v1 is retired in v2.1.0 (V1_EMISSION_RETIRED); use --profile v2");
+      }
+      if (args.profile !== "v2") throw new Error("--profile must be v2");
     } else {
       throw new Error(`unknown option: ${arg}`);
     }

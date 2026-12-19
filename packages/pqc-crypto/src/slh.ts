@@ -117,30 +117,10 @@ export async function generateSlhKeyPair(keyId = "slh-seal-1"): Promise<SlhKeyPa
   };
 }
 
-/** Emits a long-lived SLH-DSA seal over (contentHash + gt-* + subject). */
-export async function sealGusTimestamp(input: GusSealInput & { keyId: string; secretKeyB64u: string }): Promise<SlhDsaTimestampSeal> {
-  if (!isValidGusTimestamp(input.gusTimestamp)) {
-    throw new Error(
-      `Invalid canonical GUS timestamp: "${input.gusTimestamp}" (expected gt-YYYYMMDD-hh:mm:ss-TCJ+0)`
-    );
-  }
-  const secretKey = base64UrlToBytes(input.secretKeyB64u);
-  if (!secretKey) throw new Error("Invalid SLH-DSA secret key (base64url expected)");
-  const slh = await loadSlh();
-  const message = sealedMessage(input);
-  const signature = slh.sign(message, secretKey);
-  return {
-    schema: SLH_SEAL_SCHEMA,
-    alg: SLH_DSA_ALG,
-    subjectDid: input.subjectDid,
-    contentHash: input.contentHash,
-    gusTimestamp: input.gusTimestamp,
-    utcTimestamp: input.utcTimestamp,
-    version: input.version,
-    keyId: input.keyId,
-    signature: bytesToBase64Url(signature),
-  };
-}
+// v2.1.0 (Phase 4 safe prune): v1 SLH-DSA seal emission (`sealGusTimestamp`) is
+// retired from the public production API. `verifySlhTimestampSeal` and
+// `canonicalGusSealPayload` remain permanently available in read-only mode to
+// verify immutable historical `portaless-gus-seal/v1` provenance records.
 
 export interface VerifySealInput {
   seal: SlhDsaTimestampSeal | Record<string, unknown> | null | undefined;

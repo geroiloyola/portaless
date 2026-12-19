@@ -249,12 +249,12 @@ async function deriveKidFromEd25519Jwk(privateJwk: JsonWebKey): Promise<string> 
 }
 
 /**
- * Fase 3 / Lote 3.1: la EMISIÓN POR DEFECTO pasa a sobre v2
- * (portaless-pqc-hybrid/v2, alg + kid dentro de la preimagen JCS firmada).
- * Si no se pasa `kid`, se deriva deterministamente de la clave pública
- * Ed25519 (nunca vacío ni whitespace). El formato histórico v1 queda
- * disponible explícitamente en signHybridV1 (solo fixtures/tests de
- * verificación histórica; nunca un fallback de producción).
+ * Fase 3/4 (v2.0.0–v2.1.0): la emisión híbrida en producción usa
+ * exclusivamente sobre v2 (`portaless-pqc-hybrid/v2`, `alg` + `kid` dentro de
+ * la preimagen JCS firmada). Si no se pasa `kid`, se deriva deterministamente
+ * de la clave pública Ed25519 (nunca vacío ni whitespace). La emisión v1
+ * (`signHybridV1`) fue retirada en v2.1.0; `verifyHybrid` conserva la
+ * verificación histórica v1 de solo lectura de forma permanente.
  */
 export async function signHybrid(input: {
   domain: PqcDomain;
@@ -274,30 +274,6 @@ export async function signHybrid(input: {
     ed25519PrivateKeyJwk: input.ed25519PrivateKeyJwk,
     mlDsa65SecretKeyB64u: input.mlDsa65SecretKeyB64u,
   });
-}
-
-/**
- * Emisión explícita v1 (portaless-pqc-hybrid/v1) — SOLO para generar fixtures
- * de verificación histórica en tests; la producción emite v2 por defecto.
- */
-export async function signHybridV1(input: {
-  domain: PqcDomain;
-  payload: string | Uint8Array;
-  ed25519PrivateKeyJwk: JsonWebKey;
-  mlDsa65SecretKeyB64u: string;
-}): Promise<HybridSignatureEnvelope> {
-  const message = domainSeparatedMessage(input.domain, input.payload);
-  const edKey = await importEd25519Private(input.ed25519PrivateKeyJwk);
-  const edSig = new Uint8Array(await crypto.subtle.sign("Ed25519", edKey, message as unknown as BufferSource));
-  const secretKey = base64UrlToBytes(input.mlDsa65SecretKeyB64u);
-  if (!secretKey) throw new Error("Invalid ML-DSA-65 secret key (base64url expected)");
-  const mlDsa = await loadMlDsa65();
-  const mlSig = mlDsa.sign(message, secretKey);
-  return {
-    alg: PQC_HYBRID_ALG,
-    ed25519: bytesToBase64Url(edSig),
-    mlDsa65: bytesToBase64Url(mlSig),
-  };
 }
 
 /** Ed25519-only signature over the same domain-separated message (legacy helper). */

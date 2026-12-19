@@ -20,7 +20,7 @@ npm run export:c2pa -- --record registro.json --check     # round-trip only, wri
 | `stds.schema-org.CreativeWork` (author DID, UTC date, `gt-*` and APWC properties) | Yes |
 | `org.portaless.apwc` (APWC code, `did:apw`, lineage v1 -> vN) | Yes |
 | `org.portaless.pqc` (hybrid alg, SLH-DSA / GST v2 seal, witness receipt) | Yes |
-| `org.verared.pqc` (default `v2` profile in `v2.0.0`: signed `alg`/`kid`, `gst-v2-jcs-sha256/1` binding, TCJ timestamp) | Yes |
+| `org.verared.pqc` (sole active `v2` emission profile since `v2.1.0`: signed `alg`/`kid`, `gst-v2-jcs-sha256/1` binding, TCJ timestamp; `profile: "v1"` retired fail-closed while `decodeJumbfManifest` stays dual `v1 \| v2` read-only) | Yes |
 | JUMBF sidecar (ISO/IEC 19566-5 superbox: `jumd` with the C2PA UUID + `json`) | Yes, deterministic and round-trip verified |
 | COSE_Sign1 signature with X.509 certificates from an external CA | **No** — see below |
 

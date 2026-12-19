@@ -16,7 +16,8 @@ import {
   verifyInclusionProof,
   verifyWitnessReceipt,
 } from "@portaless/pqc-crypto";
-import { generateSlhKeyPair, sealGusTimestamp } from "@portaless/pqc-crypto";
+import { generateSlhKeyPair } from "@portaless/pqc-crypto";
+import { buildHistoricalSlhV1SealFixture } from "./_helpers/legacy-v1-fixtures";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,7 +37,7 @@ const GUS = formatGusTimestamp(UTC) as string;
 // SLH-DSA keygen + firma son caros en JS puro (~8 s en frio): el par y el
 // sello se generan UNA vez y se reutilizan, para no multiplicar el coste por
 // test bajo cobertura y carga paralela (timeout de 15 s del repo).
-let fixture: Promise<{ seal: Awaited<ReturnType<typeof sealGusTimestamp>>; publicKeyB64u: string }> | null = null;
+let fixture: Promise<{ seal: Awaited<ReturnType<typeof buildHistoricalSlhV1SealFixture>>; publicKeyB64u: string }> | null = null;
 
 function b64u(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString("base64url");
@@ -56,7 +57,7 @@ async function buildSeal() {
   if (!fixture) {
     fixture = (async () => {
       const slh = await generateSlhKeyPair("slh-witness-1");
-      const seal = await sealGusTimestamp({
+      const seal = await buildHistoricalSlhV1SealFixture({
         subjectDid: SUBJECT_DID,
         contentHash: CONTENT_HASH,
         gusTimestamp: GUS,
