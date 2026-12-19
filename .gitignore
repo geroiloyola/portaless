@@ -45,3 +45,7 @@ service-account*.json
 
 # Configuracion personal de herramientas (opencode), no del proyecto.
 config.json
+
+# Exported backups (may contain drafts and private content)
+backups/
+*portaless-backup*.json
