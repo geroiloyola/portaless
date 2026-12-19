@@ -516,11 +516,11 @@ export function verifyPublicBridgeWebhook({
   if (typeof signature !== "string" || !/^sha256=[0-9a-f]{64}$/i.test(signature.trim())) {
     return { ok: false, reason: "INVALID_SIGNATURE_FORMAT" };
   }
-  if (typeof timestampRaw !== "string" || !/^\d{1,15}$/.test(timestampRaw.trim())) {
+  if (typeof timestampRaw !== "string" || !/^\d{1,15}$/.test(timestampRaw)) {
     return { ok: false, reason: "INVALID_TIMESTAMP" };
   }
 
-  const ts = Number(timestampRaw.trim());
+  const ts = Number(timestampRaw);
   if (!Number.isSafeInteger(ts) || ts <= 0) {
     return { ok: false, reason: "INVALID_TIMESTAMP" };
   }
@@ -530,10 +530,13 @@ export function verifyPublicBridgeWebhook({
     return { ok: false, reason: "TIMESTAMP_OUT_OF_WINDOW" };
   }
 
-  if (typeof deliveryId !== "string" || deliveryId.trim().length === 0) {
+  if (typeof deliveryId !== "string" || deliveryId.length === 0) {
     return { ok: false, reason: "MISSING_DELIVERY_ID" };
   }
-  const cleanDeliveryId = deliveryId.trim();
+  if (deliveryId.length > 128 || deliveryId !== deliveryId.trim() || /[\x00-\x1f\x7f]/.test(deliveryId)) {
+    return { ok: false, reason: "INVALID_DELIVERY_ID" };
+  }
+  const cleanDeliveryId = deliveryId;
 
   const bodyStr = typeof rawBody === "string" ? rawBody : Buffer.from(rawBody).toString("utf8");
   const expectedHex = createHmac("sha256", secret).update(`${ts}.${bodyStr}`).digest("hex");

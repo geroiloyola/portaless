@@ -35,6 +35,10 @@ closed).
 
 ## Unreleased
 
+## [2.2.1] - 2026-12-19
+
+- **Dual-Repo bridge hardening (PR #244 review P2s):** the reusable Mode 1 workflow (`.github/workflows/sync-public-projection.yml`) now rejects `target_repo` values containing `..` segments or starting with `-` (F-1); generates the ephemeral `GIT_ASKPASS` script with `printf` so `#!/bin/sh` sits at byte 0 instead of an indented heredoc (F-2, still `mktemp` + `0700` + `trap ... EXIT`, token only via inherited env); and stages managed paths one pathspec at a time so a target repository without `CNAME` or `src/styles/custom.css` no longer aborts the whole `git add` (F-3). `verifyPublicBridgeWebhook` in `scripts/lib/public-sync-api-core.mjs` now validates `X-Portaless-Timestamp` raw (no `.trim()`, whitespace-padded values rejected) and constrains `X-Portaless-Delivery` to 1–128 chars without peripheral whitespace or control characters, still marking `replayStore` only after a valid HMAC and timestamp (F-5). Dedicated regression tests added in `tests/unit/public-sync-bridge.test.ts`.
+
 ## [2.2.0] - 2026-12-19
 
 - **Dual-Repo `Priv ↔ Public` Sanitizer Gate (PR #243):** Added fail-closed `scripts/export-public-projection.mjs` + `scripts/lib/public-projection-core.mjs` (`npm run export:public`) with strict `userOwnedPaths` allowlist (`src/content/**` published only, `src/config/{header,site-skin,redirects}.json`, `src/styles/custom.css`, `CNAME`, and referenced `public/images/**` / `public/uploads/**`), recursive frontmatter allowlist aligned with `src/content.config.ts`, `realpathSync` containment checks blocking `outDir` inside `sourceDir` or symlink aliases, and an in-memory pre-write secret/leak scanner.
