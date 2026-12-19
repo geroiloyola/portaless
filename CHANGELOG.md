@@ -35,6 +35,13 @@ closed).
 
 ## Unreleased
 
+## [2.2.0] - 2026-12-19
+
+- **Dual-Repo `Priv ↔ Public` Sanitizer Gate (PR #243):** Added fail-closed `scripts/export-public-projection.mjs` + `scripts/lib/public-projection-core.mjs` (`npm run export:public`) with strict `userOwnedPaths` allowlist (`src/content/**` published only, `src/config/{header,site-skin,redirects}.json`, `src/styles/custom.css`, `CNAME`, and referenced `public/images/**` / `public/uploads/**`), recursive frontmatter allowlist aligned with `src/content.config.ts`, `realpathSync` containment checks blocking `outDir` inside `sourceDir` or symlink aliases, and an in-memory pre-write secret/leak scanner.
+- **Mode 1 (\$0 Git Bridge):** Added reusable `.github/workflows/sync-public-projection.yml` (`permissions: { contents: read }`, env-only inputs, ephemeral `GIT_ASKPASS`, `pr` / `direct` delivery, target-repo regex & self-sync guards, no private Git history copied, `corePaths` untouched, automatic deletion of content reverted to `draft: true`).
+- **Mode 2 (Node Mode API Bridge & Return Webhooks):** Added `scripts/lib/public-sync-api-core.mjs` + `scripts/sync-public-api.mjs` (`npm run sync:public:api`) running `exportPublicProjection` pre-flight, anti-SSRF validation, env-only `pk_live_*` key resolution with redaction, bounded retries on `5xx`, and `verifyPublicBridgeWebhook` (constant-time `X-Portaless-Signature-256` HMAC-SHA256, `<= 300 s` `X-Portaless-Timestamp` window, and `X-Portaless-Delivery` anti-replay).
+- **Documentation & Tests:** Added [`docs/dual-repo-priv-public.md`](./docs/dual-repo-priv-public.md), indexed it in `docs/README.md`, `README.md`, and `ROADMAP.md`, added `tests/unit/public-projection-sanitizer.test.ts` and `tests/unit/public-sync-bridge.test.ts`, and synchronized version metadata and OpenAPI 3.1 (`public/openapi.json`) to `2.2.0`.
+
 ## [2.1.1] - 2026-12-19
 
 - **Security hygiene (PR #241 P2s):** Removed the unused `requirePqc` parameter from `resolveProvenanceHybridMinVersion` in `functions/_shared/provenance-pqc.js` so missing timestamps fail closed unconditionally (`minVersion: 2`); removed `.trim()` from `parseStrictIsoMs` so ISO-8601 timestamps with surrounding whitespace are rejected fail-closed (`hybrid_pqc_downgrade_rejected`), with dedicated negative test coverage in `tests/unit/provenance-gst-v2.test.ts`.

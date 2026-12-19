@@ -1,0 +1,244 @@
+# Reusable Dual-Repo Git Bridge ($0 Mode): Portaless Priv -> Portaless Public
+#
+# Runs the fail-closed Sanitizer Gate (`npm run export:public`) on the private
+# repository and synchronizes ONLY the sanitized public subset to `target_repo`,
+# without copying private Git history or touching corePaths / workflows / package.json.
+#
+# Permissions follow strict least privilege:
+#   - Top-level GITHUB_TOKEN only gets `contents: read`.
+#   - Writing to `target_repo` uses an explicit, narrowly scoped `PUBLIC_SYNC_TOKEN`
+#     passed via ephemeral GIT_ASKPASS (never embedded in git remote URLs or logs).
+
+name: Sync public projection (Priv -> Public)
+
+on:
+  workflow_call:
+    inputs:
+      target_repo:
+        description: "Target public repository in owner/repo format (e.g. alice/alice.github.io)"
+        required: true
+        type: string
+      target_branch:
+        description: "Target branch on the public repository"
+        required: false
+        default: "main"
+        type: string
+      delivery_mode:
+        description: "Delivery mode: 'pr' (recommended auditable PR) or 'direct'"
+        required: false
+        default: "pr"
+        type: string
+      dry_run:
+        description: "Run Sanitizer Gate without cloning or pushing to target_repo"
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      PUBLIC_SYNC_TOKEN:
+        description: "Fine-grained PAT or GitHub App token scoped strictly to target_repo (contents:write, and pull_requests:write for pr mode)"
+        required: true
+  workflow_dispatch:
+    inputs:
+      target_repo:
+        description: "Target public repository in owner/repo format"
+        required: true
+        type: string
+      target_branch:
+        description: "Target branch on the public repository"
+        required: false
+        default: "main"
+        type: string
+      delivery_mode:
+        description: "Delivery mode"
+        required: false
+        default: "pr"
+        type: choice
+        options:
+          - pr
+          - direct
+      dry_run:
+        description: "Dry run only (Sanitizer Gate without touching target_repo)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  sync-public-projection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout private repository (shallow, no persisted credentials)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate workflow inputs (fail-closed)
+        env:
+          TARGET_REPO: ${{ inputs.target_repo }}
+          TARGET_BRANCH: ${{ inputs.target_branch || 'main' }}
+          DELIVERY_MODE: ${{ inputs.delivery_mode || 'pr' }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          SOURCE_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TARGET_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Invalid target_repo format (expected owner/repo)."
+            exit 1
+          fi
+          if [ "${TARGET_REPO,,}" = "${SOURCE_REPO,,}" ]; then
+            echo "::error::target_repo cannot equal source repository ($SOURCE_REPO)."
+            exit 1
+          fi
+          if ! [[ "$TARGET_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$TARGET_BRANCH" == *".."* ]] || [[ "$TARGET_BRANCH" == /* ]] || [[ "$TARGET_BRANCH" == */ ]] || [[ "$TARGET_BRANCH" == *"//"* ]]; then
+            echo "::error::Invalid target_branch."
+            exit 1
+          fi
+          if [ "$DELIVERY_MODE" != "pr" ] && [ "$DELIVERY_MODE" != "direct" ]; then
+            echo "::error::Invalid delivery_mode (expected 'pr' or 'direct')."
+            exit 1
+          fi
+          if [ "$DRY_RUN" != "true" ] && [ "$DRY_RUN" != "false" ] && [ -n "$DRY_RUN" ]; then
+            echo "::error::Invalid dry_run boolean."
+            exit 1
+          fi
+
+      - name: Run Sanitizer Gate (fail-closed)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/portaless-public-projection /tmp/projection-report.json
+          npm run export:public -- --source . --out /tmp/portaless-public-projection --clean --json > /tmp/projection-report.json
+          node -e '
+            const fs = require("node:fs");
+            const r = JSON.parse(fs.readFileSync("/tmp/projection-report.json", "utf8"));
+            if (!r.ok) process.exit(1);
+            console.log("[sync-public-projection] Sanitizer Gate summary:", JSON.stringify(r.summary));
+          '
+
+      - name: Sync sanitized projection to public repository
+        if: inputs.dry_run != true
+        env:
+          TARGET_REPO: ${{ inputs.target_repo }}
+          TARGET_BRANCH: ${{ inputs.target_branch || 'main' }}
+          DELIVERY_MODE: ${{ inputs.delivery_mode || 'pr' }}
+          PUBLIC_SYNC_TOKEN: ${{ secrets.PUBLIC_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PUBLIC_SYNC_TOKEN:-}" ]; then
+            echo "::error::PUBLIC_SYNC_TOKEN secret is required when dry_run is false."
+            exit 1
+          fi
+
+          ASKPASS_SCRIPT="$(mktemp /tmp/portaless-askpass.XXXXXX)"
+          chmod 0700 "$ASKPASS_SCRIPT"
+          cat <<'EOF' > "$ASKPASS_SCRIPT"
+          #!/usr/bin/env bash
+          case "$1" in
+            *Username*) printf '%s\n' 'x-access-token' ;;
+            *Password*) printf '%s\n' "$PUBLIC_SYNC_TOKEN" ;;
+            *) printf '\n' ;;
+          esac
+          EOF
+
+          cleanup() {
+            rm -f "$ASKPASS_SCRIPT"
+          }
+          trap cleanup EXIT
+
+          export GIT_ASKPASS="$ASKPASS_SCRIPT"
+          export GIT_TERMINAL_PROMPT=0
+
+          rm -rf /tmp/portaless-public-target
+          git clone --depth 1 --branch "$TARGET_BRANCH" "https://github.com/${TARGET_REPO}.git" /tmp/portaless-public-target
+
+          # Synchronize ONLY projection-managed paths; leave corePaths, .github/,
+          # package.json, and core-manifest.json in target_repo completely untouched.
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const projRoot = "/tmp/portaless-public-projection";
+            const targetRoot = "/tmp/portaless-public-target";
+            const managedDirs = ["src/content", "public/images", "public/uploads"];
+            const managedFiles = [
+              "src/config/header.json",
+              "src/config/site-skin.json",
+              "src/config/redirects.json",
+              "src/styles/custom.css",
+              "CNAME",
+            ];
+
+            for (const relDir of managedDirs) {
+              const dst = path.join(targetRoot, relDir);
+              const src = path.join(projRoot, relDir);
+              fs.rmSync(dst, { recursive: true, force: true });
+              if (fs.existsSync(src)) {
+                fs.mkdirSync(path.dirname(dst), { recursive: true });
+                fs.cpSync(src, dst, { recursive: true });
+              }
+            }
+
+            for (const relFile of managedFiles) {
+              const dst = path.join(targetRoot, relFile);
+              const src = path.join(projRoot, relFile);
+              if (fs.existsSync(src)) {
+                fs.mkdirSync(path.dirname(dst), { recursive: true });
+                fs.copyFileSync(src, dst);
+              } else {
+                fs.rmSync(dst, { force: true });
+              }
+            }
+          '
+
+          cd /tmp/portaless-public-target
+          git config user.name "portaless-sync-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A -- src/content src/config/header.json src/config/site-skin.json src/config/redirects.json src/styles/custom.css CNAME public/images public/uploads || true
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "[sync-public-projection] No public projection changes detected (no-op)."
+            exit 0
+          fi
+
+          SUMMARY_LINE="$(node -e '
+            const fs = require("node:fs");
+            const s = JSON.parse(fs.readFileSync("/tmp/projection-report.json", "utf8")).summary;
+            console.log(`included=${s.includedFiles} excluded(draft=${s.excludedDrafts}, private=${s.excludedPrivate}, scheduled=${s.excludedScheduled}) strippedKeys=${s.strippedFrontmatterKeys} media=${s.referencedMediaCopied}`);
+          ')"
+
+          if [ "$DELIVERY_MODE" = "direct" ]; then
+            git commit -s -m "sync(public): update sanitized projection" -m "Sanitizer Gate: ${SUMMARY_LINE}"
+            git push origin "HEAD:${TARGET_BRANCH}"
+            echo "[sync-public-projection] Pushed sanitized projection directly to ${TARGET_REPO}@${TARGET_BRANCH}."
+          else
+            SYNC_BRANCH="sync/public-projection"
+            git checkout -B "$SYNC_BRANCH"
+            git commit -s -m "sync(public): update sanitized projection" -m "Sanitizer Gate: ${SUMMARY_LINE}"
+            git push --force origin "HEAD:${SYNC_BRANCH}"
+
+            export GH_TOKEN="$PUBLIC_SYNC_TOKEN"
+            PR_BODY="$(printf 'Automated sanitized projection from Portaless Priv via Sanitizer Gate.\n\n- Summary: `%s`\n- History: detached from private repository.\n- Scope: user-owned sanitized content/config/media only (`corePaths` untouched).\n' "$SUMMARY_LINE")"
+            EXISTING_PR="$(gh pr list --repo "$TARGET_REPO" --head "$SYNC_BRANCH" --base "$TARGET_BRANCH" --state open --json number --jq '.[0].number // empty')"
+            if [ -n "$EXISTING_PR" ]; then
+              gh pr edit "$EXISTING_PR" --repo "$TARGET_REPO" --body "$PR_BODY"
+              echo "[sync-public-projection] Updated open PR #${EXISTING_PR} in ${TARGET_REPO}."
+            else
+              gh pr create --repo "$TARGET_REPO" --base "$TARGET_BRANCH" --head "$SYNC_BRANCH" --title "sync(public): update sanitized projection" --body "$PR_BODY"
+            fi
+          fi
+
+      - name: Cleanup temporary projection workspace
+        if: always()
+        run: rm -rf /tmp/portaless-public-projection /tmp/portaless-public-target /tmp/projection-report.json

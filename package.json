@@ -1,6 +1,6 @@
 {
   "name": "portaless",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Portaless: CMS ligero open source basado en Astro, sin hosting pagado, con modulo de comercio opcional, Trust Layer para agentes de IA, dashboard modular con skins, Visual Elements",
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -47,6 +47,7 @@
     "generate:conformance-vectors": "node node_modules/tsx/dist/cli.mjs scripts/generate-conformance-vectors.mjs",
     "export:c2pa": "node node_modules/tsx/dist/cli.mjs scripts/export-c2pa.mjs",
     "export:public": "node scripts/export-public-projection.mjs",
+    "sync:public:api": "node scripts/sync-public-api.mjs",
     "verify:design": "vitest run tests/unit/theme-pack.test.ts tests/unit/visual-elements-css-first-and-bento.test.ts tests/unit/header-actions-and-explore-scope.test.ts tests/unit/static-sweep.test.ts tests/unit/security-headers.test.ts",
     "check:boundaries": "node scripts/check-architecture-boundaries.mjs --strict",
     "check:boundaries:report": "node scripts/check-architecture-boundaries.mjs --report",
