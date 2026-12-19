@@ -208,23 +208,22 @@ const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|
 
 function parseStrictIsoMs(value) {
   if (typeof value !== "string") return Number.NaN;
-  const trimmed = value.trim();
-  if (!ISO_DATETIME_RE.test(trimmed)) return Number.NaN;
-  return Date.parse(trimmed);
+  if (!ISO_DATETIME_RE.test(value)) return Number.NaN;
+  return Date.parse(value);
 }
 
 /**
  * Resuelve `minVersion` (1 | 2) para el sobre híbrido de un evento de provenance
  * con validación ISO-8601 estricta y comparación numérica de timestamp (H-2 + H-C):
- *   - Ausente (`undefined` / `null`) cuando `requirePqc` aplica (H-C): fail-closed (`minVersion: 2`).
- *   - Presente pero malformado (`"invalid"`, `""`, `NaN`, tipo inválido): fail-closed (`minVersion: 2`).
+ *   - Ausente (`undefined` / `null`): fail-closed incondicional (`minVersion: 2`).
+ *   - Presente pero malformado (`"invalid"`, `""`, `NaN`, espacios circundantes, tipo inválido): fail-closed (`minVersion: 2`).
  *   - `cutoverAt` ausente o malformado: cae al default seguro `PQC_HYBRID_V2_CUTOVER_AT`.
  *   - Comparación numérica `Date.parse`: solo `< cutoverMs` permite `minVersion: 1`
  *     en solo lectura para eventos históricos firmados/persistidos pre-cutover.
  */
-function resolveProvenanceHybridMinVersion(artifactCreatedAt, cutoverAt, requirePqc = true) {
+function resolveProvenanceHybridMinVersion(artifactCreatedAt, cutoverAt) {
   if (artifactCreatedAt === undefined || artifactCreatedAt === null) {
-    return requirePqc ? 2 : 1;
+    return 2;
   }
   const artifactMs = parseStrictIsoMs(artifactCreatedAt);
   if (!Number.isFinite(artifactMs)) {
@@ -268,7 +267,7 @@ export async function verifyProvenancePqc(input) {
     // del registro firmado/persistido permite verificación histórica v1.
     const rawArtifactCreatedAt =
       input.artifactCreatedAt !== undefined ? input.artifactCreatedAt : evidence.createdAt;
-    const minVersion = resolveProvenanceHybridMinVersion(rawArtifactCreatedAt, input.cutoverAt, true);
+    const minVersion = resolveProvenanceHybridMinVersion(rawArtifactCreatedAt, input.cutoverAt);
     const verified = await verifyHybrid({
       domain: PROVENANCE_PQC_DOMAIN,
       payload: evidence.eventHash,
