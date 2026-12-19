@@ -52,6 +52,7 @@ If this is your first time with Portaless, follow the 4 linear missions in order
 | [`testing/p1-p2-adoption-protocol.md`](./testing/p1-p2-adoption-protocol.md) | English | Exact independent-operator test: install Portaless without Cloudum, publish APW identity, run an independent Index node, and record discovery/verification evidence |
 | [`openai-compatible-provider.md`](./openai-compatible-provider.md) | English | How to configure and check the OpenAI-compatible provider, including the minimal Python mock; explicit subset and external-verification limits |
 | [`private-node.md`](./private-node.md) | English | C37–C39: minimal/private Docker profiles, Tailscale, backups and the resource budget |
+| [`dual-repo-priv-public.md`](./dual-repo-priv-public.md) | English | **Dual-Repo (`Priv ↔ Public`, `v2.2.0`)**: fail-closed Sanitizer Gate (`export:public`), Mode 1 (\$0 Git Bridge), Mode 2 (API Bridge + HMAC return webhooks), threat matrix & runbook |
 
 ## Vera Trust Stack — APW, Witness Index, SVRI/HSVR — [`protocol-apw/`](./protocol-apw/)
 
