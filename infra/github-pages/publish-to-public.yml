@@ -1,0 +1,43 @@
+# Official thin-wrapper workflow for Portaless Priv -> Portaless Public ($0 Mode 1).
+#
+# Copy this file to `.github/workflows/publish-to-public.yml` in your PRIVATE
+# repository (`<owner>/<site>-priv`), replace `target_repo` below with your
+# public GitHub Pages repository (`<owner>/<owner>.github.io`), and save a
+# Fine-Grained PAT scoped ONLY to the public repository as the repository secret
+# `PUBLIC_SYNC_TOKEN` (Contents: Read & write, Pull requests: Read & write).
+#
+# Or automate the entire setup in one command:
+#   npm run setup:dual-repo -- --priv-repo <owner>/<site>-priv --public-repo <owner>/<owner>.github.io
+
+name: Publish to Portaless Public
+
+on:
+  workflow_dispatch:
+    inputs:
+      delivery_mode:
+        description: "Delivery mode: pr (recommended) or direct"
+        required: false
+        default: "pr"
+        type: choice
+        options:
+          - pr
+          - direct
+      dry_run:
+        description: "Run Sanitizer Gate without pushing (true by default for safe first run)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.0
+    with:
+      target_repo: "REPLACE_WITH_OWNER/REPLACE_WITH_PUBLIC_REPO"
+      target_branch: "main"
+      delivery_mode: ${{ inputs.delivery_mode || 'pr' }}
+      dry_run: ${{ inputs.dry_run }}
+    secrets:
+      PUBLIC_SYNC_TOKEN: ${{ secrets.PUBLIC_SYNC_TOKEN }}

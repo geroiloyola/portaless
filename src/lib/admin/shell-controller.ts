@@ -15,6 +15,82 @@ const RAIL_STORAGE_KEY = "portaless_admin_rail";
 const ADMIN_THEME_STORAGE_KEY = "portaless:admin:theme";
 const SITE_THEME_STORAGE_KEY = "portaless-theme";
 
+export const REPO_VISIBILITY_CACHE_PREFIX = "portaless.github_repo_visibility.";
+export const REPO_VISIBILITY_CACHE_TTL_MS = 5 * 60 * 1000;
+
+function getDefaultSessionStorage(): Storage | null {
+  try {
+    return typeof globalThis !== "undefined" && "sessionStorage" in globalThis
+      ? (globalThis.sessionStorage ?? null)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readCachedRepoVisibility(
+  repo: string,
+  storage: Storage | null = getDefaultSessionStorage(),
+  now = Date.now()
+): "private" | "public" | null {
+  if (!storage || !repo) return null;
+  try {
+    const raw = storage.getItem(`${REPO_VISIBILITY_CACHE_PREFIX}${repo}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { visibility?: unknown; cachedAt?: unknown };
+    if (
+      (parsed?.visibility !== "private" && parsed?.visibility !== "public") ||
+      typeof parsed?.cachedAt !== "number" ||
+      !Number.isFinite(parsed.cachedAt)
+    ) {
+      return null;
+    }
+    if (now - parsed.cachedAt > REPO_VISIBILITY_CACHE_TTL_MS || now < parsed.cachedAt) {
+      return null;
+    }
+    return parsed.visibility;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedRepoVisibility(
+  repo: string,
+  visibility: "private" | "public",
+  storage: Storage | null = getDefaultSessionStorage(),
+  now = Date.now()
+): void {
+  if (!storage || !repo) return;
+  try {
+    storage.setItem(
+      `${REPO_VISIBILITY_CACHE_PREFIX}${repo}`,
+      JSON.stringify({ visibility, cachedAt: now })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearRepoVisibilityCache(
+  storage: Storage | null = getDefaultSessionStorage()
+): void {
+  if (!storage) return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < storage.length; i++) {
+      const key = storage.key(i);
+      if (key && key.startsWith(REPO_VISIBILITY_CACHE_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      storage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
@@ -234,6 +310,7 @@ export function initAdminShell(): void {
     for (const btn of accountDisconnectBtns) {
       btn.addEventListener("click", () => {
         closeAllAccountMenus();
+        clearRepoVisibilityCache();
         const gateDisconnect = shell.querySelector<HTMLButtonElement>("[data-ag-disconnect-btn]");
         if (gateDisconnect) {
           gateDisconnect.click();
@@ -312,27 +389,18 @@ export function initAdminShell(): void {
         return;
       }
       currentSpaceRepo = gh.repo;
-      const cacheKey = `portaless.github_repo_visibility.${gh.repo}`;
-      try {
-        const cached = sessionStorage.getItem(cacheKey);
-        if (cached === "private" || cached === "public") {
-          currentSpaceKind = cached;
-          renderSpaceBadge();
-          return;
-        }
-      } catch {
-        // ignore storage errors
+      const cached = readCachedRepoVisibility(gh.repo);
+      if (cached) {
+        currentSpaceKind = cached;
+        renderSpaceBadge();
+        return;
       }
       try {
         const vis = await getRepoVisibility(gh);
         const kind: "private" | "public" = vis.private ? "private" : "public";
         currentSpaceKind = kind;
         currentSpaceRepo = vis.fullName || gh.repo;
-        try {
-          sessionStorage.setItem(cacheKey, kind);
-        } catch {
-          // ignore storage errors
-        }
+        writeCachedRepoVisibility(gh.repo, kind);
         renderSpaceBadge();
       } catch {
         // Keep badge hidden if repo visibility cannot be verified
@@ -365,6 +433,7 @@ export function initAdminShell(): void {
         }
         void syncSpaceBadgeForGitHub();
       } else {
+        if (mode === "locked") clearRepoVisibilityCache();
         currentSpaceKind = null;
         currentSpaceRepo = "";
         renderSpaceBadge();

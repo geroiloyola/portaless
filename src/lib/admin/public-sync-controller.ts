@@ -30,7 +30,7 @@ import { currentAdminLang } from "./lang-controller";
 export const PUBLIC_SYNC_CONFIG_PATH = "src/config/public-sync.json";
 export const PUBLIC_SYNC_CONFIG_SCHEMA = "portaless-public-sync/v1";
 export const PUBLIC_SYNC_SECRET_NAME = "PUBLIC_SYNC_TOKEN";
-export const DEFAULT_CORE_WORKFLOW_TAG = "v2.2.2";
+export const DEFAULT_CORE_WORKFLOW_TAG = "v2.3.0";
 
 const TARGET_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const TARGET_BRANCH_RE = /^[A-Za-z0-9._/-]+$/;
@@ -440,6 +440,42 @@ function renderRunsTable(
   }
 }
 
+export function createSingleFlightPoller(
+  setTimeoutImpl: (fn: () => void, ms: number) => number = (fn, ms) => window.setTimeout(fn, ms),
+  clearTimeoutImpl: (id: number) => void = (id) => window.clearTimeout(id)
+) {
+  let activeTimer: number | undefined;
+  let generation = 0;
+
+  function stop(): void {
+    generation += 1;
+    if (activeTimer !== undefined) {
+      clearTimeoutImpl(activeTimer);
+      activeTimer = undefined;
+    }
+  }
+
+  function schedule(fn: (gen: number) => void, delayMs: number): number {
+    const gen = generation;
+    if (activeTimer !== undefined) {
+      clearTimeoutImpl(activeTimer);
+    }
+    activeTimer = setTimeoutImpl(() => {
+      activeTimer = undefined;
+      if (gen !== generation) return;
+      fn(gen);
+    }, delayMs);
+    return gen;
+  }
+
+  return {
+    stop,
+    schedule,
+    isCurrent: (gen: number) => gen === generation,
+    hasPending: () => activeTimer !== undefined,
+  };
+}
+
 export function initPublicSyncPage(): void {
   const root = document.querySelector<HTMLElement>("[data-public-sync-root]");
   if (!root || root.dataset.psBound === "1") return;
@@ -488,7 +524,7 @@ export function initPublicSyncPage(): void {
   let currentConfigSha: string | undefined;
   let savedConfig: PublicSyncConfig | null = null;
   let busy = false;
-  let pollTimer: number | undefined;
+  const poller = createSingleFlightPoller();
 
   function setFeedback(el: HTMLElement | null, text: string, kind: "ok" | "err" | "info" = "info"): void {
     if (!el) return;
@@ -596,18 +632,15 @@ export function initPublicSyncPage(): void {
   }
 
   function stopPolling(): void {
-    if (pollTimer !== undefined) {
-      window.clearTimeout(pollTimer);
-      pollTimer = undefined;
-    }
+    poller.stop();
   }
 
-  async function pollRunStatus(attempt = 0, previousLatestId?: number): Promise<void> {
-    stopPolling();
-    if (!currentCfg || attempt >= 15) return;
+  async function pollRunStatus(gen: number, attempt = 0, previousLatestId?: number): Promise<void> {
+    if (!currentCfg || attempt >= 15 || !poller.isCurrent(gen)) return;
     const lang = currentAdminLang();
     try {
       const runs = await refreshRunsAndPr();
+      if (!poller.isCurrent(gen)) return;
       const latest = runs[0];
       if (latest && (previousLatestId === undefined || latest.id !== previousLatestId || latest.status !== "completed")) {
         if (actionsLink && actionsLinkWrap) {
@@ -628,13 +661,15 @@ export function initPublicSyncPage(): void {
     } catch {
       // Keep polling within bounded budget
     }
-    pollTimer = window.setTimeout(() => {
-      void pollRunStatus(attempt + 1, previousLatestId);
+    if (!poller.isCurrent(gen)) return;
+    poller.schedule((nextGen) => {
+      void pollRunStatus(nextGen, attempt + 1, previousLatestId);
     }, 4000);
   }
 
   async function triggerDispatch(dryRun: boolean): Promise<void> {
     if (!currentCfg || !savedConfig) return;
+    stopPolling();
     const lang = currentAdminLang();
     busy = true;
     syncActionButtons();
@@ -661,8 +696,8 @@ export function initPublicSyncPage(): void {
         dryRun ? tAdmin("publicSync.dispatchedDryRun", lang) : tAdmin("publicSync.dispatchedPublish", lang),
         "ok"
       );
-      pollTimer = window.setTimeout(() => {
-        void pollRunStatus(0, previousLatestId);
+      poller.schedule((gen) => {
+        void pollRunStatus(gen, 0, previousLatestId);
       }, 4000);
     } catch (err) {
       if (err instanceof GitHubDirectError && err.code === "workflow_not_installed") {

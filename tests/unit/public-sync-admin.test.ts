@@ -13,9 +13,17 @@ import {
   PUBLIC_SYNC_CONFIG_SCHEMA,
   buildGuidedSetupLinks,
   computeLocalProjectionPreview,
+  createSingleFlightPoller,
   serializePublicSyncConfig,
   validatePublicSyncConfig,
 } from "../../src/lib/admin/public-sync-controller";
+import {
+  REPO_VISIBILITY_CACHE_PREFIX,
+  REPO_VISIBILITY_CACHE_TTL_MS,
+  clearRepoVisibilityCache,
+  readCachedRepoVisibility,
+  writeCachedRepoVisibility,
+} from "../../src/lib/admin/shell-controller";
 import { ADMIN_I18N } from "../../src/lib/admin/admin-i18n";
 import { ADMIN_UI_DICTIONARY, ADMIN_UI_LANGS } from "../../src/lib/admin/i18n";
 import { getCapabilities } from "../../src/lib/admin-capabilities";
@@ -158,7 +166,7 @@ describe("PR 2A — /admin/public-sync native UI & GitHub Direct security", () =
   });
 
   describe("buildGuidedSetupLinks", () => {
-    it("builds strict https://github.com/ URLs and clean workflow YAML pinned to v2.2.2", () => {
+    it("builds strict https://github.com/ URLs and clean workflow YAML pinned to v2.3.0", () => {
       const links = buildGuidedSetupLinks({
         sourceOwner: "alice",
         sourceRepo: "alice-priv",
@@ -173,7 +181,7 @@ describe("PR 2A — /admin/public-sync native UI & GitHub Direct security", () =
         /^https:\/\/github\.com\/alice\/alice-priv\/new\/main\?filename=\.github%2Fworkflows%2Fpublish-to-public\.yml&value=/
       );
       expect(links.workflowYaml).toContain(
-        "uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.2.2"
+        "uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.0"
       );
       expect(links.workflowYaml).toContain("target_repo: alice/alice.github.io");
       expect(links.workflowYaml).toContain("target_branch: main");
@@ -343,6 +351,98 @@ describe("PR 2A — /admin/public-sync native UI & GitHub Direct security", () =
           expect(ADMIN_UI_DICTIONARY[lang][key].trim().length, `${lang}:${key}`).toBeGreaterThan(0);
         }
       }
+    });
+  });
+
+  describe("PR #247 Security Review hardening (F-1 & F-2)", () => {
+    function createMockStorage(): Storage {
+      const store = new Map<string, string>();
+      return {
+        get length() {
+          return store.size;
+        },
+        clear() {
+          store.clear();
+        },
+        getItem(k: string) {
+          return store.get(k) ?? null;
+        },
+        key(index: number) {
+          return Array.from(store.keys())[index] ?? null;
+        },
+        removeItem(k: string) {
+          store.delete(k);
+        },
+        setItem(k: string, v: string) {
+          store.set(k, v);
+        },
+      };
+    }
+
+    it("F-1: enforces 5-minute TTL on repo visibility cache and clears all prefix keys on disconnect", () => {
+      const storage = createMockStorage();
+      const t0 = 1_700_000_000_000;
+
+      storage.setItem("unrelated.key", "keep");
+      writeCachedRepoVisibility("alice/alice-priv", "private", storage, t0);
+      writeCachedRepoVisibility("alice/alice.github.io", "public", storage, t0);
+
+      // Fresh within TTL
+      expect(readCachedRepoVisibility("alice/alice-priv", storage, t0 + 60_000)).toBe("private");
+      expect(readCachedRepoVisibility("alice/alice.github.io", storage, t0 + REPO_VISIBILITY_CACHE_TTL_MS)).toBe(
+        "public"
+      );
+
+      // Expired past 5 minutes -> must not be reused
+      expect(readCachedRepoVisibility("alice/alice-priv", storage, t0 + REPO_VISIBILITY_CACHE_TTL_MS + 1)).toBeNull();
+
+      // Corrupt JSON -> fail safe to null
+      storage.setItem(`${REPO_VISIBILITY_CACHE_PREFIX}corrupt/repo`, "{broken");
+      expect(readCachedRepoVisibility("corrupt/repo", storage, t0)).toBeNull();
+
+      // Disconnect clears all portaless.github_repo_visibility.* keys without touching unrelated keys
+      clearRepoVisibilityCache(storage);
+      expect(storage.getItem(`${REPO_VISIBILITY_CACHE_PREFIX}alice/alice-priv`)).toBeNull();
+      expect(storage.getItem(`${REPO_VISIBILITY_CACHE_PREFIX}alice/alice.github.io`)).toBeNull();
+      expect(storage.getItem(`${REPO_VISIBILITY_CACHE_PREFIX}corrupt/repo`)).toBeNull();
+      expect(storage.getItem("unrelated.key")).toBe("keep");
+    });
+
+    it("F-2: stop() cancels previous poll timer and invalidates prior generation on re-dispatch", () => {
+      const scheduled = new Map<number, () => void>();
+      let nextId = 1;
+      const cleared: number[] = [];
+
+      const poller = createSingleFlightPoller(
+        (fn) => {
+          const id = nextId++;
+          scheduled.set(id, fn);
+          return id;
+        },
+        (id) => {
+          cleared.push(id);
+          scheduled.delete(id);
+        }
+      );
+
+      const fired: number[] = [];
+      const gen1 = poller.schedule((g) => fired.push(g), 4000);
+      expect(poller.hasPending()).toBe(true);
+      expect(poller.isCurrent(gen1)).toBe(true);
+
+      // Simulate re-dispatch calling stop() before scheduling new poll chain
+      poller.stop();
+      expect(cleared).toContain(1);
+      expect(poller.isCurrent(gen1)).toBe(false);
+      expect(poller.hasPending()).toBe(false);
+
+      const gen2 = poller.schedule((g) => fired.push(g), 4000);
+      expect(poller.isCurrent(gen2)).toBe(true);
+      expect(scheduled.size).toBe(1);
+
+      // Execute remaining timer -> only gen2 fires
+      for (const fn of scheduled.values()) fn();
+      expect(fired).toEqual([gen2]);
     });
   });
 });
