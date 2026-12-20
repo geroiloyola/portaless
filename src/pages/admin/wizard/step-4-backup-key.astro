@@ -14,6 +14,7 @@
 // irrecuperable. Si la clave se pierde o se filtra, el camino es rotar la
 // identidad (/admin/wizard/rotate-identity), que exige contraseña + 2FA.
 import BaseLayout from "../../../layouts/BaseLayout.astro";
+import "../../../styles/admin/legacy-pages.css";
 ---
 <BaseLayout title="Asegura tu identidad — Portaless Wizard">
   <div class="wiz-page-header">
@@ -29,9 +30,9 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
   </div>
 
   <div id="wiz-loading" class="wiz-loading">Generando tu identidad…</div>
-  <div id="wiz-load-error" class="wiz-load-error" style="display:none;"></div>
+  <div id="wiz-load-error" class="wiz-load-error" hidden></div>
 
-  <div id="wiz-root" style="display:none;">
+  <div id="wiz-root" hidden>
     <div class="wiz-did-panel">
       <p class="wiz-did-label">Tu identidad publica (did:apw):</p>
       <code id="wiz-did-value" class="wiz-did-value"></code>
@@ -47,7 +48,7 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
         <input type="checkbox" id="wiz-confirm-saved" />
         <span>Ya guarde esta clave en un lugar seguro fuera de Portaless</span>
       </label>
-      <p id="wiz-rotate-hint" class="wiz-rotate-hint" style="display:none;">
+      <p id="wiz-rotate-hint" class="wiz-rotate-hint" hidden>
         ¿Perdiste la clave o crees que se filtro?
         <a href="/admin/wizard/rotate-identity">Rotar identidad</a>
         -- genera una clave nueva y la muestra una sola vez. Pide tu contraseña y tu codigo 2FA.
@@ -57,7 +58,7 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
     <button id="wiz-continue" class="wiz-continue-btn" type="button" disabled>
       Continuar al panel de administracion
     </button>
-    <p id="wiz-continue-error" class="wiz-continue-error" style="display:none;"></p>
+    <p id="wiz-continue-error" class="wiz-continue-error" hidden></p>
   </div>
 </BaseLayout>
 
@@ -107,11 +108,11 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
       const body = await res.json();
       didValueEl.textContent = body.identity?.did ?? "(identidad ya generada)";
       keyValueEl.textContent = "(la clave privada solo se mostro la primera vez -- no es posible recuperarla)";
-      copyBtn.style.display = "none";
+      copyBtn.hidden = true;
       confirmCheckbox.checked = true;
       confirmCheckbox.disabled = true;
       continueBtn.disabled = false;
-      rotateHint.style.display = "";
+      rotateHint.hidden = false;
       return;
     }
 
@@ -137,18 +138,18 @@ import BaseLayout from "../../../layouts/BaseLayout.astro";
   });
 
   continueBtn.addEventListener("click", () => {
-    continueError.style.display = "none";
+    continueError.hidden = true;
     window.location.href = "/admin/wizard/step-5-admin-credentials";
   });
 
   async function init(): Promise<void> {
     try {
       await generateIdentity();
-      loadingEl.style.display = "none";
-      rootEl.style.display = "";
+      loadingEl.hidden = true;
+      rootEl.hidden = false;
     } catch (err) {
-      loadingEl.style.display = "none";
-      errorEl.style.display = "";
+      loadingEl.hidden = true;
+      errorEl.hidden = false;
       errorEl.textContent = `Error al generar tu identidad: ${(err as Error).message}`;
     }
   }

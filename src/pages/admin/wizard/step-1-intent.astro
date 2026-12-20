@@ -11,6 +11,7 @@
 // al final del Wizard. Si la generacion falla, el Wizard NO se bloquea:
 // el borrador se puede crear despues desde el editor.
 import BaseLayout from "../../../layouts/BaseLayout.astro";
+import "../../../styles/admin/legacy-pages.css";
 import WizardSessionBanner from "../../../components/WizardSessionBanner.astro";
 ---
 <BaseLayout title="Cuéntanos de tu sitio — Portaless Wizard">
@@ -65,7 +66,7 @@ import WizardSessionBanner from "../../../components/WizardSessionBanner.astro";
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    formError.style.display = "none";
+    formError.hidden = true;
 
     const siteName = (document.getElementById("wiz-site-name") as HTMLInputElement).value.trim();
     const siteDomain = domainInput.value
@@ -76,7 +77,7 @@ import WizardSessionBanner from "../../../components/WizardSessionBanner.astro";
     const siteIntent = (document.getElementById("wiz-site-intent") as HTMLTextAreaElement).value.trim();
 
     if (!siteName || !siteDomain || !siteIntent) {
-      formError.style.display = "";
+      formError.hidden = false;
       formError.textContent = "Completa los 3 campos para continuar.";
       return;
     }

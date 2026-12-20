@@ -199,4 +199,16 @@ describe("Lote 2.2: signHybridV2 / verifyHybrid dual v1|v2", () => {
       expect(res).toEqual({ valid: false, reason: "invalid_envelope" });
     }
   });
+
+  it("P2-02: verifyHybrid rechaza fail-closed ed25519-only por defecto cuando se omite requirePqc", async () => {
+    const k = await keys();
+    const res = await verifyHybrid({
+      domain: "apw-vote",
+      payload: "p",
+      envelope: { alg: "ed25519", ed25519: "AAAA" },
+      ed25519PublicKey: k.edPubX,
+      mlDsa65PublicKeyB64u: k.mlPub,
+    });
+    expect(res).toEqual({ valid: false, reason: "pqc_downgrade_rejected" });
+  });
 });

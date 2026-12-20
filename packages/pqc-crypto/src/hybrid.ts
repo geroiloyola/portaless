@@ -337,7 +337,7 @@ export interface VerifyHybridInput {
   envelope: HybridSignatureEnvelope | HybridSignatureEnvelopeV2 | Record<string, unknown> | null | undefined;
   ed25519PublicKey: JsonWebKey | string;
   mlDsa65PublicKeyB64u?: string | null;
-  /** Strict PQC policy: legacy Ed25519-only envelopes are rejected. */
+  /** Strict PQC policy (defaults to true): set to false only for audited legacy Ed25519-only paths. */
   requirePqc?: boolean;
   /**
    * Minimum envelope version accepted (Fase 2 / Lote 2.2). Default 1: v1
@@ -398,8 +398,8 @@ async function verifyBothHalves(
  *     NUNCA hay fallback a v1. alg/kid ausentes o alterados, versión
  *     desconocida o cualquiera de las dos mitades inválida => rechazo.
  *   - envelope v1 (sin schema/version, o version: 1): comportamiento
- *     histórico intacto (alg "ed25519+ml-dsa-65" exige ambas firmas; legacy
- *     "ed25519" solo con requirePqc falso).
+ *     histórico (alg "ed25519+ml-dsa-65" exige ambas firmas; legacy
+ *     "ed25519" solo permitido si `requirePqc: false` explícito).
  *   - `minVersion: 2` rechaza cualquier sobre v1/legacy (pqc_downgrade_rejected).
  */
 export async function verifyHybrid(input: VerifyHybridInput): Promise<VerifyHybridResult> {
@@ -455,8 +455,9 @@ export async function verifyHybrid(input: VerifyHybridInput): Promise<VerifyHybr
     return verifyBothHalves(message, env, input);
   }
 
+  const requirePqc = input.requirePqc !== false;
   if (env.alg === "ed25519") {
-    if (input.requirePqc) return { valid: false, reason: "pqc_downgrade_rejected" };
+    if (requirePqc) return { valid: false, reason: "pqc_downgrade_rejected" };
     if (typeof env.ed25519 !== "string" || !env.ed25519) {
       return { valid: false, reason: "hybrid_signature_incomplete" };
     }

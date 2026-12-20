@@ -158,12 +158,22 @@ describe("PQC hybrid: sign & verify (fail-closed)", () => {
       ed25519PrivateKeyJwk: kp.ed25519.privateKeyJwk,
     });
     expect(legacy.alg).toBe("ed25519");
+    const defaultRejected = await verifyHybrid({
+      domain: "apw-plugin",
+      payload: PAYLOAD,
+      envelope: legacy,
+      ed25519PublicKey: kp.ed25519.publicKeyJwk,
+      mlDsa65PublicKeyB64u: kp.mlDsa65.publicKeyB64u,
+    });
+    expect(defaultRejected).toEqual({ valid: false, reason: "pqc_downgrade_rejected" });
+
     const okLegacy = await verifyHybrid({
       domain: "apw-plugin",
       payload: PAYLOAD,
       envelope: legacy,
       ed25519PublicKey: kp.ed25519.publicKeyJwk,
       mlDsa65PublicKeyB64u: kp.mlDsa65.publicKeyB64u,
+      requirePqc: false,
     });
     expect(okLegacy).toEqual({ valid: true, reason: "ok" });
     const strict = await verifyHybrid({

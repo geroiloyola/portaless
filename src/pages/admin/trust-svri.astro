@@ -75,7 +75,7 @@ import SvriBadge from "../../components/trust/SvriBadge.astro";
     const badge = root.querySelector<HTMLElement>("[data-svri-admin-badge]");
     if (!badge) throw new Error("No se encontró el componente SVRI.");
     badge.dataset.siteId = siteId;
-    badge.style.setProperty("--svri-color", `var(${level.colorToken})`);
+    badge.dataset.svriColor = level.colorToken;
     badge.querySelector("[data-svri-score]")!.textContent = `SVRI: ${Number(svri.score).toFixed(1)}/10`;
     badge.querySelector("[data-svri-level]")!.textContent = level.label;
     badge.querySelector("[data-svri-status]")!.textContent = svri.incompleteData

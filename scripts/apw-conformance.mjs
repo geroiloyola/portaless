@@ -1202,7 +1202,7 @@ function hybridVectorVectors(ctx) {
       kind: "negative",
       title: "an Ed25519-only envelope cannot downgrade a hybrid-protected object",
       run: async () => {
-        const lenient = await verifyHybrid({ ...legacyBase, envelope: ctx.legacyEnvelope });
+        const lenient = await verifyHybrid({ ...legacyBase, envelope: ctx.legacyEnvelope, requirePqc: false });
         assertEqual(lenient.valid, true, "legacy envelope with requirePqc=false");
         assertEqual(lenient.reason, "ok", "legacy reason");
         const strict = await verifyHybrid({ ...legacyBase, envelope: ctx.legacyEnvelope, requirePqc: true });

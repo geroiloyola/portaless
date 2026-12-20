@@ -140,11 +140,13 @@ async function verifyMultiLabelHalves({ request, keyRecordJwk, multiLabel }) {
   const mlBase = buildSignatureBase(request, multiLabel.mlDsa65);
   if (mlBase === null) return { ok: false, reason: "hybrid_signature_base_unbuildable" };
 
+  // Ed25519 half only here; adjacent verifyMlDsa65() below enforces the PQC half of the multi-label check.
   const edVerified = await verifyHybrid({
     domain: BOT_AUTH_PQC_DOMAIN,
     payload: edBase,
     envelope: { alg: "ed25519", ed25519: edSignature },
     ed25519PublicKey: keyRecordJwk.x,
+    requirePqc: false,
   });
   if (!edVerified.valid) return { ok: false, reason: "multi_label_ed25519_invalid" };
 

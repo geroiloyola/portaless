@@ -1,0 +1,136 @@
+/* Shared external CSS for legacy /admin/ pages (CSP A-07: zero style= / zero dynamic inline styles) */
+
+[hidden],
+.is-hidden {
+  display: none !important;
+}
+
+/* Auth utility views: login-mfa & password-reset */
+.admin-auth-card {
+  max-width: 360px;
+  margin: 80px auto;
+}
+
+.admin-auth-title {
+  margin-bottom: 8px;
+}
+
+.admin-auth-lead {
+  color: var(--portaless-muted);
+  margin-bottom: 24px;
+}
+
+.admin-auth-error {
+  background: #331313;
+  color: #ff8f8f;
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.admin-auth-field {
+  display: block;
+  margin-bottom: 18px;
+}
+
+.admin-auth-label {
+  display: block;
+  font-size: 12px;
+  color: var(--portaless-muted);
+  margin-bottom: 4px;
+}
+
+.admin-auth-input {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--portaless-border);
+  background: var(--panel-bg);
+  color: var(--text);
+  box-sizing: border-box;
+}
+
+.admin-auth-input--otp {
+  letter-spacing: 4px;
+  text-align: center;
+  font-size: 20px;
+}
+
+.admin-auth-submit {
+  width: 100%;
+  padding: 10px;
+  border-radius: var(--radius-button, 8px);
+  background: var(--accent);
+  color: #261C15;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+}
+
+.admin-auth-result {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--portaless-muted);
+}
+
+/* Permissions Center step-up verification modal */
+.pc-stepup-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+.pc-stepup-form {
+  background: var(--panel-bg, #fff);
+  color: var(--text, #261C15);
+  padding: 20px;
+  border-radius: 12px;
+  min-width: 300px;
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--panel-border, #E4E6C3);
+}
+
+.pc-stepup-hint {
+  margin: 0;
+}
+
+.pc-stepup-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* Settings/Email & Settlement helpers */
+.em-token-hint {
+  margin-top: -6px;
+}
+
+.em-clear-token-label {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.em-t-subject {
+  width: 100%;
+  max-width: 100%;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--portaless-border);
+  border-radius: 8px;
+  background: var(--portaless-bg);
+  color: var(--portaless-fg);
+  font-family: inherit;
+  box-sizing: border-box;
+}
+
+.sm-block-btn {
+  display: block;
+}
