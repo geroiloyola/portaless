@@ -20,6 +20,7 @@
 // La clave se valida en el navegador antes de enviarla y el servidor vuelve
 // a validarla; nunca se acepta un JWK con `d` (la parte privada).
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import "../../styles/admin/legacy-pages.css";
 ---
 <BaseLayout title="Proveedores de escrow autorizados — Portaless Admin">
   <div class="ep-page-header">
@@ -39,16 +40,16 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   </div>
 
   <div id="ep-loading" class="ep-loading">Cargando proveedores autorizados…</div>
-  <div id="ep-load-error" class="ep-load-error" style="display:none;"></div>
+  <div id="ep-load-error" class="ep-load-error" hidden></div>
 
-  <div id="ep-root" style="display:none;">
-    <div id="ep-new-key-panel" class="ep-new-key-panel" style="display:none;">
+  <div id="ep-root" hidden>
+    <div id="ep-new-key-panel" class="ep-new-key-panel" hidden>
       <p class="ep-new-key-label">API key generada -- copiala ahora, no se mostrara de nuevo:</p>
       <div class="ep-new-key-row">
         <code id="ep-new-key-value" class="ep-new-key-value"></code>
         <button id="ep-new-key-copy" class="ep-new-key-copy" type="button">Copiar</button>
       </div>
-      <p id="ep-new-key-warning" class="ep-warning" style="display:none;">
+      <p id="ep-new-key-warning" class="ep-warning" hidden>
         Este proveedor todavia no tiene clave publica: no va a poder reportar hasta que la cargues desde la tabla.
       </p>
       <button id="ep-new-key-dismiss" class="ep-new-key-dismiss" type="button">Ya la copie, cerrar</button>
@@ -75,10 +76,10 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
         ></textarea>
       </label>
       <button type="submit" class="ep-submit">Autorizar proveedor</button>
-      <p id="ep-form-error" class="ep-form-error" style="display:none;"></p>
+      <p id="ep-form-error" class="ep-form-error" hidden></p>
     </form>
 
-    <div id="ep-key-panel" class="ep-key-panel" style="display:none;">
+    <div id="ep-key-panel" class="ep-key-panel" hidden>
       <h2 class="ep-form-title">Clave publica de <span id="ep-key-panel-provider"></span></h2>
       <p class="ep-key-panel-hint">
         Pega la clave publica Ed25519 del proveedor en formato JWK. Esto no cambia su API key.
@@ -94,7 +95,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
         <button id="ep-key-panel-save" class="ep-submit" type="button">Guardar clave</button>
         <button id="ep-key-panel-cancel" class="ep-new-key-dismiss" type="button">Cancelar</button>
       </div>
-      <p id="ep-key-panel-error" class="ep-form-error" style="display:none;"></p>
+      <p id="ep-key-panel-error" class="ep-form-error" hidden></p>
     </div>
 
     <table class="ep-table">
@@ -323,8 +324,8 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     editingProviderId = provider.providerId;
     keyPanelProvider.textContent = provider.displayName || provider.providerId;
     keyPanelInput.value = provider.publicKeyJwk ? JSON.stringify(provider.publicKeyJwk) : "";
-    keyPanelError.style.display = "none";
-    keyPanel.style.display = "";
+    keyPanelError.hidden = true;
+    keyPanel.hidden = false;
     keyPanel.scrollIntoView({ behavior: "smooth", block: "center" });
     keyPanelInput.focus();
   }
@@ -332,20 +333,20 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   function closeKeyPanel(): void {
     editingProviderId = null;
     keyPanelInput.value = "";
-    keyPanelError.style.display = "none";
-    keyPanel.style.display = "none";
+    keyPanelError.hidden = true;
+    keyPanel.hidden = true;
   }
 
   keyPanelCancel.addEventListener("click", closeKeyPanel);
 
   keyPanelSave.addEventListener("click", async () => {
     if (!editingProviderId) return;
-    keyPanelError.style.display = "none";
+    keyPanelError.hidden = true;
 
     const parsed = parsePublicKeyInput(keyPanelInput.value.trim());
     if (!parsed.ok) {
       keyPanelError.textContent = parsed.message;
-      keyPanelError.style.display = "";
+      keyPanelError.hidden = false;
       return;
     }
 
@@ -356,7 +357,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       await loadProviders();
     } catch (err) {
       keyPanelError.textContent = (err as Error).message;
-      keyPanelError.style.display = "";
+      keyPanelError.hidden = false;
     } finally {
       keyPanelSave.disabled = false;
     }
@@ -396,14 +397,14 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
   function showNewApiKey(apiKey: string, hasPublicKey: boolean): void {
     newKeyValue.textContent = apiKey;
-    newKeyWarning.style.display = hasPublicKey ? "none" : "";
-    newKeyPanel.style.display = "";
+    newKeyWarning.hidden = hasPublicKey;
+    newKeyPanel.hidden = false;
   }
 
   function hideNewApiKey(): void {
     newKeyValue.textContent = "";
-    newKeyWarning.style.display = "none";
-    newKeyPanel.style.display = "none";
+    newKeyWarning.hidden = true;
+    newKeyPanel.hidden = true;
   }
 
   newKeyCopyBtn.addEventListener("click", async () => {
@@ -421,7 +422,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    formError.style.display = "none";
+    formError.hidden = true;
     hideNewApiKey();
 
     const providerId = (document.getElementById("ep-input-id") as HTMLInputElement).value.trim();
@@ -434,7 +435,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     if (rawKey) {
       const parsed = parsePublicKeyInput(rawKey);
       if (!parsed.ok) {
-        formError.style.display = "";
+        formError.hidden = false;
         formError.textContent = parsed.message;
         return;
       }
@@ -455,7 +456,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       showNewApiKey(apiKey, Boolean(provider?.publicKeyJwk));
       await loadProviders();
     } catch (err) {
-      formError.style.display = "";
+      formError.hidden = false;
       formError.textContent = (err as Error).message;
     }
   });
@@ -463,11 +464,11 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   async function init(): Promise<void> {
     try {
       await loadProviders();
-      loadingEl.style.display = "none";
-      rootEl.style.display = "";
+      loadingEl.hidden = true;
+      rootEl.hidden = false;
     } catch (err) {
-      loadingEl.style.display = "none";
-      errorEl.style.display = "";
+      loadingEl.hidden = true;
+      errorEl.hidden = false;
       errorEl.textContent = `Error al cargar proveedores autorizados: ${(err as Error).message}`;
     }
   }

@@ -14,6 +14,7 @@
 // redirect a /admin/login?error=1 en 401. Protegida por
 // functions/admin/_middleware.js.
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import "../../styles/admin/legacy-pages.css";
 ---
 
 <BaseLayout title="Acceso de agentes — Portaless Admin">
@@ -27,10 +28,10 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   </div>
 
   <div id="ag-loading" class="ag-loading">Cargando politica de acceso…</div>
-  <div id="ag-load-error" class="ag-load-error" style="display:none;"></div>
+  <div id="ag-load-error" class="ag-load-error" hidden></div>
 
-  <div id="ag-root" style="display:none;">
-    <div id="ag-enforcement" class="ag-enforcement" style="display:none;"></div>
+  <div id="ag-root" hidden>
+    <div id="ag-enforcement" class="ag-enforcement" hidden></div>
     <p id="ag-ingress" role="status"></p>
     <section class="ag-origin" aria-labelledby="ag-metrics-title">
       <h2 id="ag-metrics-title" class="ag-section-title">Rechazos sin firma (User-Agent declarado)</h2>
@@ -111,8 +112,8 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
           <button type="submit" class="ag-submit" id="ag-save">Guardar politica</button>
           <button type="button" class="ag-restore" id="ag-restore">Restaurar el valor del archivo</button>
         </div>
-        <p id="ag-form-error" class="ag-form-error" style="display:none;"></p>
-        <p id="ag-form-ok" class="ag-form-ok" style="display:none;"></p>
+        <p id="ag-form-error" class="ag-form-error" hidden></p>
+        <p id="ag-form-ok" class="ag-form-ok" hidden></p>
       </form>
     </section>
 
@@ -178,12 +179,6 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   const caveatsEl = document.getElementById("ag-caveats")!;
   const enforcementEl = document.getElementById("ag-enforcement")!;
 
-  function escapeHtml(value: string): string {
-    const div = document.createElement("div");
-    div.textContent = value;
-    return div.innerHTML;
-  }
-
   function formatPrice(rule: PolicyRuleView): string | null {
     if (rule.access !== "charge") return null;
     const price = rule.price_usd;
@@ -212,18 +207,33 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     }
   }
 
+  const ACCESS_CLASSES: Record<string, string> = {
+    allow: "ag-term-access-allow",
+    charge: "ag-term-access-charge",
+    block: "ag-term-access-block",
+  };
+
   function renderTerms(policies: Record<string, PolicyRuleView>): void {
-    termsEl.innerHTML = "";
+    termsEl.replaceChildren();
     for (const key of ["search", "ai_input", "ai_train"]) {
       const rule = policies[key];
       if (!rule) continue;
       const li = document.createElement("li");
       li.className = "ag-term";
-      li.innerHTML = `
-        <span class="ag-term-name">${escapeHtml(RULE_LABELS[key] ?? key)}</span>
-        <span class="ag-term-access ag-term-access-${escapeHtml(rule.access)}">${escapeHtml(ACCESS_LABELS[rule.access] ?? rule.access)}</span>
-        <span class="ag-term-text">${escapeHtml(plainTerm(rule))}</span>
-      `;
+
+      const nameEl = document.createElement("span");
+      nameEl.className = "ag-term-name";
+      nameEl.textContent = RULE_LABELS[key] ?? key;
+
+      const accessEl = document.createElement("span");
+      accessEl.className = `ag-term-access ${ACCESS_CLASSES[rule.access] ?? ""}`.trim();
+      accessEl.textContent = ACCESS_LABELS[rule.access] ?? rule.access;
+
+      const textEl = document.createElement("span");
+      textEl.className = "ag-term-text";
+      textEl.textContent = plainTerm(rule);
+
+      li.append(nameEl, accessEl, textEl);
       termsEl.appendChild(li);
     }
   }
@@ -246,7 +256,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   }
 
   function renderEnforcement(enforced: boolean): void {
-    enforcementEl.style.display = "";
+    enforcementEl.hidden = false;
     enforcementEl.textContent = enforced
       ? "Trust Layer activo: los buscadores que no firman reciben 403 en contenido, aunque search esté en allow. Solo pasan las rutas de descubrimiento y las peticiones firmadas."
       : "El Trust Layer está apagado en esta instalación (ENABLE_TRUST_LAYER != true). Esta política se publica y se puede editar, pero el sitio no bloquea ni cobra peticiones de agentes con ella.";
@@ -273,7 +283,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       "Estas reglas no cambian quien puede reportar sobre tu sitio en el Site Trust Score: eso lo decide la allowlist de /admin/authorized-agents."
     );
 
-    caveatsEl.innerHTML = "";
+    caveatsEl.replaceChildren();
     for (const note of notes) {
       const li = document.createElement("li");
       li.textContent = note;
@@ -312,9 +322,9 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   }
 
   function showError(message: string): void {
-    formError.style.display = "";
+    formError.hidden = false;
     formError.textContent = message;
-    formOk.style.display = "none";
+    formOk.hidden = true;
   }
 
   async function parseErrorMessage(res: Response): Promise<string> {
@@ -370,8 +380,8 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    formError.style.display = "none";
-    formOk.style.display = "none";
+    formError.hidden = true;
+    formOk.hidden = true;
 
     const policies: Record<string, PolicyRuleView> = {};
     for (const key of ["search", "ai_input", "ai_train"]) {
@@ -405,7 +415,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       if (!res.ok) throw new Error(await parseErrorMessage(res));
 
       await load();
-      formOk.style.display = "";
+      formOk.hidden = false;
       formOk.textContent = "Politica guardada. Aplica a las siguientes peticiones.";
     } catch (err) {
       showError((err as Error).message);
@@ -416,8 +426,8 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
     if (!confirm("¿Restaurar el valor del archivo? Se borra lo que guardaste en el panel y vuelve a regir /.well-known/portaless-content-policy.json (o el valor por defecto de Portaless).")) {
       return;
     }
-    formError.style.display = "none";
-    formOk.style.display = "none";
+    formError.hidden = true;
+    formOk.hidden = true;
     try {
       const res = await fetch("/admin/api/agents", { method: "DELETE" });
       if (res.status === 401) {
@@ -427,7 +437,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
       if (!res.ok) throw new Error(await parseErrorMessage(res));
 
       await load();
-      formOk.style.display = "";
+      formOk.hidden = false;
       formOk.textContent = "Override borrado. Vuelve a regir el valor del archivo.";
     } catch (err) {
       showError((err as Error).message);
@@ -437,11 +447,11 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   async function init(): Promise<void> {
     try {
       await load();
-      loadingEl.style.display = "none";
-      rootEl.style.display = "";
+      loadingEl.hidden = true;
+      rootEl.hidden = false;
     } catch (err) {
-      loadingEl.style.display = "none";
-      errorEl.style.display = "";
+      loadingEl.hidden = true;
+      errorEl.hidden = false;
       errorEl.textContent = `Error al cargar la politica de acceso: ${(err as Error).message}`;
     }
   }

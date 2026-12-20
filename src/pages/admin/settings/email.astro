@@ -7,6 +7,7 @@
 // que proveedor. Un plugin solo puede pedir una plantilla aprobada; el `from`
 // lo inyecta el core. El dueno nunca expone su proveedor a un plugin.
 import BaseLayout from "../../../layouts/BaseLayout.astro";
+import "../../../styles/admin/legacy-pages.css";
 
 const PROVIDER_HINTS: Record<string, string> = {
   none: "Sin proveedor: email:send responde EMAIL_BACKEND_NOT_CONFIGURED (los plugins no pueden enviar).",
@@ -26,9 +27,9 @@ const PROVIDER_HINTS: Record<string, string> = {
   </div>
 
   <div id="em-loading" class="em-loading">Cargando configuración…</div>
-  <div id="em-load-error" class="em-load-error" style="display:none;"></div>
+  <div id="em-load-error" class="em-load-error" hidden></div>
 
-  <div id="em-root" style="display:none;">
+  <div id="em-root" hidden>
     <form id="em-form" class="em-form">
       <h2 class="em-form-title">Proveedor</h2>
       <label class="em-field">
@@ -57,9 +58,9 @@ const PROVIDER_HINTS: Record<string, string> = {
         <span id="em-token-label">Token / contraseña</span>
         <input type="password" id="em-token" maxlength="400" autocomplete="new-password" placeholder="Sin cambios" />
       </label>
-      <p class="em-hint" id="em-token-hint" style="margin-top:-6px;">
+      <p class="em-hint em-token-hint" id="em-token-hint">
         Por seguridad la credencial guardada no se muestra. Dejá el campo vacío para conservarla.
-        <label style="display:inline-flex;gap:6px;align-items:center;margin-left:6px;">
+        <label class="em-clear-token-label">
           <input type="checkbox" id="em-clear-token" /> Borrar la credencial guardada
         </label>
       </p>
@@ -81,7 +82,7 @@ const PROVIDER_HINTS: Record<string, string> = {
       <div class="em-actions">
         <button type="submit" class="em-save-btn">Guardar</button>
       </div>
-      <p id="em-msg" class="em-msg" style="display:none;"></p>
+      <p id="em-msg" class="em-msg" hidden></p>
     </form>
   </div>
 
@@ -149,18 +150,18 @@ const PROVIDER_HINTS: Record<string, string> = {
   function showMsg(text, ok) {
     msg.textContent = text;
     msg.className = `em-msg ${ok ? "em-ok" : "em-err"}`;
-    msg.style.display = "block";
+    msg.hidden = false;
   }
 
   function syncProviderFields() {
     const kind = providerSelect.value;
     providerHint.textContent = PROVIDER_HINTS[kind] || "";
-    urlField.style.display = kind === "webhook" ? "" : "none";
-    hostField.style.display = kind === "smtp" ? "" : "none";
-    portField.style.display = kind === "smtp" ? "" : "none";
-    userField.style.display = kind === "smtp" ? "" : "none";
-    tokenField.style.display = kind === "none" ? "none" : "";
-    if (tokenHint) tokenHint.style.display = kind === "none" ? "none" : "";
+    urlField.hidden = kind !== "webhook";
+    hostField.hidden = kind !== "smtp";
+    portField.hidden = kind !== "smtp";
+    userField.hidden = kind !== "smtp";
+    tokenField.hidden = kind === "none";
+    if (tokenHint) tokenHint.hidden = kind === "none";
     tokenLabel.textContent = kind === "smtp" ? "Contraseña SMTP" : "Token Bearer (opcional)";
   }
 
@@ -186,10 +187,6 @@ const PROVIDER_HINTS: Record<string, string> = {
     subjectInput.className = "em-t-subject";
     subjectInput.placeholder = "Asunto (puede usar {{orderId}})";
     subjectInput.maxLength = 200;
-    subjectInput.setAttribute(
-      "style",
-      "width:100%;max-width:100%;margin-bottom:8px;padding:8px 10px;border:1px solid var(--portaless-border);border-radius:8px;background:var(--portaless-bg);color:var(--portaless-fg);font-family:inherit;box-sizing:border-box;"
-    );
 
     const bodyInput = document.createElement("textarea");
     bodyInput.className = "em-t-body";
@@ -241,11 +238,11 @@ const PROVIDER_HINTS: Record<string, string> = {
       if (res.status === 401) return location.replace("/admin/login");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       fill(await res.json());
-      loading.style.display = "none";
-      root.style.display = "";
+      loading.hidden = true;
+      root.hidden = false;
     } catch (err) {
-      loading.style.display = "none";
-      loadError.style.display = "";
+      loading.hidden = true;
+      loadError.hidden = false;
       loadError.textContent = `No se pudo cargar la configuración de email (${err.message}).`;
     }
   }

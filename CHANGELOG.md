@@ -35,6 +35,14 @@ closed).
 
 ## Unreleased
 
+## [2.2.2] - 2026-12-19
+
+- **Forensic audit hardening & 100% CSP A-07 sweep across `/admin/`:**
+  - **P2-02 (`packages/pqc-crypto/src/hybrid.ts`):** `verifyHybrid` now defaults `requirePqc` to `true` (fail-closed rejection of Ed25519-only envelopes unless callers explicitly opt into `requirePqc: false`), aligning with `src/lib/plugin-trust.ts`. Audited callers (`functions/_shared/bot-auth-pqc.js` multi-label Ed25519 half followed immediately by `verifyMlDsa65`, plus read-only historical v1 conformance checks) pass `requirePqc: false` explicitly.
+  - **P3-02 (`src/pages/admin/agents.astro`, `src/pages/admin/settlement.astro`):** Removed all remaining `innerHTML` assignments in admin views in favor of safe imperative DOM construction (`document.createElement`, `textContent`, `replaceChildren`).
+  - **P3-01 (`src/pages/admin/**/*.astro`, `src/styles/admin/legacy-pages.css`, `src/components/trust/SvriBadge.astro`, `tests/unit/admin-csp-sweep.test.ts`):** Migrated all inline `style=` attributes and dynamic inline style mutations across the 11 legacy `/admin/` views and `SvriBadge` to external CSS (`src/styles/admin/legacy-pages.css`) and semantic `hidden` / `data-*` attributes, and expanded `admin-csp-sweep.test.ts` to enforce `0` `style=`, `0` unsafe DOM sinks, `0` inline `<style>` tags, and `0` `on*=` handlers across 100% of `src/pages/admin/` and compiled `dist/admin/` HTML.
+  - **P3-03 (`scripts/generate-conformance-vectors.mjs`):** Added explicit header documentation clarifying that local `signHybridV1`/`sealGusTimestamp` helpers exist solely to regenerate read-only historical v1 regression vectors (`spec/conformance-vectors/apw-apwc-1.0.json`) and are never exported or used in production.
+
 ## [2.2.1] - 2026-12-19
 
 - **Dual-Repo bridge hardening (PR #244 review P2s):** the reusable Mode 1 workflow (`.github/workflows/sync-public-projection.yml`) now rejects `target_repo` values containing `..` segments or starting with `-` (F-1); generates the ephemeral `GIT_ASKPASS` script with `printf` so `#!/bin/sh` sits at byte 0 instead of an indented heredoc (F-2, still `mktemp` + `0700` + `trap ... EXIT`, token only via inherited env); and stages managed paths one pathspec at a time so a target repository without `CNAME` or `src/styles/custom.css` no longer aborts the whole `git add` (F-3). `verifyPublicBridgeWebhook` in `scripts/lib/public-sync-api-core.mjs` now validates `X-Portaless-Timestamp` raw (no `.trim()`, whitespace-padded values rejected) and constrains `X-Portaless-Delivery` to 1–128 chars without peripheral whitespace or control characters, still marking `replayStore` only after a valid HMAC and timestamp (F-5). Dedicated regression tests added in `tests/unit/public-sync-bridge.test.ts`.

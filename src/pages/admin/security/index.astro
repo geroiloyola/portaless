@@ -8,6 +8,7 @@
 // Cambiar la contraseña cierra todas las sesiones, asi que despues se
 // redirige al login.
 import BaseLayout from "../../../layouts/BaseLayout.astro";
+import "../../../styles/admin/legacy-pages.css";
 import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
 ---
 <BaseLayout title="Seguridad — Portaless">
@@ -25,8 +26,8 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
   <section class="sec-panel" id="sec-gatekeeper-panel">
     <h2 class="sec-h2">Estado de Gatekeeper y proxy confiable</h2>
     <p id="sec-gk-loading" class="sec-muted">Cargando estado del runtime…</p>
-    <p id="sec-gk-error" class="sec-error" style="display:none;"></p>
-    <dl id="sec-gk-details" class="sec-dl" style="display:none;">
+    <p id="sec-gk-error" class="sec-error" hidden></p>
+    <dl id="sec-gk-details" class="sec-dl" hidden>
       <dt>Modo Gatekeeper (<code>PORTALESS_GATEKEEPER_MODE</code>)</dt>
       <dd><span id="sec-gk-mode" class="sec-badge">off</span></dd>
       <dt>Proxy confiable (<code>PORTALESS_TRUSTED_PROXY</code>)</dt>
@@ -38,7 +39,7 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
       <dt>Presupuesto de egresos pre-auth (IP / origen / global)</dt>
       <dd id="sec-gk-budgets">—</dd>
     </dl>
-    <p id="sec-gk-config-warn" class="sec-error" style="display:none;"></p>
+    <p id="sec-gk-config-warn" class="sec-error" hidden></p>
   </section>
 
   <section class="sec-panel">
@@ -60,7 +61,7 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
       <div class="sec-stepup-box">
         <p class="sec-muted">Verificacion opcional por correo (step-up por email):</p>
         <button class="sec-btn-secondary" type="button" id="sec-email-req-btn">Enviar codigo a mi correo</button>
-        <p id="sec-email-req-msg" class="sec-msg" style="display:none;"></p>
+        <p id="sec-email-req-msg" class="sec-msg" hidden></p>
         <input type="hidden" name="emailToken" id="sec-email-token" />
         <label class="sec-label">Codigo recibido por correo (opcional)
           <input class="sec-input" type="text" name="emailCode" id="sec-email-code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" />
@@ -68,15 +69,15 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
       </div>
 
       <button class="sec-btn" type="submit" id="sec-change-btn">Cambiar contraseña</button>
-      <p id="sec-change-msg" class="sec-msg" style="display:none;"></p>
+      <p id="sec-change-msg" class="sec-msg" hidden></p>
     </form>
   </section>
 
   <section class="sec-panel">
     <h2 class="sec-h2">Historial de cambios de contraseña</h2>
-    <p id="sec-history-empty" class="sec-muted" style="display:none;">Todavia no hay cambios registrados.</p>
-    <p id="sec-history-error" class="sec-error" style="display:none;"></p>
-    <table id="sec-history" class="sec-table" style="display:none;">
+    <p id="sec-history-empty" class="sec-muted" hidden>Todavia no hay cambios registrados.</p>
+    <p id="sec-history-error" class="sec-error" hidden></p>
+    <table id="sec-history" class="sec-table" hidden>
       <thead>
         <tr><th>Fecha</th><th>Tipo</th><th>IP</th><th>Ubicacion aprox.</th><th>Navegador</th></tr>
       </thead>
@@ -130,13 +131,13 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
       }
       if (!res.ok) {
         const { parseAdminErrorResponse, renderAdminErrorAlert } = await import("../../../lib/admin/error-format");
-        loading.style.display = "none";
+        loading.hidden = true;
         renderAdminErrorAlert(error, await parseAdminErrorResponse(res));
-        error.style.display = "";
+        error.hidden = false;
         return;
       }
       const status = (await res.json()) as GatekeeperStatus;
-      loading.style.display = "none";
+      loading.hidden = true;
       const modeEl = document.getElementById("sec-gk-mode")!;
       modeEl.textContent = status.mode;
       modeEl.className = `sec-badge sec-badge-${status.mode}`;
@@ -150,16 +151,16 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
         document.getElementById("sec-gk-budgets")!.textContent =
           `${b.perIp} / ${b.perOrigin} / ${b.global} (ventana ${Math.round(b.windowMs / 1000)}s)`;
       }
-      details.style.display = "";
+      details.hidden = false;
       if (status.configError) {
         warn.textContent = `Advertencia de configuracion: ${status.configError}`;
-        warn.style.display = "";
+        warn.hidden = false;
       }
     } catch (err) {
       const { extractAdminError, renderAdminErrorAlert } = await import("../../../lib/admin/error-format");
-      loading.style.display = "none";
+      loading.hidden = true;
       renderAdminErrorAlert(error, extractAdminError(err));
-      error.style.display = "";
+      error.hidden = false;
     }
   }
 
@@ -176,12 +177,12 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
       if (!res.ok) {
         const { parseAdminErrorResponse, renderAdminErrorAlert } = await import("../../../lib/admin/error-format");
         renderAdminErrorAlert(error, await parseAdminErrorResponse(res));
-        error.style.display = "";
+        error.hidden = false;
         return;
       }
       const { events } = (await res.json()) as { events: PasswordEvent[] };
       if (!events.length) {
-        empty.style.display = "";
+        empty.hidden = false;
         return;
       }
       const tbody = table.querySelector("tbody")!;
@@ -197,11 +198,11 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
         );
         tbody.append(tr);
       }
-      table.style.display = "";
+      table.hidden = false;
     } catch (err) {
       const { extractAdminError, renderAdminErrorAlert } = await import("../../../lib/admin/error-format");
       renderAdminErrorAlert(error, extractAdminError(err));
-      error.style.display = "";
+      error.hidden = false;
     }
   }
 
@@ -225,19 +226,19 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
   function showMsg(text: string, ok: boolean) {
     msg.textContent = text;
     msg.className = ok ? "sec-msg sec-ok" : "sec-msg sec-error";
-    msg.style.display = "";
+    msg.hidden = false;
   }
 
   emailReqBtn.addEventListener("click", async () => {
     emailReqBtn.disabled = true;
-    emailReqMsg.style.display = "none";
+    emailReqMsg.hidden = true;
     const result = await requestEmailStepUpCode();
     if (result.ok && result.token) {
       emailTokenInput.value = result.token;
     }
     emailReqMsg.textContent = result.message;
     emailReqMsg.className = result.ok ? "sec-msg sec-ok" : "sec-msg sec-error";
-    emailReqMsg.style.display = "";
+    emailReqMsg.hidden = false;
     emailReqBtn.disabled = false;
   });
 

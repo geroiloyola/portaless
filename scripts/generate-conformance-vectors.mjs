@@ -51,6 +51,15 @@ import { formatGusTimestampV1Utc } from "../src/lib/lineage-summary.ts";
 import { STATIC_VECTOR_SET_ID, evaluateStaticVector } from "./apw-conformance.mjs";
 
 const _te = new TextEncoder();
+
+/**
+ * NOTE (P3-03 / audit transparency):
+ * Local helpers `signHybridV1` and `sealGusTimestamp` exist EXCLUSIVELY to
+ * regenerate the read-only historical v1 regression vector corpus
+ * (`spec/conformance-vectors/apw-apwc-1.0.json`). They are intentionally NOT
+ * exported and are NEVER executed in production paths — v1 emission APIs were
+ * retired from `@portaless/pqc-crypto` in v2.1.0.
+ */
 async function signHybridV1(input) {
   const message = domainSeparatedMessage(input.domain, input.payload);
   const edKey = await crypto.subtle.importKey("jwk", input.ed25519PrivateKeyJwk, { name: "Ed25519" }, false, ["sign"]);

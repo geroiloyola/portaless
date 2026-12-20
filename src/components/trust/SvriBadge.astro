@@ -61,7 +61,7 @@ const exclusionGroups = [...exclusionCounts.entries()].map(([reason, count]) => 
 }));
 ---
 
-<section class="admin-svri" data-svri-admin-badge data-svri-site-id={siteId} data-svri-loaded={String(loaded)} aria-labelledby="svri-title" style={`--svri-color:var(${view.colorToken})`}>
+<section class="admin-svri" data-svri-admin-badge data-svri-site-id={siteId} data-svri-loaded={String(loaded)} aria-labelledby="svri-title" data-svri-color={view.colorToken}>
   <header class="admin-svri-head">
     <h2 id="svri-title" data-svri-score>{loaded ? `SVRI: ${svri.score.toFixed(1)}/10` : "SVRI: Sin datos cargados"}</h2>
     <span class="admin-svri-level" data-svri-level={loaded ? view.id : "pending"}>{loaded ? view.label : "Pendiente de carga"}</span>
@@ -124,7 +124,12 @@ const exclusionGroups = [...exclusionCounts.entries()].map(([reason, count]) => 
 </section>
 
 <style>
-  .admin-svri { border:1px solid var(--panel-border);border-inline-start:4px solid var(--svri-color);border-radius:var(--radius,22px);padding:var(--space-4,16px);margin-block:var(--space-4,16px);background:var(--panel-bg);color:var(--text) }
+  .admin-svri { --svri-color:var(--muted);border:1px solid var(--panel-border);border-inline-start:4px solid var(--svri-color);border-radius:var(--radius,22px);padding:var(--space-4,16px);margin-block:var(--space-4,16px);background:var(--panel-bg);color:var(--text) }
+  .admin-svri[data-svri-color="--success-fg"] { --svri-color:var(--success-fg) }
+  .admin-svri[data-svri-color="--accent-text"] { --svri-color:var(--accent-text) }
+  .admin-svri[data-svri-color="--warning-fg"] { --svri-color:var(--warning-fg) }
+  .admin-svri[data-svri-color="--danger-fg"] { --svri-color:var(--danger-fg) }
+  .admin-svri[data-svri-color="--muted"] { --svri-color:var(--muted) }
   .admin-svri-head { display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-3,12px);flex-wrap:wrap }
   .admin-svri h2 { margin:0;font-size:1.05rem;color:var(--svri-color) }
   .admin-svri-level { color:var(--svri-color);font-weight:700 }

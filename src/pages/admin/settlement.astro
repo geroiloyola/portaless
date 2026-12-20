@@ -4,6 +4,7 @@
 // Llama a GET/POST /admin/settlement (functions/admin/settlement/index.js).
 // Pagina autocontenida, mismo criterio que rotate-identity.astro.
 import "../../styles/global.css";
+import "../../styles/admin/legacy-pages.css";
 ---
 <!doctype html>
 <html lang="es">
@@ -119,7 +120,12 @@ import "../../styles/global.css";
         for (const c of provider.credentials) form.appendChild(field(`cred:${c.key}`, c.label, c.secret ? "password" : "text", c.help));
         const lock = document.createElement("label");
         lock.className = "check";
-        lock.innerHTML = '<input type="checkbox" name="lock" /> <span>Confirmo que el origen solo acepta trafico que pasa por el proveedor (por ejemplo Cloudflare Tunnel o Authenticated Origin Pulls). Si no, cualquiera puede falsificar la senal de cobro.</span>';
+        const lockInput = document.createElement("input");
+        lockInput.type = "checkbox";
+        lockInput.name = "lock";
+        const lockLabel = document.createElement("span");
+        lockLabel.textContent = "Confirmo que el origen solo acepta trafico que pasa por el proveedor (por ejemplo Cloudflare Tunnel o Authenticated Origin Pulls). Si no, cualquiera puede falsificar la senal de cobro.";
+        lock.append(lockInput, " ", lockLabel);
         form.appendChild(lock);
         form.appendChild(field("password", "Tu contrasena actual", "password"));
         form.appendChild(field("totpCode", "Codigo 2FA (si lo tienes activo)", "text"));
@@ -133,9 +139,8 @@ import "../../styles/global.css";
 
         const emailReqBtn = document.createElement("button");
         emailReqBtn.type = "button";
-        emailReqBtn.className = "secondary";
+        emailReqBtn.className = "secondary sm-block-btn";
         emailReqBtn.textContent = "Enviar codigo a mi correo";
-        emailReqBtn.style.display = "block";
         stepUpBox.appendChild(emailReqBtn);
 
         const emailReqMsg = document.createElement("p");

@@ -15,6 +15,7 @@
 // vote.js) y se pasa como onVote a renderPermissionCenter -- habilita el
 // formulario de voto interactivo del badge de trustScore.
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import "../../styles/admin/legacy-pages.css";
 import "@portaless/permissions/ui.css";
 ---
 <BaseLayout title="Centro de Permisos — Portaless Admin">
@@ -29,8 +30,8 @@ import "@portaless/permissions/ui.css";
   </div>
 
   <div id="pc-loading" class="pc-loading">Cargando permisos…</div>
-  <div id="pc-load-error" class="pc-load-error" style="display:none;"></div>
-  <div id="pc-root" style="display:none;"></div>
+  <div id="pc-load-error" class="pc-load-error" hidden></div>
+  <div id="pc-root" hidden></div>
 </BaseLayout>
 
 <script>
@@ -47,29 +48,20 @@ import "@portaless/permissions/ui.css";
   }
 
   // Fase 11.2: cambiar permisos exige verificacion reforzada (password + 2FA).
-  // Modal minimo creado en JS (styles inline: el contenido dinamico no hereda
-  // los estilos scoped de Astro).
   function promptStepUp(totpOnly: boolean): Promise<StepUp | null> {
     return new Promise((resolve) => {
       const overlay = document.createElement("div");
-      Object.assign(overlay.style, {
-        position: "fixed", inset: "0", background: "rgba(0,0,0,0.55)",
-        display: "flex", alignItems: "center", justifyContent: "center", zIndex: "9999",
-      });
+      overlay.className = "pc-stepup-overlay";
 
       const form = document.createElement("form");
-      Object.assign(form.style, {
-        background: "var(--panel-bg, #fff)", color: "var(--text, #261C15)", padding: "20px",
-        borderRadius: "12px", minWidth: "300px", display: "grid", gap: "10px",
-        border: "1px solid var(--panel-border, #E4E6C3)",
-      });
+      form.className = "pc-stepup-form";
 
       const title = document.createElement("h3");
       title.textContent = totpOnly ? "Código 2FA" : "Verificación reforzada";
       form.appendChild(title);
 
       const hint = document.createElement("p");
-      hint.style.margin = "0";
+      hint.className = "pc-stepup-hint";
       hint.textContent = totpOnly
         ? "Ingresá el código de tu app de 2FA para confirmar el cambio."
         : "Cambiar permisos es una acción sensible: ingresá tu contraseña (y el código de 2FA si lo tenés).";
@@ -90,7 +82,7 @@ import "@portaless/permissions/ui.css";
       form.appendChild(totpInput);
 
       const row = document.createElement("div");
-      Object.assign(row.style, { display: "flex", gap: "8px", justifyContent: "flex-end" });
+      row.className = "pc-stepup-actions";
       const cancel = document.createElement("button");
       cancel.type = "button";
       cancel.textContent = "Cancelar";
@@ -208,8 +200,8 @@ import "@portaless/permissions/ui.css";
       const data = await res.json();
       const allGrants: PermissionGrant[] = data.grants ?? [];
 
-      loadingEl.style.display = "none";
-      rootEl.style.display = "";
+      loadingEl.hidden = true;
+      rootEl.hidden = false;
 
       renderPermissionCenter({
         container: rootEl,
@@ -218,8 +210,8 @@ import "@portaless/permissions/ui.css";
         onVote: voteOnPlugin,
       });
     } catch (err) {
-      loadingEl.style.display = "none";
-      errorEl.style.display = "";
+      loadingEl.hidden = true;
+      errorEl.hidden = false;
       errorEl.textContent = `Error al cargar el Centro de Permisos: ${(err as Error).message}`;
     }
   }

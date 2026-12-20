@@ -14,6 +14,7 @@
 // esos datos. En hosting estatico sin functions la config se fija en
 // build con PORTALESS_ANALYTICS_* (se explica en el hint de abajo).
 import BaseLayout from "../../layouts/BaseLayout.astro";
+import "../../styles/admin/legacy-pages.css";
 
 const PROVIDER_HINTS: Record<string, string> = {
   none: "Sin analytics: /api/analytics no carga nada de terceros.",
@@ -34,9 +35,9 @@ const PROVIDER_HINTS: Record<string, string> = {
   </div>
 
   <div id="an-loading" class="an-loading">Cargando configuración…</div>
-  <div id="an-load-error" class="an-load-error" style="display:none;"></div>
+  <div id="an-load-error" class="an-load-error" hidden></div>
 
-  <div id="an-root" style="display:none;">
+  <div id="an-root" hidden>
     <form id="an-form" class="an-form">
       <h2 class="an-form-title">Proveedor</h2>
       <p class="an-hint">
@@ -55,7 +56,7 @@ const PROVIDER_HINTS: Record<string, string> = {
         <input type="text" id="an-id" maxlength="128" placeholder="ejemplo.com" autocomplete="off" />
       </label>
 
-      <label class="an-field" id="an-url-field" style="display:none;">
+      <label class="an-field" id="an-url-field" hidden>
         <span>Origen del script (solo custom)</span>
         <input type="text" id="an-script-url" maxlength="200" placeholder="https://analytics.ejemplo.com/script.js" autocomplete="off" />
       </label>
@@ -64,7 +65,7 @@ const PROVIDER_HINTS: Record<string, string> = {
         <button type="submit" class="an-save-btn">Guardar</button>
         <button type="button" id="an-off-btn" class="an-off-btn">Desactivar analytics</button>
       </div>
-      <p id="an-msg" class="an-msg" style="display:none;"></p>
+      <p id="an-msg" class="an-msg" hidden></p>
     </form>
 
     <div class="an-form an-note">
@@ -142,15 +143,15 @@ const PROVIDER_HINTS: Record<string, string> = {
   function showMsg(text, ok) {
     msg.textContent = text;
     msg.className = `an-msg ${ok ? "an-ok" : "an-err"}`;
-    msg.style.display = "block";
+    msg.hidden = false;
   }
 
   function syncFields() {
     const provider = providerSelect.value;
     providerHint.textContent = PROVIDER_HINTS[provider] ?? "";
     const custom = provider === "custom";
-    idField.style.display = provider === "none" ? "none" : "block";
-    urlField.style.display = custom ? "block" : "none";
+    idField.hidden = provider === "none";
+    urlField.hidden = !custom;
     idLabel.textContent = ID_LABELS[provider] || "Id del sitio";
   }
 
@@ -174,12 +175,12 @@ const PROVIDER_HINTS: Record<string, string> = {
       if (res.status === 401) { location.href = "/admin/login?error=1"; return; }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       fillForm(await res.json());
-      loading.style.display = "none";
-      root.style.display = "block";
+      loading.hidden = true;
+      root.hidden = false;
     } catch (err) {
-      loading.style.display = "none";
+      loading.hidden = true;
       loadError.textContent = `No se pudo cargar la configuración: ${err.message}`;
-      loadError.style.display = "block";
+      loadError.hidden = false;
     }
   }
 
