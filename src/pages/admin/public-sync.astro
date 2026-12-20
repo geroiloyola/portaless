@@ -1,0 +1,261 @@
+---
+import "../../styles/admin/public-sync.css";
+import AdminShell from "../../components/AdminShell.astro";
+import AdminAuthGate from "../../components/AdminAuthGate.astro";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+<AdminShell
+  active="public-sync"
+  title="Publicar a Sitio Público — Portaless"
+  description="Conecta tu Espacio Privado con tu Sitio Público de GitHub Pages sin terminal ni YAML manual ($0, fail-closed)."
+>
+  <AdminAuthGate>
+    <div class="ad-ps-page" data-public-sync-root data-base={base}>
+      <header class="ad-ps-header">
+        <h1 class="ad-ps-title" data-i18n="publicSync.title">Publish to Public Site</h1>
+        <p class="ad-ps-subtitle" data-i18n="publicSync.subtitle">
+          Project only published, sanitized content from your Private Space to your public GitHub Pages repository ($0, fail-closed).
+        </p>
+      </header>
+
+      <section class="ad-ps-card" data-ps-node-notice hidden aria-labelledby="ps-node-heading">
+        <h2 id="ps-node-heading" class="ad-ps-card-title" data-i18n="publicSync.nodeNoticeTitle">
+          Node Mode detected
+        </h2>
+        <p class="ad-ps-hint" data-i18n="publicSync.nodeNoticeBody">
+          The browser $0 Git Bridge uses GitHub Direct. On a self-hosted Node, run npm run sync:public:api with your PORTALESS_PUBLIC_API_KEY.
+        </p>
+        <pre class="ad-ps-code"><code>PORTALESS_PUBLIC_API_URL=https://public.example.com \
+PORTALESS_PUBLIC_API_KEY=pk_live_... \
+npm run sync:public:api -- --dry-run</code></pre>
+      </section>
+
+      <div class="ad-ps-workspace" data-ps-workspace hidden>
+        <p class="ad-ps-notice ad-ps-notice--warn" data-ps-public-repo-warning role="status" hidden data-i18n="publicSync.publicRepoWarning">
+          You are currently editing a public repository. Dual-Repo projection is designed to run from your Private Space towards your Public Site.
+        </p>
+
+        <section class="ad-ps-card" aria-labelledby="ps-step-1-heading">
+          <div class="ad-ps-card-head">
+            <h2 id="ps-step-1-heading" class="ad-ps-card-title" data-i18n="publicSync.step1Title">
+              1. Connect public destination
+            </h2>
+            <span class="ad-ps-badge" data-i18n="publicSync.step1Badge">Config</span>
+          </div>
+
+          <form class="ad-ps-form" data-ps-config-form>
+            <label class="ad-ps-field">
+              <span class="ad-ps-field-label" data-i18n="publicSync.targetRepoLabel">Public repository (owner/repo)</span>
+              <input
+                type="text"
+                class="ad-ps-input"
+                data-ps-target-repo
+                placeholder="usuario/usuario.github.io"
+                autocomplete="off"
+                required
+              />
+              <span class="ad-ps-hint" data-i18n="publicSync.targetRepoHint">
+                Only sanitized published content is projected here. Core files are never modified.
+              </span>
+            </label>
+
+            <div class="ad-ps-pro-grid" data-admin-tier="pro">
+              <label class="ad-ps-field">
+                <span class="ad-ps-field-label" data-i18n="publicSync.targetBranchLabel">Target branch</span>
+                <input
+                  type="text"
+                  class="ad-ps-input"
+                  data-ps-target-branch
+                  value="main"
+                  placeholder="main"
+                  autocomplete="off"
+                />
+              </label>
+
+              <label class="ad-ps-field">
+                <span class="ad-ps-field-label" data-i18n="publicSync.deliveryModeLabel">Delivery mode</span>
+                <select class="ad-ps-select" data-ps-delivery-mode>
+                  <option value="pr" data-i18n="publicSync.deliveryModePr">Pull Request (recommended)</option>
+                  <option value="direct" data-i18n="publicSync.deliveryModeDirect">Direct push to branch</option>
+                </select>
+              </label>
+            </div>
+
+            <p class="ad-ps-notice ad-ps-notice--warn" data-ps-direct-warning hidden data-i18n="publicSync.directWarning">
+              Direct mode pushes straight to the target branch without Pull Request review.
+            </p>
+
+            <div class="ad-ps-actions">
+              <button type="submit" class="ad-btn ad-btn--primary" data-ps-save-btn data-i18n="publicSync.saveDestination">
+                Save destination
+              </button>
+            </div>
+            <p class="ad-ps-feedback" data-ps-config-feedback role="status" aria-live="polite" hidden></p>
+          </form>
+        </section>
+
+        <section class="ad-ps-card" aria-labelledby="ps-step-2-heading">
+          <div class="ad-ps-card-head">
+            <h2 id="ps-step-2-heading" class="ad-ps-card-title" data-i18n="publicSync.step2Title">
+              2. Authorize in GitHub (no terminal)
+            </h2>
+            <span class="ad-ps-badge" data-i18n="publicSync.step2Badge">1-Click</span>
+          </div>
+
+          <p class="ad-ps-hint" data-i18n="publicSync.step2Hint">
+            Create a Fine-Grained PAT scoped strictly to your public repository (Contents: Read &amp; write, Pull requests: Read &amp; write) and save it as a repository secret in your Private Space.
+          </p>
+
+          <div class="ad-ps-actions">
+            <a
+              class="ad-btn ad-btn--ghost"
+              data-ps-pat-link
+              href="https://github.com/settings/personal-access-tokens/new"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="publicSync.createPatBtn"
+            >
+              Create publishing key
+            </a>
+            <a
+              class="ad-btn ad-btn--ghost"
+              data-ps-secret-link
+              href="https://github.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="publicSync.saveSecretBtn"
+            >
+              Save key in my Private Space
+            </a>
+            <button type="button" class="ad-btn ad-btn--ghost" data-ps-copy-secret data-i18n="publicSync.copySecretName">
+              Copy PUBLIC_SYNC_TOKEN
+            </button>
+          </div>
+
+          <details class="ad-ps-details" data-admin-tier="pro">
+            <summary data-i18n="publicSync.workflowPreviewLabel">
+              Workflow template (.github/workflows/publish-to-public.yml)
+            </summary>
+            <div class="ad-ps-actions">
+              <a
+                class="ad-btn ad-btn--ghost"
+                data-ps-workflow-link
+                href="https://github.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                hidden
+                data-i18n="publicSync.installWorkflowBtn"
+              >
+                Install / update workflow in GitHub
+              </a>
+            </div>
+            <pre class="ad-ps-code"><code data-ps-workflow-yaml></code></pre>
+          </details>
+        </section>
+
+        <section class="ad-ps-card" aria-labelledby="ps-step-3-heading">
+          <div class="ad-ps-card-head">
+            <h2 id="ps-step-3-heading" class="ad-ps-card-title" data-i18n="publicSync.step3Title">
+              3. Preview &amp; publish
+            </h2>
+            <span class="ad-ps-badge" data-i18n="publicSync.step3Badge">Fail-Closed</span>
+          </div>
+
+          <dl class="ad-ps-metrics">
+            <div class="ad-ps-metric">
+              <dt data-i18n="publicSync.previewReady">Ready to publish</dt>
+              <dd data-ps-count-ready>0</dd>
+            </div>
+            <div class="ad-ps-metric">
+              <dt data-i18n="publicSync.previewDrafts">Drafts protected</dt>
+              <dd data-ps-count-drafts>0</dd>
+            </div>
+            <div class="ad-ps-metric">
+              <dt data-i18n="publicSync.previewPrivate">Private protected</dt>
+              <dd data-ps-count-private>0</dd>
+            </div>
+            <div class="ad-ps-metric">
+              <dt data-i18n="publicSync.previewScheduled">Scheduled protected</dt>
+              <dd data-ps-count-scheduled>0</dd>
+            </div>
+          </dl>
+
+          <p class="ad-ps-notice ad-ps-notice--warn" data-ps-invalid-notice role="alert" hidden></p>
+
+          <div class="ad-ps-notice ad-ps-notice--warn" data-ps-workflow-missing hidden>
+            <p data-i18n="publicSync.workflowNotInstalled">
+              Workflow publish-to-public.yml is not installed yet. Install it in 1 click using the link below.
+            </p>
+            <a
+              class="ad-btn ad-btn--ghost"
+              data-ps-workflow-missing-link
+              href="https://github.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="publicSync.installWorkflowBtn"
+            >
+              Install / update workflow in GitHub
+            </a>
+          </div>
+
+          <div class="ad-ps-actions">
+            <button type="button" class="ad-btn ad-btn--ghost" data-ps-dry-run-btn disabled data-i18n="publicSync.dryRunBtn">
+              Test without publishing (Dry-Run)
+            </button>
+            <button type="button" class="ad-btn ad-btn--primary" data-ps-publish-btn disabled data-i18n="publicSync.publishBtn">
+              Publish to my public site
+            </button>
+            <button type="button" class="ad-btn ad-btn--ghost" data-ps-refresh-preview data-i18n="publicSync.refreshPreview">
+              Refresh preview
+            </button>
+          </div>
+
+          <p class="ad-ps-feedback" data-ps-run-feedback role="status" aria-live="polite" hidden></p>
+
+          <div class="ad-ps-links">
+            <span data-ps-pr-link-wrap hidden>
+              <span data-i18n="publicSync.openPrLabel">Open Pull Request in public site:</span>
+              <a data-ps-pr-link href="https://github.com" target="_blank" rel="noopener noreferrer"></a>
+            </span>
+            <span data-ps-actions-link-wrap hidden>
+              <a data-ps-actions-link href="https://github.com" target="_blank" rel="noopener noreferrer" data-i18n="publicSync.viewActions">
+                View run in GitHub Actions
+              </a>
+            </span>
+          </div>
+        </section>
+
+        <section class="ad-ps-card" data-admin-tier="pro" aria-labelledby="ps-runs-heading">
+          <div class="ad-ps-card-head">
+            <h2 id="ps-runs-heading" class="ad-ps-card-title" data-i18n="publicSync.runsTitle">
+              Recent projection runs
+            </h2>
+            <span class="ad-ps-badge">Actions</span>
+          </div>
+          <p class="ad-ps-hint" data-ps-runs-empty data-i18n="publicSync.runsEmpty">
+            No workflow runs recorded yet.
+          </p>
+          <div class="ad-ps-table-wrap">
+            <table class="ad-ps-table">
+              <thead>
+                <tr>
+                  <th data-i18n="publicSync.colStatus">Status</th>
+                  <th data-i18n="publicSync.colDate">Date</th>
+                  <th data-i18n="publicSync.colLink">Details</th>
+                </tr>
+              </thead>
+              <tbody data-ps-runs-tbody></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </AdminAuthGate>
+</AdminShell>
+
+<script>
+  import { initPublicSyncPage } from "../../lib/admin/public-sync-controller";
+  initPublicSyncPage();
+</script>

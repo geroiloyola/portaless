@@ -4,10 +4,11 @@ import {
   type AdminMode,
 } from "../admin-capabilities";
 import { disconnectGitHubAdminSession } from "../admin-auth-gate";
-import { readGitHubSession } from "../github-direct-commit";
+import { getRepoVisibility, readGitHubSession } from "../github-direct-commit";
+import { ADMIN_LANG_EVENT, adminT } from "./admin-i18n";
 import { initCommandPalette } from "./command-palette";
 import { ADMIN_COPY } from "./copy.es";
-import { initAdminLang } from "./lang-controller";
+import { currentAdminLang, initAdminLang } from "./lang-controller";
 
 const NAV_STORAGE_KEY = "portaless:admin:nav";
 const RAIL_STORAGE_KEY = "portaless_admin_rail";
@@ -273,13 +274,70 @@ export function initAdminShell(): void {
       });
     }
 
-    // 9. ConnectionPill + capability filtering + AuthGate sync
+    // 9. ConnectionPill + capability filtering + AuthGate sync + Topbar space badge
     const connectionTexts = shell.querySelectorAll<HTMLElement>("[data-ad-connection-text]");
     const connectionPills = shell.querySelectorAll<HTMLElement>("[data-ad-connection-pill]");
+    const spaceBadges = shell.querySelectorAll<HTMLElement>("[data-space-badge]");
     const navItems = shell.querySelectorAll<HTMLElement>("[data-ad-requires]");
     const nodeOnlyGroups = shell.querySelectorAll<HTMLElement>("[data-ad-node-only-group]");
 
     let currentMode: AdminMode = "locked";
+    let currentSpaceKind: "private" | "public" | null = null;
+    let currentSpaceRepo = "";
+
+    function renderSpaceBadge(): void {
+      const lang = currentAdminLang();
+      for (const badge of spaceBadges) {
+        if (!currentSpaceKind) {
+          badge.hidden = true;
+          badge.removeAttribute("data-space-kind");
+          badge.textContent = "";
+          badge.removeAttribute("title");
+          continue;
+        }
+        const label = adminT(lang, currentSpaceKind === "private" ? "space.private" : "space.public");
+        badge.dataset.spaceKind = currentSpaceKind;
+        badge.textContent = label;
+        badge.title = currentSpaceRepo ? `${label} · ${currentSpaceRepo}` : label;
+        badge.hidden = false;
+      }
+    }
+
+    async function syncSpaceBadgeForGitHub(): Promise<void> {
+      const gh = readGitHubSession();
+      if (!gh) {
+        currentSpaceKind = null;
+        currentSpaceRepo = "";
+        renderSpaceBadge();
+        return;
+      }
+      currentSpaceRepo = gh.repo;
+      const cacheKey = `portaless.github_repo_visibility.${gh.repo}`;
+      try {
+        const cached = sessionStorage.getItem(cacheKey);
+        if (cached === "private" || cached === "public") {
+          currentSpaceKind = cached;
+          renderSpaceBadge();
+          return;
+        }
+      } catch {
+        // ignore storage errors
+      }
+      try {
+        const vis = await getRepoVisibility(gh);
+        const kind: "private" | "public" = vis.private ? "private" : "public";
+        currentSpaceKind = kind;
+        currentSpaceRepo = vis.fullName || gh.repo;
+        try {
+          sessionStorage.setItem(cacheKey, kind);
+        } catch {
+          // ignore storage errors
+        }
+        renderSpaceBadge();
+      } catch {
+        // Keep badge hidden if repo visibility cannot be verified
+      }
+    }
 
     function applyMode(mode: AdminMode) {
       currentMode = mode;
@@ -305,10 +363,16 @@ export function initAdminShell(): void {
         } else {
           connText = ADMIN_COPY.connection.githubPrefix;
         }
-      } else if (mode === "cloudflare") {
-        connText = ADMIN_COPY.connection.cloudflare;
-      } else if (mode === "node") {
-        connText = ADMIN_COPY.connection.node;
+        void syncSpaceBadgeForGitHub();
+      } else {
+        currentSpaceKind = null;
+        currentSpaceRepo = "";
+        renderSpaceBadge();
+        if (mode === "cloudflare") {
+          connText = ADMIN_COPY.connection.cloudflare;
+        } else if (mode === "node") {
+          connText = ADMIN_COPY.connection.node;
+        }
       }
 
       for (const el of connectionTexts) el.textContent = connText;
@@ -374,6 +438,10 @@ export function initAdminShell(): void {
       } else {
         applyMode(normalizeAuthMode(detail.kind));
       }
+    });
+
+    window.addEventListener(ADMIN_LANG_EVENT, () => {
+      renderSpaceBadge();
     });
 
     // 10. Linear-style keyboard shortcuts + Cmd/Ctrl+K
