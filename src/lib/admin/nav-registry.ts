@@ -194,6 +194,16 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     githubDirect: true,
   },
   {
+    id: "public-sync",
+    label: "Sitio Público",
+    href: "/admin/public-sync",
+    icon: "globe",
+    group: "site",
+    requires: "public-sync",
+    keywords: ["public", "priv", "dual-repo", "sync", "proyeccion", "publicar"],
+    githubDirect: true,
+  },
+  {
     id: "wizard",
     label: "Asistente inicial",
     href: "/admin/wizard",

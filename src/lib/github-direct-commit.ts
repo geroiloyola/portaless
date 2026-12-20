@@ -131,6 +131,7 @@ export function validateAllowedRepoPath(filePath: string, profile: string): stri
   if (
     trimmed === "src/config/header.json" ||
     trimmed === "src/config/site-skin.json" ||
+    trimmed === "src/config/public-sync.json" ||
     trimmed === "public/.well-known/portaless-agent-policy.json" ||
     trimmed === "AGENTS.md"
   ) {
@@ -909,4 +910,287 @@ export async function triggerGitHubUpgradeWorkflow(input: {
     actionsUrl: `https://github.com/${fullRepo}/actions/workflows/upgrade-portaless.yml`,
     pullsUrl: `https://github.com/${fullRepo}/pulls`,
   };
+}
+
+export interface GitHubRepoVisibility {
+  private: boolean;
+  fullName: string;
+  defaultBranch: string;
+}
+
+export interface PublicProjectionRunSummary {
+  id: number;
+  status: string;
+  conclusion: string | null;
+  htmlUrl: string;
+  createdAt: string;
+  event: string;
+}
+
+export interface OpenPublicProjectionPr {
+  number: number;
+  title: string;
+  htmlUrl: string;
+  body: string;
+}
+
+export type PublicSyncDeliveryMode = "pr" | "direct";
+
+const PUBLIC_PROJECTION_WORKFLOW_FILE = "publish-to-public.yml";
+const PUBLIC_PROJECTION_HEAD_BRANCH = "sync/public-projection";
+const CONTENT_MD_PATH_RE = /^src\/content\/[A-Za-z0-9_./-]+\.mdx?$/;
+
+function validateStrictOwnerRepo(raw: string): string | null {
+  const valid = validateGitHubRepo(raw);
+  if (!valid) return null;
+  const [owner, repo] = valid.split("/");
+  if (!owner || !repo || owner.startsWith("-") || repo.startsWith("-")) {
+    return null;
+  }
+  return valid;
+}
+
+export async function getRepoVisibility(
+  cfg: GitHubSessionConfig,
+  fetchImpl: typeof fetch = fetch
+): Promise<GitHubRepoVisibility> {
+  const clean = assertValidConfig(cfg);
+  const res = await githubFetch(clean, `/repos/${clean.repo}`, { method: "GET" }, fetchImpl);
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new GitHubDirectError(404, "not_found", `No se encontró el repositorio '${clean.repo}'.`);
+    }
+    await mapGitHubFailure(res, "No se pudo consultar la visibilidad del repositorio");
+  }
+  const data = (await res.json()) as {
+    private?: unknown;
+    full_name?: unknown;
+    default_branch?: unknown;
+  };
+  return {
+    private: Boolean(data?.private),
+    fullName: typeof data?.full_name === "string" && data.full_name.trim() ? data.full_name.trim() : clean.repo,
+    defaultBranch:
+      typeof data?.default_branch === "string" && data.default_branch.trim()
+        ? data.default_branch.trim()
+        : clean.branch,
+  };
+}
+
+export async function triggerPublicProjectionWorkflow(
+  cfg: GitHubSessionConfig,
+  input: {
+    deliveryMode: PublicSyncDeliveryMode;
+    dryRun: boolean;
+  },
+  fetchImpl: typeof fetch = fetch
+): Promise<{ dispatched: boolean; actionsUrl: string }> {
+  const clean = assertValidConfig(cfg);
+  if (input.deliveryMode !== "pr" && input.deliveryMode !== "direct") {
+    throw new GitHubDirectError(400, "invalid_delivery_mode", "Modo de entrega inválido (usa 'pr' o 'direct').");
+  }
+  if (typeof input.dryRun !== "boolean") {
+    throw new GitHubDirectError(400, "invalid_dry_run", "El parámetro dryRun debe ser booleano.");
+  }
+
+  const res = await githubFetch(
+    clean,
+    `/repos/${clean.repo}/actions/workflows/${PUBLIC_PROJECTION_WORKFLOW_FILE}/dispatches`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        ref: clean.branch,
+        inputs: {
+          delivery_mode: input.deliveryMode,
+          dry_run: String(input.dryRun),
+        },
+      }),
+    },
+    fetchImpl
+  );
+
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new GitHubDirectError(
+        404,
+        "workflow_not_installed",
+        `No se encontró .github/workflows/${PUBLIC_PROJECTION_WORKFLOW_FILE} en '${clean.repo}'.`
+      );
+    }
+    await mapGitHubFailure(
+      res,
+      "No se pudo disparar el workflow de publicación pública (verifica permiso Actions: Read and write)"
+    );
+  }
+
+  return {
+    dispatched: true,
+    actionsUrl: `https://github.com/${clean.repo}/actions/workflows/${PUBLIC_PROJECTION_WORKFLOW_FILE}`,
+  };
+}
+
+export async function listPublicProjectionRuns(
+  cfg: GitHubSessionConfig,
+  options: { perPage?: number } = {},
+  fetchImpl: typeof fetch = fetch
+): Promise<PublicProjectionRunSummary[]> {
+  const clean = assertValidConfig(cfg);
+  const perPageRaw = typeof options.perPage === "number" && Number.isFinite(options.perPage) ? Math.floor(options.perPage) : 5;
+  const perPage = Math.max(1, Math.min(20, perPageRaw));
+
+  const res = await githubFetch(
+    clean,
+    `/repos/${clean.repo}/actions/workflows/${PUBLIC_PROJECTION_WORKFLOW_FILE}/runs?per_page=${perPage}`,
+    { method: "GET" },
+    fetchImpl
+  );
+  if (res.status === 404) return [];
+  if (!res.ok) {
+    await mapGitHubFailure(res, "No se pudo consultar el historial de ejecuciones");
+  }
+
+  const data = (await res.json()) as {
+    workflow_runs?: Array<{
+      id?: unknown;
+      status?: unknown;
+      conclusion?: unknown;
+      html_url?: unknown;
+      created_at?: unknown;
+      event?: unknown;
+    }>;
+  };
+  const runs = Array.isArray(data?.workflow_runs) ? data.workflow_runs : [];
+  return runs
+    .filter((run) => typeof run?.id === "number")
+    .map((run) => ({
+      id: run.id as number,
+      status: typeof run.status === "string" ? run.status : "unknown",
+      conclusion: typeof run.conclusion === "string" ? run.conclusion : null,
+      htmlUrl:
+        typeof run.html_url === "string" && run.html_url.startsWith("https://github.com/")
+          ? run.html_url
+          : `https://github.com/${clean.repo}/actions/workflows/${PUBLIC_PROJECTION_WORKFLOW_FILE}`,
+      createdAt: typeof run.created_at === "string" ? run.created_at : "",
+      event: typeof run.event === "string" ? run.event : "workflow_dispatch",
+    }));
+}
+
+export async function findOpenPublicProjectionPr(
+  cfg: GitHubSessionConfig,
+  targetRepo: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<OpenPublicProjectionPr | null> {
+  const clean = assertValidConfig(cfg);
+  const safeTarget = validateStrictOwnerRepo(targetRepo);
+  if (!safeTarget) {
+    throw new GitHubDirectError(400, "invalid_target_repo", "Repositorio destino inválido (owner/repo).");
+  }
+
+  const res = await githubFetch(
+    clean,
+    `/repos/${safeTarget}/pulls?state=open&per_page=10`,
+    { method: "GET" },
+    fetchImpl
+  );
+  if (res.status === 404 || res.status === 403) return null;
+  if (!res.ok) {
+    await mapGitHubFailure(res, `No se pudieron consultar Pull Requests abiertos en ${safeTarget}`);
+  }
+
+  const pulls = (await res.json()) as Array<{
+    number?: unknown;
+    title?: unknown;
+    html_url?: unknown;
+    body?: unknown;
+    head?: { ref?: unknown };
+  }>;
+  if (!Array.isArray(pulls)) return null;
+
+  const match = pulls.find((pr) => pr?.head?.ref === PUBLIC_PROJECTION_HEAD_BRANCH && typeof pr.number === "number");
+  if (!match) return null;
+
+  return {
+    number: match.number as number,
+    title: typeof match.title === "string" ? match.title : `PR #${match.number}`,
+    htmlUrl:
+      typeof match.html_url === "string" && match.html_url.startsWith("https://github.com/")
+        ? match.html_url
+        : `https://github.com/${safeTarget}/pull/${match.number}`,
+    body: typeof match.body === "string" ? match.body : "",
+  };
+}
+
+/**
+ * Read-only listing of `.md`/`.mdx` files under `src/content/**` for the local
+ * projection preview. Does NOT expand `validateAllowedRepoPath` (write surface
+ * remains strictly locked).
+ */
+export async function listReadOnlyContentMarkdownFiles(
+  cfg: GitHubSessionConfig,
+  dirPath = "src/content",
+  fetchImpl: typeof fetch = fetch,
+  depth = 0
+): Promise<GitHubDirectoryEntry[]> {
+  if (depth > 4) return [];
+  const clean = assertValidConfig(cfg);
+  const safeDir = dirPath.trim().replace(/\/+$/, "");
+  if (
+    (safeDir !== "src/content" && !safeDir.startsWith("src/content/")) ||
+    safeDir.includes("..") ||
+    safeDir.includes("\\") ||
+    CONTROL_CHAR_RE.test(safeDir)
+  ) {
+    return [];
+  }
+
+  const res = await githubFetch(
+    clean,
+    `/repos/${clean.repo}/contents/${encodeRepoPath(safeDir)}?ref=${encodeURIComponent(clean.branch)}`,
+    { method: "GET" },
+    fetchImpl
+  );
+  if (res.status === 404 || !res.ok) return [];
+
+  const data = (await res.json()) as Array<{ type?: string; name?: string; path?: string; sha?: string }>;
+  if (!Array.isArray(data)) return [];
+
+  const out: GitHubDirectoryEntry[] = [];
+  for (const entry of data) {
+    if (!entry || typeof entry.name !== "string" || typeof entry.path !== "string" || typeof entry.sha !== "string") {
+      continue;
+    }
+    if (entry.type === "dir") {
+      const nested = await listReadOnlyContentMarkdownFiles(clean, entry.path, fetchImpl, depth + 1);
+      out.push(...nested);
+    } else if (entry.type === "file" && CONTENT_MD_PATH_RE.test(entry.path) && !entry.path.includes("..")) {
+      out.push({ name: entry.name, path: entry.path, sha: entry.sha });
+    }
+  }
+  return out;
+}
+
+/**
+ * Read-only fetch of a single `.md`/`.mdx` file under `src/content/**` for the
+ * local projection preview.
+ */
+export async function readReadOnlyContentMarkdownFile(
+  cfg: GitHubSessionConfig,
+  filePath: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<string | null> {
+  const clean = assertValidConfig(cfg);
+  const trimmed = typeof filePath === "string" ? filePath.trim() : "";
+  if (!CONTENT_MD_PATH_RE.test(trimmed) || trimmed.includes("..") || CONTROL_CHAR_RE.test(trimmed)) {
+    return null;
+  }
+  const res = await githubFetch(
+    clean,
+    `/repos/${clean.repo}/contents/${encodeRepoPath(trimmed)}?ref=${encodeURIComponent(clean.branch)}`,
+    { method: "GET" },
+    fetchImpl
+  );
+  if (res.status === 404 || !res.ok) return null;
+  const data = (await res.json()) as { content?: string };
+  if (typeof data?.content !== "string") return null;
+  return base64ToUtf8(data.content);
 }

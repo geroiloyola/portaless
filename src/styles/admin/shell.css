@@ -381,6 +381,46 @@ main.container:has([data-admin-shell]) {
   font-weight: 600;
 }
 
+.admin-space-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 160px;
+  padding: 2px 9px;
+  border-radius: var(--ad-r-pill);
+  border: 1px solid var(--ad-line);
+  background: var(--ad-sunken);
+  color: var(--ad-ink-2);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-space-badge[hidden] {
+  display: none;
+}
+
+.admin-space-badge[data-space-kind="private"] {
+  border-color: var(--ad-accent);
+  color: var(--ad-ink);
+}
+
+.admin-space-badge[data-space-kind="public"] {
+  border-color: var(--ad-line-strong);
+  color: var(--ad-ink-2);
+}
+
+@media (max-width: 639px) {
+  .admin-space-badge {
+    max-width: 108px;
+    padding: 2px 7px;
+    font-size: 0.68rem;
+  }
+}
+
 .ad-main {
   flex: 1 1 auto;
   min-width: 0;

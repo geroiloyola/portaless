@@ -8,6 +8,7 @@ export type AdminCapability =
   | "appearance"
   | "plugins"
   | "updates"
+  | "public-sync"
   | "wizard"
   | "agent-policy"
   | "newsletter"
@@ -40,6 +41,7 @@ export const EDITORIAL_CAPABILITIES: readonly AdminCapability[] = [
   "appearance",
   "plugins",
   "updates",
+  "public-sync",
   "wizard",
   "agent-policy",
 ];
