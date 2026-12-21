@@ -29,6 +29,7 @@ Start with **Mission 1** right in your web browser:
 
 | I want to… | Document |
 |---|---|
+| Keep drafts and private notes in a private repo while publishing to a public GitHub Pages site (`$0`, `/admin/public-sync` or `npm run setup:dual-repo`) | [`dual-repo-priv-public.md`](./dual-repo-priv-public.md) |
 | Understand the full ecosystem architecture (Node Mode, Core vs Satellites, cryptography) | [`ecosystem-architecture.md`](./ecosystem-architecture.md) |
 | Deploy the dynamic node on Cloudflare Pages + D1 | [`DEPLOY_CLOUDFLARE_PAGES.md`](./DEPLOY_CLOUDFLARE_PAGES.md) |
 | Self-host on Node, Docker, Railway, or Render | [`self-hosting.md`](./self-hosting.md) |

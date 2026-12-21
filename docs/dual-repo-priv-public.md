@@ -1,6 +1,15 @@
 # Dual-Repo Architecture (`Portaless Priv ↔ Portaless Public`)
 
-> Canonical operational guide for separating an implementer's private authoring repository (**Portaless Priv**) from their public publishing repository or node (**Portaless Public**), introduced in **`v2.2.0`**.
+> Canonical operational guide for separating an implementer's private authoring repository (**Portaless Priv**) from their public publishing repository or node (**Portaless Public**), introduced in **`v2.2.0`** and expanded in **`v2.3.0`** with zero-terminal `/admin/public-sync` UI and 1-command `npm run setup:dual-repo` onboarding.
+
+---
+
+## Quick Start — Choose your setup path
+
+| Path | Best for | How it works |
+|---|---|---|
+| **Option 1 — Zero-terminal in browser (`/admin/public-sync`)** | Non-technical authors & editors (`$0` GitHub Pages) | Open `/admin/public-sync` in your Private Space (confirmed by the permanent **`Private Space` / `Public Site`** badge in the topbar). Save your public destination repo (`src/config/public-sync.json`), follow the 1-click GitHub links to create your scoped Fine-Grained PAT and `PUBLIC_SYNC_TOKEN` secret, review the local preview of published vs protected drafts, and click **Dry-Run** or **Publish**. |
+| **Option 2 — 1-command CLI (`npm run setup:dual-repo`)** | Developers & operators automating initial setup | Run `npm run setup:dual-repo -- --priv-repo <owner>/<site>-priv --public-repo <owner>/<owner>.github.io`. Validates inputs fail-closed, creates the private repo if needed, installs [`infra/github-pages/publish-to-public.yml`](../infra/github-pages/publish-to-public.yml) (`@v2.3.0`) and `src/config/public-sync.json`, uploads `PUBLIC_SYNC_TOKEN` via `stdin` (never argv), and runs a real Sanitizer Gate isolation smoke test (`--dry-run` and `--smoke-only` work completely offline). |
 
 ---
 
@@ -47,27 +56,39 @@ Use Mode 1 when `<site>-public` is a free static GitHub Pages repository (`owner
 
 ### Setup in `<site>-priv`
 
-Create `.github/workflows/publish-public.yml` in `<site>-priv` calling the reusable workflow [`.github/workflows/sync-public-projection.yml`](../.github/workflows/sync-public-projection.yml):
+You can install this automatically via **`/admin/public-sync`** (zero terminal) or **`npm run setup:dual-repo`**, or copy [`infra/github-pages/publish-to-public.yml`](../infra/github-pages/publish-to-public.yml) to `.github/workflows/publish-to-public.yml` in `<site>-priv` calling the reusable workflow [`.github/workflows/sync-public-projection.yml`](../.github/workflows/sync-public-projection.yml):
 
 ```yaml
-name: Project to Public Site
+name: Publish to Portaless Public
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      delivery_mode:
+        description: "Delivery mode: pr (recommended) or direct"
+        required: false
+        default: "pr"
+        type: choice
+        options:
+          - pr
+          - direct
+      dry_run:
+        description: "Run Sanitizer Gate without pushing"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
-  project:
-    uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.2.0
+  sync:
+    uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.0
     with:
       target_repo: "alice/alice.github.io"
       target_branch: "main"
-      delivery_mode: "pr" # Use "direct" for unattended push, or "pr" for auditable review
-      dry_run: false
+      delivery_mode: ${{ inputs.delivery_mode || 'pr' }}
+      dry_run: ${{ inputs.dry_run || false }}
     secrets:
       PUBLIC_SYNC_TOKEN: ${{ secrets.PUBLIC_SYNC_TOKEN }}
 ```

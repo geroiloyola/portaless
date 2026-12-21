@@ -35,6 +35,12 @@ closed).
 
 ## Unreleased
 
+## [2.3.0] - 2026-12-20
+
+- **Native `/admin/public-sync` UI & `Private Space / Public Site` badge (PR #247):** Added zero-terminal Mode 1 (\$0) Dual-Repo UI in `/admin/public-sync` (`src/pages/admin/public-sync.astro`, `src/lib/admin/public-sync-controller.ts`, `src/styles/admin/public-sync.css`) with strict `src/config/public-sync.json` allowlist in `github-direct-commit.ts`, 1-click guided PAT/secret/workflow links, fail-closed local projection preview, Dry-Run & Publish workflow dispatch with bounded status polling, permanent Topbar `Private Space / Public Site` indicator (`en`, `es`, `zh`, `pt`), and 100% CSP A-07 compliance.
+- **1-Command Dual-Repo Onboarding CLI (`npm run setup:dual-repo`) & Official Workflow Template:** Added `scripts/lib/setup-dual-repo-core.mjs` + `scripts/setup-dual-repo.mjs` (zero new dependencies, `execFileSync` only, fail-closed validation rejecting CLI secret flags, `PUBLIC_SYNC_TOKEN` passed strictly via `stdin` with automatic error redaction, offline `--dry-run` / `--smoke-only`, and real Sanitizer Gate isolation smoke test in `os.tmpdir()`) plus [`infra/github-pages/publish-to-public.yml`](./infra/github-pages/publish-to-public.yml) pinned to `@v2.3.0`.
+- **PR #247 security review hardening (`F-1` / `F-2`):** Repo visibility cache in `src/lib/admin/shell-controller.ts` now enforces a 5-minute TTL and clears all `portaless.github_repo_visibility.*` entries on session disconnect (`F-1`); `triggerDispatch` in `src/lib/admin/public-sync-controller.ts` invokes `stopPolling()` via a single-flight poller to prevent overlapping poll chains (`F-2`). Updated [`docs/dual-repo-priv-public.md`](./docs/dual-repo-priv-public.md) and [`docs/START_HERE.md`](./docs/START_HERE.md).
+
 ## [2.2.2] - 2026-12-19
 
 - **Forensic audit hardening & 100% CSP A-07 sweep across `/admin/`:**
