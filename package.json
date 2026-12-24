@@ -77,7 +77,8 @@
   "overrides": {
     "@portaless/plugin-sdk": "$@portaless/plugin-sdk",
     "@portaless/templates": "$@portaless/templates",
-    "@verared/spec": "$@verared/spec"
+    "@verared/spec": "$@verared/spec",
+    "domutils": "^4.1.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

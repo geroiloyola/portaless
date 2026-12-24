@@ -43,6 +43,7 @@ closed).
   - `F-1`: Aligned `dry_run` default to `true` (safe first run) across `scripts/lib/setup-dual-repo-core.mjs` (`renderPublishToPublicWorkflow`), `src/lib/admin/public-sync-controller.ts` (`buildGuidedSetupLinks`), `infra/github-pages/publish-to-public.yml`, and `docs/dual-repo-priv-public.md`, and updated default workflow pins to `@v2.3.1`.
   - `F-2`: Added fail-closed `lstatSync` symlink checks (`assertNoSymlinkPath`) in `scripts/lib/setup-dual-repo-core.mjs` for target files and parent directories inside `--work-dir` before `writeFileSync`.
   - `F-3`: Added unit test coverage in `tests/unit/setup-dual-repo.test.ts` verifying `redactSecret` with regex metacharacters (`+?.*$()[]\\`), plus behavioral workflow regression tests in `tests/unit/public-sync-bridge.test.ts`.
+- **Security dependency patch (`domutils` `^4.1.2` override):** Patched transitive `domutils` (`3.2.2 → 4.1.2`, via `astro → svgo → css-select`) to resolve high-severity advisories `npm-1254456` (`GHSA-42h4-gpjh-8xhf`) and `npm-1254538` (`GHSA-67qx-9g9r-35qr`).
 
 ## [2.3.0] - 2026-12-20
 
