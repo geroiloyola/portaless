@@ -35,6 +35,15 @@ closed).
 
 ## Unreleased
 
+## [2.3.1] - 2026-12-24
+
+- **Sanitizer Gate JSON stdout fix (`.github/workflows/sync-public-projection.yml`):** Invokes `node scripts/export-public-projection.mjs` directly (with a fail-closed existence check) instead of `npm run export:public`, preventing npm's stdout banner from breaking `JSON.parse` on `/tmp/projection-report.json` and removing dependency on user-owned `package.json` scripts in satellite repositories.
+- **Dual-Repo scripts shipped in `corePaths` (`core-manifest.json`):** Added `scripts/export-public-projection.mjs`, `scripts/lib/public-projection-core.mjs`, `scripts/setup-dual-repo.mjs`, and `scripts/lib/setup-dual-repo-core.mjs` to `corePaths` so satellite sites updated via `Upgrade Portaless Core` receive the Sanitizer Gate and Dual-Repo CLI automatically.
+- **PR #248 security review P2 hardening (`F-1` / `F-2` / `F-3`):**
+  - `F-1`: Aligned `dry_run` default to `true` (safe first run) across `scripts/lib/setup-dual-repo-core.mjs` (`renderPublishToPublicWorkflow`), `src/lib/admin/public-sync-controller.ts` (`buildGuidedSetupLinks`), `infra/github-pages/publish-to-public.yml`, and `docs/dual-repo-priv-public.md`, and updated default workflow pins to `@v2.3.1`.
+  - `F-2`: Added fail-closed `lstatSync` symlink checks (`assertNoSymlinkPath`) in `scripts/lib/setup-dual-repo-core.mjs` for target files and parent directories inside `--work-dir` before `writeFileSync`.
+  - `F-3`: Added unit test coverage in `tests/unit/setup-dual-repo.test.ts` verifying `redactSecret` with regex metacharacters (`+?.*$()[]\\`), plus behavioral workflow regression tests in `tests/unit/public-sync-bridge.test.ts`.
+
 ## [2.3.0] - 2026-12-20
 
 - **Native `/admin/public-sync` UI & `Private Space / Public Site` badge (PR #247):** Added zero-terminal Mode 1 (\$0) Dual-Repo UI in `/admin/public-sync` (`src/pages/admin/public-sync.astro`, `src/lib/admin/public-sync-controller.ts`, `src/styles/admin/public-sync.css`) with strict `src/config/public-sync.json` allowlist in `github-direct-commit.ts`, 1-click guided PAT/secret/workflow links, fail-closed local projection preview, Dry-Run & Publish workflow dispatch with bounded status polling, permanent Topbar `Private Space / Public Site` indicator (`en`, `es`, `zh`, `pt`), and 100% CSP A-07 compliance.

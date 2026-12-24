@@ -166,7 +166,7 @@ describe("PR 2A — /admin/public-sync native UI & GitHub Direct security", () =
   });
 
   describe("buildGuidedSetupLinks", () => {
-    it("builds strict https://github.com/ URLs and clean workflow YAML pinned to v2.3.0", () => {
+    it("builds strict https://github.com/ URLs and clean workflow YAML pinned to v2.3.1 with dry_run: true default", () => {
       const links = buildGuidedSetupLinks({
         sourceOwner: "alice",
         sourceRepo: "alice-priv",
@@ -181,8 +181,10 @@ describe("PR 2A — /admin/public-sync native UI & GitHub Direct security", () =
         /^https:\/\/github\.com\/alice\/alice-priv\/new\/main\?filename=\.github%2Fworkflows%2Fpublish-to-public\.yml&value=/
       );
       expect(links.workflowYaml).toContain(
-        "uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.0"
+        "uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.1"
       );
+      expect(links.workflowYaml).toContain("default: true");
+      expect(links.workflowYaml).toContain("dry_run: ${{ inputs.dry_run }}");
       expect(links.workflowYaml).toContain("target_repo: alice/alice.github.io");
       expect(links.workflowYaml).toContain("target_branch: main");
       expect(links.workflowYaml).toContain("PUBLIC_SYNC_TOKEN: ${{ secrets.PUBLIC_SYNC_TOKEN }}");

@@ -33,7 +33,7 @@ permissions:
 
 jobs:
   sync:
-    uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.0
+    uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.1
     with:
       target_repo: "REPLACE_WITH_OWNER/REPLACE_WITH_PUBLIC_REPO"
       target_branch: "main"

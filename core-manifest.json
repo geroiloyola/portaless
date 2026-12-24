@@ -1,7 +1,7 @@
 {
   "schema": "portaless-core-manifest/v1",
   "upstreamRepo": "geroiloyola/portaless",
-  "appliedVersion": "2.3.0",
+  "appliedVersion": "2.3.1",
   "corePaths": [
     "src/components/",
     "src/content.config.ts",
@@ -38,6 +38,10 @@
     "packages/persistence-migrations/",
     "scripts/upgrade-core.mjs",
     "scripts/apw-conformance.mjs",
+    "scripts/export-public-projection.mjs",
+    "scripts/lib/public-projection-core.mjs",
+    "scripts/setup-dual-repo.mjs",
+    "scripts/lib/setup-dual-repo-core.mjs",
     "tests/unit/static-sweep.test.ts",
     "core-manifest.json"
   ],
