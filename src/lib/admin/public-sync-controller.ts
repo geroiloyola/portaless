@@ -30,7 +30,7 @@ import { currentAdminLang } from "./lang-controller";
 export const PUBLIC_SYNC_CONFIG_PATH = "src/config/public-sync.json";
 export const PUBLIC_SYNC_CONFIG_SCHEMA = "portaless-public-sync/v1";
 export const PUBLIC_SYNC_SECRET_NAME = "PUBLIC_SYNC_TOKEN";
-export const DEFAULT_CORE_WORKFLOW_TAG = "v2.3.0";
+export const DEFAULT_CORE_WORKFLOW_TAG = "v2.3.1";
 
 const TARGET_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const TARGET_BRANCH_RE = /^[A-Za-z0-9._/-]+$/;
@@ -368,9 +368,9 @@ export function buildGuidedSetupLinks(input: {
     "          - pr",
     "          - direct",
     "      dry_run:",
-    "        description: Run sanitizer gate without pushing",
+    "        description: Run sanitizer gate without pushing (true by default for safe first run)",
     "        required: false",
-    "        default: false",
+    "        default: true",
     "        type: boolean",
     "",
     "permissions:",
@@ -383,7 +383,7 @@ export function buildGuidedSetupLinks(input: {
     `      target_repo: ${safeTargetRepo}`,
     `      target_branch: ${safeTargetBranch}`,
     "      delivery_mode: ${{ inputs.delivery_mode || 'pr' }}",
-    "      dry_run: ${{ inputs.dry_run || false }}",
+    "      dry_run: ${{ inputs.dry_run }}",
     "    secrets:",
     `      PUBLIC_SYNC_TOKEN: \${{ secrets.${PUBLIC_SYNC_SECRET_NAME} }}`,
     "",

@@ -1,6 +1,6 @@
 {
   "name": "portaless",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "Portaless: CMS ligero open source basado en Astro, sin hosting pagado, con modulo de comercio opcional, Trust Layer para agentes de IA, dashboard modular con skins, Visual Elements",
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -77,7 +77,8 @@
   "overrides": {
     "@portaless/plugin-sdk": "$@portaless/plugin-sdk",
     "@portaless/templates": "$@portaless/templates",
-    "@verared/spec": "$@verared/spec"
+    "@verared/spec": "$@verared/spec",
+    "domutils": "^4.1.2"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

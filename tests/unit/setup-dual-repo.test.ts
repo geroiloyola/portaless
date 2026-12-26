@@ -1,10 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   DEFAULT_CORE_TAG,
   PUBLIC_SYNC_CONFIG_SCHEMA,
+  assertNoSymlinkPath,
   redactSecret,
   renderPublicSyncConfig,
   renderPublishToPublicWorkflow,
@@ -32,7 +34,7 @@ describe("PR 2B — npm run setup:dual-repo core & CLI security", () => {
           coreTag: DEFAULT_CORE_TAG,
         },
       });
-      expect(DEFAULT_CORE_TAG).toBe("v2.3.0");
+      expect(DEFAULT_CORE_TAG).toBe("v2.3.1");
     });
 
     it("rejects traversal, leading hyphens, self-sync (case-insensitive), bad deliveryMode, bad coreTag, and CLI secret flags", () => {
@@ -82,13 +84,15 @@ describe("PR 2B — npm run setup:dual-repo core & CLI security", () => {
   });
 
   describe("deterministic renderers & official template", () => {
-    it("renders publish-to-public workflow pinned to @v2.3.0 with minimal permissions and blocks YAML injection", () => {
+    it("renders publish-to-public workflow pinned to @v2.3.1 with minimal permissions, dry_run: true default, and blocks YAML injection", () => {
       const yaml = renderPublishToPublicWorkflow({
         targetRepo: "alice/alice.github.io",
         targetBranch: "main",
       });
       expect(yaml).toContain("permissions:\n  contents: read");
-      expect(yaml).toContain("uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.0");
+      expect(yaml).toContain("uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.1");
+      expect(yaml).toContain("default: true");
+      expect(yaml).toContain("dry_run: ${{ inputs.dry_run }}");
       expect(yaml).toContain("target_repo: alice/alice.github.io");
       expect(yaml).toContain("target_branch: main");
       expect(yaml).toContain("PUBLIC_SYNC_TOKEN: ${{ secrets.PUBLIC_SYNC_TOKEN }}");
@@ -112,16 +116,16 @@ describe("PR 2B — npm run setup:dual-repo core & CLI security", () => {
       });
     });
 
-    it("ships infra/github-pages/publish-to-public.yml pinned to @v2.3.0 with contents: read and dry_run: true default", () => {
+    it("ships infra/github-pages/publish-to-public.yml pinned to @v2.3.1 with contents: read and dry_run: true default", () => {
       const template = readFileSync(join(ROOT, "infra/github-pages/publish-to-public.yml"), "utf8");
       expect(template).toContain("permissions:\n  contents: read");
-      expect(template).toContain("uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.0");
+      expect(template).toContain("uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.1");
       expect(template).toContain("default: true");
       expect(template).toContain("PUBLIC_SYNC_TOKEN: ${{ secrets.PUBLIC_SYNC_TOKEN }}");
     });
   });
 
-  describe("secret handling via stdin & error redaction", () => {
+  describe("secret handling via stdin, symlink guard & error redaction", () => {
     it("passes PUBLIC_SYNC_TOKEN via stdin (never argv) and redacts secret from gh failures", () => {
       const syntheticPat = ["github_", "pat_", "test1234567890abcdef"].join("");
 
@@ -159,6 +163,40 @@ describe("PR 2B — npm run setup:dual-repo core & CLI security", () => {
       }
       expect(caught).toContain("[REDACTED]");
       expect(caught).not.toContain(syntheticPat);
+    });
+
+    it("F-3: redacts secrets containing regex metacharacters (+?.*$()[]\\) literally", () => {
+      const trickySecret = "tok+?.*$()[]\\end";
+      const input = `auth failed for ${trickySecret} and again ${trickySecret}!`;
+      const redacted = redactSecret(input, trickySecret);
+      expect(redacted).toBe("auth failed for [REDACTED] and again [REDACTED]!");
+      expect(redacted).not.toContain(trickySecret);
+    });
+
+    it("F-2: rejects symlinked destination files and symlinked parent directories (fail-closed)", () => {
+      const tmp = mkdtempSync(join(tmpdir(), "portaless-symlink-guard-"));
+      try {
+        const outsideFile = join(tmp, "outside.txt");
+        writeFileSync(outsideFile, "untouched", "utf8");
+        const workDir = join(tmp, "work");
+        mkdirSync(join(workDir, ".github", "workflows"), { recursive: true });
+        symlinkSync(outsideFile, join(workDir, ".github", "workflows", "publish-to-public.yml"));
+
+        expect(() =>
+          assertNoSymlinkPath(workDir, [".github", "workflows", "publish-to-public.yml"])
+        ).toThrow(/SYMLINK_TARGET_FORBIDDEN/);
+
+        const outsideDir = join(tmp, "outside-dir");
+        mkdirSync(outsideDir, { recursive: true });
+        mkdirSync(join(workDir, "src"), { recursive: true });
+        symlinkSync(outsideDir, join(workDir, "src", "config"));
+
+        expect(() =>
+          assertNoSymlinkPath(workDir, ["src", "config", "public-sync.json"])
+        ).toThrow(/SYMLINK_TARGET_FORBIDDEN/);
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
     });
   });
 
@@ -207,7 +245,7 @@ describe("PR 2B — npm run setup:dual-repo core & CLI security", () => {
       expect(dryJson.ok).toBe(true);
       expect(dryJson.dryRun).toBe(true);
       expect(dryJson.secretConfigured).toBe(false);
-      expect(dryJson.options.coreTag).toBe("v2.3.0");
+      expect(dryJson.options.coreTag).toBe("v2.3.1");
       expect(dryJson.smokeTest.cleaned).toBe(true);
     });
   });

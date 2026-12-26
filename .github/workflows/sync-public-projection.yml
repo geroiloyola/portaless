@@ -1,6 +1,6 @@
 # Reusable Dual-Repo Git Bridge ($0 Mode): Portaless Priv -> Portaless Public
 #
-# Runs the fail-closed Sanitizer Gate (`npm run export:public`) on the private
+# Runs the fail-closed Sanitizer Gate (`node scripts/export-public-projection.mjs`) on the private
 # repository and synchronizes ONLY the sanitized public subset to `target_repo`,
 # without copying private Git history or touching corePaths / workflows / package.json.
 #
@@ -124,8 +124,12 @@ jobs:
       - name: Run Sanitizer Gate (fail-closed)
         run: |
           set -euo pipefail
+          if [ ! -f scripts/export-public-projection.mjs ]; then
+            echo "::error::Missing scripts/export-public-projection.mjs in private repository. Upgrade Portaless Core to >= v2.3.1 first."
+            exit 1
+          fi
           rm -rf /tmp/portaless-public-projection /tmp/projection-report.json
-          npm run export:public -- --source . --out /tmp/portaless-public-projection --clean --json > /tmp/projection-report.json
+          node scripts/export-public-projection.mjs --source . --out /tmp/portaless-public-projection --clean --json > /tmp/projection-report.json
           node -e '
             const fs = require("node:fs");
             const r = JSON.parse(fs.readFileSync("/tmp/projection-report.json", "utf8"));

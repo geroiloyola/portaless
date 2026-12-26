@@ -430,8 +430,10 @@ describe("Mode 1 workflow security invariants (.github/workflows/sync-public-pro
     // 1. Top-level least privilege contents: read
     expect(yml).toMatch(/^permissions:\s*\n\s+contents:\s*read/m);
 
-    // 2. Invokes export:public fail-closed
-    expect(yml).toContain("npm run export:public");
+    // 2. Invokes Sanitizer Gate directly via node (fail-closed if script missing, clean JSON stdout)
+    expect(yml).toContain("if [ ! -f scripts/export-public-projection.mjs ]; then");
+    expect(yml).toContain("node scripts/export-public-projection.mjs --source . --out /tmp/portaless-public-projection --clean --json");
+    expect(yml).not.toMatch(/npm run\s+export:public/);
 
     // 3. Self-sync guard target_repo != GITHUB_REPOSITORY
     expect(yml).toContain("SOURCE_REPO: ${{ github.repository }}");
@@ -637,5 +639,34 @@ describe("v2.2.1 P2 hardening (review F-1/F-2/F-3/F-5)", () => {
     const staged = execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, encoding: "utf8" });
     expect(staged).toContain("src/content/posts/a.md");
     expect(staged).toContain("public/images/new.png");
+  });
+
+  it("v2.3.1: Run Sanitizer Gate step does not use unsilenced npm run and emits pure JSON parseable by JSON.parse", () => {
+    const yml = readFileSync(WORKFLOW_PATH, "utf8");
+    const stepIdx = yml.indexOf("- name: Run Sanitizer Gate (fail-closed)");
+    expect(stepIdx).toBeGreaterThan(-1);
+    const nextStepIdx = yml.indexOf("- name: Sync sanitized projection", stepIdx);
+    expect(nextStepIdx).toBeGreaterThan(stepIdx);
+    const stepBlock = yml.slice(stepIdx, nextStepIdx);
+
+    expect(stepBlock).not.toMatch(/\bnpm\s+run\b/);
+    const cmdMatch = stepBlock.match(/node\s+scripts\/export-public-projection\.mjs[^\n>]+/);
+    expect(cmdMatch, "direct node export-public-projection.mjs command not found").toBeTruthy();
+
+    const src = makeTempDir("portaless-gate-stdout-src-");
+    const out = makeTempDir("portaless-gate-stdout-out-");
+    createSamplePrivRepo(src);
+
+    const rawStdout = execFileSync(
+      process.execPath,
+      [resolve(ROOT, "scripts/export-public-projection.mjs"), "--source", src, "--out", out, "--clean", "--json"],
+      { encoding: "utf8" }
+    );
+    expect(rawStdout.trimStart().startsWith("{")).toBe(true);
+    const parsed = JSON.parse(rawStdout);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.summary.includedFiles).toBe(1);
+    expect(parsed.summary.excludedDrafts).toBe(1);
+    expect(parsed.summary.excludedPrivate).toBe(1);
   });
 });

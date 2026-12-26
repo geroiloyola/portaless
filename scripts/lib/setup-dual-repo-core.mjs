@@ -4,12 +4,12 @@
 // Sanitizer Gate isolation smoke test in os.tmpdir().
 
 import { execFileSync as nodeExecFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { exportPublicProjection } from "./public-projection-core.mjs";
 
-export const DEFAULT_CORE_TAG = "v2.3.0";
+export const DEFAULT_CORE_TAG = "v2.3.1";
 export const PUBLIC_SYNC_CONFIG_SCHEMA = "portaless-public-sync/v1";
 export const PUBLIC_SYNC_SECRET_NAME = "PUBLIC_SYNC_TOKEN";
 
@@ -124,7 +124,7 @@ export function validateSetupDualRepoOptions(input = {}) {
     return {
       ok: false,
       code: "invalid_core_tag",
-      error: "Invalid --core-tag: expected immutable semver tag like 'v2.3.0'.",
+      error: "Invalid --core-tag: expected immutable semver tag like 'v2.3.1'.",
     };
   }
 
@@ -170,9 +170,9 @@ export function renderPublishToPublicWorkflow({ targetRepo, targetBranch = "main
     "          - pr",
     "          - direct",
     "      dry_run:",
-    "        description: Run sanitizer gate without pushing",
+    "        description: Run sanitizer gate without pushing (true by default for safe first run)",
     "        required: false",
-    "        default: false",
+    "        default: true",
     "        type: boolean",
     "",
     "permissions:",
@@ -185,7 +185,7 @@ export function renderPublishToPublicWorkflow({ targetRepo, targetBranch = "main
     `      target_repo: ${safeTarget}`,
     `      target_branch: ${safeBranch}`,
     "      delivery_mode: ${{ inputs.delivery_mode || 'pr' }}",
-    "      dry_run: ${{ inputs.dry_run || false }}",
+    "      dry_run: ${{ inputs.dry_run }}",
     "    secrets:",
     `      PUBLIC_SYNC_TOKEN: \${{ secrets.${PUBLIC_SYNC_SECRET_NAME} }}`,
     "",
@@ -210,6 +210,24 @@ export function renderPublicSyncConfig({ targetRepo, targetBranch = "main", deli
     deliveryMode,
   };
   return `${JSON.stringify(clean, null, 2)}\n`;
+}
+
+export function assertNoSymlinkPath(baseDir, segments) {
+  let current = resolve(baseDir);
+  for (const segment of segments) {
+    current = join(current, segment);
+    try {
+      const stat = lstatSync(current);
+      if (stat.isSymbolicLink()) {
+        throw new Error(`SYMLINK_TARGET_FORBIDDEN: refusing to write through symlink at '${current}'.`);
+      }
+    } catch (err) {
+      if (err && typeof err === "object" && "code" in err && err.code === "ENOENT") {
+        continue;
+      }
+      throw err;
+    }
+  }
 }
 
 export function redactSecret(text, secret) {
@@ -413,8 +431,10 @@ export async function runSetupDualRepo({
     repoCreated = true;
   }
 
-  // Write workflow and non-secret public-sync config into workDir
+  // Write workflow and non-secret public-sync config into workDir (fail-closed against symlinks)
   const absWorkDir = resolve(workDir);
+  assertNoSymlinkPath(absWorkDir, [".github", "workflows", "publish-to-public.yml"]);
+  assertNoSymlinkPath(absWorkDir, ["src", "config", "public-sync.json"]);
   const workflowPath = join(absWorkDir, ".github", "workflows", "publish-to-public.yml");
   const configPath = join(absWorkDir, "src", "config", "public-sync.json");
   mkdirSync(dirname(workflowPath), { recursive: true });
