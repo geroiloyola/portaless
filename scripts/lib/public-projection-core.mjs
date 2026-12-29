@@ -467,12 +467,51 @@ function serializeYamlValue(value, indent) {
   return lines.join("\n");
 }
 
+// Top-level frontmatter fields whose values are dates. Astro's content schema
+// declares `pubDate: z.date()` (strict) and `publishAt: z.coerce.date()`, so the
+// projected YAML must emit these as UNQUOTED YAML timestamps: a quoted value
+// parses back as a string and fails `z.date()` ("Expected type date, received
+// string"). Nested fields (e.g. provenance.generatedAt) are intentionally NOT
+// included: their schema expects strings.
+const YAML_DATE_FIELD_SET = new Set(["pubDate", "updatedDate", "publishAt"]);
+
+// Returns the unquoted YAML representation of a date-like value, or null when
+// the value is not a strict date (the caller then falls back to the normal
+// quoted-string serialization, preserving YAML-injection protection).
+// Accepts Date objects (deterministic UTC output) and strict ISO strings
+// (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss(.sss)?Z/offset), with calendar validation.
+function serializeYamlDateField(value) {
+  if (value instanceof Date) {
+    if (!Number.isFinite(value.getTime())) return null;
+    const iso = value.toISOString(); // YYYY-MM-DDTHH:mm:ss.sssZ (UTC)
+    return iso.endsWith("T00:00:00.000Z") ? iso.slice(0, 10) : iso;
+  }
+  if (typeof value !== "string") return null;
+  const str = value.trim();
+  if (!DATE_ONLY_RE.test(str) && !STRICT_ISO_TZ_RE.test(str)) return null;
+  if (!Number.isFinite(Date.parse(str))) return null;
+  // Calendar validity for the YYYY-MM-DD prefix (reject e.g. 2026-02-30).
+  const [y, m, d] = str.slice(0, 10).split("-").map(Number);
+  const check = new Date(Date.UTC(y, m - 1, d));
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) {
+    return null;
+  }
+  return str;
+}
+
 export function serializeFrontmatter(frontmatter) {
   const keys = Object.keys(frontmatter).sort();
   if (keys.length === 0) return "---\n---\n";
   const lines = [];
   for (const k of keys) {
     const v = frontmatter[k];
+    if (YAML_DATE_FIELD_SET.has(k)) {
+      const dateYaml = serializeYamlDateField(v);
+      if (dateYaml !== null) {
+        lines.push(`${k}: ${dateYaml}`);
+        continue;
+      }
+    }
     if (v !== null && typeof v === "object" && (!Array.isArray(v) || v.length > 0)) {
       if (!Array.isArray(v) && Object.keys(v).length === 0) {
         lines.push(`${k}: {}`);
