@@ -829,9 +829,10 @@ describe("inbox: firma Ed25519", () => {
 });
 
 describe("inbox: saneado de texto", () => {
-  it("reduce HTML a texto plano y acota la longitud", () => {
+  it("reduce HTML a texto plano, mantiene entidades escapadas (sin unescape post-strip) y acota la longitud", () => {
     expect(sanitizeIncomingText("<b>hola</b> <i>mundo</i>")).toBe("hola mundo");
-    expect(sanitizeIncomingText("a &amp; b &lt;c&gt;")).toBe("a & b <c>");
+    expect(sanitizeIncomingText("a &amp; b &lt;c&gt;")).toBe("a &amp; b &lt;c&gt;");
+    expect(sanitizeIncomingText("&lt;script&gt;alert(1)&lt;/script&gt;")).not.toContain("<script>");
     expect(sanitizeIncomingText("<script>alert(1)</script>")).toBe("alert(1)");
     expect(sanitizeIncomingText("x".repeat(9000))).toHaveLength(5000);
     expect(sanitizeIncomingText(null)).toBe("");

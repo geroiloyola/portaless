@@ -31,6 +31,7 @@ import {
   verifyWitnessReceipt,
 } from "./pqc-hybrid.js";
 import { UnsafeUrlError, assertSafeHttpsUrl } from "./url-guard.js";
+import { resolveNodeSsrfFetch } from "./node-ssrf-fetch.js";
 
 /** Ruta de envio que se asume cuando el testigo no declara una propia. */
 export const WITNESS_SUBMIT_PATH = "/api/v1/witness/submit";
@@ -267,7 +268,7 @@ export async function submitSealToWitness(input = {}) {
     seal,
     witnesses = [],
     env = {},
-    fetchImpl = globalThis.fetch,
+    fetchImpl,
     timeoutMs = WITNESS_DEFAULT_TIMEOUT_MS,
     persist = true,
     now = () => new Date(),
@@ -295,11 +296,18 @@ export async function submitSealToWitness(input = {}) {
       continue;
     }
 
+    const effectiveFetch = await resolveNodeSsrfFetch({
+      env,
+      fetchImpl,
+      envKey: "__witnessFetch",
+      allowInsecure: witness?.allowInsecure === true,
+    });
+
     const controller = typeof AbortController === "function" ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     let response;
     try {
-      response = await fetchImpl(url, {
+      response = await effectiveFetch(url, {
         method: "POST",
         redirect: "error",
         headers: { "content-type": "application/json" },
@@ -312,9 +320,15 @@ export async function submitSealToWitness(input = {}) {
         }),
       });
     } catch (error) {
+      const msg = String(error?.message ?? "");
       rejected.push({
         witnessId,
-        reason: error?.name === "AbortError" ? "witness_timeout" : "witness_unreachable",
+        reason:
+          error?.name === "AbortError"
+            ? "witness_timeout"
+            : /^ssrf_/.test(msg)
+              ? "ssrf_blocked"
+              : "witness_unreachable",
       });
       continue;
     } finally {

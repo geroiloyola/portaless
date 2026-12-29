@@ -747,8 +747,171 @@ function sanitizeFrontmatter(rawFm) {
 }
 
 // ---------------------------------------------------------------------------
-// Media reference extraction & validation
+// Visual page JSON sanitization (site-profiles/<profile>/{home.json,pages/*.json})
 // ---------------------------------------------------------------------------
+
+export const PUBLIC_PAGE_JSON_ALLOWLIST = Object.freeze([
+  "version",
+  "slug",
+  "title",
+  "description",
+  "theme",
+  "lang",
+  "publishAt",
+  "root",
+  "meta",
+  "seo",
+  "layout",
+  "flairs",
+  "tags",
+  "provenance",
+  "certification",
+  "apwc",
+]);
+
+const PUBLIC_PAGE_JSON_SET = new Set(PUBLIC_PAGE_JSON_ALLOWLIST);
+
+const PRIVATE_NESTED_KEY_SET = new Set([
+  "draft",
+  "private",
+  "internalNotes",
+  "author_id",
+  "authorId",
+  "updatedBy",
+  "reviewerEmail",
+  "userId",
+]);
+
+const PRIVATE_NESTED_KEY_RE = /(?:secret|token|password|privateKey)/i;
+
+function sanitizePageJsonNested(value, prefix, stripped) {
+  if (Array.isArray(value)) {
+    return value.map((item, idx) => sanitizePageJsonNested(item, `${prefix}[${idx}]`, stripped));
+  }
+  if (!isPlainObject(value)) {
+    return value;
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (DANGEROUS_KEYS.has(k) || PRIVATE_NESTED_KEY_SET.has(k) || PRIVATE_NESTED_KEY_RE.test(k)) {
+      stripped.push(`${prefix}.${k}`);
+      continue;
+    }
+    out[k] = sanitizePageJsonNested(v, `${prefix}.${k}`, stripped);
+  }
+  return out;
+}
+
+function sanitizeVisualPageJson(rawPage) {
+  const sanitized = {};
+  const stripped = [];
+  for (const [key, value] of Object.entries(rawPage)) {
+    if (DANGEROUS_KEYS.has(key) || !PUBLIC_PAGE_JSON_SET.has(key)) {
+      stripped.push(key);
+      continue;
+    }
+    const compositeAllowlist = COMPOSITE_FIELD_ALLOWLISTS.get(key);
+    if (compositeAllowlist) {
+      if (!isPlainObject(value)) {
+        stripped.push(key);
+        continue;
+      }
+      const cleanComposite = sanitizeCompositeObject(value, compositeAllowlist, key, stripped);
+      if (Object.keys(cleanComposite).length > 0) {
+        sanitized[key] = cleanComposite;
+      }
+      continue;
+    }
+    sanitized[key] = sanitizePageJsonNested(value, key, stripped);
+  }
+  stripped.sort();
+  return { sanitized, stripped };
+}
+
+// ---------------------------------------------------------------------------
+// Media reference extraction & inert binary magic-bytes validation
+// ---------------------------------------------------------------------------
+
+const INERT_MEDIA_EXTENSIONS = new Set([
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".webp",
+  ".avif",
+  ".pdf",
+]);
+
+const AVIF_BRANDS = new Set(["avif", "avis", "mif1", "msf1"]);
+
+function getLowerExtension(relPath) {
+  const name = basename(relPath);
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return "";
+  return name.slice(dot).toLowerCase();
+}
+
+function matchesInertMagicBytes(ext, buf) {
+  if (!Buffer.isBuffer(buf) || buf.length === 0) return false;
+  switch (ext) {
+    case ".png":
+      return (
+        buf.length >= 8 &&
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47 &&
+        buf[4] === 0x0d &&
+        buf[5] === 0x0a &&
+        buf[6] === 0x1a &&
+        buf[7] === 0x0a
+      );
+    case ".jpg":
+    case ".jpeg":
+      return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    case ".gif":
+      return (
+        buf.length >= 6 &&
+        (buf.subarray(0, 6).equals(Buffer.from("GIF87a")) ||
+          buf.subarray(0, 6).equals(Buffer.from("GIF89a")))
+      );
+    case ".webp":
+      return (
+        buf.length >= 12 &&
+        buf.subarray(0, 4).equals(Buffer.from("RIFF")) &&
+        buf.subarray(8, 12).equals(Buffer.from("WEBP"))
+      );
+    case ".avif":
+      return (
+        buf.length >= 12 &&
+        buf.subarray(4, 8).equals(Buffer.from("ftyp")) &&
+        AVIF_BRANDS.has(buf.subarray(8, 12).toString("ascii"))
+      );
+    case ".pdf":
+      return buf.length >= 5 && buf.subarray(0, 5).equals(Buffer.from("%PDF-"));
+    default:
+      return false;
+  }
+}
+
+/**
+ * Validates that a projected media file under `public/{images,uploads}` has an
+ * allowlisted inert extension AND matching real magic bytes. Rejects `.svg`,
+ * `.html`, `.js`, `.mjs`, `.xml`, and any spoofed/polyglot header fail-closed.
+ */
+export function assertInertMediaBinary(relPath, buf) {
+  const ext = getLowerExtension(relPath);
+  if (!INERT_MEDIA_EXTENSIONS.has(ext)) {
+    throw new Error(
+      `Non-inert media extension rejected (fail-closed): "${relPath}" (allowed: png, jpg, jpeg, gif, webp, avif, pdf)`
+    );
+  }
+  if (!matchesInertMagicBytes(ext, buf)) {
+    throw new Error(
+      `Media magic bytes mismatch rejected (fail-closed): "${relPath}" does not match valid ${ext.slice(1).toUpperCase()} header`
+    );
+  }
+}
 
 function collectMediaRefsFromValue(val, outSet) {
   if (typeof val === "string") {
@@ -818,6 +981,17 @@ function isTextLikePath(relPath) {
   return /\.(?:md|mdx|json|css|txt|html|xml|svg|js|mjs|ts)$/i.test(relPath) || basename(relPath) === "CNAME";
 }
 
+function isProjectedMarkdownContentPath(relPath) {
+  return (
+    (relPath.startsWith("src/content/") || /^site-profiles\/[^/]+\/posts\//.test(relPath)) &&
+    /\.(?:md|mdx)$/i.test(relPath)
+  );
+}
+
+function isProjectedSiteProfileJsonPath(relPath) {
+  return /^site-profiles\/[^/]+\/(?:home\.json|pages\/[^/]+\.json)$/.test(relPath);
+}
+
 function scanProjectedFiles(fileMap) {
   for (const [relPath, buf] of fileMap.entries()) {
     const name = basename(relPath);
@@ -825,6 +999,10 @@ function scanProjectedFiles(fileMap) {
       if (rule.test(name)) {
         throw new Error(`Leak scanner blocked forbidden filename "${relPath}" (rule: ${rule.name})`);
       }
+    }
+
+    if (relPath.startsWith("public/images/") || relPath.startsWith("public/uploads/")) {
+      assertInertMediaBinary(relPath, buf);
     }
 
     if (!isTextLikePath(relPath)) continue;
@@ -836,12 +1014,22 @@ function scanProjectedFiles(fileMap) {
       }
     }
 
-    if (relPath.startsWith("src/content/") && /\.(?:md|mdx)$/i.test(relPath)) {
+    if (isProjectedMarkdownContentPath(relPath)) {
       const { frontmatter } = splitFrontmatterDocument(text, relPath);
       if (frontmatter.draft === true || frontmatter.draft === "true") {
         throw new Error(`Leak scanner blocked residual draft: true in "${relPath}"`);
       }
       if (frontmatter.private === true || frontmatter.private === "true") {
+        throw new Error(`Leak scanner blocked residual private: true in "${relPath}"`);
+      }
+    }
+
+    if (isProjectedSiteProfileJsonPath(relPath)) {
+      const parsed = JSON.parse(text);
+      if (parsed.draft === true || parsed.draft === "true") {
+        throw new Error(`Leak scanner blocked residual draft: true in "${relPath}"`);
+      }
+      if (parsed.private === true || parsed.private === "true") {
         throw new Error(`Leak scanner blocked residual private: true in "${relPath}"`);
       }
     }
@@ -938,9 +1126,7 @@ export async function exportPublicProjection(options = {}) {
   let excludedScheduled = 0;
   let strippedFrontmatterKeys = 0;
 
-  // 1. Content collections under src/content/**
-  walkDirectorySafe(sourceDir, "src/content", (relPath, fullPath) => {
-    if (!/\.(?:md|mdx)$/i.test(relPath)) return;
+  const projectMarkdownFile = (relPath, fullPath) => {
     const raw = readFileSync(fullPath, "utf8");
     const { frontmatter, body } = splitFrontmatterDocument(raw, relPath);
 
@@ -970,6 +1156,61 @@ export async function exportPublicProjection(options = {}) {
 
     const outContent = `${serializeFrontmatter(sanitized)}${body.replace(/^\n+/, "")}`;
     projected.set(relPath, Buffer.from(outContent, "utf8"));
+  };
+
+  const projectVisualPageJsonFile = (relPath, fullPath) => {
+    const raw = readFileSync(fullPath, "utf8");
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error(`Invalid JSON in site profile page ${relPath}`);
+    }
+    if (!isPlainObject(parsed)) {
+      throw new Error(`Expected JSON object in site profile page ${relPath}`);
+    }
+
+    if (isTruthyFlag(parsed.draft, "draft", relPath)) {
+      excludedDrafts += 1;
+      return;
+    }
+    if (isTruthyFlag(parsed.private, "private", relPath)) {
+      excludedPrivate += 1;
+      return;
+    }
+    if (parsed.publishAt !== undefined && parsed.publishAt !== null && parsed.publishAt !== "") {
+      const publishMs = parseStrictPublishDate(parsed.publishAt, "publishAt", relPath);
+      if (publishMs > nowMs) {
+        excludedScheduled += 1;
+        return;
+      }
+    }
+
+    const { sanitized, stripped } = sanitizeVisualPageJson(parsed);
+    strippedFrontmatterKeys += stripped.length;
+
+    const pageRefs = new Set();
+    collectMediaRefsFromValue(sanitized, pageRefs);
+    for (const ref of pageRefs) addMediaRef(ref, relPath);
+
+    projected.set(relPath, Buffer.from(`${JSON.stringify(sanitized, null, 2)}\n`, "utf8"));
+  };
+
+  // 1a. Content collections under src/content/**
+  walkDirectorySafe(sourceDir, "src/content", (relPath, fullPath) => {
+    if (!/\.(?:md|mdx)$/i.test(relPath)) return;
+    projectMarkdownFile(relPath, fullPath);
+  });
+
+  // 1b. Site profiles under site-profiles/<profile>/{home.json,pages/*.json,posts/*.{md,mdx}}
+  walkDirectorySafe(sourceDir, "site-profiles", (relPath, fullPath) => {
+    if (/^site-profiles\/[^/]+\/posts\/[^/]+\.(?:md|mdx)$/i.test(relPath)) {
+      projectMarkdownFile(relPath, fullPath);
+      return;
+    }
+    if (/^site-profiles\/[^/]+\/(?:home\.json|pages\/[^/]+\.json)$/.test(relPath)) {
+      projectVisualPageJsonFile(relPath, fullPath);
+    }
   });
 
   // 2. Exact allowlisted config files (src/config/{header,site-skin,redirects}.json)
@@ -1007,6 +1248,7 @@ export async function exportPublicProjection(options = {}) {
   }
 
   // 4. Media resolution under public/images/** and public/uploads/**
+  // Restrict projected attachments to allowlisted inert binaries validated by magic bytes.
   const existingMedia = new Map(); // relPath -> fullPath
   for (const mediaDir of ["public/images", "public/uploads"]) {
     walkDirectorySafe(sourceDir, mediaDir, (relPath, fullPath) => {
@@ -1018,7 +1260,9 @@ export async function exportPublicProjection(options = {}) {
   for (const relPath of [...rawMediaRefs.keys()].sort()) {
     const fullPath = existingMedia.get(relPath);
     if (fullPath) {
-      projected.set(relPath, readFileSync(fullPath));
+      const buf = readFileSync(fullPath);
+      assertInertMediaBinary(relPath, buf);
+      projected.set(relPath, buf);
       referencedMediaCopied += 1;
     }
   }

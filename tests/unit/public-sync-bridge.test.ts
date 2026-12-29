@@ -122,9 +122,13 @@ describe("Mode 2 API Bridge (syncPublicToApi)", () => {
       now: FIXED_NOW,
       env: { PORTALESS_PUBLIC_API_KEY: apiKey },
       fetchImpl: async (url, init) => {
+        const method = init?.method ?? "GET";
+        if (method === "GET" && String(url).includes("/api/v1/content")) {
+          return new Response(JSON.stringify({ items: [], nextCursor: null, hasMore: false }), { status: 200 });
+        }
         requests.push({
           url: String(url),
-          method: init?.method ?? "GET",
+          method,
           headers: (init?.headers ?? {}) as Record<string, string>,
           body: JSON.parse(String(init?.body ?? "{}")),
         });
@@ -321,9 +325,13 @@ describe("Mode 2 API Bridge (syncPublicToApi)", () => {
       now: FIXED_NOW,
       retryDelayMs: 0,
       env: { PORTALESS_PUBLIC_API_KEY: apiKey },
-      fetchImpl: async (_url, init) => {
+      fetchImpl: async (url, init) => {
+        const method = init?.method ?? "GET";
+        if (method === "GET" && String(url).includes("/api/v1/content")) {
+          return new Response(JSON.stringify({ items: [], nextCursor: null, hasMore: false }), { status: 200 });
+        }
         callSeq += 1;
-        methods.push(init?.method ?? "GET");
+        methods.push(method);
         if (callSeq === 1) return new Response("conflict", { status: 409 }); // POST -> 409
         if (callSeq === 2) return new Response("unavailable", { status: 503 }); // PUT attempt 1 -> 503
         return new Response(JSON.stringify({ slug: "public-article" }), { status: 200 }); // PUT retry -> 200
@@ -679,5 +687,178 @@ describe("v2.2.1 P2 hardening (review F-1/F-2/F-3/F-5)", () => {
     expect(parsed.summary.excludedDrafts).toBe(1);
     expect(parsed.summary.excludedPrivate).toBe(1);
     expect(parsed.summary.excludedScheduled).toBe(1);
+  });
+
+  it("M-13 Mode 1: sync-public-projection.yml manages site-profiles/ and cleanly deletes reverted draft posts/pages", async () => {
+    const yml = readFileSync(WORKFLOW_PATH, "utf8");
+    expect(yml).toContain('"site-profiles"');
+    expect(yml).toContain("site-profiles \\");
+
+    const { exportPublicProjection } = await import("../../scripts/lib/public-projection-core.mjs");
+    const privRepo = makeTempDir("portaless-m13-m1-priv-");
+    const pubRepo = makeTempDir("portaless-m13-m1-pub-");
+    const proj1 = makeTempDir("portaless-m13-m1-proj1-");
+    const proj2 = makeTempDir("portaless-m13-m1-proj2-");
+
+    // Initialize public git target repo
+    expect(
+      runShell(
+        'set -euo pipefail\ngit init -q\ngit config user.email "probe@example.org"\ngit config user.name "probe"',
+        pubRepo
+      )
+    ).toBe(0);
+    writeFixtureFile(pubRepo, "README.md", "# public\n");
+    expect(runShell("git add -A && git commit -qm init", pubRepo)).toBe(0);
+
+    // Step 1: published post + page in site-profiles/starter/
+    writeFixtureFile(
+      privRepo,
+      "site-profiles/starter/home.json",
+      JSON.stringify({ version: "0.1", slug: "home", title: "Home", root: [] })
+    );
+    writeFixtureFile(
+      privRepo,
+      "site-profiles/starter/pages/promo.json",
+      JSON.stringify({ version: "0.1", slug: "promo", title: "Promo", root: [] })
+    );
+    writeFixtureFile(
+      privRepo,
+      "site-profiles/starter/posts/launch.md",
+      "---\ntitle: Launch\npubDate: 2026-12-01\n---\nLive launch!\n"
+    );
+
+    await exportPublicProjection({ sourceDir: privRepo, outDir: proj1, clean: true, now: FIXED_NOW });
+
+    const loop = extractWorkflowBlock((line) => line.includes("for managed_path in"), "done");
+    const applyProjection = (projDir: string) => {
+      for (const relDir of ["src/content", "site-profiles", "public/images", "public/uploads"]) {
+        const dst = join(pubRepo, relDir);
+        const src = join(projDir, relDir);
+        rmSync(dst, { recursive: true, force: true });
+        if (existsSync(src)) {
+          mkdirSync(dirname(dst), { recursive: true });
+          execFileSync("cp", ["-R", src, dst]);
+        }
+      }
+      expect(runShell(`set -euo pipefail\n${loop}`, pubRepo)).toBe(0);
+      expect(runShell('git commit -qm "sync"', pubRepo)).toBe(0);
+    };
+
+    applyProjection(proj1);
+    expect(existsSync(join(pubRepo, "site-profiles/starter/posts/launch.md"))).toBe(true);
+    expect(existsSync(join(pubRepo, "site-profiles/starter/pages/promo.json"))).toBe(true);
+
+    // Step 2: revert both post and page to draft: true -> Mode 1 must delete both cleanly
+    writeFixtureFile(
+      privRepo,
+      "site-profiles/starter/pages/promo.json",
+      JSON.stringify({ version: "0.1", slug: "promo", title: "Promo", draft: true, root: [] })
+    );
+    writeFixtureFile(
+      privRepo,
+      "site-profiles/starter/posts/launch.md",
+      "---\ntitle: Launch\npubDate: 2026-12-01\ndraft: true\n---\nBack to draft!\n"
+    );
+
+    await exportPublicProjection({ sourceDir: privRepo, outDir: proj2, clean: true, now: FIXED_NOW });
+    applyProjection(proj2);
+
+    expect(existsSync(join(pubRepo, "site-profiles/starter/home.json"))).toBe(true);
+    expect(existsSync(join(pubRepo, "site-profiles/starter/posts/launch.md"))).toBe(false);
+    expect(existsSync(join(pubRepo, "site-profiles/starter/pages/promo.json"))).toBe(false);
+
+    const tracked = execFileSync("git", ["ls-files", "site-profiles"], { cwd: pubRepo, encoding: "utf8" });
+    expect(tracked).toContain("site-profiles/starter/home.json");
+    expect(tracked).not.toContain("launch.md");
+    expect(tracked).not.toContain("promo.json");
+  });
+
+  it("M-13 Mode 2: syncPublicToApi publishes site-profiles posts and cleanly unpublishes reverted drafts", async () => {
+    const src = makeTempDir("portaless-m13-m2-src-");
+    const apiKey = syntheticApiKey("m13mode2secret99");
+
+    // In-memory remote Content API store simulating a public Portaless node
+    const remoteStore = new Map<string, any>();
+
+    const mockFetch: typeof fetch = async (url, init) => {
+      const method = (init?.method ?? "GET").toUpperCase();
+      const parsed = new URL(String(url));
+      if (method === "GET" && parsed.pathname === "/api/v1/content") {
+        const items = [...remoteStore.values()].filter((it) => it.status === "published");
+        return new Response(JSON.stringify({ items, nextCursor: null, hasMore: false }), { status: 200 });
+      }
+      if (method === "POST" && parsed.pathname === "/api/v1/content") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (remoteStore.has(body.slug)) {
+          return new Response(JSON.stringify({ error: "duplicate_slug" }), { status: 409 });
+        }
+        remoteStore.set(body.slug, body);
+        return new Response(JSON.stringify(body), { status: 201 });
+      }
+      if (method === "PUT" && parsed.pathname.startsWith("/api/v1/content/")) {
+        const slug = decodeURIComponent(parsed.pathname.slice("/api/v1/content/".length));
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (!remoteStore.has(slug)) {
+          return new Response(JSON.stringify({ error: "not_found" }), { status: 404 });
+        }
+        remoteStore.set(slug, { ...remoteStore.get(slug), ...body, slug });
+        return new Response(JSON.stringify(remoteStore.get(slug)), { status: 200 });
+      }
+      return new Response("unexpected", { status: 500 });
+    };
+
+    // Sync 1: publish 2 posts (one in site-profiles/starter/posts/, one in src/content/posts/) + 1 never-published draft
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/posts/profile-hello.md",
+      "---\ntitle: Profile Hello\nlang: en\npubDate: 2026-12-01\n---\nHello from starter profile.\n"
+    );
+    writeFixtureFile(
+      src,
+      "src/content/posts/keep-live.md",
+      "---\ntitle: Keep Live\nlang: es\npubDate: 2026-12-01\n---\nStill live.\n"
+    );
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/posts/never-published-secret.md",
+      "---\ntitle: Never Published\npubDate: 2026-12-01\ndraft: true\n---\nPrivate.\n"
+    );
+
+    const sync1 = await syncPublicToApi({
+      sourceDir: src,
+      targetUrl: "https://public.example.org",
+      now: FIXED_NOW,
+      env: { PORTALESS_PUBLIC_API_KEY: apiKey },
+      fetchImpl: mockFetch,
+    });
+    expect(sync1.ok).toBe(true);
+    expect(sync1.counts.created).toBe(2);
+    expect(sync1.counts.unpublished).toBe(0);
+    expect(remoteStore.get("profile-hello")?.status).toBe("published");
+    expect(remoteStore.get("keep-live")?.status).toBe("published");
+    expect(remoteStore.has("never-published-secret")).toBe(false);
+
+    // Sync 2: revert site-profiles/starter/posts/profile-hello.md to draft: true
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/posts/profile-hello.md",
+      "---\ntitle: Profile Hello\nlang: en\npubDate: 2026-12-01\ndraft: true\n---\nRetracted body.\n"
+    );
+
+    const sync2 = await syncPublicToApi({
+      sourceDir: src,
+      targetUrl: "https://public.example.org",
+      now: FIXED_NOW,
+      env: { PORTALESS_PUBLIC_API_KEY: apiKey },
+      fetchImpl: mockFetch,
+    });
+    expect(sync2.ok).toBe(true);
+    expect(sync2.counts.updated).toBe(1);
+    expect(sync2.counts.unpublished).toBe(1);
+    expect(sync2.unpublished.map((u: any) => u.slug)).toEqual(["profile-hello"]);
+    expect(remoteStore.get("profile-hello")?.status).toBe("draft");
+    expect(remoteStore.get("profile-hello")?.body).toBe("");
+    expect(remoteStore.get("keep-live")?.status).toBe("published");
+    expect(remoteStore.has("never-published-secret")).toBe(false);
   });
 });

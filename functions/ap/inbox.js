@@ -24,6 +24,7 @@ import { readBodyLimited, RequestBodyTooLargeError } from "../_shared/read-body-
 import { withSecurityHeaders } from "../_shared/security-headers.js";
 import { extractTrustedClientIp } from "../_shared/preauth-egress-guard.js";
 import { allowsInsecureTargets } from "../_shared/url-guard.js";
+import { resolveNodeSsrfFetch } from "../_shared/node-ssrf-fetch.js";
 import { AP_INBOX_MAX_BODY_BYTES } from "../../src/lib/federation-caps.ts";
 
 export const SUPPORTED_ACTIVITY_TYPES = Object.freeze(["Follow", "Undo", "Create", "Delete"]);
@@ -59,19 +60,14 @@ function objectIdOf(object) {
 }
 
 /**
- * Reduce HTML entrante a texto plano acotado. No se guarda HTML: al no haber
- * marcado persistido, un `<script>` no puede ejecutarse ni reinyectarse.
+ * Reduce HTML entrante a texto plano acotado. No se guarda HTML ni se
+ * des-escapan entidades HTML tras el strip (M-13), para evitar que entradas
+ * como `&lt;script&gt;` reintroduzcan marcado ejecutable.
  */
 export function sanitizeIncomingText(raw) {
   if (typeof raw !== "string") return "";
-  const withoutTags = raw.replace(/<[^>]*>/g, " ");
-  const unescaped = withoutTags
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&");
-  return unescaped
+  return raw
+    .replace(/<[^>]*>/g, " ")
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
@@ -156,11 +152,18 @@ export async function readAndVerifyActivity(context) {
     return { ok: false, status: 400, error: "invalid_body" };
   }
 
+  const allowInsecure = allowsInsecureTargets(env, "PORTALESS_AP_ALLOW_INSECURE");
+  const apFetch = await resolveNodeSsrfFetch({
+    env,
+    envKey: "__apFetch",
+    allowInsecure,
+  });
+
   const verification = await verifyHttpSignature({
     request,
     rawBody,
-    fetchImpl: typeof env?.__apFetch === "function" ? env.__apFetch : fetch,
-    allowInsecure: allowsInsecureTargets(env, "PORTALESS_AP_ALLOW_INSECURE"),
+    fetchImpl: apFetch,
+    allowInsecure,
   });
   if (!verification.ok) {
     return { ok: false, status: verification.status ?? 401, error: verification.error };
@@ -338,13 +341,19 @@ export async function onRequestPost(context) {
     });
 
     // Accept firmado, sin bloquear la respuesta al seguidor.
+    const acceptAllowInsecure = allowsInsecureTargets(context?.env ?? {}, "PORTALESS_AP_ALLOW_INSECURE");
+    const acceptFetch = await resolveNodeSsrfFetch({
+      env: context?.env ?? {},
+      envKey: "__apFetch",
+      allowInsecure: acceptAllowInsecure,
+    });
     const delivery = deliverAccept({
       env: context?.env ?? {},
       origin,
       followActivity: activity,
       inboxUri: handler.accept.inboxUri,
-      fetchImpl: typeof context?.env?.__apFetch === "function" ? context.env.__apFetch : fetch,
-      allowInsecure: allowsInsecureTargets(context?.env ?? {}, "PORTALESS_AP_ALLOW_INSECURE"),
+      fetchImpl: acceptFetch,
+      allowInsecure: acceptAllowInsecure,
     }).then(async (result) => {
       if (result.delivered) {
         try {

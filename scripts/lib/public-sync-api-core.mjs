@@ -231,10 +231,18 @@ export function redactSecrets(message, apiKey = "") {
   return out.replace(/\bpk_live_[A-Za-z0-9._-]+\b/g, "[REDACTED_API_KEY]");
 }
 
+function isSyncableMarkdownPath(relPath) {
+  return (
+    (relPath.startsWith("src/content/") || /^site-profiles\/[^/]+\/posts\//i.test(relPath)) &&
+    /\.(?:md|mdx)$/i.test(relPath)
+  );
+}
+
 function relPathToSlug(relPath) {
   const withoutPrefix = relPath
     .replace(/^src\/content\/posts\//i, "")
     .replace(/^src\/content\//i, "")
+    .replace(/^site-profiles\/[^/]+\/posts\//i, "")
     .replace(/\.(?:md|mdx)$/i, "");
   const slug = withoutPrefix
     .toLowerCase()
@@ -325,14 +333,53 @@ async function fetchWithRetry(fetchImpl, url, init, { apiKey, timeoutMs, maxRetr
   );
 }
 
+const MAX_RECONCILE_PAGES = 20;
+
+async function listRemotePublishedItems(
+  fetchImpl,
+  baseUrl,
+  headers,
+  retryCfg
+) {
+  const items = [];
+  let cursor = "0";
+  for (let page = 0; page < MAX_RECONCILE_PAGES; page += 1) {
+    const listUrl = `${baseUrl}/api/v1/content?limit=50&cursor=${encodeURIComponent(cursor)}`;
+    const res = await fetchWithRetry(fetchImpl, listUrl, { method: "GET", headers }, retryCfg);
+    if (res.response.status < 200 || res.response.status >= 300) {
+      throw new Error(
+        redactSecrets(
+          `Content API GET failed during unpublish reconciliation with HTTP ${res.response.status}`,
+          retryCfg.apiKey
+        )
+      );
+    }
+    let data;
+    try {
+      data = await res.response.json();
+    } catch {
+      throw new Error("Content API GET returned invalid JSON during unpublish reconciliation");
+    }
+    const batch = Array.isArray(data?.items) ? data.items : [];
+    items.push(...batch);
+    if (!data?.hasMore || !data?.nextCursor || String(data.nextCursor) === cursor) {
+      break;
+    }
+    cursor = String(data.nextCursor);
+  }
+  return items;
+}
+
 /**
  * Runs the Sanitizer Gate and syncs sanitized published content to a remote
- * Portaless node via Content API v1 (`POST /api/v1/content` / `PUT /api/v1/content/:slug`).
+ * Portaless node via Content API v1 (`POST /api/v1/content` / `PUT /api/v1/content/:slug`),
+ * and cleanly unpublishes remote slugs that are no longer in the projected set.
  */
 export async function syncPublicToApi(options = {}) {
   const sourceDir = options.sourceDir ?? process.cwd();
   const dryRun = Boolean(options.dryRun);
   const allowLocalHttp = Boolean(options.allowLocalHttp);
+  const reconcileUnpublish = options.reconcileUnpublish !== false;
   const env = options.env ?? process.env;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : DEFAULT_TIMEOUT_MS;
@@ -359,9 +406,7 @@ export async function syncPublicToApi(options = {}) {
       now: options.now,
     });
 
-    const contentEntries = projection.files.filter(
-      (f) => f.path.startsWith("src/content/") && /\.(?:md|mdx)$/i.test(f.path)
-    );
+    const contentEntries = projection.files.filter((f) => isSyncableMarkdownPath(f.path));
 
     if (dryRun) {
       return {
@@ -371,33 +416,42 @@ export async function syncPublicToApi(options = {}) {
         now: projection.now,
         projectionSummary: projection.summary,
         dispatched: [],
+        unpublished: [],
         counts: {
           planned: contentEntries.length,
           created: 0,
           updated: 0,
+          unpublished: 0,
           failed: 0,
         },
       };
     }
 
     const dispatched = [];
+    const unpublishedList = [];
+    const projectedSlugs = new Set();
     let created = 0;
     let updated = 0;
+    let unpublished = 0;
+
+    const retryCfg = { apiKey, timeoutMs, maxRetries, retryDelayMs };
+    const authHeaders = { authorization: `Bearer ${apiKey}` };
+    const jsonHeaders = {
+      authorization: `Bearer ${apiKey}`,
+      "content-type": "application/json; charset=utf-8",
+    };
 
     for (const file of contentEntries) {
       const sanitizedRaw = readFileSync(join(stagingDir, file.path), "utf8");
       const payload = buildContentApiPayload(file.path, sanitizedRaw, projection.now);
-      const headers = {
-        authorization: `Bearer ${apiKey}`,
-        "content-type": "application/json; charset=utf-8",
-      };
+      projectedSlugs.add(payload.slug);
       const serializedBody = JSON.stringify(payload);
 
       const postResult = await fetchWithRetry(
         fetchImpl,
         `${baseUrl}/api/v1/content`,
-        { method: "POST", headers, body: serializedBody },
-        { apiKey, timeoutMs, maxRetries, retryDelayMs }
+        { method: "POST", headers: jsonHeaders, body: serializedBody },
+        retryCfg
       );
 
       if (postResult.response.status >= 200 && postResult.response.status < 300) {
@@ -416,8 +470,8 @@ export async function syncPublicToApi(options = {}) {
         const putResult = await fetchWithRetry(
           fetchImpl,
           `${baseUrl}/api/v1/content/${encodeURIComponent(payload.slug)}`,
-          { method: "PUT", headers, body: serializedBody },
-          { apiKey, timeoutMs, maxRetries, retryDelayMs }
+          { method: "PUT", headers: jsonHeaders, body: serializedBody },
+          retryCfg
         );
         if (putResult.response.status >= 200 && putResult.response.status < 300) {
           updated += 1;
@@ -446,6 +500,71 @@ export async function syncPublicToApi(options = {}) {
       );
     }
 
+    if (reconcileUnpublish) {
+      const remotePublished = await listRemotePublishedItems(
+        fetchImpl,
+        baseUrl,
+        authHeaders,
+        retryCfg
+      );
+      const seenRemoteSlugs = new Set();
+      for (const remote of remotePublished) {
+        const slug = typeof remote?.slug === "string" ? remote.slug.trim().toLowerCase() : "";
+        if (!slug || !SLUG_RE.test(slug) || seenRemoteSlugs.has(slug) || projectedSlugs.has(slug)) {
+          continue;
+        }
+        if (remote.status !== undefined && remote.status !== "published") {
+          continue;
+        }
+        seenRemoteSlugs.add(slug);
+
+        const unpublishPayload = {
+          slug,
+          title:
+            typeof remote.title === "string" && remote.title.trim().length > 0
+              ? remote.title.trim().slice(0, 200)
+              : slug,
+          description: "",
+          body: "",
+          lang: remote.lang === "en" || remote.lang === "es" ? remote.lang : "es",
+          status: "draft",
+          flairs: [],
+          pubDate:
+            typeof remote.pubDate === "string" && Number.isFinite(Date.parse(remote.pubDate))
+              ? remote.pubDate
+              : projection.now,
+        };
+
+        const putResult = await fetchWithRetry(
+          fetchImpl,
+          `${baseUrl}/api/v1/content/${encodeURIComponent(slug)}`,
+          { method: "PUT", headers: jsonHeaders, body: JSON.stringify(unpublishPayload) },
+          retryCfg
+        );
+
+        if (putResult.response.status === 404) {
+          continue;
+        }
+        if (putResult.response.status >= 200 && putResult.response.status < 300) {
+          unpublished += 1;
+          unpublishedList.push({
+            slug,
+            method: "PUT",
+            status: putResult.response.status,
+            attempts: putResult.attempts,
+          });
+          continue;
+        }
+
+        throw new Error(
+          redactSecrets(
+            `Content API unpublish PUT failed for slug "${slug}" with HTTP ${putResult.response.status}`,
+            apiKey
+          )
+        );
+      }
+    }
+
     return {
       ok: true,
       dryRun: false,
@@ -453,10 +572,12 @@ export async function syncPublicToApi(options = {}) {
       now: projection.now,
       projectionSummary: projection.summary,
       dispatched,
+      unpublished: unpublishedList,
       counts: {
         planned: contentEntries.length,
         created,
         updated,
+        unpublished,
         failed: 0,
       },
     };

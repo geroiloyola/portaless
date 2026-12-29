@@ -7,6 +7,7 @@
 // - Hard body size cap <= 512 KiB (streamed byte counter) and strict 5000 ms timeout.
 
 import { assertSafeHttpsUrl, UnsafeUrlError } from "./url-guard.js";
+import { resolveNodeSsrfFetch } from "./node-ssrf-fetch.js";
 
 export const APPLINS_MAX_INDEX_BYTES = 512 * 1024;
 export const APPLINS_FETCH_TIMEOUT_MS = 5000;
@@ -103,7 +104,12 @@ async function readStreamWithCap(response, maxBytes) {
  * 512 KiB size cap, and 5000 ms timeout.
  */
 export async function fetchSafeApplinsJson(rawUrl, options = {}) {
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const fetchImpl = await resolveNodeSsrfFetch({
+    env: options.env ?? {},
+    fetchImpl: options.fetchImpl,
+    envKey: "__applinsFetch",
+    extraEnvKeys: ["__PORTALESS_DIRECTORY_FETCHER"],
+  });
   const maxBytes = options.maxBytes ?? APPLINS_MAX_INDEX_BYTES;
   const timeoutMs = options.timeoutMs ?? APPLINS_FETCH_TIMEOUT_MS;
 
@@ -128,6 +134,9 @@ export async function fetchSafeApplinsJson(rawUrl, options = {}) {
       clearTimeout(timer);
       if (err && (err.name === "AbortError" || String(err).includes("abort"))) {
         throw new ApplinsFetchError("fetch_timeout", "Repository request timed out (5000 ms).", 504);
+      }
+      if (err && /^ssrf_/.test(String(err.message ?? ""))) {
+        throw new ApplinsFetchError("ssrf_blocked", String(err.message), 400);
       }
       throw new ApplinsFetchError("fetch_failed", "Could not reach remote repository.", 502);
     }

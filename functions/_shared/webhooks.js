@@ -23,6 +23,7 @@
 
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { allowsInsecureTargets, assertSafeHttpsUrl } from "./url-guard.js";
+import { resolveNodeSsrfFetch } from "./node-ssrf-fetch.js";
 import { openSqlite } from "@portaless/sqlite-driver";
 import {
   WEBHOOKS_ENABLED_INDEX_DDL,
@@ -574,6 +575,10 @@ async function deliverToWebhook({
       errorCode = `http_${response.status}`;
       if (!retryableStatus(response.status)) break;
     } catch (error) {
+      if (/^ssrf_/.test(String(error?.message ?? ""))) {
+        errorCode = "ssrf_blocked";
+        break;
+      }
       errorCode = error?.name === "AbortError" ? "timeout" : "network_error";
     } finally {
       if (timer) clearTimeout(timer);
@@ -617,6 +622,13 @@ export async function dispatchWebhookEvent(env, { event, payload, fetchImpl, sto
     data: payload ?? null,
   });
 
+  const effectiveFetch = await resolveNodeSsrfFetch({
+    env,
+    fetchImpl,
+    envKey: "__webhookFetch",
+    allowInsecure: allowsInsecureWebhookTargets(env),
+  });
+
   const results = [];
   for (const hook of hooks) {
     results.push(
@@ -628,7 +640,7 @@ export async function dispatchWebhookEvent(env, { event, payload, fetchImpl, sto
         rawBody,
         // Un delivery id por entrega (webhook + evento), no por webhook.
         deliveryId: randomUUID(),
-        fetchImpl: fetchImpl ?? env?.__webhookFetch ?? fetch,
+        fetchImpl: effectiveFetch,
         timeoutMs: Math.max(500, Number(env?.PORTALESS_WEBHOOK_TIMEOUT_MS) || WEBHOOK_TIMEOUT_MS),
         maxAttempts: Math.max(1, Math.min(5, Number(env?.PORTALESS_WEBHOOK_MAX_ATTEMPTS) || WEBHOOK_MAX_ATTEMPTS)),
         retryDelayMs: Math.max(0, Number(env?.PORTALESS_WEBHOOK_RETRY_DELAY_MS) || WEBHOOK_RETRY_DELAY_MS),

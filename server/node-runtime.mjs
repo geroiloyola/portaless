@@ -257,8 +257,13 @@ function withRuntimeBindings(env, assets, directoryFetcher, ssrfFetch) {
       if (key === "__PORTALESS_RUNTIME") return "node";
       if (key === "__PORTALESS_DNS_LOOKUP") return dnsLookupAll;
       if (key === "__PORTALESS_DIRECTORY_FETCHER") return directoryFetcher;
+      if (key === "__PORTALESS_SSRF_FETCH") return target.__PORTALESS_SSRF_FETCH || ssrfFetch;
       if (key === "__webmentionFetch") return target.__webmentionFetch || ssrfFetch;
       if (key === "__federationFetch") return target.__federationFetch || ssrfFetch;
+      if (key === "__witnessFetch") return target.__witnessFetch || ssrfFetch;
+      if (key === "__applinsFetch") return target.__applinsFetch || ssrfFetch;
+      if (key === "__webhookFetch") return target.__webhookFetch || ssrfFetch;
+      if (key === "__apFetch") return target.__apFetch || ssrfFetch;
       if (key === "ASSETS") return target.ASSETS || assets;
       return Reflect.get(target, key, receiver);
     },
@@ -267,8 +272,13 @@ function withRuntimeBindings(env, assets, directoryFetcher, ssrfFetch) {
       key === "__PORTALESS_RUNTIME" ||
       key === "__PORTALESS_DNS_LOOKUP" ||
       key === "__PORTALESS_DIRECTORY_FETCHER" ||
+      key === "__PORTALESS_SSRF_FETCH" ||
       key === "__webmentionFetch" ||
       key === "__federationFetch" ||
+      key === "__witnessFetch" ||
+      key === "__applinsFetch" ||
+      key === "__webhookFetch" ||
+      key === "__apFetch" ||
       Reflect.has(target, key),
   });
 }

@@ -41,6 +41,10 @@ afterEach(() => {
   }
 });
 
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
+const WEBP_BYTES = Buffer.concat([Buffer.from("RIFF"), Buffer.from([0x24, 0x00, 0x00, 0x00]), Buffer.from("WEBP")]);
+
 function createBasePrivateFixture(src: string): void {
   // Published posts
   writeFixtureFile(
@@ -78,7 +82,7 @@ function createBasePrivateFixture(src: string): void {
       "description: MDX guide",
       "---",
       "",
-      '<img src="/images/diagram.svg" alt="diagram" />',
+      '<img src="/images/diagram.webp" alt="diagram" />',
       "",
     ].join("\n")
   );
@@ -140,19 +144,19 @@ function createBasePrivateFixture(src: string): void {
   writeFixtureFile(
     src,
     "src/config/header.json",
-    JSON.stringify({ siteTitle: "My Site", logoUrl: "/images/logo.svg" }, null, 2)
+    JSON.stringify({ siteTitle: "My Site", logoUrl: "/images/logo.jpg" }, null, 2)
   );
   writeFixtureFile(src, "src/config/site-skin.json", JSON.stringify({ skin: "editorial" }));
   writeFixtureFile(src, "src/config/redirects.json", JSON.stringify({ "/old": "/new" }));
   writeFixtureFile(src, "src/styles/custom.css", "body { color: #111; }\n");
   writeFixtureFile(src, "CNAME", "example.org\n");
 
-  // Media: referenced vs orphan/draft-only
-  writeFixtureFile(src, "public/uploads/used.png", Buffer.from("PNG_USED"));
-  writeFixtureFile(src, "public/images/diagram.svg", "<svg/>");
-  writeFixtureFile(src, "public/images/logo.svg", "<svg>logo</svg>");
-  writeFixtureFile(src, "public/uploads/draft-only.png", Buffer.from("PNG_DRAFT_ONLY"));
-  writeFixtureFile(src, "public/images/orphan.png", Buffer.from("PNG_ORPHAN"));
+  // Media: referenced inert binaries vs orphan/draft-only
+  writeFixtureFile(src, "public/uploads/used.png", PNG_BYTES);
+  writeFixtureFile(src, "public/images/diagram.webp", WEBP_BYTES);
+  writeFixtureFile(src, "public/images/logo.jpg", JPEG_BYTES);
+  writeFixtureFile(src, "public/uploads/draft-only.png", PNG_BYTES);
+  writeFixtureFile(src, "public/images/orphan.png", PNG_BYTES);
 
   // Non-allowlisted / sensitive files in private repo
   writeFixtureFile(src, ".env", "SESSION_SECRET=supersecret\n");
@@ -196,8 +200,8 @@ describe("public-projection-sanitizer gate", () => {
     expect(existsSync(join(out, "src/styles/custom.css"))).toBe(true);
     expect(existsSync(join(out, "CNAME"))).toBe(true);
     expect(existsSync(join(out, "public/uploads/used.png"))).toBe(true);
-    expect(existsSync(join(out, "public/images/diagram.svg"))).toBe(true);
-    expect(existsSync(join(out, "public/images/logo.svg"))).toBe(true);
+    expect(existsSync(join(out, "public/images/diagram.webp"))).toBe(true);
+    expect(existsSync(join(out, "public/images/logo.jpg"))).toBe(true);
 
     // Excluded & unreferenced & non-allowlisted files do NOT exist in outDir
     const forbiddenOutputs = [
@@ -500,6 +504,188 @@ describe("public-projection-sanitizer gate", () => {
       await expect(
         exportPublicProjection({ sourceDir: src, outDir: out, now: FIXED_NOW })
       ).rejects.toThrow(/Leak scanner blocked/i);
+      expect(existsSync(out)).toBe(false);
+    }
+  });
+
+  it("M-13: projects & sanitizes site-profiles/<profile>/{home.json,pages/*.json,posts/*.md} with fail-closed draft/private/publishAt filtering", async () => {
+    const src = makeTempDir("portaless-m13-profiles-src-");
+    const out = makeTempDir("portaless-m13-profiles-out-");
+
+    // Valid published home.json with private fields to strip and inert media ref
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/home.json",
+      JSON.stringify(
+        {
+          version: "0.1",
+          slug: "home",
+          title: "Starter Home",
+          draft: false,
+          private: false,
+          internalNotes: "DO_NOT_LEAK_HOME_NOTE",
+          authorId: "usr_internal",
+          root: [
+            {
+              id: "hero-1",
+              type: "Hero",
+              props: { title: "Hi", image: "/images/hero.png", reviewerEmail: "rev@internal" },
+            },
+          ],
+        },
+        null,
+        2
+      )
+    );
+
+    // Valid published page + excluded draft/private/scheduled pages
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/pages/about.json",
+      JSON.stringify({
+        version: "0.1",
+        slug: "about",
+        title: "About Us",
+        updatedBy: "editor@priv.local",
+        root: [{ id: "p-1", type: "Paragraph", props: { text: "Public page" } }],
+      })
+    );
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/pages/draft-page.json",
+      JSON.stringify({ version: "0.1", slug: "draft-page", title: "Draft Page", draft: true, root: [] })
+    );
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/pages/private-page.json",
+      JSON.stringify({ version: "0.1", slug: "private-page", title: "Private Page", private: true, root: [] })
+    );
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/pages/future-page.json",
+      JSON.stringify({
+        version: "0.1",
+        slug: "future-page",
+        title: "Future Page",
+        publishAt: "2026-12-25T00:00:00Z",
+        root: [],
+      })
+    );
+
+    // Published and draft posts in site-profiles/starter/posts/
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/posts/hello-profile.md",
+      [
+        "---",
+        "title: Hello From Profile",
+        "pubDate: 2026-12-01",
+        "internalNotes: SECRET_PROFILE_NOTE",
+        "---",
+        "",
+        "See ![Doc](/uploads/manual.pdf)",
+        "",
+      ].join("\n")
+    );
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/posts/draft-profile.md",
+      "---\ntitle: Profile Draft\npubDate: 2026-12-01\ndraft: true\n---\nNever leak\n"
+    );
+
+    // Referenced inert media
+    writeFixtureFile(src, "public/images/hero.png", PNG_BYTES);
+    writeFixtureFile(src, "public/uploads/manual.pdf", Buffer.from("%PDF-1.7\n%EOF\n"));
+
+    const report = await exportPublicProjection({
+      sourceDir: src,
+      outDir: out,
+      now: FIXED_NOW,
+    });
+
+    expect(report.ok).toBe(true);
+    expect(report.summary.excludedDrafts).toBe(2);
+    expect(report.summary.excludedPrivate).toBe(1);
+    expect(report.summary.excludedScheduled).toBe(1);
+    expect(report.summary.referencedMediaCopied).toBe(2);
+
+    expect(existsSync(join(out, "site-profiles/starter/home.json"))).toBe(true);
+    expect(existsSync(join(out, "site-profiles/starter/pages/about.json"))).toBe(true);
+    expect(existsSync(join(out, "site-profiles/starter/posts/hello-profile.md"))).toBe(true);
+    expect(existsSync(join(out, "public/images/hero.png"))).toBe(true);
+    expect(existsSync(join(out, "public/uploads/manual.pdf"))).toBe(true);
+
+    // Excluded items must never exist in output
+    expect(existsSync(join(out, "site-profiles/starter/pages/draft-page.json"))).toBe(false);
+    expect(existsSync(join(out, "site-profiles/starter/pages/private-page.json"))).toBe(false);
+    expect(existsSync(join(out, "site-profiles/starter/pages/future-page.json"))).toBe(false);
+    expect(existsSync(join(out, "site-profiles/starter/posts/draft-profile.md"))).toBe(false);
+
+    const projectedHome = readFileSync(join(out, "site-profiles/starter/home.json"), "utf8");
+    expect(projectedHome).not.toContain("DO_NOT_LEAK_HOME_NOTE");
+    expect(projectedHome).not.toContain("usr_internal");
+    expect(projectedHome).not.toContain("rev@internal");
+    expect(projectedHome).not.toContain('"draft"');
+    expect(projectedHome).not.toContain('"private"');
+
+    const projectedPost = readFileSync(join(out, "site-profiles/starter/posts/hello-profile.md"), "utf8");
+    expect(projectedPost).not.toContain("SECRET_PROFILE_NOTE");
+  });
+
+  it("M-13: rejects non-inert media (.svg, .html, .js, .mjs, .xml) and spoofed magic bytes fail-closed", async () => {
+    const forbiddenAssets: Array<{ rel: string; content: string | Buffer; pattern: RegExp }> = [
+      {
+        rel: "public/images/xss.svg",
+        content: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+        pattern: /Non-inert media extension rejected/i,
+      },
+      {
+        rel: "public/uploads/phish.html",
+        content: "<!doctype html><script>alert(1)</script>",
+        pattern: /Non-inert media extension rejected/i,
+      },
+      {
+        rel: "public/uploads/payload.js",
+        content: "console.log('pwn');",
+        pattern: /Non-inert media extension rejected/i,
+      },
+      {
+        rel: "public/uploads/module.mjs",
+        content: "export default 1;",
+        pattern: /Non-inert media extension rejected/i,
+      },
+      {
+        rel: "public/images/feed.xml",
+        content: "<?xml version='1.0'?><root/>",
+        pattern: /Non-inert media extension rejected/i,
+      },
+      {
+        rel: "public/uploads/spoofed.png",
+        content: "<svg onload=alert(1)>not-a-png</svg>",
+        pattern: /Media magic bytes mismatch rejected/i,
+      },
+      {
+        rel: "public/images/spoofed.jpg",
+        content: "<html>fake-jpeg</html>",
+        pattern: /Media magic bytes mismatch rejected/i,
+      },
+    ];
+
+    for (const asset of forbiddenAssets) {
+      const src = makeTempDir("portaless-m13-media-src-");
+      const out = join(makeTempDir("portaless-m13-media-out-"), "projected");
+      const refPath = asset.rel.replace(/^public/, "");
+      writeFixtureFile(
+        src,
+        "site-profiles/starter/posts/media-test.md",
+        `---\ntitle: Media Test\npubDate: 2026-12-01\n---\n\n![Asset](${refPath})\n`
+      );
+      writeFixtureFile(src, asset.rel, asset.content);
+
+      await expect(
+        exportPublicProjection({ sourceDir: src, outDir: out, now: FIXED_NOW }),
+        `Expected fail-closed rejection for ${asset.rel}`
+      ).rejects.toThrow(asset.pattern);
       expect(existsSync(out)).toBe(false);
     }
   });
