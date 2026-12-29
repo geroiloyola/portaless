@@ -154,19 +154,79 @@ describe("Plugin Signature Verification & Trust Badges", () => {
     expect(indieRes.effectiveTier).toBe("verified");
     expect(getTrustBadgeMeta(indieRes.effectiveTier).label).toBe("Verificado");
 
-    // Also verify the real pinned @portaless/plugin-forms signature if present locally
-    const formsManifestPath = "/home/antigravity/geroiloyola/portaless-plugin-forms/manifest.json";
-    const formsSigPath = "/home/antigravity/geroiloyola/portaless-plugin-forms/plugin-signature.json";
-    if (fs.existsSync(formsManifestPath) && fs.existsSync(formsSigPath)) {
-      const formsManifest = JSON.parse(fs.readFileSync(formsManifestPath, "utf8"));
-      const formsSig = JSON.parse(fs.readFileSync(formsSigPath, "utf8"));
-      const formsRes = await verifyPluginTrust({
-        manifest: formsManifest,
-        signatureEnvelope: formsSig,
-      });
-      expect(formsRes.valid).toBe(true);
-      expect(formsRes.effectiveTier).toBe("official");
-    }
+    // Gate (f): self-contained in-memory v2 official plugin fixture using @portaless/plugin-sdk/isomorphic
+    // (zero local machine paths, zero fs.existsSync skips).
+    const {
+      APPLINS_HYBRID_ALG,
+      PLUGIN_SIGNATURE_V2_SCHEMA,
+      buildPluginSignatureV2Canonical,
+      verifyPluginSignatureV2,
+    } = await import("@portaless/plugin-sdk/isomorphic");
+    const { ml_dsa65 } = await import("@noble/post-quantum/ml-dsa.js");
+    const formsEdKp = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+    const formsEdRawPub = new Uint8Array(await crypto.subtle.exportKey("raw", formsEdKp.publicKey));
+    const formsMulticodec = new Uint8Array(2 + formsEdRawPub.length);
+    formsMulticodec[0] = 0xed;
+    formsMulticodec[1] = 0x01;
+    formsMulticodec.set(formsEdRawPub, 2);
+    const formsDid = `did:key:z${base58Encode(formsMulticodec)}`;
+    const formsMl = ml_dsa65.keygen(new Uint8Array(32).fill(91));
+    const formsManifest = {
+      name: "portaless-plugin-forms",
+      version: "0.2.0",
+      entry: "dist/plugin-entry.js",
+      trustTier: "official",
+      publisher: { name: "Portaless Official", did: formsDid },
+    };
+    const formsFiles = {
+      "manifest.json": JSON.stringify(formsManifest),
+      "dist/plugin-entry.js": "export default { id: 'portaless-plugin-forms' };",
+    };
+    const formsFileEntries = await Promise.all(
+      Object.entries(formsFiles).map(async ([filePath, content]) => ({
+        path: filePath,
+        sha256: await sha256Hex(content),
+      }))
+    );
+    const formsUnsigned = {
+      schema: PLUGIN_SIGNATURE_V2_SCHEMA,
+      alg: APPLINS_HYBRID_ALG,
+      kid: `${formsDid}#hybrid-1`,
+      publisherDid: formsDid,
+      ed25519PublicKey: toBase64Url(formsEdRawPub),
+      mlDsa65PublicKey: toBase64Url(formsMl.publicKey),
+      plugin: {
+        id: formsManifest.name,
+        version: formsManifest.version,
+        coreMinVersion: "2.3.0",
+        capabilities: ["storage:read", "storage:write"],
+      },
+      files: formsFileEntries,
+      signedAt: "2026-12-29T00:00:00Z",
+    };
+    const formsCanonicalBytes = new TextEncoder().encode(buildPluginSignatureV2Canonical(formsUnsigned as any));
+    const formsEdSig = new Uint8Array(await crypto.subtle.sign("Ed25519", formsEdKp.privateKey, formsCanonicalBytes));
+    const formsMlSig = ml_dsa65.sign(formsCanonicalBytes, formsMl.secretKey);
+    const formsV2Env = {
+      ...formsUnsigned,
+      signatures: {
+        ed25519: toBase64Url(formsEdSig),
+        mlDsa65: toBase64Url(formsMlSig),
+      },
+    };
+    const { verifyPluginSignature } = await import("../../src/lib/plugin-trust");
+    const sdkVerify = await verifyPluginSignatureV2(formsV2Env as any, {
+      verifyMlDsa65: (msg: Uint8Array, sig: Uint8Array, pub: Uint8Array) => ml_dsa65.verify(sig, msg, pub),
+    });
+    expect(sdkVerify.ok).toBe(true);
+    const formsRes = await verifyPluginSignature(formsV2Env as any, {
+      requirePqc: true,
+      verifyMlDsa65: (msg: Uint8Array, sig: string, pub: string) =>
+        ml_dsa65.verify(Buffer.from(sig, "base64url"), msg, Buffer.from(pub, "base64url")),
+    });
+    expect(formsRes.ok).toBe(true);
+    expect(formsRes.pluginId).toBe("portaless-plugin-forms");
+    expect(formsRes.trustTier).toBe("verified_v2_hybrid");
   });
 
   it("2. fails closed on tier spoofing and 1-byte file/manifest tampering", async () => {

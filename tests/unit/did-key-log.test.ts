@@ -328,6 +328,100 @@ describe("did:apw Key Event Log: inception -> rotation -> revocation", () => {
     expect(result.activeKeys[0]).toMatchObject({ ed25519PublicKey: key1.publicKey, mlDsa65PublicKey: ml1.publicKey });
     expect(isKeyActive(result, ml1.publicKey)).toBe(true);
   });
+
+  it("VERAPQC: rechaza bundle hibrido firmado por una sola primitiva (hybrid_signature_incomplete) y exige PoP hibrida en rotacion", async () => {
+    const key1 = await ed25519Key();
+    const ml1 = mlDsaKey(21);
+    const key2 = await ed25519Key();
+    const ml2 = mlDsaKey(22);
+
+    // 1) Inception hibrida firmada solo con Ed25519 => hybrid_signature_incomplete
+    const singlePrimitiveInception = await signDidKeyEvent(
+      {
+        seq: 0,
+        did: DID,
+        eventType: "inception",
+        prevEventHash: null,
+        ed25519PublicKey: key1.publicKey,
+        mlDsa65PublicKey: ml1.publicKey,
+        nextKeyCommitment: null,
+        occurredAt: OCCURRED,
+      },
+      [createEd25519DidKeySigner(`${DID}#key-1`, key1.jwk)]
+    );
+    expect(await verifyDidKeyLog([singlePrimitiveInception])).toMatchObject({
+      valid: false,
+      reason: "hybrid_signature_incomplete",
+    });
+
+    // 2) Inception hibrida valida con commitment a bundle hibrido #2
+    const nextCommitment = await computeKeyCommitment({
+      ed25519PublicKey: key2.publicKey,
+      mlDsa65PublicKey: ml2.publicKey,
+    });
+    const validInception = await signDidKeyEvent(
+      {
+        seq: 0,
+        did: DID,
+        eventType: "inception",
+        prevEventHash: null,
+        ed25519PublicKey: key1.publicKey,
+        mlDsa65PublicKey: ml1.publicKey,
+        nextKeyCommitment: nextCommitment,
+        occurredAt: OCCURRED,
+      },
+      [createEd25519DidKeySigner(`${DID}#key-1`, key1.jwk), ml1.signer(`${DID}#key-1-mldsa65`)]
+    );
+
+    // 3) Rotacion sin PoP ML-DSA-65 de la nueva clave => hybrid_signature_incomplete
+    const missingIncomingPqcPop = await signDidKeyEvent(
+      {
+        seq: 1,
+        did: DID,
+        eventType: "rotation",
+        prevEventHash: validInception.eventHash,
+        ed25519PublicKey: key2.publicKey,
+        mlDsa65PublicKey: ml2.publicKey,
+        nextKeyCommitment: null,
+        occurredAt: OCCURRED,
+      },
+      [
+        createEd25519DidKeySigner(`${DID}#key-1`, key1.jwk),
+        ml1.signer(`${DID}#key-1-mldsa65`),
+        createEd25519DidKeySigner(`${DID}#key-2`, key2.jwk),
+      ]
+    );
+    expect(await verifyDidKeyLog([validInception, missingIncomingPqcPop])).toMatchObject({
+      valid: false,
+      reason: "hybrid_signature_incomplete",
+    });
+
+    // 4) Rotacion hibrida completa (ambas salientes + ambas entrantes PoP) => valid
+    const validHybridRotation = await signDidKeyEvent(
+      {
+        seq: 1,
+        did: DID,
+        eventType: "rotation",
+        prevEventHash: validInception.eventHash,
+        ed25519PublicKey: key2.publicKey,
+        mlDsa65PublicKey: ml2.publicKey,
+        nextKeyCommitment: null,
+        occurredAt: OCCURRED,
+      },
+      [
+        createEd25519DidKeySigner(`${DID}#key-1`, key1.jwk),
+        ml1.signer(`${DID}#key-1-mldsa65`),
+        createEd25519DidKeySigner(`${DID}#key-2`, key2.jwk),
+        ml2.signer(`${DID}#key-2-mldsa65`),
+      ]
+    );
+    const verified = await verifyDidKeyLog([validInception, validHybridRotation]);
+    expect(verified.valid).toBe(true);
+    expect(verified.activeKeys[0]).toMatchObject({
+      ed25519PublicKey: key2.publicKey,
+      mlDsa65PublicKey: ml2.publicKey,
+    });
+  });
 });
 
 describe("did:apw Key Event Log: capa de nodo (SQLite) y exposicion", () => {

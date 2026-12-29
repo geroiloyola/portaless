@@ -27,11 +27,15 @@ export const WITNESS_RECEIPT_VERSION = "apw-witness/v1";
 export const WITNESS_DOMAIN = "apw-witness" as const;
 export const WITNESS_SIGNATURE_ALGS = Object.freeze(["ed25519", "ed25519+ml-dsa-65"] as const);
 export type WitnessSignatureAlg = (typeof WITNESS_SIGNATURE_ALGS)[number];
+/** RFC 6962 domain separation bytes: 0x00 for leaves, 0x01 for interior nodes. */
+export const RFC6962_LEAF_DOMAIN_BYTE = 0x00;
+export const RFC6962_NODE_DOMAIN_BYTE = 0x01;
 
 export type WitnessReason =
   | "ok"
   | "invalid_receipt"
   | "invalid_leaf_hash"
+  | "invalid_merkle_leaf_domain"
   | "invalid_audit_path"
   | "inclusion_proof_failed"
   | "seal_hash_mismatch"
@@ -39,6 +43,7 @@ export type WitnessReason =
   | "witness_signature_invalid"
   | "witness_key_missing"
   | "temporal_incoherence"
+  | "pqc_downgrade_rejected"
   | "pqc_unavailable";
 
 export interface SlhWitnessReceipt {
@@ -91,7 +96,7 @@ export async function sha256Hex(message: string | Uint8Array): Promise<string> {
 export async function hashLeaf(leaf: string | Uint8Array): Promise<string> {
   const bytes = typeof leaf === "string" ? textEncoder.encode(leaf) : leaf;
   const buffer = new Uint8Array(1 + bytes.length);
-  buffer[0] = 0x00;
+  buffer[0] = RFC6962_LEAF_DOMAIN_BYTE;
   buffer.set(bytes, 1);
   return toHex(await sha256(buffer));
 }
@@ -102,7 +107,7 @@ export async function hashNode(leftHex: string, rightHex: string): Promise<strin
   const right = fromHex(rightHex);
   if (!left || !right) throw new Error("hashNode: hex expected");
   const buffer = new Uint8Array(1 + left.length + right.length);
-  buffer[0] = 0x01;
+  buffer[0] = RFC6962_NODE_DOMAIN_BYTE;
   buffer.set(left, 1);
   buffer.set(right, 1 + left.length);
   return toHex(await sha256(buffer));
@@ -181,6 +186,38 @@ export async function verifyInclusionProof(input: {
     sn >>= 1;
   }
   return sn === 0 && r === rootHash;
+}
+
+/**
+ * Verificacion RFC 6962 desde datos crudos de hoja con comprobacion explicita
+ * del byte de dominio 0x00 (rechaza 0x01 / segundo preimagen fail-closed).
+ */
+export async function verifyRfc6962LeafInclusion(input: {
+  leafData: string | Uint8Array;
+  leafDomainByte?: number | string;
+  leafIndex: number;
+  treeSize: number;
+  auditPath: string[];
+  rootHash: string;
+}): Promise<{ valid: boolean; reason: WitnessReason }> {
+  if (input?.leafDomainByte !== undefined) {
+    const normalized =
+      typeof input.leafDomainByte === "string"
+        ? Number.parseInt(input.leafDomainByte.trim(), 16)
+        : input.leafDomainByte;
+    if (normalized !== RFC6962_LEAF_DOMAIN_BYTE) {
+      return { valid: false, reason: "invalid_merkle_leaf_domain" };
+    }
+  }
+  const leafHash = await hashLeaf(input.leafData);
+  const ok = await verifyInclusionProof({
+    leafHash,
+    leafIndex: input.leafIndex,
+    treeSize: input.treeSize,
+    auditPath: input.auditPath,
+    rootHash: input.rootHash,
+  });
+  return ok ? { valid: true, reason: "ok" } : { valid: false, reason: "inclusion_proof_failed" };
 }
 
 /** SHA-256 hex del sello SLH-DSA canonico: lo unico que se envia al testigo. */
@@ -268,10 +305,11 @@ async function verifyEd25519(publicKeyB64u: string, message: Uint8Array, signatu
 /**
  * Verificacion estricta de un recibo de witnessing (fail-closed):
  *   1. forma del recibo y hashes bien formados,
- *   2. `sealHash` / `gusTimestamp` esperados,
- *   3. prueba de inclusion Merkle contra `rootHash`,
- *   4. firma del testigo contra su clave publica pineada (Ed25519 o hibrida),
- *   5. coherencia temporal con el sello (`notBefore`, si se conoce).
+ *   2. anti-downgrade PQC obligatorio cuando hay ML-DSA-65 pineada o requirePqc,
+ *   3. `sealHash` / `gusTimestamp` esperados,
+ *   4. prueba de inclusion Merkle RFC 6962 con prefijo de hoja 0x00 contra `rootHash`,
+ *   5. firma del testigo contra su clave publica pineada (Ed25519 o hibrida),
+ *   6. coherencia temporal con el sello (`notBefore`, si se conoce).
  */
 export async function verifyWitnessReceipt(input: {
   receipt: SlhWitnessReceipt | Record<string, unknown> | null | undefined;
@@ -279,6 +317,7 @@ export async function verifyWitnessReceipt(input: {
   expectedSealHash?: string | null;
   expectedGusTimestamp?: string | null;
   notBefore?: string | null;
+  requirePqc?: boolean;
 }): Promise<{ valid: boolean; reason: WitnessReason }> {
   const receipt = input?.receipt as SlhWitnessReceipt | null | undefined;
   if (!receipt || typeof receipt !== "object") return { valid: false, reason: "invalid_receipt" };
@@ -295,6 +334,16 @@ export async function verifyWitnessReceipt(input: {
   if (typeof receipt.witnessedAt !== "string" || Number.isNaN(Date.parse(receipt.witnessedAt))) {
     return { valid: false, reason: "invalid_receipt" };
   }
+
+  // Anti-downgrade PQC (VERAPQC): si el testigo tiene clave ML-DSA-65 pineada
+  // o la politica exige PQC, un sobre Ed25519-only se rechaza fail-closed.
+  const expectsHybrid =
+    Boolean(typeof input.witnessPublicKey?.mlDsa65 === "string" && input.witnessPublicKey.mlDsa65.trim()) ||
+    input.requirePqc === true;
+  if (expectsHybrid && receipt.witnessAlg !== "ed25519+ml-dsa-65") {
+    return { valid: false, reason: "pqc_downgrade_rejected" };
+  }
+
   if (input.expectedSealHash && receipt.sealHash !== input.expectedSealHash) {
     return { valid: false, reason: "seal_hash_mismatch" };
   }
@@ -306,8 +355,11 @@ export async function verifyWitnessReceipt(input: {
     return { valid: false, reason: "temporal_incoherence" };
   }
 
+  // RFC 6962: la hoja se hashea explicitamente con el byte de dominio 0x00
+  // (`SHA-256(0x00 || sealHash)`) para impedir sustitucion de nodos internos (0x01).
+  const leafHash = await hashLeaf(receipt.sealHash);
   const inclusion = await verifyInclusionProof({
-    leafHash: receipt.sealHash,
+    leafHash,
     leafIndex: receipt.leafIndex,
     treeSize: receipt.treeSize,
     auditPath: receipt.auditPath,

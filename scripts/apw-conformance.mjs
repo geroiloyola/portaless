@@ -51,8 +51,20 @@ import {
   parseApwc,
   validateApwc,
 } from "../src/lib/apwc.ts";
-import { IERS_C_2026_1_TABLE, unixSecondsToTcjSeconds } from "../src/lib/gus-time.ts";
-import { formatGusTimestamp, formatGusTimestampV1Utc } from "../src/lib/lineage-summary.ts";
+import {
+  IERS_C_2026_1_TABLE,
+  formatGusCanonicalFromUtcDate,
+  unixSecondsToTcjSeconds,
+} from "../src/lib/gus-time.ts";
+import { formatGusTimestamp } from "../src/lib/lineage-summary.ts";
+
+/** Read-only historical v1 UTC formatter for apw-apwc-1.0 regression vectors only. */
+function formatGusTimestampV1Utc(input) {
+  if (input === null || input === undefined || input === "") return null;
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return null;
+  return `gt-${formatGusCanonicalFromUtcDate(date)}`;
+}
 import { validateReleaseManifestShape, verifyReleaseManifestSignature } from "../src/lib/core-upgrade-core.mjs";
 // Public package entrypoint (never a deep packages/*/src/ import: the
 // architecture boundary check treats those as Export-Ready violations).
@@ -75,11 +87,14 @@ import {
   parseSignatureInputList,
   signEd25519Only,
   validateManifestAssertions,
+  validateMultiLabelParameters,
   verifyDidKeyLog,
   verifyHybrid,
   verifyInclusionProof,
   verifyMlDsa65,
+  verifyRfc6962LeafInclusion,
   verifySlhTimestampSeal,
+  verifyWitnessReceipt,
 } from "@portaless/pqc-crypto";
 
 export const SUITE_ID = "apw-apwc-1.0";
@@ -463,6 +478,40 @@ export async function evaluateStaticVectorV2(vector) {
           : {}),
       });
       return { valid: shape.valid && sig.valid, reason: sig.reason };
+    }
+    case "witness.v2.verifyReceipt": {
+      const res = await verifyWitnessReceipt({
+        receipt: input.receipt,
+        witnessPublicKey: input.witnessPublicKey ?? {},
+        expectedSealHash: input.expectedSealHash ?? null,
+        expectedGusTimestamp: input.expectedGusTimestamp ?? null,
+        requirePqc: input.requirePqc === true,
+      });
+      return { valid: res.valid, reason: res.reason };
+    }
+    case "did.keylog.v2.verify": {
+      const state = await verifyDidKeyLog(input.events);
+      return { valid: state.valid, reason: state.reason };
+    }
+    case "witness.v2.rfc6962Leaf": {
+      const res = await verifyRfc6962LeafInclusion({
+        leafData: input.leafData,
+        leafDomainByte: input.leafDomainByte,
+        leafIndex: input.leafIndex,
+        treeSize: input.treeSize,
+        auditPath: input.auditPath,
+        rootHash: input.rootHash,
+      });
+      return { valid: res.valid, reason: res.reason };
+    }
+    case "rfc9421.v2.multiLabelParams": {
+      const members = parseSignatureInputList(String(input.signatureInput ?? ""));
+      if (members.length !== 2) return { valid: false, reason: "multiple_signatures_unsupported" };
+      const ed = members.find((m) => (m.algorithm ?? "").toLowerCase() === "ed25519");
+      const ml = members.find((m) => (m.algorithm ?? "").toLowerCase() === "ml-dsa-65");
+      if (!ed || !ml) return { valid: false, reason: "multi_label_algorithms_incomplete" };
+      const check = validateMultiLabelParameters(ed, ml);
+      return check.ok ? { valid: true, reason: "ok" } : { valid: false, reason: check.reason };
     }
     default:
       throw new Error(`unknown v2 static vector check "${String(vector?.check)}"`);

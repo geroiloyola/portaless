@@ -66,11 +66,62 @@ export async function onRequestGet(context) {
   }
 
   const alsoKnownAs = await loadAlsoKnownAs(env);
-  const didDocument = buildDidDocument(identity.did, publicKeyJwk, { alsoKnownAs });
-  // v0.9.0 PQC: si el nodo tiene clave ML-DSA-65 (v24), el documento DID
-  // publica el verificationMethod hibrido junto al Ed25519 clasico. Sin clave
-  // PQC el documento sale identico al de siempre.
-  appendHybridVerificationMethod(didDocument, identity.did, await loadActiveKeyPqc(env));
+  // v2.3.2 (VERAPQC): consultar el Key Event Log ANTES de construir el documento
+  // DID para que el verificationMethod refleje siempre el estado efectivo del
+  // KEL (claves rotadas o revocadas) y nunca anuncie una clave revocada.
+  const keyHistory = await describeDidKeyState(env, identity.did);
+  const hasKel = Boolean(keyHistory && keyHistory.historyLength > 0);
+  const revokedEdKeys = new Set(
+    (keyHistory?.revokedKeys ?? []).map((k) => k.ed25519PublicKey).filter(Boolean)
+  );
+  const revokedMlKeys = new Set(
+    (keyHistory?.revokedKeys ?? []).map((k) => k.mlDsa65PublicKey).filter(Boolean)
+  );
+
+  let effectivePublicKeyJwk = publicKeyJwk;
+  let effectivePqcKey = null;
+  let allKeysRevoked = false;
+
+  if (hasKel) {
+    if (!keyHistory.activeKeys || keyHistory.activeKeys.length === 0) {
+      allKeysRevoked = true;
+    } else {
+      const active = keyHistory.activeKeys[keyHistory.activeKeys.length - 1];
+      if (active.ed25519PublicKey) {
+        effectivePublicKeyJwk = {
+          crv: "Ed25519",
+          kty: "OKP",
+          x: active.ed25519PublicKey,
+        };
+      }
+      if (active.mlDsa65PublicKey && !revokedMlKeys.has(active.mlDsa65PublicKey)) {
+        effectivePqcKey = {
+          mlDsa65PublicKey: active.mlDsa65PublicKey,
+          pqcAlg: "ed25519+ml-dsa-65",
+        };
+      } else if (!active.mlDsa65PublicKey && active.ed25519PublicKey === publicKeyJwk.x) {
+        const storedPqc = await loadActiveKeyPqc(env);
+        if (storedPqc && !revokedMlKeys.has(storedPqc.mlDsa65PublicKey)) {
+          effectivePqcKey = storedPqc;
+        }
+      }
+    }
+  } else {
+    effectivePqcKey = await loadActiveKeyPqc(env);
+  }
+
+  const didDocument = buildDidDocument(identity.did, effectivePublicKeyJwk, { alsoKnownAs });
+  if (allKeysRevoked || (hasKel && revokedEdKeys.has(effectivePublicKeyJwk.x))) {
+    didDocument.verificationMethod = [];
+    didDocument.authentication = [];
+    didDocument.assertionMethod = [];
+    didDocument.revoked = true;
+  } else {
+    // v0.9.0 PQC: si el nodo tiene clave ML-DSA-65 activa (KEL o v24), el documento
+    // DID publica el verificationMethod hibrido junto al Ed25519 clasico.
+    appendHybridVerificationMethod(didDocument, identity.did, effectivePqcKey);
+  }
+
   const nodeTrust = await readNodeTrust(env);
   const createdSec = identity.createdAt
     ? Math.floor(Date.parse(identity.createdAt) / 1000)
@@ -94,7 +145,6 @@ export async function onRequestGet(context) {
   // v0.14.0: el DID publica los metadatos de su Key Event Log (claves activas,
   // revocadas y hash de la ultima transicion). Sin log (o con la migracion v27
   // pendiente) el documento sale exactamente como antes.
-  const keyHistory = await describeDidKeyState(env, identity.did);
   if (keyHistory) didDocument.keyHistory = keyHistory;
   return new Response(JSON.stringify(didDocument), {
     status: 200,

@@ -26,7 +26,8 @@ import {
   formatGusCanonicalFromUtcDate,
   GusTimeError,
 } from "../../src/lib/gus-time";
-import { formatGusTimestamp, formatGusTimestampV1Utc, formatGusTimestampV2Tcj } from "../../src/lib/lineage-summary";
+import { formatGusTimestamp, formatGusTimestampV2Tcj } from "../../src/lib/lineage-summary";
+import { formatHistoricalGusV1UtcFixture as formatGusTimestampV1Utc } from "./_helpers/legacy-v1-fixtures";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, "../..");

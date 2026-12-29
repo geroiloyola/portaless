@@ -707,6 +707,127 @@ export function checkVeraredPin(root) {
   return violations;
 }
 
+const GATE_F_SCAN_ROOTS = ["src", "packages", "functions", "scripts", "tests"];
+const GATE_F_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".mjs", ".cjs", ".astro", ".json"]);
+// Constructed dynamically so this scanner file never triggers its own local-path check.
+const FORBIDDEN_LOCAL_PATH_PATTERNS = [
+  { id: "local-path-antigravity", token: ["", "home", "antigravity"].join("/") },
+  { id: "local-path-gero", token: ["", "home", "gero"].join("/") },
+  { id: "local-path-macos-users", token: ["", "Users", ""].join("/") },
+];
+
+function walkGateFFiles(dir, root, out) {
+  if (!existsSync(dir)) return;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (IGNORED_DIRS.has(entry.name)) continue;
+    const full = resolve(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkGateFFiles(full, root, out);
+      continue;
+    }
+    if (!GATE_F_EXTENSIONS.has(extname(entry.name))) continue;
+    const rel = relative(root, full).replaceAll("\\", "/");
+    out.push({ full, rel });
+  }
+}
+
+/**
+ * Gate (f) — Cero rutas locales de máquina y cero skips silenciosos sobre
+ * rutas externas en tests. Falla cerrado bajo `--strict`.
+ */
+export function checkGateF(root) {
+  const violations = [];
+  const files = [];
+  for (const sub of GATE_F_SCAN_ROOTS) {
+    walkGateFFiles(resolve(root, sub), root, files);
+  }
+  files.sort((a, b) => a.rel.localeCompare(b.rel));
+
+  const externalPathHintRe =
+    /(?:["']\/(?!dist\b)|["']\.\.["']|["']\.\.\/|portaless-(?:plugin-|applins|templates|priv)|verared)/;
+  const localDistBuildRe = /\bdist(?:Admin|AdminDir|Dir|Starter|Demo)?\b|["']dist["']/;
+
+  for (const { full, rel } of files) {
+    if (!statSync(full).isFile()) continue;
+    const content = readFileSync(full, "utf8");
+    const lines = content.split("\n");
+
+    // 1. Forbidden local machine paths across src/, packages/, functions/, scripts/, tests/
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      for (const pat of FORBIDDEN_LOCAL_PATH_PATTERNS) {
+        if (line.includes(pat.token)) {
+          violations.push({
+            file: rel,
+            line: i + 1,
+            reason: `forbidden-local-path:${pat.id}`,
+          });
+        }
+      }
+    }
+
+    // 2. Silent skips via existsSync over external paths in tests/**/*.test.*
+    if (/^tests\/.+\.test\.[cm]?[jt]sx?$/.test(rel)) {
+      for (let i = 0; i < lines.length; i += 1) {
+        const line = lines[i];
+        const blockWindow = lines.slice(Math.max(0, i - 10), Math.min(lines.length, i + 4)).join("\n");
+
+        // Pattern A: `if (!existsSync(...)) return;` (bare return silent skip; allows local dist/ build artifact checks)
+        const negSkip = line.match(/if\s*\(\s*!\s*(?:fs\.)?existsSync\s*\(([^)]+)\)\s*\)\s*(?:\{\s*)?return\s*;/);
+        if (negSkip) {
+          const arg = negSkip[1];
+          if (!localDistBuildRe.test(arg) && !localDistBuildRe.test(blockWindow)) {
+            violations.push({
+              file: rel,
+              line: i + 1,
+              reason: "silent-external-skip:negated-existsSync-return",
+            });
+          }
+          continue;
+        }
+        // Multiline Pattern A: `if (!existsSync(...)) {` followed by `return;`
+        const negOpen = line.match(/if\s*\(\s*!\s*(?:fs\.)?existsSync\s*\(([^)]+)\)\s*\)\s*\{\s*$/);
+        if (negOpen) {
+          const nextLine = (lines[i + 1] ?? "").trim();
+          const arg = negOpen[1];
+          if (/^return\s*;/.test(nextLine) && !localDistBuildRe.test(arg) && !localDistBuildRe.test(blockWindow)) {
+            violations.push({
+              file: rel,
+              line: i + 1,
+              reason: "silent-external-skip:negated-existsSync-return",
+            });
+          }
+          continue;
+        }
+
+        // Pattern B: `if (existsSync(extPath))` silently skipping assertions when external path is absent
+        const posGuard = line.match(/if\s*\(\s*(?:fs\.)?existsSync\s*\(([^)]+)\)/);
+        if (posGuard) {
+          const arg = posGuard[1];
+          const prevContext = lines.slice(Math.max(0, i - 10), i + 1).join("\n");
+          const varNames = [...arg.matchAll(/\b([a-zA-Z_$][a-zA-Z0-9_$]*)\b/g)].map((m) => m[1]);
+          const refsExternal =
+            externalPathHintRe.test(arg) ||
+            varNames.some((v) => {
+              const defRe = new RegExp(`(?:const|let|var)\\s+${v}\\s*=[^\\n;]+`);
+              const defMatch = prevContext.match(defRe);
+              return defMatch ? externalPathHintRe.test(defMatch[0]) : false;
+            });
+          if (refsExternal) {
+            violations.push({
+              file: rel,
+              line: i + 1,
+              reason: "silent-external-skip:conditional-existsSync-external",
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return violations;
+}
+
 export function analyzeTree(root) {
   const files = [];
   walkFiles(resolve(root, "packages"), root, files);
@@ -786,6 +907,7 @@ export function analyzeTree(root) {
   const deepSrcGeroiloyola = deepSrcAll.filter((e) => e.toOrg === "geroiloyola").length;
   const licenseViolationItems = checkLicenses(root);
   const veraredPinViolationItems = checkVeraredPin(root);
+  const gateFViolationItems = checkGateF(root);
 
   const exportReady = {
     zeroVeraredReverseImports: veraredReverseImports.length === 0,
@@ -794,13 +916,15 @@ export function analyzeTree(root) {
     zeroLayerViolations: layerViolations.length === 0,
     zeroLicenseViolations: licenseViolationItems.length === 0,
     zeroVeraredPinViolations: veraredPinViolationItems.length === 0,
+    zeroGateFViolations: gateFViolationItems.length === 0,
     ready:
       veraredReverseImports.length === 0 &&
       cycles.length === 0 &&
       deepSrcPackages.length + deepSrcL5.length === 0 &&
       layerViolations.length === 0 &&
       licenseViolationItems.length === 0 &&
-      veraredPinViolationItems.length === 0,
+      veraredPinViolationItems.length === 0 &&
+      gateFViolationItems.length === 0,
   };
 
   return {
@@ -830,6 +954,10 @@ export function analyzeTree(root) {
       total: veraredPinViolationItems.length,
       items: veraredPinViolationItems,
     },
+    gateFViolations: {
+      total: gateFViolationItems.length,
+      items: gateFViolationItems,
+    },
     exportReady,
     details: {
       layerViolations,
@@ -837,6 +965,7 @@ export function analyzeTree(root) {
       deepSrcL5,
       licenseViolations: licenseViolationItems,
       veraredPinViolations: veraredPinViolationItems,
+      gateFViolations: gateFViolationItems,
     },
   };
 }
@@ -863,6 +992,7 @@ export function formatMarkdownSummary(report) {
     `| \`verared\` -> \`geroiloyola\` / L1->L2 / spec->code | ${report.layerViolations.veraredReverseCount} | ${ok(report.exportReady.zeroVeraredReverseImports)} |`,
     `| License boundary violations | ${report.licenseViolations.total} | ${ok(report.exportReady.zeroLicenseViolations)} |`,
     `| \`@verared/*\` pin & tarball boundary violations | ${report.veraredPinViolations.total} | ${ok(report.exportReady.zeroVeraredPinViolations)} |`,
+    `| Gate (f) local-path & silent-skip violations | ${report.gateFViolations.total} | ${ok(report.exportReady.zeroGateFViolations)} |`,
     `| **Export-Ready (Wave 1 -> Wave 2)** | — | **${report.exportReady.ready ? "READY" : "NOT READY"}** |`,
     "",
   ];
@@ -896,6 +1026,10 @@ export function formatTextReport(report) {
   lines.push(`  verared pin violations: ${report.veraredPinViolations.total}`);
   for (const pv of report.veraredPinViolations.items) {
     lines.push(`    - ${pv.file}: ${pv.reason}`);
+  }
+  lines.push(`  gate (f) hygiene violations: ${report.gateFViolations.total}`);
+  for (const gv of report.gateFViolations.items) {
+    lines.push(`    - ${gv.file}:${gv.line}: ${gv.reason}`);
   }
   lines.push(
     `  export-ready (Wave 1 -> Wave 2): ${report.exportReady.ready ? "READY" : "NOT READY"}`,

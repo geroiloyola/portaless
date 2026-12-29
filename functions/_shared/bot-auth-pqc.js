@@ -30,7 +30,7 @@ import {
   parseSignatureHeader,
   parseSignatureInput,
   parseSignatureInputList,
-  verifyHybrid,
+  validateMultiLabelParameters,
   verifyMlDsa65,
 } from "./pqc-hybrid.js";
 
@@ -63,13 +63,6 @@ function signatureValueB64u(headerValue, label) {
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-function sameComponents(a, b) {
-  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-  const left = [...a].map((item) => String(item).toLowerCase()).sort();
-  const right = [...b].map((item) => String(item).toLowerCase()).sort();
-  return left.every((item, index) => item === right[index]);
-}
-
 /**
  * Clasifica la cabecera `Signature-Input` de la peticion.
  *   { mode: "single" }                       -> flujo historico (Signature-Pqc)
@@ -90,15 +83,23 @@ export function selectMultiLabelBotAuth(request) {
   if (!ed25519 || !mlDsa65) {
     return { mode: "multi", ok: false, reason: "multi_label_algorithms_incomplete" };
   }
-  if (!sameComponents(ed25519.coveredComponents, mlDsa65.coveredComponents)) {
-    return { mode: "multi", ok: false, reason: "multi_label_components_mismatch" };
-  }
-  if (ed25519.keyId !== mlDsa65.keyId) {
-    // Un atacante no puede colgar su propia firma ML-DSA de la clave declarada
-    // por el agente: ambos labels tienen que apuntar al mismo keyid.
-    return { mode: "multi", ok: false, reason: "multi_label_keyid_mismatch" };
+  const paramCheck = validateMultiLabelParameters(ed25519, mlDsa65);
+  if (!paramCheck.ok) {
+    return { mode: "multi", ok: false, reason: paramCheck.reason };
   }
   return { mode: "multi", ok: true, ed25519, mlDsa65 };
+}
+
+async function verifyRawRfc9421Ed25519(signatureBase, signatureB64u, publicKeyB64u) {
+  const pubRaw = base64UrlToBytes(publicKeyB64u);
+  const sigRaw = base64UrlToBytes(signatureB64u);
+  if (!pubRaw || pubRaw.length !== 32 || !sigRaw || sigRaw.length === 0) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", pubRaw, { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify("Ed25519", key, sigRaw, new TextEncoder().encode(signatureBase));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -140,15 +141,11 @@ async function verifyMultiLabelHalves({ request, keyRecordJwk, multiLabel }) {
   const mlBase = buildSignatureBase(request, multiLabel.mlDsa65);
   if (mlBase === null) return { ok: false, reason: "hybrid_signature_base_unbuildable" };
 
-  // Ed25519 half only here; adjacent verifyMlDsa65() below enforces the PQC half of the multi-label check.
-  const edVerified = await verifyHybrid({
-    domain: BOT_AUTH_PQC_DOMAIN,
-    payload: edBase,
-    envelope: { alg: "ed25519", ed25519: edSignature },
-    ed25519PublicKey: keyRecordJwk.x,
-    requirePqc: false,
-  });
-  if (!edVerified.valid) return { ok: false, reason: "multi_label_ed25519_invalid" };
+  // Contrato real RFC 9421: sig1 (Ed25519) verifica sobre el signature base
+  // RFC 9421 crudo — byte-a-byte identico a verifyWebBotAuthRequest de
+  // @verared/trust-layer. La mitad ML-DSA-65 se verifica justo abajo.
+  const edVerified = await verifyRawRfc9421Ed25519(edBase, edSignature, keyRecordJwk.x);
+  if (!edVerified) return { ok: false, reason: "multi_label_ed25519_invalid" };
 
   const mlVerified = await verifyMlDsa65(
     domainSeparatedMessage(BOT_AUTH_PQC_DOMAIN, mlBase),
