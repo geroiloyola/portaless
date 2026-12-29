@@ -376,3 +376,56 @@ describe("SEC-07a: requirePqc no negociable en POST /admin/api/plugins/verify", 
     expect(body.index.reason).toBe("index_requires_hybrid_pqc");
   });
 });
+
+// ---------------------------------------------------------------------------
+// M-11 (Ola 4 PR-1): la verificación v2 strict está delegada en
+// @portaless/plugin-sdk/isomorphic. Vector que cierra la delegación: un sobre
+// que DECLARA un did:key legítimo pero aporta la ed25519PublicKey de un
+// atacante debe rechazarse con key_did_mismatch INCLUSO cuando el caller
+// inyecta un customVerifier que aceptaría la firma (el SDK valida el binding
+// DID<->clave ANTES de invocar cualquier hook).
+// ---------------------------------------------------------------------------
+describe("M-11: key_did_mismatch fail-closed incluso con customVerifier (delegación SDK isomorphic)", () => {
+  it("rechaza un sobre que declara un DID legítimo pero aporta la clave Ed25519 de un atacante", async () => {
+    const publisher = await generateHybridPublisher();
+    const attacker = await generateHybridPublisher();
+
+    // Firmado por el atacante sobre un canónico que DECLARA el DID del
+    // publisher legítimo pero aporta la ed25519PublicKey del atacante.
+    const env = await signV2Envelope(attacker, {
+      publisherDid: publisher.publisherDid,
+      kid: `${publisher.publisherDid}#hybrid-1`,
+    });
+    expect(env.publisherDid).toBe(publisher.publisherDid);
+    expect(env.ed25519PublicKey).toBe(attacker.ed25519PublicKey);
+
+    let customVerifierCalls = 0;
+    const result = await verifyPluginSignature(env, {
+      verifyMlDsa65,
+      // CustomVerifier permisivo: aceptaría cualquier firma. Aun así el
+      // binding DID<->clave debe rechazarse antes de invocarlo.
+      verifyEd25519: async () => {
+        customVerifierCalls += 1;
+        return true;
+      },
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe("key_did_mismatch");
+    expect(result.trustTier).toBe("untrusted");
+    expect(customVerifierCalls).toBe(0);
+  });
+
+  it("acepta el sobre legítimo del publisher con el mismo customVerifier permisivo", async () => {
+    const publisher = await generateHybridPublisher();
+    const env = await signV2Envelope(publisher);
+
+    const result = await verifyPluginSignature(env, {
+      verifyMlDsa65,
+      verifyEd25519: async () => true,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.reason).toBe("ok");
+    expect(result.trustTier).toBe("verified_v2_hybrid");
+  });
+});

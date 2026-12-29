@@ -4,10 +4,16 @@
 // Web Crypto only (crypto.subtle + atob): runs on Node 24 and Cloudflare
 // Workers without any Node-only import, so scripts/*.mjs can consume it
 // directly with plain `node` (no TS loader).
-
+//
+// M-11 (Ola 4 PR-1): la SSOT de raíces vive en src/lib/trust-roots.mjs (L5).
+// La arquitectura PROHÍBE que este gemelo Node-L0 importe L5, así que la
+// lista se sincroniza a mano con OFFICIAL_PLUGIN_SIGNING_DIDS de esa SSOT
+// (legacy de solo lectura + raíz de release DID-B + raíz oficial de Applins).
+// Si la SSOT cambia, este bloque DEBE actualizarse en el mismo PR.
 export const OFFICIAL_PLUGIN_SIGNING_DIDS = [
-  "did:key:z6MkrYPryAQgcdExSwCquabDzHjfKunpeLpZT9rgjD8Uo8WC", // gitleaks:allow
-  "did:key:z6MkoLCsLN3TxQNZwP9jqJbws4fmnt93RNDqiCy22Vn93jtW", // gitleaks:allow
+  "did:key:z6MkrYPryAQgcdExSwCquabDzHjfKunpeLpZT9rgjD8Uo8WC", // gitleaks:allow — legacy solo-lectura (SSOT: LEGACY_PLUGIN_SIGNING_DIDS)
+  "did:key:z6MkoLCsLN3TxQNZwP9jqJbws4fmnt93RNDqiCy22Vn93jtW", // gitleaks:allow — DID-B release root (SSOT: PORTALESS_RELEASE_ROOTS)
+  "did:key:z6MknibY3iSEvSVBheenayX18xrx2zvQrEM67XL5XP1TV1Ew", // gitleaks:allow — raíz oficial Applins (SSOT: OFFICIAL_APPLINS_ROOT)
 ];
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";

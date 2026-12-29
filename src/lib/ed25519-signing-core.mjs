@@ -15,11 +15,14 @@
 // arquitectura impide que se importen entre si (Node-L0 no puede importar
 // L5 y L5 no puede hacer deep-import de packages/*/src), asi que hay que
 // mantenerlos sincronizados a mano.
+//
+// M-11 (Ola 4 PR-1): la lista de DIDs firmantes oficiales ya NO se copia aquí:
+// se compone en la Fuente Única de Verdad src/lib/trust-roots.mjs (import
+// relativo puro, compatible con los scripts de release que corren sin npm ci)
+// y se re-exporta para no romper a los consumidores existentes.
+import { OFFICIAL_PLUGIN_SIGNING_DIDS } from "./trust-roots.mjs";
 
-export const OFFICIAL_PLUGIN_SIGNING_DIDS = [
-  "did:key:z6MkrYPryAQgcdExSwCquabDzHjfKunpeLpZT9rgjD8Uo8WC", // gitleaks:allow
-  "did:key:z6MkoLCsLN3TxQNZwP9jqJbws4fmnt93RNDqiCy22Vn93jtW", // gitleaks:allow
-];
+export { OFFICIAL_PLUGIN_SIGNING_DIDS };
 
 const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
