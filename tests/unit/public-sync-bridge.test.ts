@@ -659,7 +659,17 @@ describe("v2.2.1 P2 hardening (review F-1/F-2/F-3/F-5)", () => {
 
     const rawStdout = execFileSync(
       process.execPath,
-      [resolve(ROOT, "scripts/export-public-projection.mjs"), "--source", src, "--out", out, "--clean", "--json"],
+      [
+        resolve(ROOT, "scripts/export-public-projection.mjs"),
+        "--source",
+        src,
+        "--out",
+        out,
+        "--now",
+        FIXED_NOW,
+        "--clean",
+        "--json",
+      ],
       { encoding: "utf8" }
     );
     expect(rawStdout.trimStart().startsWith("{")).toBe(true);
@@ -668,5 +678,6 @@ describe("v2.2.1 P2 hardening (review F-1/F-2/F-3/F-5)", () => {
     expect(parsed.summary.includedFiles).toBe(1);
     expect(parsed.summary.excludedDrafts).toBe(1);
     expect(parsed.summary.excludedPrivate).toBe(1);
+    expect(parsed.summary.excludedScheduled).toBe(1);
   });
 });
