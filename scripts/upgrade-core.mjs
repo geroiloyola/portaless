@@ -314,10 +314,106 @@ export async function downloadVerifiedReleaseArtifact({
   };
 }
 
-function mergeManifests(targetManifest, sourceManifest) {
+const FORBIDDEN_ROOT_PATHS = Object.freeze(["package.json", "package-lock.json"]);
+
+/**
+ * Hard supply-chain / pre-PR RCE invariant (M-14):
+ * An automated core upgrade MUST NEVER write to `.github/**`, `package.json`,
+ * or `package-lock.json` from a remote sourceManifest or tarball.
+ */
+export function isForbiddenUpgradePath(relPath) {
+  if (typeof relPath !== "string") return true;
+  const norm = relPath.trim().replace(/^\.\//, "");
+  if (!norm) return true;
+  if (norm === ".github" || norm.startsWith(".github/")) return true;
+  if (FORBIDDEN_ROOT_PATHS.includes(norm)) return true;
+  return false;
+}
+
+/**
+ * Checks whether a `corePaths` pattern from a remote manifest could match or
+ * target `.github/**`, `package.json`, or `package-lock.json` (fail-closed).
+ */
+export function isForbiddenCorePathPattern(rawPattern) {
+  if (typeof rawPattern !== "string") return true;
+  const norm = rawPattern.trim().replace(/^\.\//, "");
+  if (!norm) return true;
+  if (isForbiddenUpgradePath(norm)) return true;
+  if (norm.startsWith(".github")) return true;
+  if (norm.includes("*")) {
+    const escaped = norm.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*");
+    const re = new RegExp(`^${escaped}$`);
+    const probePaths = [
+      ".github/workflows/pwn.yml",
+      ".github/dependabot.yml",
+      "package.json",
+      "package-lock.json",
+    ];
+    if (probePaths.some((probe) => re.test(probe))) return true;
+  }
+  return false;
+}
+
+/**
+ * Compares root `package.json` dependency/override sections between target and
+ * upstream source so operators get an informative advisory for manual review
+ * without ever auto-mutating `package.json` or `package-lock.json`.
+ */
+export function detectPackageDependencyDiffs(targetPkg, sourcePkg) {
+  if (!targetPkg || typeof targetPkg !== "object" || !sourcePkg || typeof sourcePkg !== "object") {
+    return [];
+  }
+  const sections = ["dependencies", "devDependencies", "optionalDependencies", "overrides"];
+  const advisories = [];
+  for (const section of sections) {
+    const cur =
+      targetPkg[section] && typeof targetPkg[section] === "object" && !Array.isArray(targetPkg[section])
+        ? targetPkg[section]
+        : {};
+    const up =
+      sourcePkg[section] && typeof sourcePkg[section] === "object" && !Array.isArray(sourcePkg[section])
+        ? sourcePkg[section]
+        : {};
+    const names = Array.from(new Set([...Object.keys(cur), ...Object.keys(up)])).sort();
+    for (const name of names) {
+      const curVal = cur[name];
+      const upVal = up[name];
+      const curSer = curVal === undefined ? null : typeof curVal === "string" ? curVal : JSON.stringify(curVal);
+      const upSer = upVal === undefined ? null : typeof upVal === "string" ? upVal : JSON.stringify(upVal);
+      if (curSer === upSer) continue;
+      advisories.push({
+        section,
+        name,
+        change: curSer === null ? "added" : upSer === null ? "removed" : "updated",
+        current: curSer,
+        upstream: upSer,
+      });
+    }
+  }
+  return advisories;
+}
+
+export function mergeManifests(targetManifest, sourceManifest) {
+  if (sourceManifest && Array.isArray(sourceManifest.corePaths)) {
+    for (const pattern of sourceManifest.corePaths) {
+      if (isForbiddenCorePathPattern(pattern)) {
+        throw new Error(
+          `Forbidden corePath rejected in sourceManifest (pre-PR RCE guard): "${pattern}" cannot target .github/**, package.json, or package-lock.json.`
+        );
+      }
+    }
+  }
   const base = sourceManifest || targetManifest;
   if (!base || base.schema !== "portaless-core-manifest/v1") {
     throw new Error("Missing or invalid core-manifest.json (expected portaless-core-manifest/v1).");
+  }
+  const corePaths = Array.isArray(base.corePaths) ? base.corePaths : [];
+  for (const pattern of corePaths) {
+    if (isForbiddenCorePathPattern(pattern)) {
+      throw new Error(
+        `Forbidden corePath rejected in merged manifest (pre-PR RCE guard): "${pattern}" cannot target .github/**, package.json, or package-lock.json.`
+      );
+    }
   }
   const mergedUser = Array.from(
     new Set([...(base.userOwnedPaths || []), ...(targetManifest?.userOwnedPaths || [])])
@@ -326,7 +422,7 @@ function mergeManifests(targetManifest, sourceManifest) {
     schema: "portaless-core-manifest/v1",
     upstreamRepo: base.upstreamRepo || UPSTREAM_REPO,
     appliedVersion: base.appliedVersion || targetManifest?.appliedVersion || "0.0.0",
-    corePaths: Array.isArray(base.corePaths) ? base.corePaths : [],
+    corePaths,
     userOwnedPaths: mergedUser,
   };
 }
@@ -334,6 +430,9 @@ function mergeManifests(targetManifest, sourceManifest) {
 function writeFileSafely(targetRootReal, relPath, bytes) {
   if (!isSafeRelativePath(relPath)) {
     throw new Error(`Refusing unsafe path: ${relPath}`);
+  }
+  if (isForbiddenUpgradePath(relPath)) {
+    throw new Error(`Invariant violation: refusing to write forbidden supply-chain path ${relPath}`);
   }
   const destPath = path.resolve(targetRootReal, relPath);
   assertInsideRoot(targetRootReal, destPath);
@@ -416,6 +515,8 @@ export async function runUpgradeCli(argv, deps = {}) {
     const manifest = mergeManifests(targetManifest, sourceManifest);
 
     const sourcePkg = readJsonIfExists(path.join(sourceDir, "package.json"));
+    const targetPkg = readJsonIfExists(path.join(targetRootReal, "package.json"));
+    const dependencyAdvisories = detectPackageDependencyDiffs(targetPkg, sourcePkg);
     const appliedVersion = resolveAppliedVersion({
       resolvedTag,
       sourcePkgVersion: sourcePkg?.version,
@@ -428,11 +529,18 @@ export async function runUpgradeCli(argv, deps = {}) {
     const plan = planCoreUpgrade({ sourceFiles, targetFiles, manifest });
     const filesToWrite = [...plan.toCreate, ...plan.toUpdate];
 
+    // Hard fail-closed pre-write check across the entire planned write set.
+    for (const relPath of filesToWrite) {
+      if (isForbiddenUpgradePath(relPath)) {
+        throw new Error(`Invariant violation: refusing to write forbidden supply-chain path ${relPath}`);
+      }
+      if (isUserOwnedPath(relPath, manifest)) {
+        throw new Error(`Invariant violation: attempted write to user-owned path ${relPath}`);
+      }
+    }
+
     if (!opts.dryRun) {
       for (const relPath of filesToWrite) {
-        if (isUserOwnedPath(relPath, manifest)) {
-          throw new Error(`Invariant violation: attempted write to user-owned path ${relPath}`);
-        }
         if (relPath === "core-manifest.json") continue;
         writeFileSafely(targetRootReal, relPath, sourceFiles[relPath]);
       }
@@ -458,6 +566,7 @@ export async function runUpgradeCli(argv, deps = {}) {
       toUpdate: plan.toUpdate,
       skippedUserOwned: plan.skippedUserOwned,
       unchangedCount: plan.unchanged.length,
+      dependencyAdvisories,
     };
 
     if (opts.json) {
@@ -473,6 +582,16 @@ export async function runUpgradeCli(argv, deps = {}) {
       stdout(
         `${modeLabel} Portaless Core v${appliedVersion}${verifiedLabel}: ${plan.toCreate.length} created, ${plan.toUpdate.length} updated, ${plan.skippedUserOwned.length} user-owned preserved, ${plan.unchanged.length} unchanged.`
       );
+      if (dependencyAdvisories.length > 0) {
+        stdout(
+          `[ADVISORY] package.json / package-lock.json are NEVER auto-written (supply-chain guard). Review ${dependencyAdvisories.length} upstream dependency/override difference(s) manually:`
+        );
+        for (const adv of dependencyAdvisories) {
+          stdout(
+            `  - [${adv.section}] ${adv.name}: ${adv.change} (${adv.current ?? "(none)"} -> ${adv.upstream ?? "(none)"})`
+          );
+        }
+      }
     }
     return { exitCode: 0, summary };
   } catch (err) {

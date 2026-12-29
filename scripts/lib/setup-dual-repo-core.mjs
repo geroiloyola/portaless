@@ -393,7 +393,15 @@ export async function runSetupDualRepo({
     deliveryMode: opts.deliveryMode,
   });
 
+  const absWorkDir = resolve(workDir);
+  const deployPagesPath = join(absWorkDir, ".github", "workflows", "deploy-pages.yml");
+
   if (dryRun) {
+    const plannedRemovals = [];
+    if (existsSync(deployPagesPath)) {
+      assertNoSymlinkPath(absWorkDir, [".github", "workflows", "deploy-pages.yml"]);
+      plannedRemovals.push(".github/workflows/deploy-pages.yml");
+    }
     const smoke = await runIsolationSmokeTest();
     return {
       ok: true,
@@ -403,6 +411,7 @@ export async function runSetupDualRepo({
         ".github/workflows/publish-to-public.yml",
         "src/config/public-sync.json",
       ],
+      plannedRemovals,
       secretConfigured: false,
       smokeTest: smoke,
     };
@@ -432,7 +441,6 @@ export async function runSetupDualRepo({
   }
 
   // Write workflow and non-secret public-sync config into workDir (fail-closed against symlinks)
-  const absWorkDir = resolve(workDir);
   assertNoSymlinkPath(absWorkDir, [".github", "workflows", "publish-to-public.yml"]);
   assertNoSymlinkPath(absWorkDir, ["src", "config", "public-sync.json"]);
   const workflowPath = join(absWorkDir, ".github", "workflows", "publish-to-public.yml");
@@ -441,6 +449,15 @@ export async function runSetupDualRepo({
   mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(workflowPath, workflowYaml, "utf8");
   writeFileSync(configPath, configJson, "utf8");
+
+  // M-14: Automatically remove .github/workflows/deploy-pages.yml from private
+  // Dual-Repo satellites to prevent daily workflow failures and accidental public exposure.
+  const removedFiles = [];
+  if (existsSync(deployPagesPath)) {
+    assertNoSymlinkPath(absWorkDir, [".github", "workflows", "deploy-pages.yml"]);
+    rmSync(deployPagesPath, { force: true });
+    removedFiles.push(".github/workflows/deploy-pages.yml");
+  }
 
   let secretConfigured = false;
   if (!skipSecret) {
@@ -463,6 +480,7 @@ export async function runSetupDualRepo({
       ".github/workflows/publish-to-public.yml",
       "src/config/public-sync.json",
     ],
+    removedFiles,
     secretConfigured,
     smokeTest: smoke,
   };

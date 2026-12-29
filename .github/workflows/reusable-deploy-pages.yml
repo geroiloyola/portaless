@@ -1,0 +1,70 @@
+# Reusable GitHub Pages build & deploy workflow for public Portaless satellites (M-14).
+# Uses Node 24, strict `set -euo pipefail`, least-privilege job permissions, and
+# avoids direct `${{ inputs.* }}` interpolation inside `run:` blocks.
+
+name: Reusable Deploy Portaless Pages
+
+on:
+  workflow_call:
+    inputs:
+      site_profile:
+        description: "Portaless site profile to build (e.g. starter or demo)"
+        required: false
+        default: "starter"
+        type: string
+      dist_path:
+        description: "Static output directory to upload to GitHub Pages"
+        required: false
+        default: "dist"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies and build static site
+        env:
+          PORTALESS_SITE_PROFILE: ${{ inputs.site_profile }}
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ inputs.dist_path }}
+
+  deploy:
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
