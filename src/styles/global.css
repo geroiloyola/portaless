@@ -743,6 +743,28 @@ code, kbd, samp, pre { font-family: var(--font-mono); }
   --ve-hero-radius: var(--radius, 22px);
 }
 
+/* portaless-editorial: contraste WCAG AA (>= 4.5:1) para CTAs/botones primarios
+   sobre --accent en ambos modos (#FFFFFF sobre #0369A1 = 5.93:1 en claro;
+   #0B0F17 sobre #38BDF8 = 9.42:1 en oscuro). */
+:root[data-theme-pack="portaless-editorial"],
+:root[data-theme-pack="portaless-editorial"][data-theme="light"],
+[data-ad-canvas][data-theme-pack="portaless-editorial"],
+[data-ad-canvas][data-theme-pack="portaless-editorial"][data-theme="light"] {
+  --ve-btn-fg: #FFFFFF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme-pack="portaless-editorial"]:not([data-theme="light"]),
+  [data-ad-canvas][data-theme-pack="portaless-editorial"]:not([data-theme="light"]) {
+    --ve-btn-fg: #0B0F17;
+  }
+}
+
+:root[data-theme-pack="portaless-editorial"][data-theme="dark"],
+[data-ad-canvas][data-theme-pack="portaless-editorial"][data-theme="dark"] {
+  --ve-btn-fg: #0B0F17;
+}
+
 /* ---------------------------------------------------------------------------
    Header estilo app moderna (mobile + desktop): (=) + titulo a la izquierda;
    una accion principal + popover (...) a la derecha. Mejora progresiva: sin JS
