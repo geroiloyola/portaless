@@ -12,7 +12,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseYaml } from "@astrojs/internal-helpers/yaml";
 import { exportPublicProjection } from "../../scripts/export-public-projection.mjs";
+import { serializeFrontmatter } from "../../scripts/lib/public-projection-core.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const CLI_SCRIPT = resolve(ROOT, "scripts/export-public-projection.mjs");
@@ -691,3 +693,99 @@ describe("public-projection-sanitizer gate", () => {
   });
 });
 
+
+describe("YAML date serialization (v2.3.3 hotfix)", () => {
+  // Astro's content layer parses frontmatter with @astrojs/internal-helpers/yaml
+  // (yaml pkg, schema "core" + customTags ["timestamp"]). Unquoted YAML
+  // timestamps become Date objects; quoted ones stay strings and fail the
+  // content schema (pubDate: z.date() -> "Expected type date, received string").
+  const extractFrontmatterYaml = (markdown: string): string => {
+    const m = markdown.match(/^---\n([\s\S]*?)\n---/);
+    expect(m, "projected markdown must keep frontmatter delimiters").not.toBeNull();
+    return m![1];
+  };
+
+  it("projects pubDate/publishAt unquoted and Astro's parser returns Date objects", async () => {
+    const src = makeTempDir("portaless-v233-dates-src-");
+    const out = join(makeTempDir("portaless-v233-dates-out-"), "projected");
+    writeFixtureFile(
+      src,
+      "site-profiles/starter/posts/yaml-date-post.md",
+      [
+        "---",
+        'title: "Post: con dos puntos"',
+        "pubDate: 2026-11-26",
+        "publishAt: 2026-11-26T15:30:00Z",
+        "---",
+        "",
+        "Body del post.",
+        "",
+      ].join("\n")
+    );
+    writeFixtureFile(
+      src,
+      "src/content/blog/yaml-date-blog.md",
+      ["---", "title: Blog Date", "pubDate: 2026-11-26", "---", "", "Body del blog.", ""].join("\n")
+    );
+
+    const report = await exportPublicProjection({ sourceDir: src, outDir: out, now: FIXED_NOW });
+    expect(report.ok).toBe(true);
+
+    for (const rel of [
+      "site-profiles/starter/posts/yaml-date-post.md",
+      "src/content/blog/yaml-date-blog.md",
+    ]) {
+      const projected = readFileSync(join(out, rel), "utf8");
+      // Regression: v2.3.2 emitted pubDate: "2026-11-26" (quoted string).
+      expect(projected).toContain("pubDate: 2026-11-26");
+      expect(projected).not.toContain('pubDate: "2026-11-26"');
+      // Re-parse with the same YAML parser Astro uses for content frontmatter.
+      const fm = parseYaml(extractFrontmatterYaml(projected));
+      expect(fm.pubDate).toBeInstanceOf(Date);
+      expect(Number.isNaN(fm.pubDate.getTime())).toBe(false);
+      expect(fm.pubDate.toISOString()).toBe("2026-11-26T00:00:00.000Z");
+    }
+
+    const projectedPost = readFileSync(join(out, "site-profiles/starter/posts/yaml-date-post.md"), "utf8");
+    // Full ISO timestamp also unquoted and parsed as Date.
+    expect(projectedPost).toContain("publishAt: 2026-11-26T15:30:00Z");
+    expect(projectedPost).not.toContain('"2026-11-26T15:30:00Z"');
+    const fmPost = parseYaml(extractFrontmatterYaml(projectedPost));
+    expect(fmPost.publishAt).toBeInstanceOf(Date);
+    expect(fmPost.publishAt.toISOString()).toBe("2026-11-26T15:30:00.000Z");
+    // Arbitrary strings keep JSON quoting (YAML-injection protection intact).
+    expect(projectedPost).toContain('title: "Post: con dos puntos"');
+  });
+
+  it("serializeFrontmatter emits date fields unquoted (strings and Date objects) and quotes the rest", () => {
+    const out = serializeFrontmatter({
+      title: "A: B",
+      pubDate: "2026-11-26",
+      updatedDate: "2026-12-01",
+      publishAt: "2026-11-26T15:30:00Z",
+    });
+    expect(out).toContain("pubDate: 2026-11-26\n");
+    expect(out).toContain("updatedDate: 2026-12-01\n");
+    expect(out).toContain("publishAt: 2026-11-26T15:30:00Z\n");
+    expect(out).toContain('title: "A: B"');
+
+    // Date objects: exact UTC midnight -> YYYY-MM-DD; otherwise full ISO-8601 UTC.
+    const fromDates = serializeFrontmatter({
+      pubDate: new Date(Date.UTC(2026, 10, 26)),
+      updatedDate: new Date("2026-12-01T15:30:00Z"),
+    });
+    expect(fromDates).toContain("pubDate: 2026-11-26\n");
+    expect(fromDates).toContain("updatedDate: 2026-12-01T15:30:00.000Z\n");
+
+    // Non-date values in date fields fall back to quoted strings (fail-safe).
+    expect(serializeFrontmatter({ pubDate: "not-a-date" })).toContain('pubDate: "not-a-date"');
+    expect(serializeFrontmatter({ pubDate: "2026-02-30" })).toContain('pubDate: "2026-02-30"');
+
+    // Round-trip through Astro's parser: every date field comes back as Date.
+    const fm = parseYaml(extractFrontmatterYaml(out));
+    expect(fm.pubDate).toBeInstanceOf(Date);
+    expect(fm.updatedDate).toBeInstanceOf(Date);
+    expect(fm.publishAt).toBeInstanceOf(Date);
+    expect(Number.isNaN(fm.pubDate.getTime())).toBe(false);
+  });
+});

@@ -35,6 +35,10 @@ closed).
 
 ## Unreleased
 
+## [2.3.3] - 2026-12-29
+
+- **Hotfix Dual-Repo (serialización YAML de fechas):** `scripts/lib/public-projection-core.mjs` ahora emite los campos de fecha del frontmatter (`pubDate`, `updatedDate`, `publishAt`) como timestamps YAML **sin comillas** (p. ej. `pubDate: 2026-11-26`), para que el parser de Astro (`@astrojs/internal-helpers/yaml`, schema `core` + `customTags: ["timestamp"]`) los entregue como `Date` y pasen `pubDate: z.date()` sin error. En v2.3.2 el proyector citaba las fechas (`pubDate: "2026-11-26"`), lo que rompía el build del satélite público al aplicar una proyección (`InvalidContentEntryDataError: Expected type "date", received "string"`). Los strings arbitrarios (`title`, `description`, etc.) conservan el citado JSON (protección contra inyección YAML); los valores no-fecha en campos de fecha caen back al citado fail-safe; los objetos `Date` se serializan de forma determinista (medianoche UTC exacta → `YYYY-MM-DD`, si no ISO-8601 UTC completo). Tests de regresión en `tests/unit/public-projection-sanitizer.test.ts` (proyección E2E + round-trip con el parser real de Astro). Version synced `2.3.2 → 2.3.3` (`package.json`, lockfile root, `core-manifest.json`, `CORE_VERSION`, OpenAPI).
+
 ## [2.3.2] - 2026-12-29
 
 - **M-11 (PR #250) — SSOT pins & external SDK:** `SPEC-PIN.json` now separates the spec (`v0.2.1`), stack (`v0.2.2`) and time (`gerarion-time 0.2.0`) axes; `@portaless/plugin-sdk` is consumed from its own repository; CI (`build`, `Full Tests`, `Unit Tests`) restored to green.
