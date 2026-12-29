@@ -1,0 +1,172 @@
+# Reusable privilege-separated Portaless Core upgrade workflow for satellites (M-14).
+#
+# Security invariant (pre-PR RCE prevention):
+#   - Job `upgrade-pr` holds `contents: write` and `pull-requests: write`, and
+#     NEVER runs `npm ci`, `npm install`, `npm run build`, or any script from
+#     the downloaded release tarball. It only runs the local zero-deps
+#     `scripts/upgrade-core.mjs` (which also refuses `.github/**`, `package.json`,
+#     and `package-lock.json` fail-closed).
+#   - Job `verify-build` runs `npm ci` + `npm run build` on the opened PR branch
+#     in a separate job with strictly `permissions: { contents: read }` and ZERO
+#     secrets.
+
+name: Reusable Upgrade Portaless Core
+
+on:
+  workflow_call:
+    inputs:
+      target_version:
+        description: "Portaless release tag (e.g. v2.3.2 or latest)"
+        required: false
+        default: "latest"
+        type: string
+      dry_run:
+        description: "Simulate upgrade without creating a PR"
+        required: false
+        default: false
+        type: boolean
+      base_branch:
+        description: "Target base branch for the upgrade PR"
+        required: false
+        default: "main"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      applied_version: ${{ steps.upgrade.outputs.applied_version }}
+      branch: ${{ steps.pr.outputs.branch }}
+      has_changes: ${{ steps.pr.outputs.has_changes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run zero-deps Portaless Core Upgrade (fail-closed)
+        id: upgrade
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_VERSION: ${{ inputs.target_version }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          ARGS=(--version "${TARGET_VERSION:-latest}" --json)
+          if [ "${DRY_RUN}" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          node scripts/upgrade-core.mjs "${ARGS[@]}" | tee /tmp/upgrade-summary.json
+          APPLIED_VERSION="$(node -e '
+            const s = JSON.parse(require("node:fs").readFileSync("/tmp/upgrade-summary.json", "utf8"));
+            if (!s.ok) process.exit(1);
+            process.stdout.write(String(s.appliedVersion || "latest"));
+          ')"
+          echo "applied_version=${APPLIED_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Commit & open Pull Request (no build / no tarball execution)
+        id: pr
+        if: inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLIED_VERSION: ${{ steps.upgrade.outputs.applied_version }}
+          BASE_BRANCH: ${{ inputs.base_branch }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No changes to commit; site is already up to date."
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "branch=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Defense in depth: verify forbidden supply-chain paths were never modified.
+          if git status --porcelain | grep -E '^[ MARCUD?!]{2} (\.github/|package\.json$|package-lock\.json$)'; then
+            echo "::error::Refusing PR: forbidden supply-chain path modified (.github/**, package.json, or package-lock.json)."
+            exit 1
+          fi
+
+          BRANCH="chore/portaless-upgrade-${APPLIED_VERSION}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add -A
+          git commit -s -m "chore(core): upgrade Portaless core to v${APPLIED_VERSION}"
+          git push -u origin "$BRANCH" --force
+
+          PR_BODY="$(node -e '
+            const fs = require("node:fs");
+            const s = JSON.parse(fs.readFileSync("/tmp/upgrade-summary.json", "utf8"));
+            const lines = [
+              `Automated Portaless Core upgrade to **v${s.appliedVersion}**.`,
+              "",
+              `- Created: ${s.toCreate.length}`,
+              `- Updated: ${s.toUpdate.length}`,
+              `- User-owned preserved: ${s.skippedUserOwned.length}`,
+              `- Unchanged: ${s.unchangedCount}`,
+              `- Signed release verified: ${String(s.verified)} (${s.signerDid || "n/a"})`,
+            ];
+            if (Array.isArray(s.dependencyAdvisories) && s.dependencyAdvisories.length > 0) {
+              lines.push(
+                "",
+                "### Manual Review Required — Upstream `package.json` Differences",
+                "",
+                "`package.json`, `package-lock.json`, and `.github/**` are NEVER auto-written by the updater.",
+                "Review the following upstream dependency/override changes manually:",
+                ""
+              );
+              for (const adv of s.dependencyAdvisories) {
+                lines.push(`- \`[${adv.section}] ${adv.name}\`: ${adv.change} (\`${adv.current ?? "(none)"}\` -> \`${adv.upstream ?? "(none)"}\`)`);
+              }
+            }
+            process.stdout.write(lines.join("\n"));
+          ')"
+
+          EXISTING_PR="$(gh pr list --base "${BASE_BRANCH}" --head "${BRANCH}" --state open --json number --jq '.[0].number // ""')"
+          if [ -n "${EXISTING_PR}" ]; then
+            gh pr edit "${EXISTING_PR}" --title "chore(core): upgrade Portaless core to v${APPLIED_VERSION}" --body "${PR_BODY}"
+          else
+            gh pr create \
+              --base "${BASE_BRANCH}" \
+              --head "${BRANCH}" \
+              --title "chore(core): upgrade Portaless core to v${APPLIED_VERSION}" \
+              --body "${PR_BODY}"
+          fi
+
+          echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+
+  verify-build:
+    needs: [upgrade-pr]
+    if: needs.upgrade-pr.outputs.has_changes == 'true' && inputs.dry_run != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout upgraded PR branch (read-only, zero secrets)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.upgrade-pr.outputs.branch }}
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies and verify production build
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm run build

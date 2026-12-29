@@ -44,17 +44,21 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
 
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
 
       # No npm ci needed: the signer only uses node:crypto + local .mjs modules.
+      # Note: keeps v1 (DID-B) emission for v2.3.2 (PORTALESS_PQC_ML_DSA_SEED
+      # remains intentionally unset until v2.3.3 after satellites receive pqc-crypto).
       - name: Sign, verify and upload release-manifest.json
         env:
           PORTALESS_RELEASE_SIGNING_KEY: ${{ secrets.PORTALESS_RELEASE_SIGNING_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -73,6 +77,18 @@ jobs:
             echo "::error::No release tag available (release event or --dispatch input)."
             exit 1
           fi
+
+          # Gate (a) (M-14): fail-closed version parity between release tag,
+          # package.json.version, and core-manifest.json.appliedVersion.
+          EXPECTED_VERSION="${TAG#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          MANIFEST_VERSION="$(node -p "require('./core-manifest.json').appliedVersion")"
+          if [ "${EXPECTED_VERSION}" != "${PKG_VERSION}" ] || [ "${EXPECTED_VERSION}" != "${MANIFEST_VERSION}" ]; then
+            echo "::error::Gate (a) version mismatch: tag=${TAG} (expected ${EXPECTED_VERSION}), package.json=${PKG_VERSION}, core-manifest.json=${MANIFEST_VERSION}"
+            exit 1
+          fi
+          echo "Gate (a) PASS: tag=${TAG}, package.json=${PKG_VERSION}, core-manifest.json=${MANIFEST_VERSION}"
+
           echo "Signing release-manifest.json for ${REPO} @ ${TAG}"
           curl -fsSL "https://github.com/${REPO}/archive/refs/tags/${TAG}.tar.gz" -o /tmp/release.tar.gz
           node scripts/sign-release-manifest.mjs \

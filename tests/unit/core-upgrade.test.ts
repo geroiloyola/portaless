@@ -161,7 +161,12 @@ describe("scripts/upgrade-core.mjs integration", () => {
         mkdirSync(dirname(dest), { recursive: true });
         cpSync(join(root, corePath), dest, { recursive: true });
       }
-      const sitePackage = JSON.stringify({ name: "satellite", private: true, type: "module", workspaces: ["packages/*"] });
+      const sitePackage = JSON.stringify({
+        name: "satellite",
+        private: true,
+        type: "module",
+        workspaces: [adapterDir, migrationsDir, "packages/visual-elements"],
+      });
       writeFileSync(join(site, "package.json"), sitePackage);
       writeFileSync(join(site, "core-manifest.json"), JSON.stringify({
         ...manifest,
