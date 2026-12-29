@@ -17,12 +17,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   PQC_HYBRID_ALG,
+  base64UrlToBytes,
   createEd25519DidKeySigner,
   domainSeparatedMessage,
   generateHybridKeyPair,
   signDidKeyEvent,
   signHybrid,
 } from "@portaless/pqc-crypto";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { buildHistoricalHybridV1Fixture } from "./_helpers/legacy-v1-fixtures";
 import { canonicalVoteMessage, signContentVote } from "../../src/lib/did-vote";
 import { rawEd25519ToDidKey } from "../../src/lib/ed25519-signing-core.mjs";
@@ -174,7 +176,15 @@ describe("v1.2.1 — anti-downgrade estricto en POST /api/votes", () => {
         nextKeyCommitment: null,
         occurredAt: "2026-12-05T00:00:00.000Z",
       },
-      [createEd25519DidKeySigner(`${voterDid}#key-1`, identity.ed25519.privateKeyJwk)]
+      [
+        createEd25519DidKeySigner(`${voterDid}#key-1`, identity.ed25519.privateKeyJwk),
+        {
+          keyId: `${voterDid}#key-1-mldsa65`,
+          alg: "ml-dsa-65",
+          signBytes: (bytes: Uint8Array) =>
+            ml_dsa65.sign(bytes, base64UrlToBytes(identity.mlDsa65.secretKeyB64u)!),
+        },
+      ]
     );
     const appended = await appendDidKeyEvent({ PORTALESS_SQLITE_PATH: registeredDbPath }, inception);
     expect(appended.ok).toBe(true);
