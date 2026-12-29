@@ -113,6 +113,20 @@ All core engineering work through `v0.14.0` is shipped and consolidated into **`
 
 ---
 
+## Shipped in v2.3.2 (Security hardening, Dual-Repo parity & supply-chain gates)
+
+- `[x]` **SSOT pins (M-11):** `SPEC-PIN.json` separates spec (`v0.2.1`), stack (`v0.2.2`) and time (`gerarion-time 0.2.0`) axes; the SDK is consumed from the external `@portaless/plugin-sdk`.
+- `[x]` **VERAPQC / RFC 9421 (M-12):** anti-downgrade witness, hybrid KEL dual-signature enforcement, real `bot-auth-pqc` contract tested against `@verared/trust-layer`.
+- `[x]` **Dual-Repo parity & Node Mode hardening (M-13):** `site-profiles/` projection, inert-media magic-byte validation, DNS-pinned SSRF fetch, MCP auth-before-rate-limit.
+- `[x]` **Supply chain (M-14):** expanded `core-manifest.json`, fail-closed `upgrade-core` forbidden paths, reusable workflows, release Gate (a) and satellite-upgrade Gate (e).
+- `[x]` **Docs hygiene (M-15).**
+
+### Operational feature-freeze (network-less protocols)
+
+While `ENABLE_FEDERATION=false`, the following surfaces are **frozen**: no new features, only security fixes — `ap/*`, POSSE (`posse-syndicator-plugin`), AT Protocol, Webmentions, pay-per-crawl, `commerce-plugin` and escrow. They remain optional modules and must never break the site when disabled.
+
+Normative references: [`verared/vera-trust-spec` v0.2.1](https://github.com/verared/vera-trust-spec/releases/tag/v0.2.1) · [`verared/vera-trust-stack` v0.2.2](https://github.com/verared/vera-trust-stack/releases/tag/v0.2.2).
+
 ## Conformance levels L0–L3 (shipped in v1.2.1 · updated in v2.1.0)
 
 The 68 read-only historical regression vectors of the `v1` APW / APWC suite (`scripts/apw-conformance.mjs`) are graded

@@ -35,6 +35,14 @@ closed).
 
 ## Unreleased
 
+## [2.3.2] - 2026-12-29
+
+- **M-11 (PR #250) — SSOT pins & external SDK:** `SPEC-PIN.json` now separates the spec (`v0.2.1`), stack (`v0.2.2`) and time (`gerarion-time 0.2.0`) axes; `@portaless/plugin-sdk` is consumed from its own repository; CI (`build`, `Full Tests`, `Unit Tests`) restored to green.
+- **M-12 (PR #251) — VERAPQC & RFC 9421:** witness anti-downgrade and RFC 6962 domain separation, hybrid KEL dual-signature enforcement, `bot-auth-pqc` aligned with `@verared/trust-layer` (Gate d), removal of the fake `-TCJ+0` lineage fallback, Gate (f) (no local paths / silent skips).
+- **M-13 (PR #252) — Dual-Repo parity & Node Mode hardening:** `site-profiles/` projection and sanitization, inert media by magic bytes, `AGENTS.md` removed from GitHub Direct allowlist, MCP bearer auth before rate limit, sandbox fetch abort/log cap, DNS-pinned SSRF fetch, `ap/inbox` unescape removal.
+- **M-14 (PR #253) — Supply chain:** expanded `core-manifest.json`, user-owned `site-profiles/`, `src/config/public-sync.json`, `public/CNAME`; `upgrade-core` forbids writes to `.github/**`, `package.json`, `package-lock.json`; reusable upgrade/deploy workflows; release Gate (a) and satellite-upgrade Gate (e).
+- **M-15 — Docs hygiene & version bump:** `SECURITY.md` points to GitHub Private Vulnerability Reporting; README/ROADMAP/CONTRIBUTING/ecosystem docs aligned (68 v1 + 24 v2 vectors, `npm run conformance:apw:v2`, operational feature-freeze); version synced `2.3.1 → 2.3.2` (`package.json`, lockfile root, `core-manifest.json`, `CORE_VERSION`, OpenAPI).
+
 ## [2.3.1] - 2026-12-24
 
 - **Sanitizer Gate JSON stdout fix (`.github/workflows/sync-public-projection.yml`):** Invokes `node scripts/export-public-projection.mjs` directly (with a fail-closed existence check) instead of `npm run export:public`, preventing npm's stdout banner from breaking `JSON.parse` on `/tmp/projection-report.json` and removing dependency on user-owned `package.json` scripts in satellite repositories.
