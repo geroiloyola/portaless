@@ -10,7 +10,7 @@ Thanks for your interest in contributing! You do not need to know the entire cod
 - **Focused bug fixes with tests:** reproducing an issue with a unit test in `tests/unit/` and fixing it with the smallest safe change.
 - **Security reviews:** auditing authentication, permissions, or plugin isolation using [`docs/security-review-guide.md`](./docs/security-review-guide.md) (no commit rights required).
 - **Specification ambiguity reports:** opening a [Specification ambiguity](./.github/ISSUE_TEMPLATE/spec_ambiguity.md) issue whenever a rule or conformance vector forced you to guess.
-- **Third-party plugins:** building external plugins that import **only** `@portaless/plugin-sdk` (see [`docs/plugin-author-guide.md`](./docs/plugin-author-guide.md)).
+- **Third-party plugins:** building external plugins that import **only** `@portaless/plugin-sdk` (maintained in its own repository, [`geroiloyola/portaless-plugin-sdk`](https://github.com/geroiloyola/portaless-plugin-sdk); see [`docs/plugin-author-guide.md`](./docs/plugin-author-guide.md)).
 
 ## Pull Requests we reject (and why)
 
@@ -37,7 +37,7 @@ Thanks for your interest in contributing! You do not need to know the entire cod
 
 ## Licensing, the Plugin SDK, and the DCO
 
-Portaless has two licenses: the core (`functions/`, `src/`, every `packages/` except the SDK) is **AGPL-3.0** (`LICENSE`); the Plugin SDK (`packages/plugin-sdk`) is **MIT** (`packages/plugin-sdk/LICENSE`), so a closed-source plugin that imports it never incorporates AGPL code.
+Portaless has two licenses: the core (`functions/`, `src/`, every `packages/` except the SDK) is **AGPL-3.0** (`LICENSE`); the Plugin SDK (external repository [`geroiloyola/portaless-plugin-sdk`](https://github.com/geroiloyola/portaless-plugin-sdk)) is **MIT** (`LICENSE` in that repository), so a closed-source plugin that imports it never incorporates AGPL code.
 
 **Copyright ownership (recorded 2026-10-15).** The two commit identities in this repository's history — `geroiloyola` and `linstarkcorp` — are **the same copyright holder** (Linstark is the corporate entity behind the commercial layer; see `docs/architecture/ecosystem-boundaries.md`). This is stated explicitly because the SDK's MIT license is only clean if code moved from AGPL to MIT has a single holder, and a reviewer years later must not have to infer it. Verify against a full clone (this repository's own clone may be shallow and see only part of the history):
 

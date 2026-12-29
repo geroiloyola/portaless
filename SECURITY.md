@@ -4,15 +4,10 @@
 
 ## Reporting a vulnerability
 
-> **Owner action pending.** This repository does not yet publish a private
-> security contact. No email address, form or GitHub private-vulnerability
-> channel is configured here, and this policy does not invent one. The owner
-> must publish a private channel before the project can offer coordinated
-> private disclosure to the general public.
+Report vulnerabilities privately through **GitHub Private Vulnerability Reporting**:
+<https://github.com/geroiloyola/portaless/security/advisories/new>
 
-Do not open a public issue to report a vulnerability. Until a private channel
-is published, use the private contact the owner provided when onboarding the
-operator, and include:
+Do not open a public issue to report a vulnerability. Include:
 
 - description and potential impact;
 - affected version and component;
@@ -24,7 +19,7 @@ Do not publish exploitation details until an assessment and coordinated disclosu
 
 ## Security status
 
-Portaless **v2.1.0** is open: anyone can create their own site today, free, on GitHub Pages or on their own node — no invitation and no waitlist. It is under active development, so it must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
+Portaless **v2.3.2** is open: anyone can create their own site today, free, on GitHub Pages or on their own node — no invitation and no waitlist. It is under active development, so it must not be considered production-ready, nor used with sensitive data, without an independent review and validation of the deployment environment.
 
 Areas that require special attention:
 
