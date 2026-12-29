@@ -420,17 +420,50 @@ export function checkVeraredPin(root) {
     return violations;
   }
 
-  if (!/^[a-f0-9]{40}$/.test(pin.commit || "")) {
+  // M-11 (Ola 4 PR-1): SPEC-PIN.json es SSOT de 3 ejes independientes:
+  //   spec  — verared/vera-trust-spec (tarball @verared/spec + digests + vectores v2)
+  //   stack — verared/vera-trust-stack (paquetes @verared/* de confianza)
+  //   time  — verared/gerarion (@verared/gerarion-time), NUNCA mezclado con stack
+  const spec = pin.spec;
+  const stack = pin.stack;
+  const time = pin.time;
+  if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
+    violations.push({ file: "SPEC-PIN.json", reason: "missing-spec-axis" });
+  }
+  if (!stack || typeof stack !== "object" || Array.isArray(stack)) {
+    violations.push({ file: "SPEC-PIN.json", reason: "missing-stack-axis" });
+  }
+  if (!time || typeof time !== "object" || Array.isArray(time)) {
+    violations.push({ file: "SPEC-PIN.json", reason: "missing-time-axis" });
+  }
+  if (violations.length > 0) return violations;
+
+  if (!/^[a-f0-9]{40}$/.test(spec.commit || "")) {
     violations.push({ file: "SPEC-PIN.json", reason: "invalid-spec-commit" });
   }
-  if (!pin.tag) {
+  if (!spec.tag) {
     violations.push({ file: "SPEC-PIN.json", reason: "missing-spec-tag" });
   }
-  if (pin.digests?.corpusDigest !== "wNQ9gG2BPs8JO1wPsiPgoz265juDT-TCjuGMbTzSYXA") {
+  if (spec.digests?.corpusDigest !== "wNQ9gG2BPs8JO1wPsiPgoz265juDT-TCjuGMbTzSYXA") {
     violations.push({ file: "SPEC-PIN.json", reason: "corpus-digest-mismatch" });
   }
-  if (!pin.stack?.version || !pin.stack?.tag) {
+  if (!stack.version || !stack.tag) {
     violations.push({ file: "SPEC-PIN.json", reason: "missing-stack-version" });
+  }
+  if (!/^[a-f0-9]{40}$/.test(stack.commit || "")) {
+    violations.push({ file: "SPEC-PIN.json", reason: "invalid-stack-commit" });
+  }
+  if (!stack.packages || typeof stack.packages !== "object" || Array.isArray(stack.packages)) {
+    violations.push({ file: "SPEC-PIN.json", reason: "missing-stack-packages" });
+  }
+  if (!time.version || !time.tag) {
+    violations.push({ file: "SPEC-PIN.json", reason: "missing-time-version" });
+  }
+  if (!/^[a-f0-9]{40}$/.test(time.commit || "")) {
+    violations.push({ file: "SPEC-PIN.json", reason: "invalid-time-commit" });
+  }
+  if (time.package !== "@verared/gerarion-time") {
+    violations.push({ file: "SPEC-PIN.json", reason: "invalid-time-package" });
   }
 
   // Fase 2 / Lote 2.1: pin.tarball y pin.version se validan de verdad (no solo
@@ -438,18 +471,18 @@ export function checkVeraredPin(root) {
   // en package.json y package-lock.json.
   const PIN_SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
   const PIN_SHA256_RE = /^[a-f0-9]{64}$/;
-  if (!PIN_SEMVER_RE.test(pin.version || "")) {
+  if (!PIN_SEMVER_RE.test(spec.version || "")) {
     violations.push({ file: "SPEC-PIN.json", reason: "invalid-spec-version" });
   }
-  const pinTarball = pin.tarball || {};
+  const pinTarball = spec.tarball || {};
   if (typeof pinTarball.filename !== "string" || !pinTarball.filename.endsWith(".tgz")) {
     violations.push({ file: "SPEC-PIN.json", reason: "invalid-tarball-filename" });
   }
   if (typeof pinTarball.sha256 !== "string" || !PIN_SHA256_RE.test(pinTarball.sha256)) {
     violations.push({ file: "SPEC-PIN.json", reason: "invalid-tarball-sha256" });
   }
-  const expectedSpecReleaseUrl = `https://github.com/verared/vera-trust-spec/releases/download/${pin.tag}/${pinTarball.filename}`;
-  if (pin.tag && pinTarball.filename && pinTarball.releaseUrl !== expectedSpecReleaseUrl) {
+  const expectedSpecReleaseUrl = `https://github.com/verared/vera-trust-spec/releases/download/${spec.tag}/${pinTarball.filename}`;
+  if (spec.tag && pinTarball.filename && pinTarball.releaseUrl !== expectedSpecReleaseUrl) {
     violations.push({ file: "SPEC-PIN.json", reason: "tarball-release-url-mismatch" });
   }
 
@@ -487,20 +520,30 @@ export function checkVeraredPin(root) {
         ...(rootPkg.dependencies || {}),
         ...(rootPkg.devDependencies || {}),
       };
+      // M-11: el eje "stack" y el eje "time" se validan de forma independente.
+      // @verared/gerarion-time NUNCA se compara contra stack.version.
       for (const name of VERARED_REQUIRED_PACKAGES) {
-        const spec = allDeps[name];
-        if (spec === undefined) {
+        const declared = allDeps[name];
+        const isTimeAxis = name === "@verared/gerarion-time";
+        const expectedVersion = isTimeAxis ? time.version : stack.version;
+        if (declared === undefined) {
           // @verared/gerarion-time es obligatorio desde v1.9.0 (Lote 2.1):
           // sin él no hay TCJ/IERS-C-2026.1 y el pin v2 queda incompleto.
-          if (name === "@verared/gerarion-time") {
+          if (isTimeAxis) {
             violations.push({ file: "package.json", reason: `missing-verared-package:${name}` });
           }
           continue;
         }
-        if (typeof spec !== "string" || !EXACT_SEMVER_RE.test(spec)) {
+        if (typeof declared !== "string" || !EXACT_SEMVER_RE.test(declared)) {
           violations.push({ file: "package.json", reason: `unpinned-verared-version:${name}` });
-        } else if (pin.stack?.version && spec !== pin.stack.version) {
-          violations.push({ file: "package.json", reason: `verared-stack-version-mismatch:${name}` });
+        } else if (expectedVersion && declared !== expectedVersion) {
+          violations.push({
+            file: "package.json",
+            reason: isTimeAxis ? `verared-time-version-mismatch:${name}` : `verared-stack-version-mismatch:${name}`,
+          });
+        } else if (!isTimeAxis && stack.packages && stack.packages[name] !== declared) {
+          // El eje stack debe listar explícitamente cada paquete de confianza.
+          violations.push({ file: "SPEC-PIN.json", reason: `stack-package-not-listed:${name}` });
         }
       }
     } catch {
@@ -518,14 +561,19 @@ export function checkVeraredPin(root) {
         const resolved = String(entry?.resolved || "");
         const integrity = String(entry?.integrity || "");
         const version = String(entry?.version || "");
+        const isTimeAxis = name === "@verared/gerarion-time";
+        const expectedVersion = isTimeAxis ? time.version : stack.version;
         if (!entry) {
           violations.push({ file: "package-lock.json", reason: `missing-verared-lock-entry:${name}` });
         } else {
           if (!resolved.startsWith(`https://registry.npmjs.org/${name}/-/`)) {
             violations.push({ file: "package-lock.json", reason: `invalid-verared-registry-source:${name}` });
           }
-          if (!EXACT_SEMVER_RE.test(version) || (pin.stack?.version && version !== pin.stack.version)) {
-            violations.push({ file: "package-lock.json", reason: `invalid-verared-lock-version:${name}` });
+          if (!EXACT_SEMVER_RE.test(version) || (expectedVersion && version !== expectedVersion)) {
+            violations.push({
+              file: "package-lock.json",
+              reason: isTimeAxis ? `invalid-verared-time-lock-version:${name}` : `invalid-verared-lock-version:${name}`,
+            });
           }
           if (!SHA512_INTEGRITY_RE.test(integrity)) {
             violations.push({ file: "package-lock.json", reason: `missing-verared-integrity:${name}` });
@@ -534,10 +582,14 @@ export function checkVeraredPin(root) {
       }
       const specEntry = pkgs["node_modules/@verared/spec"];
       const specResolved = String(specEntry?.resolved || "");
+      const specIntegrity = String(specEntry?.integrity || "");
       if (!specEntry) {
         violations.push({ file: "package-lock.json", reason: "missing-verared-lock-entry:@verared/spec" });
       } else if (specResolved.includes("registry.npmjs.org") || !specResolved.startsWith("https://github.com/verared/vera-trust-spec/releases/download/")) {
         violations.push({ file: "package-lock.json", reason: "invalid-verared-tarball-source:@verared/spec" });
+      } else if (!SHA512_INTEGRITY_RE.test(specIntegrity)) {
+        // M-11: el tarball del spec debe llevar integrity sha512 en el lock.
+        violations.push({ file: "package-lock.json", reason: "missing-verared-integrity:@verared/spec" });
       }
       const sdkEntry = pkgs["node_modules/@portaless/plugin-sdk"];
       const sdkResolved = String(sdkEntry?.resolved || "");
@@ -561,8 +613,8 @@ export function checkVeraredPin(root) {
   // Lote 2.1: la URL del tarball del pin debe coincidir exactamente con la
   // declarada en package.json (dependencies o devDependencies) y con la
   // entrada resuelta del lock.
-  if (pin.tag && typeof pinTarball.filename === "string" && pinTarball.filename.endsWith(".tgz")) {
-    const expectedSpecReleaseUrl2 = `https://github.com/verared/vera-trust-spec/releases/download/${pin.tag}/${pinTarball.filename}`;
+  if (spec.tag && typeof pinTarball.filename === "string" && pinTarball.filename.endsWith(".tgz")) {
+    const expectedSpecReleaseUrl2 = `https://github.com/verared/vera-trust-spec/releases/download/${spec.tag}/${pinTarball.filename}`;
     try {
       const rootPkg2 = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
       const declared = {
@@ -597,9 +649,9 @@ export function checkVeraredPin(root) {
         try {
           const iers = JSON.parse(readFileSync(iersPath, "utf8"));
           // H-3: además del formato, el digest IERS instalado debe coincidir
-          // exactamente con el pineado en SPEC-PIN.json (v2.iersTable.jcsSha256,
+          // exactamente con el pineado en SPEC-PIN.json (spec.v2.iersTable.jcsSha256,
           // sin prefijo "sha256:").
-          const pinnedJcs = pin.v2?.iersTable?.jcsSha256;
+          const pinnedJcs = spec.v2?.iersTable?.jcsSha256;
           const expectedIersDigest =
             typeof pinnedJcs === "string" && /^[a-f0-9]{64}$/.test(pinnedJcs) ? `sha256:${pinnedJcs}` : null;
           if (
@@ -614,6 +666,41 @@ export function checkVeraredPin(root) {
           violations.push({ file: "node_modules/@verared/spec", reason: "invalid-iers-table" });
         }
       }
+    }
+  }
+
+  // M-11 (Gate b/c): NOTICE debe existir y no estar vacío en la raíz.
+  const noticePath = resolve(root, "NOTICE");
+  let noticeOk = false;
+  try {
+    noticeOk = readFileSync(noticePath, "utf8").trim().length > 0;
+  } catch {
+    noticeOk = false;
+  }
+  if (!noticeOk) {
+    violations.push({ file: "NOTICE", reason: "missing-or-empty-notice" });
+  }
+
+  // M-11 (Gate b): cada paquete @verared/* de confianza INSTALADO debe declarar
+  // veraredSpecCommit === SPEC-PIN.json.spec.commit (fail-closed si falta o
+  // difiere). @verared/gerarion-time pertenece al eje "time" y no declara
+  // veraredSpecCommit: queda excluido de este chequeo.
+  for (const name of VERARED_REQUIRED_PACKAGES) {
+    if (name === "@verared/gerarion-time") continue;
+    const pkgDir = resolve(root, "node_modules", name);
+    if (!existsSync(pkgDir)) continue; // la cobertura de declarar/lock ya falla arriba
+    let installedPkg = null;
+    try {
+      installedPkg = JSON.parse(readFileSync(resolve(pkgDir, "package.json"), "utf8"));
+    } catch {
+      violations.push({ file: `node_modules/${name}/package.json`, reason: `invalid-installed-package-json:${name}` });
+      continue;
+    }
+    if (installedPkg.veraredSpecCommit !== spec.commit) {
+      violations.push({
+        file: `node_modules/${name}/package.json`,
+        reason: `verared-spec-commit-mismatch:${name}`,
+      });
     }
   }
 

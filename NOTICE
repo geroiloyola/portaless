@@ -1,0 +1,66 @@
+Portaless — NOTICE de atribución y licencias de terceros
+=========================================================
+
+Portaless
+---------
+Copyright (c) 2026 Gerardo Loyola.
+Licenciado bajo AGPL-3.0-or-later. Ver el archivo LICENSE en la raíz de este
+repositorio para el texto completo de la licencia.
+
+Este producto incluye software y especificaciones de terceros, atribuidos a
+continuación. Ninguna de estas atribuciones modifica la licencia del core de
+Portaless.
+
+Vera Trust Specification (verared/vera-trust-spec)
+--------------------------------------------------
+Repository: https://github.com/verared/vera-trust-spec
+Pin: v0.2.1 (commit d6089f58924f53b1244734cdfbf234409f789726), consumido como
+tarball @verared/spec desde GitHub Releases (ver SPEC-PIN.json, eje "spec").
+Licencias: la prosa normativa bajo CC-BY-4.0; los schemas JSON y los vectores
+criptográficos de conformidad bajo CC0-1.0 (dedicación al dominio público).
+Se distribuye sin modificaciones.
+
+Vera Trust Stack (verared/vera-trust-stack)
+-------------------------------------------
+Repository: https://github.com/verared/vera-trust-stack
+Pin: v0.2.2 (commit 8fb6c4cbed6934b6d7e675be70e8cf7ac0c72628), consumido como
+paquetes npm @verared/* versión exacta 0.2.2 (ver SPEC-PIN.json, eje "stack"):
+@verared/net, @verared/apw, @verared/local-trust, @verared/reputation,
+@verared/trust-layer, @verared/cloud-images, @verared/identity-atproto.
+Licencia: Apache-2.0. Se distribuye sin modificaciones.
+
+Gerarion Time (verared/gerarion)
+--------------------------------
+Repository: https://github.com/verared/gerarion
+Pin: gerarion-time-v0.2.0 (commit b8ad0f52840cec829adff56702af2496c088e36b),
+consumido como paquete npm @verared/gerarion-time versión exacta 0.2.0
+(ver SPEC-PIN.json, eje "time", independiente del eje "stack").
+Licencia: Apache-2.0. Se distribuye sin modificaciones.
+
+@portaless/plugin-sdk (geroiloyola/portaless-plugin-sdk)
+---------------------------------------------------------
+Repository: https://github.com/geroiloyola/portaless-plugin-sdk
+Pin: v0.2.1, consumido como tarball desde GitHub Releases
+(SHA-256 0f7f61f2a50edda71ae1fc5e060dec42f7ef603126a1f5af9fa838e25643281a).
+Licencia: MIT. Se distribuye sin modificaciones.
+
+@portaless/templates (geroiloyola/portaless-templates)
+-------------------------------------------------------
+Repository: https://github.com/geroiloyola/portaless-templates
+Pin: v0.1.1, consumido como tarball desde GitHub Releases.
+Licencia: MIT (código) / CC0-1.0 (assets de plantillas, según el paquete).
+Se distribuye sin modificaciones.
+
+Catálogo oficial de Applins (geroiloyola/portaless-applins)
+-----------------------------------------------------------
+Repository: https://github.com/geroiloyola/portaless-applins
+Índice firmado: https://geroiloyola.github.io/portaless-applins/index.json
+Raíz de confianza publicador (híbrida Ed25519 + ML-DSA-65):
+  publisherDid: did:key:z6MknibY3iSEvSVBheenayX18xrx2zvQrEM67XL5XP1TV1Ew // gitleaks:allow (DID público, no secreto)
+  kid: did:key:z6MknibY3iSEvSVBheenayX18xrx2zvQrEM67XL5XP1TV1Ew#hybrid-1
+  fingerprint: sha256:ff3246f5c915f6f15440f113456025df38057b9ee3f3b22b4074e424dc452e1f
+Los Applins distribuidos por este catálogo son MIT (ver
+https://geroiloyola.github.io/portaless-applins/publisher.json).
+La raíz declarativa del especificador Vera (VERARED-SPEC-ROOT) se referencia en
+src/lib/trust-roots.mjs alineada con verared/vera-trust-spec:
+spec/roots/trust-roots-v1.json.

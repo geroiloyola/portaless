@@ -60,11 +60,14 @@ test("sitio publico: el accent por defecto es el oficial (#C5D86D)", async ({ pa
 });
 
 test("el home lleva el pack del ecosistema, no el skin (por diseno)", async ({ page }) => {
+  const isDemo = (process.env.PORTALESS_SITE_PROFILE ?? "").trim() === "demo";
+  const expectedPack = isDemo ? "portaless-editorial" : "portaless-nocturno";
+  const expectedBg = isDemo ? "#faf9f5" : "#0e0b08";
   await page.goto("/");
   await page.waitForLoadState("networkidle");
-  await expect(page.locator("html")).toHaveAttribute("data-theme-pack", "portaless-nocturno");
-  // El pack se aplica inline en <html>, asi que gana sobre el skin.
-  expect(await varOf(page, "--bg")).toBe("#0e0b08");
+  await expect(page.locator("html")).toHaveAttribute("data-theme-pack", expectedPack);
+  // El pack del home gana siempre sobre el skin del sitio (#f7f7f2).
+  expect(await varOf(page, "--bg")).toBe(expectedBg);
 });
 
 test("cambiar accent y fondo desde /admin/appearance se refleja en publico, dashboard y editor", async ({ page }) => {

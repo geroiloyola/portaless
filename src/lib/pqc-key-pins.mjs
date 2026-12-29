@@ -15,6 +15,12 @@
 //
 // Este modulo es zero-deps a proposito: viaja a los satelites dentro de
 // corePaths (`src/lib/`) y lo consume el updater (`core-upgrade-core.mjs`).
+//
+// M-11 (Ola 4 PR-1): importa la SSOT de raíces (src/lib/trust-roots.mjs,
+// import relativo puro, cero deps) para anclar por defecto la clave pública
+// ML-DSA-65 de la raíz oficial de Applins. LOS ANCLAS SSOT TIENEN LA MENOR
+// PRIORIDAD: cualquier configuración por env los sustituye por completo.
+import { OFFICIAL_APPLINS_ROOT } from "./trust-roots.mjs";
 
 export class PqcKeyPinConfigError extends Error {
   constructor(reason) {
@@ -79,17 +85,44 @@ export function pqcKeyPinsFromEnv(env = {}) {
 }
 
 /**
+ * Anclas SSOT (M-11): mapa DID -> clave pública ML-DSA-65 publicado por las
+ * raíces oficiales de src/lib/trust-roots.mjs. Solo la raíz de Applins
+ * publica hoy una clave ML-DSA-65; las raíces de release (DID-B) no
+ * publican una en la SSOT y por tanto no aportan entrada.
+ */
+export function ssotPqcKeyPins() {
+  const pins = new Map();
+  const did = OFFICIAL_APPLINS_ROOT?.publisherDid;
+  const key = normalizeMlDsa65PublicKey(OFFICIAL_APPLINS_ROOT?.mlDsa65PublicKey);
+  if (typeof did === "string" && did.trim() && key) {
+    pins.set(did.trim(), key);
+  }
+  return pins;
+}
+
+/**
  * Clave ML-DSA-65 pineada para un DID, o null si ese DID no tiene pin.
  * Con un mapa configurado, un DID ausente NO hereda el pin de otro:
  * `PORTALESS_RELEASE_MLDSA65_PIN` solo aplica cuando no hay mapa.
+ *
+ * M-11: cuando NO hay ninguna configuración por env, se usan los anclas
+ * SSOT (menor prioridad). Con configuración env (mapa o pin único), el
+ * comportamiento es exactamente el de v0.13.0.
  */
 export function resolvePinnedMlDsa65PublicKey(env = {}, did) {
   const pins = pqcKeyPinsFromEnv(env);
-  if (typeof did === "string" && did.trim() && pins.has(did.trim())) {
-    return pins.get(did.trim());
+  const releasePin = normalizeMlDsa65PublicKey(env?.PORTALESS_RELEASE_MLDSA65_PIN);
+  const hasEnvConfig =
+    pins.size > 0 ||
+    releasePin !== null ||
+    (env && env.__PORTALESS_PQC_KEY_PINS !== undefined) ||
+    (env?.PORTALESS_PQC_KEY_PINS !== undefined && env?.PORTALESS_PQC_KEY_PINS !== "");
+  const effectivePins = hasEnvConfig ? pins : ssotPqcKeyPins();
+  if (typeof did === "string" && did.trim() && effectivePins.has(did.trim())) {
+    return effectivePins.get(did.trim());
   }
-  if (pins.size > 0) return null;
-  return normalizeMlDsa65PublicKey(env?.PORTALESS_RELEASE_MLDSA65_PIN);
+  if (effectivePins.size > 0) return null;
+  return releasePin;
 }
 
 /** Pin del manifest de release para el DID firmante (null si no hay). */

@@ -8,12 +8,13 @@
 
 import {
   getTrustBadgeMeta,
-  OFFICIAL_PLUGIN_SIGNING_DIDS,
   PLUGIN_SIGNATURE_V2_SCHEMA,
   verifyPluginSignature,
   verifyPluginTrust,
   type PluginTrustTier,
 } from "../plugin-trust";
+// M-11 (Ola 4 PR-1): raíces de confianza desde la SSOT (src/lib/trust-roots.mjs).
+import { OFFICIAL_APPLINS_ROOT, PORTALESS_RELEASE_ROOTS } from "../trust-roots.mjs";
 import { ADMIN_UI_LANG_EVENT, readAdminUiLang, tAdmin, type AdminUiLang } from "./i18n";
 import { extractAdminError, renderAdminErrorAlert } from "./error-format";
 import { showToast } from "./toast";
@@ -48,14 +49,14 @@ export interface ApplinRepositoryItem {
 
 const BUILT_IN_REPOSITORIES: ApplinRepositoryItem[] = [
   {
-    id: "portaless-official",
-    name: "Portaless Official Applins",
-    url: null,
+    id: OFFICIAL_APPLINS_ROOT.repoId,
+    name: OFFICIAL_APPLINS_ROOT.name,
+    url: OFFICIAL_APPLINS_ROOT.indexUrl,
     builtIn: true,
-    publisherDid: OFFICIAL_PLUGIN_SIGNING_DIDS[0],
-    pinnedFingerprint: null,
+    publisherDid: OFFICIAL_APPLINS_ROOT.publisherDid,
+    pinnedFingerprint: OFFICIAL_APPLINS_ROOT.fingerprint,
     verifiedAlg: "ed25519+ml-dsa-65",
-    applinCount: 4,
+    applinCount: 2,
   },
 ];
 
@@ -67,7 +68,7 @@ const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
     category: "monetization",
     source: "core",
     tier: "official",
-    did: OFFICIAL_PLUGIN_SIGNING_DIDS[0],
+    did: PORTALESS_RELEASE_ROOTS[0].did,
     signatureKind: "v2_hybrid",
     sandbox: "isolated-vm",
     egress: "network",
@@ -81,7 +82,7 @@ const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
     category: "community",
     source: "core",
     tier: "official",
-    did: OFFICIAL_PLUGIN_SIGNING_DIDS[0],
+    did: PORTALESS_RELEASE_ROOTS[0].did,
     signatureKind: "v2_hybrid",
     sandbox: "isolated-vm",
     egress: "network",
@@ -95,7 +96,7 @@ const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
     category: "community",
     source: "core",
     tier: "official",
-    did: OFFICIAL_PLUGIN_SIGNING_DIDS[0],
+    did: PORTALESS_RELEASE_ROOTS[0].did,
     signatureKind: "v2_hybrid",
     sandbox: "isolated-vm",
     egress: "network",
@@ -105,15 +106,15 @@ const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
   {
     id: "portaless-plugin-forms",
     name: "Forms Inbox (@portaless/plugin-forms)",
-    version: "1.0.0",
+    version: "0.1.0",
     category: "tools",
-    source: "portaless-plugin-signature/v1",
+    source: "portaless-plugin-signature/v2",
     tier: "official",
-    did: "did:key:z6MkoLCsLN3TxQNZwP9jqJbws4fmnt93RNDqiCy22Vn93jtW", // gitleaks:allow
-    signatureKind: "v1_ed25519",
+    did: OFFICIAL_APPLINS_ROOT.publisherDid,
+    signatureKind: "v2_hybrid",
     sandbox: "isolated-vm",
     egress: "none",
-    capabilities: ["forms:submit", "storage:kv"],
+    capabilities: ["storage:read", "storage:write"],
     description: "Zero-egress signed contact form inbox for Portaless nodes.",
   },
 ];

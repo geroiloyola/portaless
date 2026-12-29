@@ -1,15 +1,38 @@
-// Isomorphic cryptographic plugin signature & trust-tier verifier
-// (Web Crypto Ed25519 + SHA-256, zero Node/functions imports).
-// Compatible byte-for-byte with `portaless-plugin-signature/v1`.
+// Isomorphic plugin signature & trust-tier verifier for Portaless.
 //
-// All cryptographic primitives (canonical JSON, did:key, base58/base64url,
-// Ed25519 verify, SHA-256) live in ./ed25519-signing-core.mjs and are
-// re-exported here unchanged, so release-manifest verification
-// (core-upgrade-core.mjs) and plugin verification share ONE implementation.
+// M-11 (Ola 4 PR-1): la canonicalización, los tipos, la validación de campos
+// y la verificación v2 (portaless-plugin-signature/v2 y
+// portaless-applins-index/v1) se DELEGAN en @portaless/plugin-sdk/isomorphic
+// (MIT, zero node:fs/node:path/node:crypto — apto para satélites, Workers y
+// browser). Eso incluye el rechazo fail-closed `key_did_mismatch` (la clave
+// Ed25519 declarada debe corresponder al did:key del publicador) incluso
+// cuando el caller inyecta un customVerifier.
+//
+// Se conserva intacta la API pública exportada (nombres, formas de resultado
+// y reasons) para que 0 callers se rompan:
+//   - Lectura legacy v1 (portaless-plugin-signature/v1) y el branch de solo
+//     lectura v2 ed25519-only con requirePqc:false viven aquí (el SDK solo
+//     cubre v2 híbrida estricta).
+//   - `pqc_unavailable` se preserva cuando no se inyecta verifyMlDsa65 (el
+//     SDK verificaría por defecto con @noble; Portaless fail-closed en su
+//     lugar en núcleos satelite/browser).
+//   - El loop de entradas de verifyApplinsIndex conserva la semántica
+//     Portaless (el SDK exige downloadUrl https por entrada; Portaless no).
+//
+// Los primitivos criptográficos (base58/base64url, did:key, Ed25519 Web
+// Crypto, SHA-256) siguen viviente en ./ed25519-signing-core.mjs (zero-deps)
+// y se re-exportan sin cambios.
+import {
+  buildApplinsIndexCanonical as sdkBuildApplinsIndexCanonical,
+  buildPluginSignatureV2Canonical as sdkBuildPluginSignatureV2Canonical,
+  canonicalJson as sdkCanonicalJson,
+  computePublisherFingerprint as sdkComputePublisherFingerprint,
+  encodeBase64Url as sdkEncodeBase64Url,
+  verifyApplinsIndexV1,
+  verifyPluginSignatureV2,
+} from "@portaless/plugin-sdk/isomorphic";
 import {
   OFFICIAL_PLUGIN_SIGNING_DIDS,
-  canonicalJson,
-  toHex,
   verifyEd25519Signature,
 } from "./ed25519-signing-core.mjs";
 
@@ -17,7 +40,6 @@ export {
   OFFICIAL_PLUGIN_SIGNING_DIDS,
   base58Decode,
   base58Encode,
-  canonicalJson,
   decodeBase64Url,
   didKeyToRawEd25519,
   encodeBase64Url,
@@ -28,12 +50,20 @@ export {
   verifyEd25519Signature,
 } from "./ed25519-signing-core.mjs";
 
+// Canonicalización delegada en el SDK (byte-idéntica a la implementación
+// local histórica; ver tests de paridad).
+export const canonicalJson = sdkCanonicalJson;
+export const buildPluginSignatureV2Canonical = sdkBuildPluginSignatureV2Canonical;
+export const buildApplinsIndexCanonical = sdkBuildApplinsIndexCanonical;
+export const computePublisherFingerprint = sdkComputePublisherFingerprint;
+
 export const PLUGIN_SIGNATURE_SCHEMA = "portaless-plugin-signature/v1";
 
 /**
  * Canonical payload of a portaless-plugin-signature/v1 envelope (the exact
  * bytes the Ed25519 signature covers, and — for hybrid v0.9.0 envelopes —
  * the same bytes the ML-DSA-65 half covers). Pure: no crypto, no deps.
+ * (v1 no existe en el SDK: se mantiene local con canonicalJson delegada.)
  */
 export function buildPluginSignatureCanonical(envelope: PluginSignatureEnvelope): string {
   return canonicalJson({
@@ -258,7 +288,9 @@ export async function verifyPluginTrust(
         "SHA-256",
         toUint8Array(content) as unknown as BufferSource
       );
-      const actualHash = toHex(digest);
+      const actualHash = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
       if (actualHash !== expectedHash) {
         return fail([`hash_mismatch:${relPath}`], envelopeDid);
       }
@@ -332,12 +364,14 @@ export async function verifyPluginTrust(
 }
 
 // ============================================================================
-// v1.3.0 (Phase 0 — Applins for Portaless):
+// v1.3.0 (Phase 0 — Applins for Portaless) + M-11 (Ola 4 PR-1):
 //   - portaless-plugin-signature/v2 (alg + kid + keys bound inside signed bytes)
 //   - Dual verifier v1 | v2 (read-only legacy_v1 + strict verified_v2_hybrid)
 //   - portaless-applins-index/v1 (F-Droid style signed catalog, hybrid PQC only)
-// Zero external dependencies: ML-DSA-65 verification is injected by Node callers
-// via options.verifyMlDsa65 (fail-closed "pqc_unavailable" when omitted).
+// La verificación v2 strict se DELEGA en @portaless/plugin-sdk/isomorphic
+// (validación de campos + key_did_mismatch + ambas mitades). ML-DSA-65 se
+// inyecta por los callers Node vía options.verifyMlDsa65; sin hook se
+// preserva el fail-closed "pqc_unavailable" histórico.
 // ============================================================================
 
 export const PLUGIN_SIGNATURE_V2_SCHEMA = "portaless-plugin-signature/v2";
@@ -472,108 +506,78 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-/**
- * Deterministic canonical UTF-8 payload for portaless-plugin-signature/v2.
- * Binds schema, alg, kid, publisherDid, both public keys, plugin metadata,
- * files, and signedAt — excluding ONLY `signatures`.
- */
-export function buildPluginSignatureV2Canonical(
-  envelope: Pick<
-    PluginSignatureV2Envelope,
-    | "schema"
-    | "alg"
-    | "kid"
-    | "publisherDid"
-    | "ed25519PublicKey"
-    | "mlDsa65PublicKey"
-    | "plugin"
-    | "files"
-    | "signedAt"
-  >
-): string {
-  const payload: Record<string, unknown> = {
-    schema: envelope.schema,
-    alg: envelope.alg,
-    kid: envelope.kid,
-    publisherDid: envelope.publisherDid,
-    ed25519PublicKey: envelope.ed25519PublicKey,
-    ...(envelope.mlDsa65PublicKey !== undefined
-      ? { mlDsa65PublicKey: envelope.mlDsa65PublicKey }
-      : {}),
-    plugin: {
-      id: envelope.plugin.id,
-      version: envelope.plugin.version,
-      coreMinVersion: envelope.plugin.coreMinVersion,
-      capabilities: [...envelope.plugin.capabilities],
+// ---------------------------------------------------------------------------
+// Adaptadores de hooks Portaless (strings base64url) -> SDK isomorphic
+// (Uint8Array + contexto). Estado del hook ML-DSA para mapear reasons.
+// ---------------------------------------------------------------------------
+
+type MlHookMode = "absent" | "null" | "boolean";
+
+interface SdkHookAdapters {
+  verifyEd25519: (
+    message: Uint8Array,
+    signature: Uint8Array,
+    publicKey: Uint8Array,
+    context: { publisherDid: string }
+  ) => Promise<boolean>;
+  verifyMlDsa65: (
+    message: Uint8Array,
+    signature: Uint8Array,
+    publicKey: Uint8Array
+  ) => Promise<boolean>;
+  mlHookMode: () => MlHookMode;
+}
+
+function makeSdkHookAdapters(options: VerifyPluginSignatureOptions): SdkHookAdapters {
+  let mlMode: MlHookMode = "absent";
+  return {
+    verifyEd25519: async (message, signature, publicKey, context) => {
+      if (typeof options.verifyEd25519 === "function") {
+        // Firma Portaless: (payloadBytes, signatureB64u, publicKeyB64u).
+        return Boolean(
+          await options.verifyEd25519(message, sdkEncodeBase64Url(signature), sdkEncodeBase64Url(publicKey))
+        );
+      }
+      // Default Portaless: verificar contra el DID (solo did:key:z); cualquier
+      // otro formato de DID no puede verificarse en el núcleo isomórfico.
+      if (typeof context.publisherDid === "string" && context.publisherDid.startsWith("did:key:z")) {
+        return verifyEd25519Signature(context.publisherDid, message, sdkEncodeBase64Url(signature));
+      }
+      return false;
     },
-    files: envelope.files.map((f) => ({ path: f.path, sha256: f.sha256 })),
-    signedAt: envelope.signedAt,
+    verifyMlDsa65: async (message, signature, publicKey) => {
+      const hook = options.verifyMlDsa65;
+      if (typeof hook !== "function") {
+        // Sentinel: el SDK devolvería hybrid_ml_dsa65_invalid; el adaptador lo
+        // mapea a pqc_unavailable (comportamiento Portaless histórico).
+        mlMode = "absent";
+        return false;
+      }
+      let result: boolean | null;
+      try {
+        result = await hook(message, sdkEncodeBase64Url(signature), sdkEncodeBase64Url(publicKey));
+      } catch {
+        // Portaless: un hook que lanza == false (hybrid_ml_dsa65_invalid).
+        mlMode = "boolean";
+        return false;
+      }
+      if (result === null) {
+        // Portaless: null == PQC no disponible -> pqc_unavailable.
+        mlMode = "null";
+        return false;
+      }
+      mlMode = "boolean";
+      return Boolean(result);
+    },
+    mlHookMode: () => mlMode,
   };
-  return `${PLUGIN_SIGNATURE_V2_DOMAIN}${canonicalJson(payload)}`;
-}
-
-/**
- * Deterministic canonical UTF-8 payload for portaless-applins-index/v1.
- * Excludes ONLY `signatures`.
- */
-export function buildApplinsIndexCanonical(
-  index: Omit<ApplinsIndexV1, "signatures">
-): string {
-  const payload = {
-    schema: index.schema,
-    repoId: index.repoId,
-    name: index.name,
-    publisherDid: index.publisherDid,
-    alg: index.alg,
-    kid: index.kid,
-    ed25519PublicKey: index.ed25519PublicKey,
-    mlDsa65PublicKey: index.mlDsa65PublicKey,
-    updatedAt: index.updatedAt,
-    applins: index.applins,
-  };
-  return `${APPLINS_INDEX_DOMAIN}${canonicalJson(payload)}`;
-}
-
-/**
- * Deterministic SHA-256 fingerprint for TOFU pinning of an Applins repository publisher.
- */
-export async function computePublisherFingerprint(input: {
-  publisherDid: string;
-  ed25519PublicKey: string;
-  mlDsa65PublicKey: string;
-}): Promise<string> {
-  const material = canonicalJson({
-    publisherDid: input.publisherDid,
-    ed25519PublicKey: input.ed25519PublicKey,
-    mlDsa65PublicKey: input.mlDsa65PublicKey,
-  });
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(material) as unknown as BufferSource
-  );
-  return `sha256:${toHex(digest)}`;
-}
-
-async function verifyEd25519Half(
-  payloadBytes: Uint8Array,
-  signatureB64u: string,
-  publisherDid: string,
-  ed25519PublicKey: string,
-  customVerifier?: VerifyEd25519Callback
-): Promise<boolean> {
-  if (customVerifier) {
-    return Boolean(await customVerifier(payloadBytes, signatureB64u, ed25519PublicKey));
-  }
-  if (publisherDid.startsWith("did:key:z")) {
-    return verifyEd25519Signature(publisherDid, payloadBytes, signatureB64u);
-  }
-  return false;
 }
 
 /**
  * Dual verifier dispatching strictly by `envelope.schema`:
  * - `portaless-plugin-signature/v1` -> read-only legacy verification (`legacy_v1`)
- * - `portaless-plugin-signature/v2` -> strict fail-closed verification (`verified_v2_hybrid`)
+ * - `portaless-plugin-signature/v2` -> strict fail-closed verification
+ *   (`verified_v2_hybrid`), delegada en @portaless/plugin-sdk/isomorphic.
  */
 export async function verifyPluginSignature(
   rawEnvelope: unknown,
@@ -594,7 +598,7 @@ export async function verifyPluginSignature(
   const env = rawEnvelope as Record<string, unknown>;
   const schema = typeof env.schema === "string" ? env.schema : null;
 
-  // --- Legacy v1 read-only path ---
+  // --- Legacy v1 read-only path (local: el SDK solo cubre v2) ---
   if (schema === PLUGIN_SIGNATURE_SCHEMA) {
     const publisherDid = isNonEmptyString(env.publisherDid) ? env.publisherDid.trim() : null;
     const pluginId = isNonEmptyString(env.pluginId) ? env.pluginId.trim() : null;
@@ -659,7 +663,7 @@ export async function verifyPluginSignature(
     };
   }
 
-  // --- Strict v2 path ---
+  // --- v2 ---
   if (schema !== PLUGIN_SIGNATURE_V2_SCHEMA) {
     return {
       ok: false,
@@ -672,6 +676,55 @@ export async function verifyPluginSignature(
     };
   }
 
+  const alg = isNonEmptyString(env.alg) ? env.alg.trim() : "";
+
+  // Lectura legacy: v2 ed25519-only explícitamente permitido
+  // (requirePqc === false). El SDK rechaza siempre alg ed25519
+  // (pqc_downgrade_rejected), así que este branch de solo lectura se
+  // mantiene local, byte-compatible con v1.3.0.
+  if (alg === "ed25519" && options.requirePqc === false) {
+    return verifyLegacyV2Ed25519Only(env, options);
+  }
+
+  // --- Verificación v2 strict delegada en el SDK isomorphic ---
+  const adapters = makeSdkHookAdapters(options);
+  const sdkResult = await verifyPluginSignatureV2(rawEnvelope, {
+    expectedPublisherDid: null,
+    expectedMlDsa65PublicKey: options.expectedMlDsa65PublicKey ?? null,
+    expectedFingerprint: null,
+    verifyEd25519: adapters.verifyEd25519,
+    verifyMlDsa65: adapters.verifyMlDsa65,
+  });
+
+  let reason = sdkResult.reason;
+  if (!sdkResult.ok && reason === "hybrid_ml_dsa65_invalid" && adapters.mlHookMode() !== "boolean") {
+    // Sin hook (o hook que devolvió null): Portaless fail-closed histórico.
+    reason = "pqc_unavailable";
+  }
+
+  return {
+    ok: sdkResult.ok,
+    reason: sdkResult.ok ? "ok" : reason,
+    schema: sdkResult.schema,
+    trustTier: sdkResult.ok ? "verified_v2_hybrid" : "untrusted",
+    alg: sdkResult.alg ?? undefined,
+    kid: sdkResult.kid ?? undefined,
+    publisherDid: sdkResult.publisherDid,
+    pluginId: sdkResult.pluginId,
+    version: sdkResult.version,
+  };
+}
+
+/**
+ * Branch de solo lectura v2 ed25519-only (requirePqc === false), preservado
+ * local por retrocompatibilidad (SEC-07a: el endpoint fuerza requirePqc:true
+ * y nunca llega aquí). Misma semántica que v1.3.0.
+ */
+async function verifyLegacyV2Ed25519Only(
+  env: Record<string, unknown>,
+  options: VerifyPluginSignatureOptions
+): Promise<VerifyPluginSignatureResult> {
+  const schema = PLUGIN_SIGNATURE_V2_SCHEMA;
   const alg = isNonEmptyString(env.alg) ? env.alg.trim() : "";
   const kid = isNonEmptyString(env.kid) ? env.kid.trim() : "";
   const publisherDid = isNonEmptyString(env.publisherDid) ? env.publisherDid.trim() : null;
@@ -696,13 +749,6 @@ export async function verifyPluginSignature(
     pluginId,
     version,
   });
-
-  const requirePqc = options.requirePqc !== false;
-  if (alg === "ed25519") {
-    if (requirePqc) return failV2("pqc_downgrade_rejected");
-  } else if (alg !== APPLINS_HYBRID_ALG) {
-    return failV2("unsupported_alg");
-  }
 
   if (!kid || !publisherDid || !isNonEmptyString(env.ed25519PublicKey) || !isNonEmptyString(env.signedAt)) {
     return failV2("invalid_v2_envelope");
@@ -731,16 +777,6 @@ export async function verifyPluginSignature(
     return failV2("hybrid_signature_incomplete");
   }
 
-  const isHybrid = alg === APPLINS_HYBRID_ALG;
-  if (isHybrid) {
-    if (!isNonEmptyString(env.mlDsa65PublicKey) || !isNonEmptyString(sigs.mlDsa65)) {
-      return failV2("hybrid_signature_incomplete");
-    }
-    if (options.expectedMlDsa65PublicKey && env.mlDsa65PublicKey !== options.expectedMlDsa65PublicKey) {
-      return failV2("pqc_key_mismatch");
-    }
-  }
-
   const canonical = buildPluginSignatureV2Canonical({
     schema: PLUGIN_SIGNATURE_V2_SCHEMA,
     alg,
@@ -756,41 +792,23 @@ export async function verifyPluginSignature(
 
   let edOk = false;
   try {
-    edOk = await verifyEd25519Half(
-      payloadBytes,
-      sigs.ed25519 as string,
-      publisherDid,
-      env.ed25519PublicKey as string,
-      options.verifyEd25519
-    );
+    if (typeof options.verifyEd25519 === "function") {
+      edOk = Boolean(
+        await options.verifyEd25519(payloadBytes, sigs.ed25519 as string, env.ed25519PublicKey as string)
+      );
+    } else if (publisherDid.startsWith("did:key:z")) {
+      edOk = await verifyEd25519Signature(publisherDid, payloadBytes, sigs.ed25519 as string);
+    }
   } catch {
     edOk = false;
   }
   if (!edOk) return failV2("hybrid_ed25519_invalid");
 
-  if (isHybrid) {
-    if (typeof options.verifyMlDsa65 !== "function") {
-      return failV2("pqc_unavailable");
-    }
-    let mlOk: boolean | null = null;
-    try {
-      mlOk = await options.verifyMlDsa65(
-        payloadBytes,
-        sigs.mlDsa65 as string,
-        options.expectedMlDsa65PublicKey ?? (env.mlDsa65PublicKey as string)
-      );
-    } catch {
-      mlOk = false;
-    }
-    if (mlOk === null) return failV2("pqc_unavailable");
-    if (mlOk !== true) return failV2("hybrid_ml_dsa65_invalid");
-  }
-
   return {
     ok: true,
     reason: "ok",
     schema: PLUGIN_SIGNATURE_V2_SCHEMA,
-    trustTier: isHybrid ? "verified_v2_hybrid" : "legacy_v1",
+    trustTier: "legacy_v1",
     alg,
     kid,
     publisherDid,
@@ -802,6 +820,13 @@ export async function verifyPluginSignature(
 /**
  * Verifies an F-Droid-style signed Applins repository index (`portaless-applins-index/v1`).
  * Strictly requires `alg === "ed25519+ml-dsa-65"` (no legacy v1 indexes allowed).
+ *
+ * M-11: la verificación de nivel índice (schema, campos, firma híbrida,
+ * fingerprint TOFU, key_did_mismatch) se DELEGA en
+ * @portaless/plugin-sdk/isomorphic `verifyApplinsIndexV1`. El loop de
+ * entradas conserva la semántica Portaless (forma de entradas y reasons
+ * históricas; el SDK además exige downloadUrl https por entrada, lo que
+ * Portaless no exige).
  */
 export async function verifyApplinsIndex(
   rawIndex: unknown,
@@ -831,105 +856,66 @@ export async function verifyApplinsIndex(
     return emptyFail("unsupported_index_schema");
   }
 
-  const repoId = isNonEmptyString(idx.repoId) ? idx.repoId.trim() : null;
-  const name = isNonEmptyString(idx.name) ? idx.name.trim() : null;
-  const publisherDid = isNonEmptyString(idx.publisherDid) ? idx.publisherDid.trim() : null;
-  const updatedAt = isNonEmptyString(idx.updatedAt) ? idx.updatedAt.trim() : null;
-  const alg = isNonEmptyString(idx.alg) ? idx.alg.trim() : "";
-  const kid = isNonEmptyString(idx.kid) ? idx.kid.trim() : "";
-
-  if (alg !== APPLINS_HYBRID_ALG) {
-    return emptyFail("index_requires_hybrid_pqc", { repoId, name, publisherDid, updatedAt });
-  }
-  if (
-    !repoId ||
-    !name ||
-    !publisherDid ||
-    !kid ||
-    !updatedAt ||
-    !isNonEmptyString(idx.ed25519PublicKey) ||
-    !isNonEmptyString(idx.mlDsa65PublicKey) ||
-    !Array.isArray(idx.applins)
-  ) {
-    return emptyFail("invalid_index_fields", { repoId, name, publisherDid, updatedAt });
-  }
-
-  const sigs = idx.signatures && typeof idx.signatures === "object" && !Array.isArray(idx.signatures)
-    ? (idx.signatures as Record<string, unknown>)
-    : null;
-  if (!sigs || !isNonEmptyString(sigs.ed25519) || !isNonEmptyString(sigs.mlDsa65)) {
-    return emptyFail("index_signature_incomplete", { repoId, name, publisherDid, updatedAt });
-  }
-
-  const fingerprint = await computePublisherFingerprint({
-    publisherDid,
-    ed25519PublicKey: idx.ed25519PublicKey as string,
-    mlDsa65PublicKey: idx.mlDsa65PublicKey as string,
+  const adapters = makeSdkHookAdapters(options);
+  const sdkResult = await verifyApplinsIndexV1(rawIndex, {
+    expectedPublisherDid: options.expectedPublisherDid ?? null,
+    expectedFingerprint: options.expectedFingerprint ?? null,
+    verifyEd25519: adapters.verifyEd25519,
+    verifyMlDsa65: adapters.verifyMlDsa65,
   });
 
-  if (options.expectedPublisherDid && publisherDid !== options.expectedPublisherDid) {
-    return emptyFail("publisher_did_mismatch", { repoId, name, publisherDid, fingerprint, updatedAt });
-  }
-  if (options.expectedFingerprint && fingerprint !== options.expectedFingerprint) {
-    return emptyFail("fingerprint_mismatch", { repoId, name, publisherDid, fingerprint, updatedAt });
+  // Reasons de nivel índice (antes del loop de entradas del SDK).
+  const INDEX_LEVEL_REASONS = new Set([
+    "invalid_index",
+    "unsupported_index_schema",
+    "pqc_downgrade_rejected",
+    "index_requires_hybrid_pqc",
+    "invalid_kid",
+    "invalid_publisher_did",
+    "invalid_index_fields",
+    "invalid_ed25519_public_key",
+    "key_did_mismatch",
+    "invalid_ml_dsa65_public_key",
+    "index_signature_incomplete",
+    "index_ed25519_invalid",
+    "index_ml_dsa65_invalid",
+    "publisher_did_mismatch",
+    "fingerprint_mismatch",
+  ]);
+
+  if (!sdkResult.ok && INDEX_LEVEL_REASONS.has(sdkResult.reason)) {
+    let reason = sdkResult.reason;
+    // Portaless histórico: cualquier alg no híbrido (incluido "ed25519") en un
+    // índice se rechaza con index_requires_hybrid_pqc.
+    if (reason === "pqc_downgrade_rejected") {
+      reason = "index_requires_hybrid_pqc";
+    }
+    // Sin hook ML-DSA (o hook null): fail-closed pqc_unavailable histórico.
+    if (reason === "index_ml_dsa65_invalid" && adapters.mlHookMode() !== "boolean") {
+      reason = "pqc_unavailable";
+    }
+    return emptyFail(reason, {
+      repoId: sdkResult.repoId,
+      name: sdkResult.name,
+      publisherDid: sdkResult.publisherDid,
+      fingerprint: sdkResult.fingerprint,
+      updatedAt: sdkResult.updatedAt,
+    });
   }
 
-  const canonical = buildApplinsIndexCanonical({
-    schema: APPLINS_INDEX_SCHEMA,
-    repoId,
-    name,
-    publisherDid,
-    alg,
-    kid,
-    ed25519PublicKey: idx.ed25519PublicKey as string,
-    mlDsa65PublicKey: idx.mlDsa65PublicKey as string,
-    updatedAt,
-    applins: idx.applins as ApplinsCatalogEntry[],
-  });
-  const payloadBytes = new TextEncoder().encode(canonical);
-
-  let edOk = false;
-  try {
-    edOk = await verifyEd25519Half(
-      payloadBytes,
-      sigs.ed25519 as string,
-      publisherDid,
-      idx.ed25519PublicKey as string,
-      options.verifyEd25519
-    );
-  } catch {
-    edOk = false;
-  }
-  if (!edOk) {
-    return emptyFail("index_ed25519_invalid", { repoId, name, publisherDid, fingerprint, updatedAt });
-  }
-
-  if (typeof options.verifyMlDsa65 !== "function") {
-    return emptyFail("pqc_unavailable", { repoId, name, publisherDid, fingerprint, updatedAt });
-  }
-
-  let mlOk: boolean | null = null;
-  try {
-    mlOk = await options.verifyMlDsa65(
-      payloadBytes,
-      sigs.mlDsa65 as string,
-      idx.mlDsa65PublicKey as string
-    );
-  } catch {
-    mlOk = false;
-  }
-  if (mlOk === null) {
-    return emptyFail("pqc_unavailable", { repoId, name, publisherDid, fingerprint, updatedAt });
-  }
-  if (mlOk !== true) {
-    return emptyFail("index_ml_dsa65_invalid", { repoId, name, publisherDid, fingerprint, updatedAt });
-  }
+  // El nivel índice verificó (ok, o solo fallaron entradas según las reglas
+  // del SDK). El loop de entradas conserva la semántica Portaless.
+  const repoId = sdkResult.repoId;
+  const name = sdkResult.name;
+  const publisherDid = sdkResult.publisherDid;
+  const fingerprint = sdkResult.fingerprint;
+  const updatedAt = sdkResult.updatedAt;
 
   const entries: VerifyApplinsEntryStatus[] = [];
   let validEntries = 0;
   let invalidEntries = 0;
 
-  for (const rawEntry of idx.applins) {
+  for (const rawEntry of (idx.applins as unknown[]) ?? []) {
     const entry = rawEntry && typeof rawEntry === "object" ? (rawEntry as Record<string, unknown>) : {};
     const sigResult = await verifyPluginSignature(entry.signature, {
       requirePqc: true,
@@ -968,4 +954,3 @@ export async function verifyApplinsIndex(
     entries,
   };
 }
-

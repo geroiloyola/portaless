@@ -890,6 +890,9 @@ describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifes
     "src/lib/ed25519-signing-core.mjs",
     // v0.13.0: trust anchors; lo importa core-upgrade-core.mjs (zero-deps).
     "src/lib/pqc-key-pins.mjs",
+    // M-11 (Ola 4 PR-1): SSOT de raíces; la importan ed25519-signing-core.mjs
+    // y pqc-key-pins.mjs por ruta relativa pura (zero-deps).
+    "src/lib/trust-roots.mjs",
   ];
 
   it("never adds a new trust-adapter subpath in satellite src/functions and delivers every new phase-6 core file", async () => {
@@ -947,6 +950,7 @@ describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifes
       copyFileSync(join(root, "src/lib/core-upgrade-core.mjs"), join(tmp, "src/lib/core-upgrade-core.mjs"));
       copyFileSync(join(root, "src/lib/ed25519-signing-core.mjs"), join(tmp, "src/lib/ed25519-signing-core.mjs"));
       copyFileSync(join(root, "src/lib/pqc-key-pins.mjs"), join(tmp, "src/lib/pqc-key-pins.mjs"));
+      copyFileSync(join(root, "src/lib/trust-roots.mjs"), join(tmp, "src/lib/trust-roots.mjs"));
       copyFileSync(join(root, "src/lib/node-certificate-core.mjs"), join(tmp, "src/lib/node-certificate-core.mjs"));
       execFileSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(join(tmp, "src/lib/node-certificate-core.mjs"))})`]);
       // sin node_modules: cualquier import bare lanzaria ERR_MODULE_NOT_FOUND
