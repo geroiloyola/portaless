@@ -132,8 +132,7 @@ export function validateAllowedRepoPath(filePath: string, profile: string): stri
     trimmed === "src/config/header.json" ||
     trimmed === "src/config/site-skin.json" ||
     trimmed === "src/config/public-sync.json" ||
-    trimmed === "public/.well-known/portaless-agent-policy.json" ||
-    trimmed === "AGENTS.md"
+    trimmed === "public/.well-known/portaless-agent-policy.json"
   ) {
     return trimmed;
   }

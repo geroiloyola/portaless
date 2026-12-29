@@ -582,32 +582,16 @@ import { DEFAULT_ALLOWED_PATHS, DEFAULT_FORBIDDEN_PATHS } from "../../lib/agent-
     if (!valid) return;
 
     const nextPolicyJson = serializeAgentPolicyJson(latestEvolvedPolicy);
-    const nextAgentsMd = mergeAgentsMdPolicy(remoteAgentsMd, latestEvolvedPolicy);
     const apwcTag = latestEvolvedPolicy.apwc ? ` [apwc: ${latestEvolvedPolicy.apwc.code}]` : "";
     let commitMessage = `chore(policy): actualiza política de agentes IA${apwcTag}`;
 
     if (!skipConfirm) {
-      const beforeCombined = [
-        `=== ${AGENT_POLICY_PUBLIC_PATH} ===`,
-        remotePolicyJson || "(archivo nuevo)",
-        "",
-        `=== ${AGENTS_MD_REPO_PATH} ===`,
-        remoteAgentsMd ?? "(archivo nuevo)",
-      ].join("\n");
-      const afterCombined = [
-        `=== ${AGENT_POLICY_PUBLIC_PATH} ===`,
-        nextPolicyJson,
-        "",
-        `=== ${AGENTS_MD_REPO_PATH} ===`,
-        nextAgentsMd,
-      ].join("\n");
-
       const result = await openCommitDialog(commitDialogEl, {
         repo: ghSession.repo,
         branch: ghSession.branch,
-        filePath: `${AGENT_POLICY_PUBLIC_PATH} + ${AGENTS_MD_REPO_PATH}`,
-        beforeText: beforeCombined,
-        afterText: afterCombined,
+        filePath: AGENT_POLICY_PUBLIC_PATH,
+        beforeText: remotePolicyJson || "(archivo nuevo)",
+        afterText: nextPolicyJson,
         initialMessage: commitMessage,
         confirmLabel: ADMIN_COPY.studio.commitConfirmGithub,
       });
@@ -627,20 +611,10 @@ import { DEFAULT_ALLOWED_PATHS, DEFAULT_FORBIDDEN_PATHS } from "../../lib/agent-
       );
       remotePolicySha = policyRes.sha;
       remotePolicyJson = nextPolicyJson;
-
-      const agentsRes = await commitTextFile(
-        ghSession,
-        AGENTS_MD_REPO_PATH,
-        nextAgentsMd,
-        commitMessage,
-        remoteAgentsSha ?? undefined
-      );
-      remoteAgentsSha = agentsRes.sha;
-      remoteAgentsMd = nextAgentsMd;
       loadedPolicy = latestEvolvedPolicy;
       await refreshPreview();
       showStatus(
-        `Política guardada en GitHub (${AGENT_POLICY_PUBLIC_PATH} y ${AGENTS_MD_REPO_PATH}).`
+        `Política guardada en GitHub (${AGENT_POLICY_PUBLIC_PATH}). Descarga ${AGENTS_MD_REPO_PATH} para actualizarlo localmente.`
       );
     } catch (err) {
       if (err instanceof GitHubConflictError) {

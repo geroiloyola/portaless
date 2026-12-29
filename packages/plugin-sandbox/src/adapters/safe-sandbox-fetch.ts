@@ -57,6 +57,8 @@ export interface SandboxFetchPolicy {
   maxBodyBytes?: number;
   /** Fetcher inyectable (tests); default: globalThis.fetch. */
   fetchImpl?: typeof fetch;
+  /** Senal externa de cancelacion (p. ej. fin o timeout de script.run). */
+  signal?: AbortSignal;
   /** Callback para violaciones de política (telemetria deniedCapabilityAttempts). */
   onPolicyViolation?: (reason: string) => void;
 }
@@ -439,9 +441,15 @@ export async function safeSandboxFetch(
   let request = sanitizeOptions(rawOpts, maxBodyBytes, policy);
 
   // Un solo signal para todo el ciclo (redirecciones + lectura): timeout
-  // global + abort manual por tope de bytes.
+  // global + abort manual por tope de bytes + senal externa de ejecucion.
   const controller = new AbortController();
   const signals: AbortSignal[] = [controller.signal, AbortSignal.timeout(timeoutMs)];
+  if (policy.signal) {
+    if (policy.signal.aborted) {
+      throw toFetchError(policy.signal.reason ?? new Error("sandbox_fetch_aborted"), policy.signal);
+    }
+    signals.push(policy.signal);
+  }
   const signal = typeof AbortSignal.any === "function" ? AbortSignal.any(signals) : signals[0]!;
 
   for (let hop = 0; ; hop++) {

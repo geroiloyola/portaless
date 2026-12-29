@@ -136,11 +136,6 @@ async function handleRequest(
     res.end(JSON.stringify({ error: "origin_not_allowed" }));
     return;
   }
-  if (!rateLimit.allow(req.socket.remoteAddress ?? "unknown")) {
-    res.writeHead(429, { "content-type": "application/json", "retry-after": "60" });
-    res.end(JSON.stringify({ error: "rate_limited" }));
-    return;
-  }
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   if (url.pathname !== MCP_HTTP_PATH) {
     res.writeHead(404, { "content-type": "application/json" });
@@ -163,16 +158,24 @@ async function handleRequest(
     return;
   }
 
-  // Adjunta el bearer token crudo como req.auth: el transporte lo propaga
-  // como extra.authInfo a cada tool, y el resolver lo VERIFICA por
-  // invocacion. El endpoint autentica todas las peticiones POST, incluso
-  // initialize y tools/list; el resolver vuelve a verificar cada tool call.
+  // M-13: autenticar Bearer ANTES de consumir el bucket de rate-limit
+  // loopback para evitar DoS pre-auth (un proceso local sin token no puede
+  // agotar la cuota de agentes autenticados en 127.0.0.1).
   const rawBearer = extractBearerToken(req.headers.authorization);
-  if (!rawBearer || !(await tokenStore.verify(rawBearer))) {
+  const verifiedAgent = rawBearer ? await tokenStore.verify(rawBearer) : null;
+  if (!rawBearer || !verifiedAgent) {
     res.writeHead(401, { "content-type": "application/json", "www-authenticate": "Bearer" });
     res.end(JSON.stringify({ error: "unauthorized" }));
     return;
   }
+
+  const rateKey = `${verifiedAgent.agentKeyId}:${req.socket.remoteAddress ?? "unknown"}`;
+  if (!rateLimit.allow(rateKey)) {
+    res.writeHead(429, { "content-type": "application/json", "retry-after": "60" });
+    res.end(JSON.stringify({ error: "rate_limited" }));
+    return;
+  }
+
   (req as unknown as { auth?: { token: string; clientId: string; scopes: string[] } }).auth = {
     token: rawBearer,
     clientId: "",

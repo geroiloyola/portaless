@@ -84,7 +84,7 @@ if (isMain) {
       const c = report.counts;
       process.stdout.write(
         `[sync:public:api] ok=${report.ok} dryRun=${report.dryRun} target=${report.targetUrl} ` +
-          `planned=${c.planned} created=${c.created} updated=${c.updated} failed=${c.failed}\n`
+          `planned=${c.planned} created=${c.created} updated=${c.updated} unpublished=${c.unpublished ?? 0} failed=${c.failed}\n`
       );
     }
     process.exit(0);

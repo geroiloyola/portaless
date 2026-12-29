@@ -177,7 +177,7 @@ jobs:
 
             const projRoot = "/tmp/portaless-public-projection";
             const targetRoot = "/tmp/portaless-public-target";
-            const managedDirs = ["src/content", "public/images", "public/uploads"];
+            const managedDirs = ["src/content", "site-profiles", "public/images", "public/uploads"];
             const managedFiles = [
               "src/config/header.json",
               "src/config/site-skin.json",
@@ -217,6 +217,7 @@ jobs:
           # abort staging of the remaining managed files.
           for managed_path in \
             src/content \
+            site-profiles \
             src/config/header.json \
             src/config/site-skin.json \
             src/config/redirects.json \

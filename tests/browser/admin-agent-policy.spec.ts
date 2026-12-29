@@ -121,10 +121,9 @@ test.describe("Admin Agent Policy Manager (VA7 — v0.7.0)", () => {
     expect(jsonPreview).toContain('"writeMode": "drafts-only"');
     expect(jsonPreview).toContain('"src/styles/brand.css"');
 
-    // Verify AGENTS.md preview preserves existing handwritten text
+    // Verify AGENTS.md preview renders the managed policy block for local download (never committed from web)
     await page.locator('[data-ap-tab="agents-md"]').click();
     const agentsPreview = await page.locator("[data-ap-preview-agents]").textContent();
-    expect(agentsPreview).toContain("No tocar esta sección manual.");
     expect(agentsPreview).toContain("<!-- portaless:agent-policy:start -->");
     expect(agentsPreview).toContain("drafts-only");
 
@@ -139,22 +138,19 @@ test.describe("Admin Agent Policy Manager (VA7 — v0.7.0)", () => {
     await expect(page.locator("[data-ap-validation-error]")).toBeHidden();
     await expect(page.locator("[data-ap-save-github-btn]")).toBeEnabled();
 
-    // 5. Open CommitDialog -> verify diff shows both files -> confirm save
+    // 5. Open CommitDialog -> verify diff shows ONLY policy JSON (never AGENTS.md) -> confirm save
     await page.locator("[data-ap-save-github-btn]").click();
     const commitDialog = page.locator("[data-commit-dialog]");
     await expect(commitDialog).toBeVisible();
     await expect(commitDialog).toContainText("public/.well-known/portaless-agent-policy.json");
-    await expect(commitDialog).toContainText("AGENTS.md");
+    await expect(commitDialog).not.toContainText("AGENTS.md");
     await commitDialog.locator("[data-commit-confirm]").click();
     await expect(commitDialog).toBeHidden();
 
     await expect(page.locator("[data-ap-status]")).toContainText("Política guardada en GitHub");
-    expect(committedFiles).toHaveLength(2);
+    expect(committedFiles).toHaveLength(1);
     expect(committedFiles[0].path).toBe("public/.well-known/portaless-agent-policy.json");
-    expect(committedFiles[1].path).toBe("AGENTS.md");
     expect(committedFiles[0].content).not.toContain(testToken);
-    expect(committedFiles[1].content).not.toContain(testToken);
-    expect(committedFiles[1].content).toContain("No tocar esta sección manual.");
 
     // 6. Responsive audit at 390x844 and 360x740: zero horizontal overflow
     for (const vp of [
