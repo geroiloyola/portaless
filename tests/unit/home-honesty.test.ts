@@ -52,7 +52,11 @@ describe("home: 100% motor", () => {
   });
 
   it("declara el theme pack del home", () => {
-    expect(homeJson).toContain('"theme": "portaless-nocturno"');
+    // M-11: el pin obligatorio @portaless/templates v0.1.1 declara
+    // "portaless-editorial" en demo/home.json (v0.1.0 declaraba
+    // "portaless-nocturno"). Ambos themes existen en los builtins
+    // (packages/visual-elements/src/themes/theme-pack.ts).
+    expect(homeJson).toContain('"theme": "portaless-editorial"');
   });
 
   it("el theme pack portaless-nocturno existe en los builtins", () => {
@@ -90,7 +94,8 @@ describe("home es: la proyeccion de locale (i18n)", () => {
   });
 
   it("la proyeccion es en si misma un PageLayout del motor, con el mismo tema", () => {
-    expect(esJson).toContain('"theme": "portaless-nocturno"');
+    // M-11: mismo ajuste por el pin @portaless/templates v0.1.1 (ver arriba).
+    expect(esJson).toContain('"theme": "portaless-editorial"');
     expect(esJson).toContain('"type": "Hero"');
   });
 
