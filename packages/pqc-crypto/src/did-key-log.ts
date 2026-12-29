@@ -85,6 +85,7 @@ export type DidKeyLogReason =
   | "missing_next_key_commitment"
   | "signature_envelope_invalid"
   | "signature_missing"
+  | "hybrid_signature_incomplete"
   | "signature_invalid"
   | "signature_key_not_allowed"
   | "pqc_unavailable"
@@ -304,6 +305,25 @@ function isBundleKey(bundle: DidKeyBundle, publicKey: string): boolean {
   return bundle.ed25519PublicKey === publicKey || bundle.mlDsa65PublicKey === publicKey;
 }
 
+function requiredAlgsForBundle(bundle: DidKeyBundle): DidKeyAlg[] {
+  const algs: DidKeyAlg[] = [];
+  if (typeof bundle.ed25519PublicKey === "string" && bundle.ed25519PublicKey) algs.push("ed25519");
+  if (typeof bundle.mlDsa65PublicKey === "string" && bundle.mlDsa65PublicKey) algs.push("ml-dsa-65");
+  return algs;
+}
+
+function verifyBundleSigned(
+  required: DidKeyAlg[],
+  verified: Set<DidKeyAlg>
+): "ok" | "signature_missing" | "hybrid_signature_incomplete" {
+  if (required.length === 0 || verified.size === 0) return "signature_missing";
+  const allPresent = required.every((alg) => verified.has(alg));
+  if (!allPresent) {
+    return required.length > 1 ? "hybrid_signature_incomplete" : "signature_missing";
+  }
+  return "ok";
+}
+
 /**
  * Verifica un Key Event Log completo y calcula el estado efectivo.
  * Falla cerrado ante cualquier hueco, alteracion o violacion de compromiso.
@@ -365,8 +385,8 @@ export async function verifyDidKeyLog(events: unknown): Promise<DidKeyLogResult>
     if (allowed.length === 0) return fail("signature_key_not_allowed", `event #${index}`, index);
 
     const payload = didKeyEventPayload(event);
-    let signedByOutgoing = false;
-    let signedByIncoming = false;
+    const outgoingVerifiedAlgs = new Set<DidKeyAlg>();
+    const incomingVerifiedAlgs = new Set<DidKeyAlg>();
     for (const entry of envelope.signatures) {
       // La firma no lleva la clave publica: se empareja por keyId y, si el
       // productor uso otro fragmento, por algoritmo. Solo valen claves de esta
@@ -386,16 +406,28 @@ export async function verifyDidKeyLog(events: unknown): Promise<DidKeyLogResult>
       if (!matched) return fail("signature_invalid", `${entry.keyId} @ #${index}`, index);
       if (index > 0 && isBundleKey(previousBundle, matched.publicKey)) {
         if (revokedPublicKeys.has(matched.publicKey)) return fail("key_revoked", `${entry.keyId} @ #${index}`, index);
-        signedByOutgoing = true;
+        outgoingVerifiedAlgs.add(matched.alg);
       }
-      if (isBundleKey(event, matched.publicKey)) signedByIncoming = true;
+      if (isBundleKey(event, matched.publicKey)) incomingVerifiedAlgs.add(matched.alg);
     }
 
+    const requiredIncoming = requiredAlgsForBundle(event);
+    const requiredOutgoing = index === 0 ? [] : requiredAlgsForBundle(previousBundle);
+
     if (index === 0) {
-      if (!signedByIncoming) return fail("signature_missing", "inception needs its own key", index);
+      const incomingCheck = verifyBundleSigned(requiredIncoming, incomingVerifiedAlgs);
+      if (incomingCheck !== "ok") {
+        return fail(incomingCheck, "inception needs all declared keys", index);
+      }
     } else if (event.eventType === "rotation") {
-      if (!signedByOutgoing) return fail("signature_missing", `rotation #${index} needs the outgoing key`, index);
-      if (!signedByIncoming) return fail("signature_missing", `rotation #${index} needs the incoming key`, index);
+      const outgoingCheck = verifyBundleSigned(requiredOutgoing, outgoingVerifiedAlgs);
+      if (outgoingCheck !== "ok") {
+        return fail(outgoingCheck, `rotation #${index} needs all outgoing keys`, index);
+      }
+      const incomingCheck = verifyBundleSigned(requiredIncoming, incomingVerifiedAlgs);
+      if (incomingCheck !== "ok") {
+        return fail(incomingCheck, `rotation #${index} needs PoP from all incoming keys`, index);
+      }
       if (!previousNextCommitment) {
         return fail("missing_next_key_commitment", `rotation #${index} without prior commitment`, index);
       }
@@ -404,7 +436,10 @@ export async function verifyDidKeyLog(events: unknown): Promise<DidKeyLogResult>
         return fail("next_key_commitment_mismatch", `rotation #${index}`, index);
       }
     } else if (event.eventType === "revocation") {
-      if (!signedByOutgoing) return fail("signature_missing", `revocation #${index} needs an active key`, index);
+      const outgoingCheck = verifyBundleSigned(requiredOutgoing, outgoingVerifiedAlgs);
+      if (outgoingCheck !== "ok") {
+        return fail(outgoingCheck, `revocation #${index} needs active key signatures`, index);
+      }
     }
 
     if (event.eventType === "inception" || event.eventType === "rotation") {

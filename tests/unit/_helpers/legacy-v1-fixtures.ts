@@ -20,8 +20,17 @@ import {
   type PqcDomain,
   type SlhDsaTimestampSeal,
 } from "@portaless/pqc-crypto";
+import { formatGusCanonicalFromUtcDate } from "../../../src/lib/gus-time";
 
 const textEncoder = new TextEncoder();
+
+/** Test-only helper for historical v1 read-only UTC->gt-* fixtures. */
+export function formatHistoricalGusV1UtcFixture(input?: string | Date | number | null): string | null {
+  if (input === null || input === undefined || input === "") return null;
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return null;
+  return `gt-${formatGusCanonicalFromUtcDate(date)}`;
+}
 
 export async function buildHistoricalHybridV1Fixture(input: {
   domain: PqcDomain;

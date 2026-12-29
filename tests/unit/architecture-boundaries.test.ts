@@ -804,6 +804,46 @@ describe("repository scan and CLI --report / --strict behavior", () => {
     expect(malformed.status).toBe(1);
     expect(malformed.stdout).toContain("invalid-iers-table");
   });
+
+  test("Gate (f): CLI --strict rejects local machine paths and silent external existsSync skips", () => {
+    const localToken = ["", "home", "antigravity", "secret-clone"].join("/");
+    const rootLocalPath = makeTempRepo({
+      "tests/unit/bad-local.test.ts": `const p = "${localToken}/manifest.json";\nexport { p };\n`,
+    });
+    const resLocal = spawnSync(process.execPath, [scriptPath, "--strict", "--root", rootLocalPath], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    });
+    expect(resLocal.status).toBe(1);
+    expect(resLocal.stdout).toContain("forbidden-local-path:local-path-antigravity");
+
+    const checkFn = ["exists", "Sync"].join("");
+    const rootSilentSkip = makeTempRepo({
+      "tests/unit/bad-skip.test.ts":
+        `import { ${checkFn} } from "node:fs";\n` +
+        `const ext = "../portaless-plugin-forms/manifest.json";\n` +
+        `export function run() { if (!${checkFn}(ext)) return; }\n`,
+    });
+    const resSkip = spawnSync(process.execPath, [scriptPath, "--strict", "--root", rootSilentSkip], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    });
+    expect(resSkip.status).toBe(1);
+    expect(resSkip.stdout).toContain("silent-external-skip:negated-existsSync-return");
+
+    const rootCondSkip = makeTempRepo({
+      "tests/unit/bad-cond-skip.test.ts":
+        `import fs from "node:fs";\n` +
+        `const ext = "../portaless-plugin-forms/manifest.json";\n` +
+        `export function run() { if (fs.${checkFn}(ext)) { return true; } }\n`,
+    });
+    const resCond = spawnSync(process.execPath, [scriptPath, "--strict", "--root", rootCondSkip], {
+      cwd: repoRoot,
+      encoding: "utf8",
+    });
+    expect(resCond.status).toBe(1);
+    expect(resCond.stdout).toContain("silent-external-skip:conditional-existsSync-external");
+  });
 });
 
 

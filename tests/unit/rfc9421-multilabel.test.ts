@@ -24,13 +24,22 @@ import {
 
 const URL_TARGET = "https://node.example/trust/site";
 const CREATED = 1_800_000_000;
+const EXPIRES = CREATED + 300;
 
 async function sha256B64u(bytes: Uint8Array): Promise<string> {
   return bytesToBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as unknown as BufferSource)));
 }
 
 /** Identidad hibrida + firmas estandar de los dos labels sobre la peticion. */
-async function signedMultiLabelRequest(options: { components?: [string, string]; keyIds?: [string, string] } = {}) {
+async function signedMultiLabelRequest(
+  options: {
+    components?: [string, string];
+    keyIds?: [string, string];
+    created?: [number, number];
+    expires?: [number, number];
+    nonces?: [string, string];
+  } = {}
+) {
   const identity = await generateHybridKeyPair();
   const keyRecordJwk = {
     kty: "OKP",
@@ -46,10 +55,13 @@ async function signedMultiLabelRequest(options: { components?: [string, string];
     '("@method" "@authority" "@path" "content-digest")',
   ];
   const [edKeyId, mlKeyId] = options.keyIds ?? ["did:web:agent.example", "did:web:agent.example"];
+  const [edCreated, mlCreated] = options.created ?? [CREATED, CREATED];
+  const [edExpires, mlExpires] = options.expires ?? [EXPIRES, EXPIRES];
+  const [edNonce, mlNonce] = options.nonces ?? ["nonce-shared-1", "nonce-shared-1"];
 
   const signatureInput =
-    `sig1=${edComponents};created=${CREATED};keyid="${edKeyId}";alg="ed25519";nonce="n1", ` +
-    `sig2=${mlComponents};created=${CREATED};keyid="${mlKeyId}";alg="ml-dsa-65";nonce="n2"`;
+    `sig1=${edComponents};created=${edCreated};expires=${edExpires};keyid="${edKeyId}";alg="ed25519";nonce="${edNonce}", ` +
+    `sig2=${mlComponents};created=${mlCreated};expires=${mlExpires};keyid="${mlKeyId}";alg="ml-dsa-65";nonce="${mlNonce}"`;
   const headers = new Headers({
     "content-type": "application/json",
     "content-digest": `sha-256=:${digest}:`,
@@ -68,11 +80,12 @@ async function signedMultiLabelRequest(options: { components?: [string, string];
     false,
     ["sign"]
   );
+  // sig1 firma el signature base RFC 9421 crudo (alineado con @verared/trust-layer).
   const edSig = new Uint8Array(
     await crypto.subtle.sign(
       "Ed25519",
       edKey,
-      domainSeparatedMessage("apw-bot-auth", edBase) as unknown as BufferSource
+      new TextEncoder().encode(edBase) as unknown as BufferSource
     )
   );
   const mlSig = ml_dsa65.sign(
@@ -144,6 +157,22 @@ describe("RFC 9421 multi-firma: verificacion hibrida estandar", () => {
     await expect(
       verifyHybridBotAuth({ request, keyRecordJwk, multiLabel: selectMultiLabelBotAuth(request) })
     ).resolves.toMatchObject({ ok: false, reason: "multi_label_keyid_mismatch" });
+  });
+
+  it("rechaza con rfc9421_label_parameter_mismatch si discrepan created, expires o nonce", async () => {
+    for (const skew of [
+      { created: [CREATED, CREATED + 1] as [number, number] },
+      { expires: [EXPIRES, EXPIRES + 1] as [number, number] },
+      { nonces: ["n-a", "n-b"] as [string, string] },
+    ]) {
+      const { request, keyRecordJwk } = await signedMultiLabelRequest(skew);
+      const selection = selectMultiLabelBotAuth(request);
+      expect(selection).toMatchObject({ mode: "multi", ok: false, reason: "rfc9421_label_parameter_mismatch" });
+      await expect(verifyHybridBotAuth({ request, keyRecordJwk, multiLabel: selection })).resolves.toMatchObject({
+        ok: false,
+        reason: "rfc9421_label_parameter_mismatch",
+      });
+    }
   });
 
   it("rechaza una mitad alterada (Ed25519 o ML-DSA-65)", async () => {

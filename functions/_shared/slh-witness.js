@@ -386,7 +386,7 @@ export async function submitSealToWitness(input = {}) {
  *   5. el recibo no es anterior al sello (coherencia temporal).
  */
 export async function verifyWitnessedSlhSeal(input = {}) {
-  const { seal, receipt, slhPublicKeyB64u, witnessPublicKey, expected, notBefore } = input;
+  const { seal, receipt, slhPublicKeyB64u, witnessPublicKey, expected, notBefore, requirePqc } = input;
 
   if (!seal || typeof seal !== "object") return { ok: false, reason: "missing_seal" };
   if (!receipt || typeof receipt !== "object") return { ok: false, reason: "missing_receipt" };
@@ -405,6 +405,7 @@ export async function verifyWitnessedSlhSeal(input = {}) {
     expectedSealHash: sealHash,
     expectedGusTimestamp: seal.gusTimestamp,
     notBefore: notBefore ?? seal.utcTimestamp ?? null,
+    requirePqc: requirePqc === true,
   });
   if (!receiptCheck.valid) return { ok: false, reason: `witness_${receiptCheck.reason}` };
 

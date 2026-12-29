@@ -184,3 +184,34 @@ export function buildSignatureBase(request: Request, parsed: ParsedSignatureInpu
   lines.push(`"@signature-params": ${parsed.signatureParams}`);
   return lines.join("\n");
 }
+
+function sameCoveredComponents(a: string[], b: string[]): boolean {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  const left = [...a].map((item) => String(item).toLowerCase()).sort();
+  const right = [...b].map((item) => String(item).toLowerCase()).sort();
+  return left.every((item, index) => item === right[index]);
+}
+
+/**
+ * Valida la consistencia obligatoria entre dos miembros de un diccionario
+ * RFC 9421 multi-label (sig1 Ed25519 + sig2 ML-DSA-65). Fail-closed.
+ */
+export function validateMultiLabelParameters(
+  ed25519: ParsedSignatureInput,
+  mlDsa65: ParsedSignatureInput
+): { ok: true } | { ok: false; reason: string } {
+  if (!sameCoveredComponents(ed25519.coveredComponents, mlDsa65.coveredComponents)) {
+    return { ok: false, reason: "multi_label_components_mismatch" };
+  }
+  if (ed25519.keyId !== mlDsa65.keyId) {
+    return { ok: false, reason: "multi_label_keyid_mismatch" };
+  }
+  if (
+    ed25519.created !== mlDsa65.created ||
+    ed25519.expires !== mlDsa65.expires ||
+    ed25519.nonce !== mlDsa65.nonce
+  ) {
+    return { ok: false, reason: "rfc9421_label_parameter_mismatch" };
+  }
+  return { ok: true };
+}

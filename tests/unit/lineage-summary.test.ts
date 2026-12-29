@@ -398,7 +398,37 @@ describe("lineage-summary (v0.7.6 asymmetric human signaling & provenance)", () 
     const gusSrc = readFileSync(resolve(process.cwd(), "src/lib/gus-time.ts"), "utf8");
     expect(lineageSrc).not.toContain("@verared/gerarion-time");
     expect(lineageSrc).not.toMatch(/from\s+["'][^.]/);
+    expect(lineageSrc).not.toContain("formatGusCanonicalFromUtcDate");
+    expect(lineageSrc).not.toContain("formatGusTimestampV1Utc");
     expect(gusSrc).not.toMatch(/^\s*import\s+/m);
     expect(gusSrc).not.toMatch(/\brequire\s*\(/);
+  });
+
+  it("M-12 regression: dates beyond IERS horizon (2027-06-01T00:00:00Z) stay honest UTC with no false -TCJ+0 suffix", async () => {
+    const postHorizonIso = "2027-06-01T00:00:00Z";
+    const postHorizonSec = Math.floor(Date.parse(postHorizonIso) / 1000);
+    expect(formatGusTimestamp(postHorizonIso)).toBeNull();
+
+    const code = await generateApwc({
+      host: "github_pages",
+      entity: "publication",
+      scope: "ES",
+      channel: "web_studio",
+      version: 1,
+      customTimestamp: postHorizonSec,
+    });
+    const parsedApwc = await parseApwc(code);
+    const summary = formatLineageHumanLine({
+      parsedApwc,
+      provenance: { type: "manual", publisher: "@geroiloyola", generatedAt: postHorizonIso },
+      pubDate: postHorizonIso,
+      lang: "es",
+    });
+
+    expect(summary.gusDatetime).toBeNull();
+    const dtField = summary.apwcBreakdown.find((f) => f.key === "datetime");
+    expect(dtField?.value).toBe("2027-06-01T00:00:00.000Z");
+    expect(dtField?.value).not.toContain("-TCJ+0");
+    expect(summary.humanLine).not.toContain("-TCJ+0");
   });
 });

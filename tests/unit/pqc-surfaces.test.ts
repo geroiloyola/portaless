@@ -36,8 +36,10 @@ import {
 } from "../../functions/_shared/federation-pqc.js";
 import { FEDERATION_FEED_SCHEMA } from "../../src/lib/content-federation";
 import { buildProvenancePqc, verifyProvenancePqc } from "../../functions/_shared/provenance-pqc.js";
-import { formatGusTimestampV1Utc } from "../../src/lib/lineage-summary";
-import { buildHistoricalSlhV1SealFixture } from "./_helpers/legacy-v1-fixtures";
+import {
+  buildHistoricalSlhV1SealFixture,
+  formatHistoricalGusV1UtcFixture as formatGusTimestampV1Utc,
+} from "./_helpers/legacy-v1-fixtures";
 import { createProvenanceStore } from "../../functions/_shared/provenance-store.js";
 import { createPublicationsStore } from "../../functions/_shared/publications-store.js";
 import {

@@ -47,10 +47,17 @@ import {
   signDidKeyEvent,
 } from "@portaless/pqc-crypto";
 import { APWC_BASE58_ALPHABET, computeContentHash, generateApwc } from "../src/lib/apwc.ts";
-import { formatGusTimestampV1Utc } from "../src/lib/lineage-summary.ts";
+import { formatGusCanonicalFromUtcDate } from "../src/lib/gus-time.ts";
 import { STATIC_VECTOR_SET_ID, evaluateStaticVector } from "./apw-conformance.mjs";
 
 const _te = new TextEncoder();
+
+function formatGusTimestampV1Utc(input) {
+  if (input === null || input === undefined || input === "") return null;
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) return null;
+  return `gt-${formatGusCanonicalFromUtcDate(date)}`;
+}
 
 /**
  * NOTE (P3-03 / audit transparency):

@@ -14,8 +14,10 @@ import {
   merkleRoot,
   sha256Hex,
   verifyInclusionProof,
+  verifyRfc6962LeafInclusion,
   verifyWitnessReceipt,
 } from "@portaless/pqc-crypto";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
 import { generateSlhKeyPair } from "@portaless/pqc-crypto";
 import { buildHistoricalSlhV1SealFixture } from "./_helpers/legacy-v1-fixtures";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -53,6 +55,14 @@ async function ed25519Key() {
   };
 }
 
+function mlDsaWitnessKey(seedByte = 77) {
+  const { publicKey, secretKey } = ml_dsa65.keygen(new Uint8Array(32).fill(seedByte));
+  return {
+    publicKey: b64u(publicKey),
+    sign: (bytes: Uint8Array) => ml_dsa65.sign(bytes, secretKey),
+  };
+}
+
 async function buildSeal() {
   if (!fixture) {
     fixture = (async () => {
@@ -72,12 +82,13 @@ async function buildSeal() {
   return fixture;
 }
 
-/** Sella `sealHash` en un arbol de 3 hojas y devuelve su recibo firmado. */
-async function buildReceiptFixture(sealHash: string, options: { witnessAlgEd25519?: string } = {}) {
-  const leafHashes = [await hashLeaf("hermano-1"), sealHash, await hashLeaf("hermano-3")];
+/** Sella `sealHash` (con prefijo de hoja RFC 6962 0x00) en un arbol de 3 hojas y devuelve su recibo firmado. */
+async function buildReceiptFixture(sealHash: string, options: { hybrid?: boolean } = {}) {
+  const leafHashes = [await hashLeaf("hermano-1"), await hashLeaf(sealHash), await hashLeaf("hermano-3")];
   const rootHash = await merkleRoot(leafHashes);
   const auditPath = await buildInclusionProof(leafHashes, 1);
   const witness = await ed25519Key();
+  const ml = options.hybrid ? mlDsaWitnessKey() : null;
   const receipt = await buildWitnessReceipt({
     sealHash,
     gusTimestamp: GUS,
@@ -88,9 +99,17 @@ async function buildReceiptFixture(sealHash: string, options: { witnessAlgEd2551
     rootHash,
     auditPath,
     witnessedAt: "2026-12-05T00:05:00.000Z",
-    signers: { ed25519: witness.sign },
+    signers: ml ? { ed25519: witness.sign, mlDsa65: ml.sign } : { ed25519: witness.sign },
   });
-  return { receipt, witnessPublicKey: { ed25519: witness.publicKey }, rootHash, auditPath, leafHashes };
+  return {
+    receipt,
+    witnessPublicKey: ml
+      ? { ed25519: witness.publicKey, mlDsa65: ml.publicKey }
+      : { ed25519: witness.publicKey },
+    rootHash,
+    auditPath,
+    leafHashes,
+  };
 }
 
 describe("witness: arbol de Merkle RFC 6962", () => {
@@ -197,6 +216,94 @@ describe("witness: recibo firmado", { timeout: 120_000 }, () => {
     await expect(
       verifyWitnessReceipt({ receipt, witnessPublicKey, notBefore: "2026-12-05T00:10:00.000Z" })
     ).resolves.toEqual({ valid: false, reason: "temporal_incoherence" });
+  });
+
+  it("VERAPQC: rechaza downgrade Ed25519-only cuando hay ML-DSA-65 pineada o requirePqc", async () => {
+    const { seal } = await buildSeal();
+    const sealHash = await computeSealHash(seal);
+    const { receipt, witnessPublicKey } = await buildReceiptFixture(sealHash, { hybrid: false });
+    const ml = mlDsaWitnessKey(88);
+
+    // Clave ML-DSA-65 pineada + recibo Ed25519-only => pqc_downgrade_rejected
+    await expect(
+      verifyWitnessReceipt({
+        receipt,
+        witnessPublicKey: { ed25519: witnessPublicKey.ed25519, mlDsa65: ml.publicKey },
+      })
+    ).resolves.toEqual({ valid: false, reason: "pqc_downgrade_rejected" });
+
+    // requirePqc: true + recibo Ed25519-only => pqc_downgrade_rejected
+    await expect(
+      verifyWitnessReceipt({
+        receipt,
+        witnessPublicKey,
+        requirePqc: true,
+      })
+    ).resolves.toEqual({ valid: false, reason: "pqc_downgrade_rejected" });
+
+    // Recibo hibrido valido => ok
+    const hybrid = await buildReceiptFixture(sealHash, { hybrid: true });
+    await expect(
+      verifyWitnessReceipt({
+        receipt: hybrid.receipt,
+        witnessPublicKey: hybrid.witnessPublicKey,
+        expectedSealHash: sealHash,
+        requirePqc: true,
+      })
+    ).resolves.toEqual({ valid: true, reason: "ok" });
+  });
+
+  it("VERAPQC: aplica separacion de dominio RFC 6962 (0x00 hoja vs 0x01 nodo interno)", async () => {
+    const { seal } = await buildSeal();
+    const sealHash = await computeSealHash(seal);
+    // Arbol construido SIN prefijo 0x00 (inyeccion directa de sealHash crudo) => inclusion_proof_failed
+    const rawLeaves = [await hashLeaf("hermano-1"), sealHash, await hashLeaf("hermano-3")];
+    const badRoot = await merkleRoot(rawLeaves);
+    const badPath = await buildInclusionProof(rawLeaves, 1);
+    const witness = await ed25519Key();
+    const unprefixedReceipt = await buildWitnessReceipt({
+      sealHash,
+      gusTimestamp: GUS,
+      witnessId: "witness-node-1",
+      logOrigin: "https://witness.example",
+      treeSize: 3,
+      leafIndex: 1,
+      rootHash: badRoot,
+      auditPath: badPath,
+      witnessedAt: "2026-12-05T00:05:00.000Z",
+      signers: { ed25519: witness.sign },
+    });
+    await expect(
+      verifyWitnessReceipt({
+        receipt: unprefixedReceipt,
+        witnessPublicKey: { ed25519: witness.publicKey },
+      })
+    ).resolves.toEqual({ valid: false, reason: "inclusion_proof_failed" });
+
+    // verifyRfc6962LeafInclusion rechaza explicitamente leafDomainByte 0x01 (nodo interno)
+    const leaves = await Promise.all(["l0", "l1", "l2"].map((x) => hashLeaf(x)));
+    const root = await merkleRoot(leaves);
+    const path = await buildInclusionProof(leaves, 1);
+    await expect(
+      verifyRfc6962LeafInclusion({
+        leafData: "l1",
+        leafDomainByte: "00",
+        leafIndex: 1,
+        treeSize: 3,
+        auditPath: path,
+        rootHash: root,
+      })
+    ).resolves.toEqual({ valid: true, reason: "ok" });
+    await expect(
+      verifyRfc6962LeafInclusion({
+        leafData: "l1",
+        leafDomainByte: "01",
+        leafIndex: 1,
+        treeSize: 3,
+        auditPath: path,
+        rootHash: root,
+      })
+    ).resolves.toEqual({ valid: false, reason: "invalid_merkle_leaf_domain" });
   });
 });
 

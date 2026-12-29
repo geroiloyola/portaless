@@ -2,9 +2,9 @@
   "vectorSet": "apw-apwc-2.0.cross-language",
   "version": "2.1.0",
   "suite": "apw-apwc-2.0",
-  "specVersion": "0.2.0",
+  "specVersion": "0.2.1",
   "materialNotice": "Public verification fixtures only (ephemeral public keys, digests, envelopes, and expected verdicts).",
-  "vectorCount": 23,
+  "vectorCount": 27,
   "vectors": [
     {
       "id": "gus-tcj-v2.leap.2016-last-second",
@@ -643,6 +643,106 @@
       "expected": {
         "valid": false,
         "reason": "pqc_unavailable"
+      }
+    },
+    {
+      "id": "hybrid-v2.reject.witness-pqc-downgrade",
+      "area": "hybrid-v2",
+      "kind": "negative",
+      "title": "Ed25519-only witness receipt is rejected with pqc_downgrade_rejected when ML-DSA-65 is pinned (vera-trust-spec v0.2.1 neg-witness-pqc-downgrade)",
+      "check": "witness.v2.verifyReceipt",
+      "input": {
+        "receipt": {
+          "receiptVersion": "apw-witness/v1",
+          "sealHash": "7de90f93a3ebfdad665dc127f96a8b6e07c2f5867686efa83aa8816c586ba2df",
+          "gusTimestamp": "gt-2031DY-09-14-L-14:20:37-SC-TCJ+0",
+          "witnessId": "verared-test-witness-2026",
+          "logOrigin": "https://witness.vector.example",
+          "treeSize": 3,
+          "leafIndex": 1,
+          "rootHash": "4c08a16f144885f4cda822f1f7cb209a4c5ef670d6250335212931a1f5b2fc10",
+          "auditPath": [
+            "1f6de54d7530584b6c06b11d000f28195913cfb7d313d1e778c800d25c8b2d3b",
+            "60da5d589b2156bf08cd7f54418d68e57514fee3d40b5a84678a4edc1826a6a7"
+          ],
+          "witnessedAt": "2026-12-05T00:05:00.000Z",
+          "witnessAlg": "ed25519",
+          "witnessSignature": "5Ib1Oqtd4_iY7QRwJ3dJoSekMknO0AKXtexr7-FTY0jEX62b9uh1xhylHjTkd8WTBlyHwRuMF9hD2gFR2x5OBg"
+        },
+        "witnessPublicKey": {
+          "ed25519": "sJhAM-ks4zqF_Sgzs8twqzvOX1zZ0sOcVufNQ9AsVy4",
+          "mlDsa65": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "expectedSealHash": "7de90f93a3ebfdad665dc127f96a8b6e07c2f5867686efa83aa8816c586ba2df",
+        "requirePqc": true
+      },
+      "expected": {
+        "valid": false,
+        "reason": "pqc_downgrade_rejected"
+      }
+    },
+    {
+      "id": "hybrid-v2.reject.kel-single-primitive",
+      "area": "hybrid-v2",
+      "kind": "negative",
+      "title": "hybrid KEL event signed by a single primitive fails closed with hybrid_signature_incomplete (vera-trust-spec v0.2.1 neg-kel-single-primitive)",
+      "check": "did.keylog.v2.verify",
+      "input": {
+        "events": [
+          {
+            "seq": 0,
+            "did": "did:apw:vector.example",
+            "eventType": "inception",
+            "prevEventHash": null,
+            "ed25519PublicKey": "sJhAM-ks4zqF_Sgzs8twqzvOX1zZ0sOcVufNQ9AsVy4",
+            "mlDsa65PublicKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "nextKeyCommitment": null,
+            "occurredAt": "2026-12-05T00:00:00.000Z",
+            "reason": null,
+            "signatureJson": "{\"version\":\"apw-did-key-log/v1\",\"signatures\":[{\"keyId\":\"did:apw:vector.example#key-1\",\"alg\":\"ed25519\",\"signature\":\"PEjvkIPNkL5CxBhlllxD-DrSqtTxTSULGKrh1K5nHK5hZx8fehqAK9hm7SUwcYrJsPl-8SzAY1dxhtWZBCeCDQ\"}]}",
+            "eventHash": "e916c125aac2a58178d9371446c71dfa1791c0d4b430961c2c105e96a7052fab"
+          }
+        ]
+      },
+      "expected": {
+        "valid": false,
+        "reason": "hybrid_signature_incomplete"
+      }
+    },
+    {
+      "id": "c2pa-v2.reject.rfc6962-leaf-domain-0x01",
+      "area": "c2pa-v2",
+      "kind": "negative",
+      "title": "RFC 6962 inclusion proof injecting internal-node domain byte 0x01 as leaf is rejected with invalid_merkle_leaf_domain (vera-trust-spec v0.2.1 neg-rfc6962-leaf-prefix)",
+      "check": "witness.v2.rfc6962Leaf",
+      "input": {
+        "leafData": "verared-test-leaf",
+        "leafDomainByte": "01",
+        "leafIndex": 1,
+        "treeSize": 3,
+        "auditPath": [
+          "1f6de54d7530584b6c06b11d000f28195913cfb7d313d1e778c800d25c8b2d3b",
+          "60da5d589b2156bf08cd7f54418d68e57514fee3d40b5a84678a4edc1826a6a7"
+        ],
+        "rootHash": "4c08a16f144885f4cda822f1f7cb209a4c5ef670d6250335212931a1f5b2fc10"
+      },
+      "expected": {
+        "valid": false,
+        "reason": "invalid_merkle_leaf_domain"
+      }
+    },
+    {
+      "id": "release-manifest-v2.reject.rfc9421-cross-label-skew",
+      "area": "release-manifest-v2",
+      "kind": "negative",
+      "title": "RFC 9421 multi-label signatures with diverging created/nonce fail closed with rfc9421_label_parameter_mismatch (vera-trust-spec v0.2.1 neg-rfc9421-cross-label-skew)",
+      "check": "rfc9421.v2.multiLabelParams",
+      "input": {
+        "signatureInput": "sig1=(\"@authority\" \"signature-agent\");created=1735689600;expires=1735693200;keyid=\"verared-test-rfc9421-2026\";alg=\"ed25519\";nonce=\"AAAAAA\";tag=\"web-bot-auth\", sig2=(\"@authority\" \"signature-agent\");created=1735689601;expires=1735693200;keyid=\"verared-test-rfc9421-2026\";alg=\"ml-dsa-65\";nonce=\"AAAAAB\";tag=\"web-bot-auth\""
+      },
+      "expected": {
+        "valid": false,
+        "reason": "rfc9421_label_parameter_mismatch"
       }
     }
   ]

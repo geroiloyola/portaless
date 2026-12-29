@@ -410,6 +410,13 @@ async function handleRequest(context) {
   // miembro por cabecera, recibe la proyeccion al label Ed25519; la mitad
   // ML-DSA-65 se verifica aqui abajo sobre la peticion ORIGINAL.
   const multiLabel = selectMultiLabelBotAuth(request);
+  if (multiLabel.mode === "multi" && !multiLabel.ok) {
+    await recordAgentAccess(ledgerStore, { operatorKeyId: "unverified", charged: false, amountUsd: 0, policyViolation: true });
+    return Response.json(
+      { error: "hybrid_bot_auth_failed", reason: multiLabel.reason },
+      { status: 401, headers: { "cache-control": "no-store" } }
+    );
+  }
   const projectedRequest =
     multiLabel.mode === "multi" && multiLabel.ok
       ? projectMultiLabelRequest(request, multiLabel.ed25519)

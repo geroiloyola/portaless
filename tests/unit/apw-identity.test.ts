@@ -159,4 +159,114 @@ describe("GET /.well-known/did.json", () => {
     const sinVinculos = JSON.parse(await (await onRequestGet({ env: {} })).text());
     expect("alsoKnownAs" in sinVinculos).toBe(false);
   });
+
+  it("VERAPQC: refleja la clave rotada y oculta claves revocadas segun el KEL", async () => {
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const {
+      computeKeyCommitment,
+      createEd25519DidKeySigner,
+      signDidKeyEvent,
+    } = await import("@portaless/pqc-crypto");
+    const { ml_dsa65 } = await import("@noble/post-quantum/ml-dsa.js");
+    const { appendDidKeyEvent } = await import("../../functions/_shared/did-key-log.js");
+    const { onRequestGet } = await import("../../functions/.well-known/did.json.js");
+
+    const dir = mkdtempSync(join(tmpdir(), "portaless-did-kel-"));
+    const env = { PORTALESS_SQLITE_PATH: join(dir, "did-kel.db") };
+    const did = "did:apw:ejemplo.com";
+    const occurredAt = "2026-12-05T00:00:00.000Z";
+    const b64u = (b: Uint8Array) => Buffer.from(b).toString("base64url");
+    const makeEd = async () => {
+      const kp = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])) as CryptoKeyPair;
+      return {
+        pub: b64u(new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey))),
+        jwk: (await crypto.subtle.exportKey("jwk", kp.privateKey)) as JsonWebKey,
+      };
+    };
+
+    try {
+      const k1 = await makeEd();
+      const k2 = await makeEd();
+      const ml2 = ml_dsa65.keygen(new Uint8Array(32).fill(42));
+      const ml2Pub = b64u(ml2.publicKey);
+      const ml2Signer = {
+        keyId: `${did}#key-2-mldsa65`,
+        alg: "ml-dsa-65" as const,
+        signBytes: (bytes: Uint8Array) => ml_dsa65.sign(bytes, ml2.secretKey),
+      };
+
+      state.identity = {
+        did,
+        domain: "ejemplo.com",
+        publicKeyJwk: { kty: "OKP", crv: "Ed25519", x: k1.pub },
+      };
+
+      const inception = await signDidKeyEvent(
+        {
+          seq: 0,
+          did,
+          eventType: "inception",
+          prevEventHash: null,
+          ed25519PublicKey: k1.pub,
+          nextKeyCommitment: await computeKeyCommitment({
+            ed25519PublicKey: k2.pub,
+            mlDsa65PublicKey: ml2Pub,
+          }),
+          occurredAt,
+        },
+        [createEd25519DidKeySigner(`${did}#key-1`, k1.jwk)]
+      );
+      expect((await appendDidKeyEvent(env, inception)).ok).toBe(true);
+
+      const rotation = await signDidKeyEvent(
+        {
+          seq: 1,
+          did,
+          eventType: "rotation",
+          prevEventHash: inception.eventHash,
+          ed25519PublicKey: k2.pub,
+          mlDsa65PublicKey: ml2Pub,
+          nextKeyCommitment: null,
+          occurredAt,
+        },
+        [
+          createEd25519DidKeySigner(`${did}#key-1`, k1.jwk),
+          createEd25519DidKeySigner(`${did}#key-2`, k2.jwk),
+          ml2Signer,
+        ]
+      );
+      expect((await appendDidKeyEvent(env, rotation)).ok).toBe(true);
+
+      // Tras rotar, did.json publica la clave rotada k2 + metodo ML-DSA-65
+      const rotatedDoc = await (await onRequestGet({ env })).json();
+      expect(rotatedDoc.verificationMethod[0].publicKeyJwk.x).toBe(k2.pub);
+      expect(rotatedDoc.verificationMethod.some((vm: any) => vm.type === "ML-DSA-65" && vm.publicKeyBase64url === ml2Pub)).toBe(true);
+
+      // Revocacion de k2 + ml2 => sin verificationMethod activos y revoked: true
+      const revocation = await signDidKeyEvent(
+        {
+          seq: 2,
+          did,
+          eventType: "revocation",
+          prevEventHash: rotation.eventHash,
+          ed25519PublicKey: k2.pub,
+          mlDsa65PublicKey: ml2Pub,
+          nextKeyCommitment: null,
+          reason: "compromised",
+          occurredAt,
+        },
+        [createEd25519DidKeySigner(`${did}#key-2`, k2.jwk), ml2Signer]
+      );
+      expect((await appendDidKeyEvent(env, revocation)).ok).toBe(true);
+
+      const revokedDoc = await (await onRequestGet({ env })).json();
+      expect(revokedDoc.revoked).toBe(true);
+      expect(revokedDoc.verificationMethod).toEqual([]);
+      expect(revokedDoc.assertionMethod).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

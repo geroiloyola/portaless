@@ -13,7 +13,7 @@
  */
 
 import type { ApwcChannel, ApwcEntity, ApwcHost, ApwcLineage, ParsedApwc } from "./apwc";
-import { formatGusCanonicalFromUtcDate, formatGusCanonicalV2Tcj } from "./gus-time";
+import { formatGusCanonicalV2Tcj } from "./gus-time";
 
 export type SvriLevel = "confiable" | "seguro" | "pendiente" | "verificar" | "bajo";
 export type SvriTone = "emerald" | "blue" | "slate" | "amber" | "orange";
@@ -254,17 +254,6 @@ export function formatGusTimestamp(input?: string | Date | number | null): strin
   if (input === null || input === undefined || input === "") return null;
   const canonical = formatGusCanonicalV2Tcj(input, { strict: false });
   return canonical === null ? null : `gt-${canonical}`;
-}
-
-/**
- * Alias explícito v1 (solo lectura/regresión histórica): sello GUS con la
- * fecha civil UTC original, inmutable.
- */
-export function formatGusTimestampV1Utc(input?: string | Date | number | null): string | null {
-  if (input === null || input === undefined || input === "") return null;
-  const date = input instanceof Date ? input : new Date(input);
-  if (Number.isNaN(date.getTime())) return null;
-  return `gt-${formatGusCanonicalFromUtcDate(date)}`;
 }
 
 /**

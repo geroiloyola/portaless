@@ -260,4 +260,99 @@ describe("POST /trust/:siteId/community-attestation (E-13)", () => {
     expect(limited.status).toBe(429);
     expect((await limited.json()).error).toBe("rate_limited");
   });
+
+  it("VERAPQC: respeta rotacion y revocacion del KEL en didDocument.keyHistory", async () => {
+    const rotated = await newEd25519();
+    // 1) Revocacion en KEL => 403 issuer_key_revoked aunque el JWS este firmado con la clave vieja
+    state.identity[EMITTER] = {
+      verified: true,
+      reason: "ok",
+      domain: EMITTER,
+      did: EMITTER_DID,
+      didDocument: {
+        id: EMITTER_DID,
+        verificationMethod: [{ publicKeyJwk: keys.publicJwk }],
+        keyHistory: {
+          historyLength: 2,
+          activeKeys: [],
+          revokedKeys: [{ keyId: `${EMITTER_DID}#key-1`, seq: 1, ed25519PublicKey: keys.publicJwk.x }],
+        },
+      },
+    };
+    const { jws: revokedJws } = await signAttestation(keys.privateJwk);
+    const revokedRes = await endpoint.onRequestPost(ctx({ attestation: revokedJws }));
+    expect(revokedRes.status).toBe(403);
+    expect((await revokedRes.json()).error).toBe("issuer_key_revoked");
+
+    // 2) Rotacion en KEL => rechaza la clave anterior y acepta la clave rotada activa
+    state.identity[EMITTER] = {
+      verified: true,
+      reason: "ok",
+      domain: EMITTER,
+      did: EMITTER_DID,
+      didDocument: {
+        id: EMITTER_DID,
+        verificationMethod: [{ publicKeyJwk: keys.publicJwk }],
+        keyHistory: {
+          historyLength: 2,
+          activeKeys: [{ keyId: `${EMITTER_DID}#key-2`, seq: 1, ed25519PublicKey: rotated.publicJwk.x }],
+          revokedKeys: [],
+        },
+      },
+    };
+    const { jws: oldKeyJws } = await signAttestation(keys.privateJwk);
+    expect((await endpoint.onRequestPost(ctx({ attestation: oldKeyJws }))).status).toBe(400);
+
+    const { jws: rotatedKeyJws } = await signAttestation(rotated.privateJwk);
+    expect((await endpoint.onRequestPost(ctx({ attestation: rotatedKeyJws }))).status).toBe(200);
+  });
+
+  it("VERAPQC: exige firma PQC hibrida cuando el emisor publica ML-DSA-65 (anti-downgrade)", async () => {
+    const { signHybridV2 } = await import("@portaless/pqc-crypto");
+    const { ml_dsa65 } = await import("@noble/post-quantum/ml-dsa.js");
+    const ml = ml_dsa65.keygen(new Uint8Array(32).fill(55));
+    const mlPubB64u = b64(ml.publicKey);
+    const mlSecB64u = b64(ml.secretKey);
+
+    state.identity[EMITTER] = {
+      verified: true,
+      reason: "ok",
+      domain: EMITTER,
+      did: EMITTER_DID,
+      didDocument: {
+        id: EMITTER_DID,
+        verificationMethod: [
+          { publicKeyJwk: keys.publicJwk },
+          { id: `${EMITTER_DID}#ml-dsa-65`, type: "ML-DSA-65", controller: EMITTER_DID, publicKeyBase64url: mlPubB64u },
+        ],
+      },
+    };
+
+    const { jws } = await signAttestation(keys.privateJwk);
+    // Sin sobre PQC => pqc_downgrade_rejected (400)
+    const downgrade = await endpoint.onRequestPost(ctx({ attestation: jws }));
+    expect(downgrade.status).toBe(400);
+    expect((await downgrade.json()).error).toBe("pqc_downgrade_rejected");
+
+    // Con sobre hibrido v2 valido => 200
+    const pqcEnvelope = await signHybridV2({
+      domain: "apw-vote",
+      payload: jws,
+      kid: `${EMITTER_DID}#ml-dsa-65`,
+      ed25519PrivateKeyJwk: keys.privateJwk,
+      mlDsa65SecretKeyB64u: mlSecB64u,
+    });
+    const okRes = await endpoint.onRequestPost(ctx({ attestation: jws, pqcEnvelope }));
+    expect(okRes.status).toBe(200);
+
+    // Con sobre PQC alterado => 400 invalid_attestation
+    const { jws: jws2 } = await signAttestation(keys.privateJwk, { cat: "spam_or_deceptive" });
+    const badEnvelope = {
+      ...pqcEnvelope,
+      mlDsa65: `${pqcEnvelope.mlDsa65.slice(0, -4)}AAAA`,
+    };
+    const badRes = await endpoint.onRequestPost(ctx({ attestation: jws2, pqcEnvelope: badEnvelope }));
+    expect(badRes.status).toBe(400);
+    expect((await badRes.json()).error).toBe("invalid_attestation");
+  });
 });
