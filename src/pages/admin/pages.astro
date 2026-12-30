@@ -126,6 +126,19 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
 <script>
   import { ROUTES } from "../../lib/routes";
   import { adminRuntime } from "../../lib/admin-runtime";
+  import {
+    listDirectory,
+    readGitHubSession,
+    type GitHubSessionConfig,
+  } from "../../lib/github-direct-commit";
+  import {
+    clearAdminErrorAlert,
+    extractAdminError,
+    parseAdminErrorResponse,
+    renderAdminErrorAlert,
+  } from "../../lib/admin/error-format";
+  import { tAdmin } from "../../lib/admin/i18n";
+
   const loadingEl = document.getElementById("pm-loading")!;
   const errorEl = document.getElementById("pm-load-error")!;
   const emptyEl = document.getElementById("pm-empty")!;
@@ -200,7 +213,10 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
     }
   }
 
-  function row(page: { slug: string; title: string; status?: string }): HTMLTableRowElement {
+  function row(
+    page: { slug: string; title: string; status?: string },
+    options: { staticMode?: boolean } = {}
+  ): HTMLTableRowElement {
     const tr = document.createElement("tr");
     let status: string = ["draft", "published", "private"].includes(page.status || "")
       ? page.status!
@@ -237,93 +253,164 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
     view.rel = "noopener";
     view.textContent = "Ver ↗";
 
-    const changeStatus = document.createElement("button");
-    changeStatus.type = "button";
-    changeStatus.className = "pm-pub-btn";
-    changeStatus.textContent = status === "published" ? "Hacer privada" : "Publicar";
-    changeStatus.addEventListener("click", () => {
-      const nextStatus = status === "published" ? "private" : "published";
-      changeStatus.disabled = true;
-      (async () => {
-        const loadRes = await fetch(`/admin/pages/${encodeURIComponent(page.slug)}`, { credentials: "same-origin" });
-        if (loadRes.status === 401) { window.location.href = "/admin/login?error=1"; return; }
-        if (!loadRes.ok) throw new Error(`HTTP ${loadRes.status}`);
-        const layout = await loadRes.json();
-        layout.status = nextStatus;
-        const putRes = await fetch(`/admin/pages/${encodeURIComponent(page.slug)}`, {
-          method: "PUT",
-          headers: {
-            "content-type": "application/json",
-            "if-match": loadRes.headers.get("etag") || "",
-          },
-          body: JSON.stringify(layout),
-          credentials: "same-origin",
-        });
-        if (putRes.status === 401) { window.location.href = "/admin/login?error=1"; return; }
-        if (!putRes.ok) throw new Error(`HTTP ${putRes.status}`);
-        status = nextStatus;
-        badge.className = `pm-badge pm-badge--${status}`;
-        badge.textContent = statusLabel(status);
-        changeStatus.textContent = status === "published" ? "Hacer privada" : "Publicar";
-        if (status === "published") {
-          preview.remove();
-          if (!view.isConnected) tdActions.appendChild(view);
-        } else {
-          view.remove();
-          if (!preview.isConnected) tdActions.appendChild(preview);
-        }
-      })().catch((err) => { changeStatus.disabled = false; showMsg(`No se pudo cambiar la publicación: ${(err as Error).message}`); });
-    });
-    tdActions.appendChild(changeStatus);
+    if (!options.staticMode) {
+      const changeStatus = document.createElement("button");
+      changeStatus.type = "button";
+      changeStatus.className = "pm-pub-btn";
+      changeStatus.textContent = status === "published" ? "Hacer privada" : "Publicar";
+      changeStatus.addEventListener("click", () => {
+        const nextStatus = status === "published" ? "private" : "published";
+        changeStatus.disabled = true;
+        (async () => {
+          const loadRes = await fetch(`/admin/pages/${encodeURIComponent(page.slug)}`, { credentials: "same-origin" });
+          if (loadRes.status === 401) { window.location.href = "/admin/login?error=1"; return; }
+          if (!loadRes.ok) throw new Error(`HTTP ${loadRes.status}`);
+          const layout = await loadRes.json();
+          layout.status = nextStatus;
+          const putRes = await fetch(`/admin/pages/${encodeURIComponent(page.slug)}`, {
+            method: "PUT",
+            headers: {
+              "content-type": "application/json",
+              "if-match": loadRes.headers.get("etag") || "",
+            },
+            body: JSON.stringify(layout),
+            credentials: "same-origin",
+          });
+          if (putRes.status === 401) { window.location.href = "/admin/login?error=1"; return; }
+          if (!putRes.ok) throw new Error(`HTTP ${putRes.status}`);
+          status = nextStatus;
+          badge.className = `pm-badge pm-badge--${status}`;
+          badge.textContent = statusLabel(status);
+          changeStatus.textContent = status === "published" ? "Hacer privada" : "Publicar";
+          if (status === "published") {
+            preview.remove();
+            if (!view.isConnected) tdActions.appendChild(view);
+          } else {
+            view.remove();
+            if (!preview.isConnected) tdActions.appendChild(preview);
+          }
+        })().catch((err) => { changeStatus.disabled = false; showMsg(`No se pudo cambiar la publicación: ${(err as Error).message}`); });
+      });
+      tdActions.appendChild(changeStatus);
+    }
 
     const edit = document.createElement("a");
     edit.href = `/admin/editor?slug=${encodeURIComponent(page.slug)}`;
     edit.textContent = "Editar";
     tdActions.appendChild(edit);
 
-    if (status !== "published") tdActions.appendChild(preview);
+    if (status !== "published" && !options.staticMode) tdActions.appendChild(preview);
     else tdActions.appendChild(view);
 
-    const del = document.createElement("button");
-    del.type = "button";
-    del.className = "pm-del-btn";
-    del.textContent = "Borrar";
-    del.addEventListener("click", () => {
-      if (!window.confirm(`¿Borrar la página "${page.title}"? Esta acción no se puede deshacer.`)) return;
-      del.disabled = true;
-      (async () => {
-        const res = await fetch(`/admin/pages/${encodeURIComponent(page.slug)}`, { method: "DELETE" });
-        if (res.status === 401) { window.location.href = "/admin/login?error=1"; return; }
-        if (res.status === 404 || res.ok) {
-          tr.remove();
-          if (!tbodyEl.children.length) {
-            tableEl.hidden = true;
-            emptyEl.hidden = false;
+    if (!options.staticMode) {
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "pm-del-btn";
+      del.textContent = "Borrar";
+      del.addEventListener("click", () => {
+        if (!window.confirm(`¿Borrar la página "${page.title}"? Esta acción no se puede deshacer.`)) return;
+        del.disabled = true;
+        (async () => {
+          const res = await fetch(`/admin/pages/${encodeURIComponent(page.slug)}`, { method: "DELETE" });
+          if (res.status === 401) { window.location.href = "/admin/login?error=1"; return; }
+          if (res.status === 404 || res.ok) {
+            tr.remove();
+            if (!tbodyEl.children.length) {
+              tableEl.hidden = true;
+              emptyEl.hidden = false;
+            }
+            return;
           }
-          return;
-        }
-        del.disabled = false;
-        showMsg(`No se pudo borrar (HTTP ${res.status}).`);
-      })().catch(() => { del.disabled = false; showMsg("Error de red al borrar."); });
-    });
-    tdActions.appendChild(del);
+          del.disabled = false;
+          showMsg(`No se pudo borrar (HTTP ${res.status}).`);
+        })().catch(() => { del.disabled = false; showMsg("Error de red al borrar."); });
+      });
+      tdActions.appendChild(del);
+    }
 
     tr.appendChild(tdActions);
     return tr;
   }
 
+  function defaultHomePage(): { slug: string; title: string; status: string } {
+    return {
+      slug: "home",
+      title: tAdmin("pages.defaultHomeTitle"),
+      status: "published",
+    };
+  }
+
+  async function listGitHubDirectPages(
+    session: GitHubSessionConfig
+  ): Promise<Array<{ slug: string; title: string; status?: string }>> {
+    const profile = session.profile || "starter";
+    const candidates = [`site-profiles/${profile}/pages`, "src/content/pages"];
+    const seen = new Map<string, { slug: string; title: string; status?: string }>();
+    seen.set("home", defaultHomePage());
+
+    for (const dir of candidates) {
+      try {
+        const entries = await listDirectory(session, dir);
+        for (const entry of entries) {
+          if (entry.type !== "file" || !entry.name.endsWith(".json")) continue;
+          const slug = entry.name.replace(/\.json$/i, "");
+          if (!slug || seen.has(slug)) continue;
+          seen.set(slug, { slug, title: slug, status: "published" });
+        }
+      } catch {
+        // Missing pages directory in a fresh static repo is normal; continue cleanly.
+      }
+    }
+    return Array.from(seen.values());
+  }
+
+  function renderPagesTable(
+    pages: Array<{ slug: string; title: string; status?: string }>,
+    staticMode: boolean
+  ) {
+    tbodyEl.replaceChildren();
+    clearAdminErrorAlert(errorEl);
+    errorEl.hidden = true;
+    loadingEl.hidden = true;
+    emptyEl.hidden = true;
+    for (const page of pages) tbodyEl.appendChild(row(page, { staticMode }));
+    tableEl.hidden = false;
+  }
+
   async function load() {
     try {
       const runtime = await adminRuntime();
-      if (runtime.mode === "static") {
-        loadingEl.hidden = true;
-        emptyEl.textContent = "Sitio estático (GitHub Directo): usa el formulario superior o el Editor Visual para abrir y guardar páginas en tu repositorio.";
-        emptyEl.hidden = false;
+      const ghSession = readGitHubSession();
+      const isStaticRuntime =
+        !runtime ||
+        runtime.mode === "static" ||
+        runtime.mode === "github-direct" ||
+        (Boolean(ghSession) && runtime.authenticated !== true);
+
+      if (isStaticRuntime) {
+        const pages = ghSession
+          ? await listGitHubDirectPages(ghSession)
+          : [defaultHomePage()];
+        renderPagesTable(pages, true);
         return;
       }
+
       const res = await fetch("/admin/api/pages", { credentials: "same-origin" });
       if (res.status === 401) { window.location.href = "/admin/login?error=1"; return; }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (res.status === 404) {
+        const pages = ghSession
+          ? await listGitHubDirectPages(ghSession)
+          : [defaultHomePage()];
+        renderPagesTable(pages, true);
+        return;
+      }
+      if (!res.ok) {
+        loadingEl.hidden = true;
+        const view = await parseAdminErrorResponse(res);
+        renderAdminErrorAlert(errorEl, view);
+        errorEl.hidden = false;
+        return;
+      }
       const data = await res.json();
       const pages: Array<{ slug: string; title: string; status?: string }> = Array.isArray(data.pages)
         ? data.pages
@@ -333,12 +420,11 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
         emptyEl.hidden = false;
         return;
       }
-      for (const page of pages) tbodyEl.appendChild(row(page));
-      tableEl.hidden = false;
+      renderPagesTable(pages, false);
       await Promise.all(pages.map((page) => loadProposals(page.slug).catch(() => {})));
     } catch (err) {
       loadingEl.hidden = true;
-      errorEl.textContent = `No se pudieron cargar las páginas: ${(err as Error).message}`;
+      renderAdminErrorAlert(errorEl, extractAdminError(err));
       errorEl.hidden = false;
     }
   }

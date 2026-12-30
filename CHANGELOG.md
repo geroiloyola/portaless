@@ -35,6 +35,11 @@ closed).
 
 ## Unreleased
 
+## [2.3.6] - 2026-12-30
+
+- **Topbar Material Symbols inline mode icons (`Topbar.astro`):** Replaced gear SVGs with official inline Material Symbols Outlined paths (`tv_signin` for Simple, `display_settings` for Advanced; `viewBox="0 -960 960 960"`, zero external font CDNs, localized `title`/`aria-label`/`.sr-only` in `en`, `es`, `zh`, `pt`).
+- **Static & GitHub Direct `/admin/pages/` fallback (`src/pages/admin/pages.astro`):** Eliminated `No se pudieron cargar las páginas: HTTP 404` on GitHub Pages by recognizing `github-direct`/`static` runtimes and 404 responses, listing repository pages via GitHub Direct when connected, rendering an editable default Home page fallback when empty, and formatting real errors through `error-format.ts`.
+
 ## [2.3.5] - 2026-12-30
 
 - **M-19 — Effortless Simple Mode UX (`unslop` + `portaless-design`):**
