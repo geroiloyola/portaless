@@ -1163,4 +1163,67 @@ describe("v1.9.0: release manifest dual v1 | v2 (portaless-release-manifest/v2)"
     const noPqc = await verifyReleaseManifestSignature(m2, [signer.did]);
     expect(noPqc).toMatchObject({ valid: false, reason: "pqc_unavailable" });
   });
+
+  it("carga adaptador ML-DSA-65 externo vía PORTALESS_PQC_ML_DSA_IMPL=file://... y valida/rechaza manifiestos v2 fail-closed", async () => {
+    const { pathToFileURL } = await import("node:url");
+    const { makeMlDsa65VerifierLazy } = await import("../../scripts/upgrade-core.mjs");
+
+    const dir = mkdtempSync(join(tmpdir(), "portaless-pqc-impl-test-"));
+    const prevEnv = process.env.PORTALESS_PQC_ML_DSA_IMPL;
+    try {
+      const adapterPath = join(dir, "pqc-ml-dsa-impl.mjs");
+      const nobleUrl = pathToFileURL(
+        join(root, "node_modules/@noble/post-quantum/ml-dsa.js")
+      ).href;
+      writeFileSync(
+        adapterPath,
+        [
+          `import { ml_dsa65 } from ${JSON.stringify(nobleUrl)};`,
+          `function decodeB64Url(input) {`,
+          `  const b64 = String(input).replace(/-/g, "+").replace(/_/g, "/");`,
+          `  return Uint8Array.from(Buffer.from(b64, "base64"));`,
+          `}`,
+          `export function verifyMlDsa65B64u(payloadBytes, signatureB64u, publicKeyB64u) {`,
+          `  try {`,
+          `    const sig = decodeB64Url(signatureB64u);`,
+          `    const pub = decodeB64Url(publicKeyB64u);`,
+          `    if (!sig.length || !pub.length) return false;`,
+          `    return ml_dsa65.verify(sig, payloadBytes, pub);`,
+          `  } catch { return false; }`,
+          `}`,
+        ].join("\n"),
+        "utf8"
+      );
+
+      process.env.PORTALESS_PQC_ML_DSA_IMPL = pathToFileURL(adapterPath).href;
+      const loadedVerifier = await makeMlDsa65VerifierLazy();
+      expect(typeof loadedVerifier).toBe("function");
+
+      const signer = await createReleaseSigner();
+      const { manifest: m2, pqcPublicKey } = await buildSignedV2Manifest(signer);
+
+      const okRes = await verifyReleaseManifestSignature(m2, [signer.did], {
+        verifyMlDsa65: loadedVerifier!,
+        expectedMlDsa65PublicKeyB64u: pqcPublicKey,
+      });
+      expect(okRes).toEqual({ valid: true, reason: "ok", signerDid: signer.did });
+
+      // Alterar 1 byte de la firma ML-DSA-65 -> rechazo fail-closed
+      const origSig = String(m2.pqc.mlDsa65);
+      const tamperedSig = (origSig[0] === "A" ? "B" : "A") + origSig.slice(1);
+      const badRes = await verifyReleaseManifestSignature(
+        { ...m2, pqc: { ...m2.pqc, mlDsa65: tamperedSig } },
+        [signer.did],
+        {
+          verifyMlDsa65: loadedVerifier!,
+          expectedMlDsa65PublicKeyB64u: pqcPublicKey,
+        }
+      );
+      expect(badRes.valid).toBe(false);
+    } finally {
+      if (prevEnv === undefined) delete process.env.PORTALESS_PQC_ML_DSA_IMPL;
+      else process.env.PORTALESS_PQC_ML_DSA_IMPL = prevEnv;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

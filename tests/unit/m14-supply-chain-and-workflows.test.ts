@@ -282,10 +282,22 @@ describe("M-14: Reusable workflows & Gates (a)/(e) CI invariants", () => {
     const upgradeJob = yml.slice(upgradeIdx, verifyIdx);
     const verifyJob = yml.slice(verifyIdx);
 
-    // Write job MUST NEVER run npm ci, npm install, or npm run build
+    // Write job MUST NEVER run npm ci or npm run build, and any npm install MUST be isolated
+    // outside the repo (/tmp/portaless-pqc-verify) with --ignore-scripts and pinned @noble/post-quantum@0.7.1
     expect(upgradeJob).toContain("contents: write");
     expect(upgradeJob).toContain("pull-requests: write");
-    expect(upgradeJob).not.toMatch(/\bnpm\s+(?:ci|install|run\s+build)\b/);
+    expect(upgradeJob).not.toMatch(/\bnpm\s+(?:ci|run\s+build)\b/);
+    const npmInstallLines = upgradeJob
+      .split("\n")
+      .filter((line) => /\bnpm\s+install\b/.test(line));
+    expect(npmInstallLines).toHaveLength(1);
+    expect(npmInstallLines[0]).toContain("--prefix /tmp/portaless-pqc-verify");
+    expect(npmInstallLines[0]).toContain("--ignore-scripts");
+    expect(npmInstallLines[0]).toContain("--no-save");
+    expect(npmInstallLines[0]).toContain("@noble/post-quantum@0.7.1");
+    expect(upgradeJob).toContain(
+      "PORTALESS_PQC_ML_DSA_IMPL: file:///tmp/portaless-pqc-verify/pqc-ml-dsa-impl.mjs"
+    );
     expect(upgradeJob).toContain("node scripts/upgrade-core.mjs");
 
     // Verify-build job MUST be read-only (contents: read) with zero secrets and run npm run build

@@ -42,7 +42,7 @@ const UPSTREAM_REPO = "geroiloyola/portaless";
  * PORTALESS_PQC_ML_DSA_IMPL apunta a uno. Sin adaptador => null => el core
  * rechaza un manifest híbrido de forma cerrada ("pqc_unavailable").
  */
-async function makeMlDsa65VerifierLazy() {
+export async function makeMlDsa65VerifierLazy() {
   const href = process.env.PORTALESS_PQC_ML_DSA_IMPL
     ? process.env.PORTALESS_PQC_ML_DSA_IMPL
     : new URL("./pqc-ml-dsa-impl.mjs", import.meta.url).href;
