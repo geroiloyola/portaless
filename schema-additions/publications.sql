@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS publications (
   last_actor_did TEXT,
   last_actor_type TEXT CHECK (last_actor_type IN ('human', 'agent', 'org', 'community')),
   provenance_head TEXT,
+  -- M-20A (v29): control de acceso del paywall en Modo Nodo. 'public' por
+  -- defecto (legado); 'members'/'paid' exigen sesion de lector y, en 'paid',
+  -- un entitlement vigente para la offer_slug. El cuerpo protegido NUNCA sale
+  -- por las superficies publicas (feeds, publications.json, catalogo).
+  access TEXT NOT NULL DEFAULT 'public',
+  teaser TEXT,
+  offer_slug TEXT,
   updated_at TEXT NOT NULL,
   updated_by TEXT
 );

@@ -19,7 +19,7 @@
 // Modulo PURO (sin I/O, sin SQLite): lo importan el runner, el doctor y los
 // tests, y tambien `functions/` y `server/`.
 
-import { AP_FOLLOWERS_STATUS_INDEX_DDL, AP_FOLLOWERS_TABLE_DDL, AP_INBOX_ACTIVITIES_ACTOR_INDEX_DDL, AP_INBOX_ACTIVITIES_TABLE_DDL, DID_KEY_EVENTS_DID_INDEX_DDL, DID_KEY_EVENTS_TABLE_DDL, GST_REPLAY_NONCES_EXPIRES_INDEX_DDL, GST_REPLAY_NONCES_TABLE_DDL, SLH_DSA_WITNESS_RECEIPTS_SEAL_INDEX_DDL, SLH_DSA_WITNESS_RECEIPTS_TABLE_DDL } from "./ddl";
+import { AP_FOLLOWERS_STATUS_INDEX_DDL, AP_FOLLOWERS_TABLE_DDL, AP_INBOX_ACTIVITIES_ACTOR_INDEX_DDL, AP_INBOX_ACTIVITIES_TABLE_DDL, COMMERCE_ENTITLEMENTS_LOOKUP_INDEX_DDL, COMMERCE_ENTITLEMENTS_TABLE_DDL, COMMERCE_MEMBERS_TABLE_DDL, COMMERCE_MEMBER_SESSIONS_TABLE_DDL, COMMERCE_OFFERS_TABLE_DDL, DID_KEY_EVENTS_DID_INDEX_DDL, DID_KEY_EVENTS_TABLE_DDL, GST_REPLAY_NONCES_EXPIRES_INDEX_DDL, GST_REPLAY_NONCES_TABLE_DDL, SLH_DSA_WITNESS_RECEIPTS_SEAL_INDEX_DDL, SLH_DSA_WITNESS_RECEIPTS_TABLE_DDL } from "./ddl";
 import { API_KEYS_PREFIX_INDEX_DDL, API_KEYS_TABLE_DDL, TOTP_BACKUP_CODES_TABLE_DDL, TOTP_BACKUP_CODES_USER_INDEX_DDL, WEBHOOKS_ENABLED_INDEX_DDL, WEBHOOKS_TABLE_DDL, WEBHOOK_DELIVERIES_TABLE_DDL, WEBHOOK_DELIVERIES_WEBHOOK_INDEX_DDL, ACTORS_TABLE_DDL, CONTENT_VOTES_TABLE_DDL, CONTENT_VOTES_TARGET_INDEX_DDL, CONTENT_VOTE_JTIS_TABLE_DDL, FEDERATED_ITEMS_PUBLISHED_INDEX_DDL, FEDERATED_ITEMS_TABLE_DDL, FEDERATED_PEERS_TABLE_DDL, MCP_AUDIT_APPEND_ONLY_DDL, MCP_AUDIT_INDEX_DDL, MCP_AUDIT_NO_DELETE_DDL, MCP_AUDIT_TABLE_DDL, NEWSLETTER_DELIVERIES_SLUG_INDEX_DDL, NEWSLETTER_DELIVERIES_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_CONFIRM_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_STATUS_INDEX_DDL, NEWSLETTER_SUBSCRIBERS_TABLE_DDL, NEWSLETTER_SUBSCRIBERS_UNSUB_INDEX_DDL, PLUGIN_EMAIL_QUOTA_DDL, POSSE_SYNDICATIONS_SLUG_INDEX_DDL, POSSE_SYNDICATIONS_TABLE_DDL, PROVENANCE_EVENTS_HASH_INDEX_DDL, PROVENANCE_EVENTS_NO_DELETE_DDL, PROVENANCE_EVENTS_NO_UPDATE_DDL, PROVENANCE_EVENTS_TABLE_DDL, PROVENANCE_EVENTS_TARGET_INDEX_DDL, PUBLIC_RATE_LIMITS_TABLE_DDL, PUBLIC_RATE_LIMITS_WINDOW_INDEX_DDL, SLH_DSA_TIMESTAMP_SEALS_TABLE_DDL, SLH_DSA_TIMESTAMP_SEALS_SUBJECT_INDEX_DDL, PUBLICATIONS_STATUS_INDEX_DDL, PUBLICATIONS_TABLE_DDL, PUBLICATION_RUNS_SNAPSHOT_INDEX_DDL, PUBLICATION_RUNS_STATUS_INDEX_DDL, PUBLICATION_RUNS_TABLE_DDL, RESOLUTION_BUDGET_CONFIG_DDL, VOTER_REPUTATION_TABLE_DDL, VOTER_REPUTATION_WEIGHT_INDEX_DDL, WEBMENTIONS_TABLE_DDL, WEBMENTIONS_TARGET_STATUS_INDEX_DDL } from "./ddl";
 
 export interface Migration {
@@ -597,6 +597,51 @@ export const MIGRATIONS: readonly Migration[] = [
       gst_replay_nonces: ["nonce_hash", "scope", "issuer_id", "seen_at", "expires_at"],
     },
   },
+  {
+    // M-20A: rieles transaccionales NEUTRALES. El Core NUNCA procesa cobros:
+    // commerce_offers son ofertas declarativas (checkout_url externe configurada
+    // por el dueño), commerce_members la identidad neutral del comprador,
+    // commerce_entitlements los derechos idempotentes otorgados por sistemas
+    // externos via API neutral (idempotency_key UNIQUE = anti-replay atomico) y
+    // commerce_member_sessions la auth de lectores (solo SHA-256 del token).
+    version: 29,
+    name: "v29_neutral_commerce_rails",
+    statements: [
+      COMMERCE_OFFERS_TABLE_DDL,
+      COMMERCE_MEMBERS_TABLE_DDL,
+      COMMERCE_ENTITLEMENTS_TABLE_DDL,
+      COMMERCE_ENTITLEMENTS_LOOKUP_INDEX_DDL,
+      COMMERCE_MEMBER_SESSIONS_TABLE_DDL,
+    ],
+    addColumns: [
+      // Paywall en Modo Nodo: las publicaciones del nodo declaran su acceso.
+      // 'public' por defecto (legado); el cuerpo protegido solo sale por
+      // /api/commerce/content/:slug con sesion y entitlement vigente.
+      { table: "publications", column: "access", type: "TEXT NOT NULL DEFAULT 'public'" },
+      { table: "publications", column: "teaser", type: "TEXT" },
+      { table: "publications", column: "offer_slug", type: "TEXT" },
+    ],
+    createsTables: {
+      commerce_offers: [
+        "id", "slug", "name", "summary", "kind", "display_price", "currency",
+        "billing_interval", "checkout_url", "terms_url", "fulfillment_summary",
+        "trust_mode", "metadata_json", "active", "created_at", "updated_at",
+      ],
+      commerce_members: [
+        "id", "email", "email_verified_at", "display_name", "reader_did",
+        "status", "created_at", "updated_at",
+      ],
+      commerce_entitlements: [
+        "id", "member_id", "offer_id", "grant_source", "external_ref",
+        "idempotency_key", "status", "current_period_end", "trust_receipt_json",
+        "created_at", "updated_at",
+      ],
+      commerce_member_sessions: [
+        "id", "member_id", "token_hash", "purpose", "expires_at",
+        "consumed_at", "revoked_at", "created_at",
+      ],
+    },
+  },
 ];
 
 /**
@@ -612,7 +657,7 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   auth_rate_limits: ["bucket", "window_start", "count"],
   permission_grants: ["subject_type", "subject_id", "capability_id", "granted", "granted_at", "granted_by"],
   pages: ["slug", "layout_json", "updated_at", "updated_by", "publication_id", "revision_id", "revision_no", "content_hash"],
-  publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "publish_at", "author_id", "repost_of_json", "provenance", "last_actor_did", "last_actor_type", "provenance_head", "updated_at", "updated_by"],
+  publications: ["slug", "title", "description", "body", "flairs_json", "status", "lang", "pub_date", "publish_at", "author_id", "repost_of_json", "provenance", "last_actor_did", "last_actor_type", "provenance_head", "access", "teaser", "offer_slug", "updated_at", "updated_by"],
   actors: ["did", "type", "display_name", "verification", "members_json", "created_at", "updated_at", "org_handle", "did_doc_url", "verified_at", "verification_proof_json"],
   voter_reputation: ["did", "actor_type", "conduct_score", "witness_count", "verified_group", "reputation_weight", "computed_at"],
   provenance_events: ["event_id", "target_type", "target_key", "actor_did", "actor_type", "action", "prev_hash", "event_hash", "signature", "metadata_json", "created_at", "hybrid_alg", "hybrid_signature", "slh_seal"],
@@ -667,6 +712,25 @@ export const REQUIRED_SCHEMA_COLUMNS: Readonly<Record<string, readonly string[]>
   slh_dsa_witness_receipts: ["id", "seal_hash", "gus_timestamp", "witness_id", "witness_alg", "log_url", "tree_size", "leaf_index", "root_hash", "inclusion_proof_json", "checkpoint_signature", "ml_dsa65_signature", "witnessed_at"],
   // v1.9.0 (v28): anti-replay GST v2.
   gst_replay_nonces: ["nonce_hash", "scope", "issuer_id", "seen_at", "expires_at"],
+  // M-20A (v29): rieles transaccionales neutrales.
+  commerce_offers: [
+    "id", "slug", "name", "summary", "kind", "display_price", "currency",
+    "billing_interval", "checkout_url", "terms_url", "fulfillment_summary",
+    "trust_mode", "metadata_json", "active", "created_at", "updated_at",
+  ],
+  commerce_members: [
+    "id", "email", "email_verified_at", "display_name", "reader_did",
+    "status", "created_at", "updated_at",
+  ],
+  commerce_entitlements: [
+    "id", "member_id", "offer_id", "grant_source", "external_ref",
+    "idempotency_key", "status", "current_period_end", "trust_receipt_json",
+    "created_at", "updated_at",
+  ],
+  commerce_member_sessions: [
+    "id", "member_id", "token_hash", "purpose", "expires_at",
+    "consumed_at", "revoked_at", "created_at",
+  ],
 };
 
 export const BASELINE_REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {

@@ -558,7 +558,7 @@ The taxonomy (`NOW` / `ENABLE` / `GATED` / `OUT OF CORE`) is defined in [`docs/V
 
 ## Product phases 10 and 11
 
-> **None of this gates a release.** The former Phases 7–9 (executable conformance, binding identity to reputation, federated query) describe the standard and its reference implementation, not this product. They are owned by the [Vera Trust Spec roadmap](https://github.com/verared/vera-trust-spec/blob/main/ROADMAP.md) (normative baseline, vectors, federation) and the [Vera Trust Stack roadmap](https://github.com/verared/vera-trust-stack/blob/main/ROADMAP.md) (`@verared/*` packages, conformance runs). Portaless consumes them as exact-pinned `@verared/*@0.1.0` packages (see [`SPEC-PIN.json`](./SPEC-PIN.json)). What remains here are the product phases below.
+> **None of this gates a release.** The former Phases 7–9 (executable conformance, binding identity to reputation, federated query) describe the standard and its reference implementation, not this product. They are owned by the [Vera Trust Spec roadmap](https://github.com/verared/vera-trust-spec/blob/main/ROADMAP.md) (normative baseline, vectors, federation) and the [Vera Trust Stack roadmap](https://github.com/verared/vera-trust-stack/blob/main/ROADMAP.md) (`@verared/*` packages, conformance runs). Portaless consumes them as exact-pinned `@verared/*@0.2.2` packages (see [`SPEC-PIN.json`](./SPEC-PIN.json)). What remains here are the product phases below.
 
 #### Phase 10 — Product modules
 

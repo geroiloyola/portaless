@@ -25,6 +25,13 @@ const posts = defineCollection({
     publishAt: z.coerce.date().optional(),
     draft: z.boolean().default(false),
     private: z.boolean().default(false),
+    // M-20A: control de acceso (paywall fail-closed). "public" (default) exposes
+    // the full body everywhere; "members"/"paid" expose ONLY title, description,
+    // teaser and access metadata on every public surface (feeds, search index,
+    // publications.json, .md, static HTML, Dual-Repo projection).
+    access: z.enum(["public", "members", "paid"]).default("public"),
+    offerSlug: z.string().optional(),
+    teaser: z.string().max(600).optional(),
     flairs: z.array(z.string()).optional(),
     flair: z.string().optional(),
     tags: z.array(z.string()).optional(),

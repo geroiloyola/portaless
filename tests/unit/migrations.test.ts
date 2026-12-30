@@ -34,6 +34,13 @@ import {
 import { currentVersion, migrateSqlite } from "../../packages/persistence-migrations/src/runner";
 import { SQLiteReplayStore, hashNonce } from "../../packages/persistence-migrations/src/replay-store";
 import { GST_REPLAY_NONCES_TABLE_DDL, GST_REPLAY_NONCES_EXPIRES_INDEX_DDL } from "../../packages/persistence-migrations/src/ddl";
+import {
+  COMMERCE_ENTITLEMENTS_LOOKUP_INDEX_DDL,
+  COMMERCE_ENTITLEMENTS_TABLE_DDL,
+  COMMERCE_MEMBERS_TABLE_DDL,
+  COMMERCE_MEMBER_SESSIONS_TABLE_DDL,
+  COMMERCE_OFFERS_TABLE_DDL,
+} from "../../packages/persistence-migrations/src/ddl";
 import { openSqlite } from "../../packages/sqlite-driver/src/open";
 import { applySchema } from "../../scripts/setup.mjs";
 
@@ -76,6 +83,19 @@ async function makeHistoricalDb(path: string, version: number): Promise<void> {
     }
     if (version < 4) db.exec("DROP TABLE IF EXISTS plugin_email_quota");
     if (version < 10) db.exec("DROP TABLE IF EXISTS resolution_budget_config");
+    if (version < 29) {
+      // v29 (M-20A): las tablas commerce se crearon despues; una base
+      // historica no las tiene (hijas primero por las FK).
+      db.exec("DROP TABLE IF EXISTS commerce_member_sessions");
+      db.exec("DROP TABLE IF EXISTS commerce_entitlements");
+      db.exec("DROP TABLE IF EXISTS commerce_members");
+      db.exec("DROP TABLE IF EXISTS commerce_offers");
+      // Tampoco las columnas de acceso del paywall en publications.
+      for (const column of ["offer_slug", "teaser", "access"]) {
+        const cols = db.prepare("SELECT name FROM pragma_table_info('publications')").all().map((row) => row.name);
+        if (cols.includes(column)) db.exec(`ALTER TABLE publications DROP COLUMN ${column}`);
+      }
+    }
     db.exec("DELETE FROM schema_migrations WHERE version > " + Number(version));
     db.prepare("INSERT OR REPLACE INTO users (username,password_hash,role,created_at) VALUES (?,?,?,?)")
       .run("historical-admin", "preserved-hash", "admin", "2020-01-01T00:00:00.000Z");
@@ -215,8 +235,8 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result).toMatchObject({
       from: 21,
-      to: 28,
-      applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"],
+      to: 29,
+      applied: ["voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store", "v29_neutral_commerce_rails"],
     });
     expect(result.backupPath).toBeTruthy();
     const db = new Database(path);
@@ -232,7 +252,7 @@ describe("upgrade histórico y recuperación", () => {
     const result = await migrateSqlite(path);
     expect(result.from).toBe(1);
     expect(result.to).toBe(schemaVersion());
-    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"]);
+    expect(result.applied).toEqual(["identity_and_attestation_columns", "user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store", "v29_neutral_commerce_rails"]);
     expect(result.backupPath).toBeTruthy();
 
     const upgraded = await openSqlite(path);
@@ -288,7 +308,7 @@ describe("upgrade histórico y recuperación", () => {
     const recovered = await migrateSqlite(restoredPath);
     expect(recovered.from).toBe(2);
     expect(recovered.to).toBe(schemaVersion());
-    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"]);
+    expect(recovered.applied).toEqual(["user_and_plugin_columns", "email_capabilities", "page_revision_history", "page_revision_evidence", "page_revision_approvals", "mcp_audit_events", "publication_runs", "resolution_budget_config", "session_mfa_verified", "publications", "posse_syndications", "publications_publish_at", "content_votes", "publications_author_id", "newsletter", "webmentions", "federation", "publications_repost_of", "provenance_declared", "voter_reputation_groups", "public_rate_limits", "pqc_hybrid", "webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store", "v29_neutral_commerce_rails"]);
     const finalDb = await openSqlite(restoredPath);
     expect(currentVersion(finalDb)).toBe(schemaVersion());
     expect(finalDb.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
@@ -695,8 +715,8 @@ describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
     const path = tempDb();
     await makeHistoricalDb(path, 24);
     const migrated = await migrateSqlite(path);
-    expect(migrated.applied).toEqual(["webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"]);
-    expect(migrated.to).toBe(28);
+    expect(migrated.applied).toEqual(["webhooks_openapi_sessions_2fa", "activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store", "v29_neutral_commerce_rails"]);
+    expect(migrated.to).toBe(29);
 
     const db = new Database(path);
     try {
@@ -728,16 +748,17 @@ describe("migracion v25: webhooks_openapi_sessions_2fa", () => {
     expect((await migrateSqlite(path)).applied).toEqual([]);
   });
 
-  it("la cadena completa llega a v28 y schemaVersion la refleja", () => {
-    expect(schemaVersion()).toBe(28);
+  it("la cadena completa llega a v29 y schemaVersion la refleja", () => {
+    expect(schemaVersion()).toBe(29);
     expect(MIGRATIONS.map((migration) => migration.version)).toEqual(
-      Array.from({ length: 28 }, (_, index) => index + 1)
+      Array.from({ length: 29 }, (_, index) => index + 1)
     );
     expect(pendingFrom(24)).toMatchObject([
       { version: 25, name: "webhooks_openapi_sessions_2fa" },
       { version: 26, name: "activitypub_inbox" },
       { version: 27, name: "did_key_events" },
       { version: 28, name: "v28_gst_v2_replay_store" },
+      { version: 29, name: "v29_neutral_commerce_rails" },
     ] as any);
   });
 
@@ -785,9 +806,9 @@ describe("migracion v26: activitypub_inbox", () => {
     const path = tempDb();
     await makeHistoricalDb(path, 25);
     const migrated = await migrateSqlite(path);
-    expect(migrated.applied).toEqual(["activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store"]);
+    expect(migrated.applied).toEqual(["activitypub_inbox", "did_key_events", "v28_gst_v2_replay_store", "v29_neutral_commerce_rails"]);
     expect(migrated.from).toBe(25);
-    expect(migrated.to).toBe(28);
+    expect(migrated.to).toBe(29);
 
     const db = new Database(path);
     try {
@@ -844,20 +865,26 @@ describe("migracion v26: activitypub_inbox", () => {
     expect((await migrateSqlite(path)).applied).toEqual([]);
   });
 
-  it("la cadena completa llega a v28, con v28 como ultima migracion pendiente desde v27", () => {
-    expect(schemaVersion()).toBe(28);
-    expect(MIGRATIONS).toHaveLength(28);
+  it("la cadena completa llega a v29, con v29 como ultima migracion pendiente desde v27", () => {
+    expect(schemaVersion()).toBe(29);
+    expect(MIGRATIONS).toHaveLength(29);
     expect(pendingFrom(25)).toMatchObject([
       { version: 26, name: "activitypub_inbox" },
       { version: 27, name: "did_key_events" },
       { version: 28, name: "v28_gst_v2_replay_store" },
+      { version: 29, name: "v29_neutral_commerce_rails" },
     ] as any);
     expect(pendingFrom(26)).toMatchObject([
       { version: 27, name: "did_key_events" },
       { version: 28, name: "v28_gst_v2_replay_store" },
+      { version: 29, name: "v29_neutral_commerce_rails" },
     ] as any);
-    expect(pendingFrom(27)).toMatchObject([{ version: 28, name: "v28_gst_v2_replay_store" }] as any);
-    expect(pendingFrom(28)).toEqual([]);
+    expect(pendingFrom(27)).toMatchObject([
+      { version: 28, name: "v28_gst_v2_replay_store" },
+      { version: 29, name: "v29_neutral_commerce_rails" },
+    ] as any);
+    expect(pendingFrom(28)).toMatchObject([{ version: 29, name: "v29_neutral_commerce_rails" }] as any);
+    expect(pendingFrom(29)).toEqual([]);
   });
 
   it("migration v26 y schema-additions comparten una unica definicion de DDL", () => {
@@ -916,12 +943,13 @@ describe("v28: gst_replay_nonces (anti-replay GST v2) + SQLiteReplayStore", () =
     expect(GST_REPLAY_NONCES_EXPIRES_INDEX_DDL).toContain("idx_gst_replay_nonces_expires");
   });
 
-  it("la cadena v1 -> v28 es idempotente en SQLite real y crea la tabla con índice", async () => {
+  it("la cadena v1 -> v29 es idempotente en SQLite real y crea la tabla con índice", async () => {
     const path = tempDb();
     await makeHistoricalDb(path, 1);
     const result = await migrateSqlite(path);
-    expect(result.to).toBe(28);
-    expect(result.applied.at(-1)).toBe("v28_gst_v2_replay_store");
+    expect(result.to).toBe(29);
+    expect(result.applied).toContain("v28_gst_v2_replay_store");
+    expect(result.applied.at(-1)).toBe("v29_neutral_commerce_rails");
     // Re-ejecutar no hace nada (idempotente, sin duplicados).
     expect((await migrateSqlite(path)).applied).toEqual([]);
 
@@ -989,5 +1017,139 @@ describe("v28: gst_replay_nonces (anti-replay GST v2) + SQLiteReplayStore", () =
     const reused = store.consumeNonce({ scope: "gst-v2", issuerId: "did:apw:nodo.example", nonce: "abc123", nowSec: now + 400, ttlSec: 300 });
     expect(reused).toEqual({ ok: true, firstSeen: true });
     db.close();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// M-20A — migracion v29: rieles transaccionales NEUTRALES (commerce_*).
+// Cero pasarelas, cero columnas de tarjetas: ofertas declarativas, miembros,
+// entitlements idempotentes y sesiones de lector (solo SHA-256 del token).
+// ---------------------------------------------------------------------------
+describe("v29: neutral commerce rails (commerce_offers/members/entitlements/member_sessions)", () => {
+  const normalize = (sql: string) =>
+    sql.replace(/--[^\n]*/g, " ").replace(/\s+/g, " ").replace(/\s*([(),])\s*/g, "$1").trim().replace(/;+$/, "");
+
+  it("schema.sql declara las 4 tablas y el indice; el contrato exige todas sus columnas", () => {
+    const root = join(__dirname, "../..");
+    const schema = readFileSync(join(root, "schema.sql"), "utf8");
+    for (const table of ["commerce_offers", "commerce_members", "commerce_entitlements", "commerce_member_sessions"]) {
+      expect(schema, `schema.sql debe declarar ${table}`).toContain(`CREATE TABLE IF NOT EXISTS ${table} (`);
+      expect(Object.keys(REQUIRED_SCHEMA_COLUMNS)).toContain(table);
+    }
+    expect(schema.replace(/\s+/g, " ")).toContain(
+      "CREATE INDEX IF NOT EXISTS idx_commerce_entitlements_lookup ON commerce_entitlements(member_id, offer_id, status, current_period_end)"
+    );
+    expect(REQUIRED_SCHEMA_COLUMNS.commerce_offers).toEqual([
+      "id", "slug", "name", "summary", "kind", "display_price", "currency",
+      "billing_interval", "checkout_url", "terms_url", "fulfillment_summary",
+      "trust_mode", "metadata_json", "active", "created_at", "updated_at",
+    ]);
+    expect(REQUIRED_SCHEMA_COLUMNS.commerce_members).toEqual([
+      "id", "email", "email_verified_at", "display_name", "reader_did",
+      "status", "created_at", "updated_at",
+    ]);
+    expect(REQUIRED_SCHEMA_COLUMNS.commerce_entitlements).toEqual([
+      "id", "member_id", "offer_id", "grant_source", "external_ref",
+      "idempotency_key", "status", "current_period_end", "trust_receipt_json",
+      "created_at", "updated_at",
+    ]);
+    expect(REQUIRED_SCHEMA_COLUMNS.commerce_member_sessions).toEqual([
+      "id", "member_id", "token_hash", "purpose", "expires_at",
+      "consumed_at", "revoked_at", "created_at",
+    ]);
+    // Neutrales por construccion: ninguna columna de tarjeta/pago/pasarela.
+    for (const table of ["commerce_offers", "commerce_members", "commerce_entitlements", "commerce_member_sessions"]) {
+      for (const column of REQUIRED_SCHEMA_COLUMNS[table]) {
+        expect(column.toLowerCase()).not.toMatch(/card|stripe|mercadopago|paddle|lemonsqueezy|paypal|pan|cvv/);
+      }
+    }
+  });
+
+  it("la cadena v1 -> v29 es idempotente en SQLite real y crea las 4 tablas con sus columnas", async () => {
+    const path = tempDb();
+    await makeHistoricalDb(path, 1);
+    const result = await migrateSqlite(path);
+    expect(result.to).toBe(29);
+    expect(result.applied.at(-1)).toBe("v29_neutral_commerce_rails");
+    // Re-ejecutar no hace nada (idempotente).
+    expect((await migrateSqlite(path)).applied).toEqual([]);
+
+    const db = new Database(path);
+    try {
+      const cols = (table: string) =>
+        (db.prepare(`PRAGMA table_info(${table})`).all() as any[]).map((c) => c.name);
+      expect(cols("commerce_offers").sort()).toEqual([...REQUIRED_SCHEMA_COLUMNS.commerce_offers].sort());
+      expect(cols("commerce_members").sort()).toEqual([...REQUIRED_SCHEMA_COLUMNS.commerce_members].sort());
+      expect(cols("commerce_entitlements").sort()).toEqual([...REQUIRED_SCHEMA_COLUMNS.commerce_entitlements].sort());
+      expect(cols("commerce_member_sessions").sort()).toEqual([...REQUIRED_SCHEMA_COLUMNS.commerce_member_sessions].sort());
+      const idx = db.prepare("PRAGMA index_list(commerce_entitlements)").all() as any[];
+      expect(idx.some((i) => i.name === "idx_commerce_entitlements_lookup")).toBe(true);
+      // idempotency_key es UNIQUE (anti-replay atomico) y token_hash tambien.
+      const entIdx = db.prepare("PRAGMA index_list(commerce_entitlements)").all() as any[];
+      expect(entIdx.some((i) => i.unique === 1)).toBe(true);
+      const sesIdx = db.prepare("PRAGMA index_list(commerce_member_sessions)").all() as any[];
+      expect(sesIdx.some((i) => i.unique === 1)).toBe(true);
+      // Los datos historicos sobreviven la migracion.
+      expect(db.prepare("SELECT username FROM users WHERE username='historical-admin'").get()).toBeTruthy();
+    } finally {
+      db.close();
+    }
+  });
+
+  it("una base v28 sin las tablas commerce las recibe al migrar, preservando datos", async () => {
+    const path = tempDb();
+    await makeHistoricalDb(path, 28);
+    const before = new Database(path);
+    before.prepare("INSERT OR REPLACE INTO users (username,password_hash,role,created_at) VALUES (?,?,?,?)")
+      .run("pre-v29-admin", "hash-preserved", "admin", "2020-01-01T00:00:00.000Z");
+    before.close();
+
+    const migrated = await migrateSqlite(path);
+    expect(migrated.from).toBe(28);
+    expect(migrated.to).toBe(29);
+    expect(migrated.applied).toEqual(["v29_neutral_commerce_rails"]);
+
+    const db = new Database(path);
+    try {
+      expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='commerce_offers'").get()).toBeTruthy();
+      expect(db.prepare("SELECT username FROM users WHERE username='pre-v29-admin'").get()).toBeTruthy();
+      // M-20A: las columnas de acceso del paywall tambien llegan a publications.
+      const pubCols = (db.prepare("PRAGMA table_info(publications)").all() as any[]).map((c) => c.name);
+      expect(pubCols).toContain("access");
+      expect(pubCols).toContain("teaser");
+      expect(pubCols).toContain("offer_slug");
+      const accessDefault = (db.prepare("PRAGMA table_info(publications)").all() as any[]).find((c) => c.name === "access");
+      expect(String(accessDefault.dflt_value)).toContain("public");
+    } finally {
+      db.close();
+    }
+    expect((await migrateSqlite(path)).applied).toEqual([]);
+  });
+
+  it("migration v29 y schema-additions/commerce.sql comparten una unica definicion de DDL", () => {
+    const root = join(__dirname, "../..");
+    const file = readFileSync(join(root, "schema-additions/commerce.sql"), "utf8");
+    const creates = [...file.matchAll(/CREATE TABLE[\s\S]*?\)\s*;/g)].map((match) => normalize(match[0]));
+    expect(creates).toEqual([
+      normalize(COMMERCE_OFFERS_TABLE_DDL),
+      normalize(COMMERCE_MEMBERS_TABLE_DDL),
+      normalize(COMMERCE_ENTITLEMENTS_TABLE_DDL),
+      normalize(COMMERCE_MEMBER_SESSIONS_TABLE_DDL),
+    ]);
+    const indexes = [...file.matchAll(/CREATE INDEX[\s\S]*?;\s*$/gm)].map((match) => normalize(match[0]));
+    expect(indexes).toContain(normalize(COMMERCE_ENTITLEMENTS_LOOKUP_INDEX_DDL));
+    expect(MIGRATIONS.find((migration) => migration.version === 29)?.statements).toEqual([
+      COMMERCE_OFFERS_TABLE_DDL,
+      COMMERCE_MEMBERS_TABLE_DDL,
+      COMMERCE_ENTITLEMENTS_TABLE_DDL,
+      COMMERCE_ENTITLEMENTS_LOOKUP_INDEX_DDL,
+      COMMERCE_MEMBER_SESSIONS_TABLE_DDL,
+    ]);
+    expect(MIGRATIONS.find((migration) => migration.version === 29)?.createsTables).toMatchObject({
+      commerce_offers: expect.arrayContaining(["id", "slug", "kind", "checkout_url", "trust_mode"]),
+      commerce_members: expect.arrayContaining(["id", "email", "status"]),
+      commerce_entitlements: expect.arrayContaining(["id", "member_id", "offer_id", "idempotency_key", "status"]),
+      commerce_member_sessions: expect.arrayContaining(["id", "member_id", "token_hash", "purpose", "expires_at"]),
+    });
   });
 });

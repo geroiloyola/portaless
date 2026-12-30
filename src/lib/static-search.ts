@@ -13,6 +13,9 @@ export interface SearchEntry {
   lang: string;
   date: string;
   text: string;
+  /** M-20A: control de acceso de la publicacion (solo kind "publication"). */
+  access?: "public" | "members" | "paid";
+  offerSlug?: string;
 }
 
 export interface SearchOptions {

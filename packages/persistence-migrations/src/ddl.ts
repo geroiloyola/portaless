@@ -71,6 +71,11 @@ export const PUBLICATIONS_TABLE_DDL =
   "last_actor_did TEXT, " +
   "last_actor_type TEXT CHECK (last_actor_type IN ('human', 'agent', 'org', 'community')), " +
   "provenance_head TEXT, " +
+  // M-20A (v29): control de acceso del paywall en Modo Nodo (ver
+  // schema-additions/publications.sql).
+  "access TEXT NOT NULL DEFAULT 'public', " +
+  "teaser TEXT, " +
+  "offer_slug TEXT, " +
   "updated_at TEXT NOT NULL, " +
   "updated_by TEXT)";
 
@@ -476,3 +481,70 @@ export const GST_REPLAY_NONCES_TABLE_DDL =
 
 export const GST_REPLAY_NONCES_EXPIRES_INDEX_DDL =
   "CREATE INDEX IF NOT EXISTS idx_gst_replay_nonces_expires ON gst_replay_nonces(expires_at)";
+
+// ---------------------------------------------------------------------------
+// M-20A — rieles transaccionales NEUTRALES (v29). Cero nombres de pasarela,
+// cero columnas de tarjetas/pagos: el Core solo registra ofertas declarativas,
+// identidades de comprador, derechos (entitlements) idempotentes otorgados por
+// sistemas externos y sesiones de lector. Espeja schema-additions/commerce.sql.
+// ---------------------------------------------------------------------------
+
+export const COMMERCE_OFFERS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS commerce_offers (" +
+  "id TEXT PRIMARY KEY, " +
+  "slug TEXT NOT NULL UNIQUE, " +
+  "name TEXT NOT NULL, " +
+  "summary TEXT NOT NULL, " +
+  "kind TEXT NOT NULL CHECK (kind IN ('subscription','one_time','access','good','service')), " +
+  "display_price TEXT, " +
+  "currency TEXT, " +
+  "billing_interval TEXT CHECK (billing_interval IN ('one_time','day','week','month','year') OR billing_interval IS NULL), " +
+  "checkout_url TEXT, " +
+  "terms_url TEXT, " +
+  "fulfillment_summary TEXT, " +
+  "trust_mode TEXT NOT NULL DEFAULT 'optional' CHECK (trust_mode IN ('off','optional','required')), " +
+  "metadata_json TEXT, " +
+  "active INTEGER NOT NULL DEFAULT 1, " +
+  "created_at TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL)";
+
+export const COMMERCE_MEMBERS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS commerce_members (" +
+  "id TEXT PRIMARY KEY, " +
+  "email TEXT NOT NULL UNIQUE, " +
+  "email_verified_at TEXT, " +
+  "display_name TEXT, " +
+  "reader_did TEXT, " +
+  "status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','revoked')), " +
+  "created_at TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL)";
+
+export const COMMERCE_ENTITLEMENTS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS commerce_entitlements (" +
+  "id TEXT PRIMARY KEY, " +
+  "member_id TEXT NOT NULL REFERENCES commerce_members(id) ON DELETE CASCADE, " +
+  "offer_id TEXT NOT NULL REFERENCES commerce_offers(id), " +
+  "grant_source TEXT NOT NULL, " +
+  "external_ref TEXT, " +
+  "idempotency_key TEXT NOT NULL UNIQUE, " +
+  "status TEXT NOT NULL CHECK (status IN ('active','trialing','past_due','canceled','expired','revoked')), " +
+  "current_period_end TEXT, " +
+  "trust_receipt_json TEXT, " +
+  "created_at TEXT NOT NULL, " +
+  "updated_at TEXT NOT NULL)";
+
+export const COMMERCE_ENTITLEMENTS_LOOKUP_INDEX_DDL =
+  "CREATE INDEX IF NOT EXISTS idx_commerce_entitlements_lookup ON commerce_entitlements(member_id, offer_id, status, current_period_end)";
+
+// token_hash guarda SHA-256 hex del token (nunca el token en claro); el UNIQUE
+// sobre token_hash hace la busqueda por token O(1) con indice automatico.
+export const COMMERCE_MEMBER_SESSIONS_TABLE_DDL =
+  "CREATE TABLE IF NOT EXISTS commerce_member_sessions (" +
+  "id TEXT PRIMARY KEY, " +
+  "member_id TEXT NOT NULL REFERENCES commerce_members(id) ON DELETE CASCADE, " +
+  "token_hash TEXT NOT NULL UNIQUE, " +
+  "purpose TEXT NOT NULL CHECK (purpose IN ('magic_link','session')), " +
+  "expires_at TEXT NOT NULL, " +
+  "consumed_at TEXT, " +
+  "revoked_at TEXT, " +
+  "created_at TEXT NOT NULL)";

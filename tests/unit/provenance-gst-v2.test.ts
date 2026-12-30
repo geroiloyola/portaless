@@ -198,7 +198,7 @@ describe("Lote 2.2: anti-replay GST v2 sobre SQLite real (migración v28)", () =
     const path = tempDbPath();
     await applySchema(path, { quiet: true });
     const result = await migrateSqlite(path);
-    expect(result.to).toBe(28);
+    expect(result.to).toBe(29);
     const db = new Database(path);
     cleanup.push(path);
     return { db, store: new SQLiteReplayStore(db) };

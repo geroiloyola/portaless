@@ -34,9 +34,22 @@ export const PUBLIC_FRONTMATTER_ALLOWLIST = Object.freeze([
   "provenance",
   "certification",
   "apwc",
+  // M-20A: metadatos de acceso son publicos (nunca el cuerpo protegido).
+  "access",
+  "offerSlug",
+  "teaser",
 ]);
 
 const PUBLIC_FRONTMATTER_SET = new Set(PUBLIC_FRONTMATTER_ALLOWLIST);
+
+// M-20A (paywall fail-closed): access ausente/null/"" = publico (legado);
+// "public" = publico; cualquier otro valor ("members", "paid" o basura) =
+// PROTEGIDO. Duplicado intencional de src/lib/post-access.ts: este modulo es
+// zero-dep y no puede importar TS.
+function isProtectedAccessValue(raw) {
+  if (raw === null || raw === undefined || raw === "") return false;
+  return raw !== "public";
+}
 
 export const ALLOWLISTED_CONFIG_FILES = Object.freeze([
   "src/config/header.json",
@@ -1031,7 +1044,7 @@ function isProjectedSiteProfileJsonPath(relPath) {
   return /^site-profiles\/[^/]+\/(?:home\.json|pages\/[^/]+\.json)$/.test(relPath);
 }
 
-function scanProjectedFiles(fileMap) {
+export function scanProjectedFiles(fileMap) {
   for (const [relPath, buf] of fileMap.entries()) {
     const name = basename(relPath);
     for (const rule of FORBIDDEN_FILENAME_RULES) {
@@ -1054,12 +1067,21 @@ function scanProjectedFiles(fileMap) {
     }
 
     if (isProjectedMarkdownContentPath(relPath)) {
-      const { frontmatter } = splitFrontmatterDocument(text, relPath);
+      const { frontmatter, body } = splitFrontmatterDocument(text, relPath);
       if (frontmatter.draft === true || frontmatter.draft === "true") {
         throw new Error(`Leak scanner blocked residual draft: true in "${relPath}"`);
       }
       if (frontmatter.private === true || frontmatter.private === "true") {
         throw new Error(`Leak scanner blocked residual private: true in "${relPath}"`);
+      }
+      // M-20A: un post proyectado con access protegido SOLO puede llevar el
+      // teaser como cuerpo (stub). Cualquier otra cosa es una fuga de cuerpo
+      // pago -> fail-closed antes de escribir nada.
+      if (isProtectedAccessValue(frontmatter.access)) {
+        const expectedTeaser = String(frontmatter.teaser ?? "").trim();
+        if (body.trim() !== expectedTeaser) {
+          throw new Error(`Leak scanner blocked protected body leak in "${relPath}" (access: ${frontmatter.access})`);
+        }
       }
     }
 
@@ -1163,6 +1185,7 @@ export async function exportPublicProjection(options = {}) {
   let excludedDrafts = 0;
   let excludedPrivate = 0;
   let excludedScheduled = 0;
+  let stubbedProtected = 0;
   let strippedFrontmatterKeys = 0;
 
   const projectMarkdownFile = (relPath, fullPath) => {
@@ -1188,12 +1211,21 @@ export async function exportPublicProjection(options = {}) {
     const { sanitized, stripped } = sanitizeFrontmatter(frontmatter);
     strippedFrontmatterKeys += stripped.length;
 
+    // M-20A (paywall fail-closed en Dual-Repo): un post con access protegido se
+    // proyecta como STUB — frontmatter publico + teaser como unico cuerpo. Cero
+    // bytes del cuerpo original cruzan al repositorio publico.
+    const protectedPost = isProtectedAccessValue(frontmatter.access);
+    const projectedBody = protectedPost
+      ? String(frontmatter.teaser ?? "")
+      : body;
+    if (protectedPost) stubbedProtected += 1;
+
     const fmRefs = new Set();
     collectMediaRefsFromValue(sanitized, fmRefs);
-    extractMediaRefsFromMarkdown(body, fmRefs);
+    if (!protectedPost) extractMediaRefsFromMarkdown(body, fmRefs);
     for (const ref of fmRefs) addMediaRef(ref, relPath);
 
-    const outContent = `${serializeFrontmatter(sanitized)}${body.replace(/^\n+/, "")}`;
+    const outContent = `${serializeFrontmatter(sanitized)}${projectedBody.replace(/^\n+/, "")}`;
     projected.set(relPath, Buffer.from(outContent, "utf8"));
   };
 
@@ -1346,6 +1378,7 @@ export async function exportPublicProjection(options = {}) {
       excludedDrafts,
       excludedPrivate,
       excludedScheduled,
+      stubbedProtected,
       strippedFrontmatterKeys,
       referencedMediaCopied,
       skippedUnreferencedMedia,

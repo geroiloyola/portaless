@@ -5,6 +5,7 @@ import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
 import { buildOutboxCollection } from "../../lib/activitypub";
 import { joinSiteUrl, publishedPosts } from "../../lib/llms-txt";
+import { publicBodyForAccess } from "../../lib/post-access";
 import { getSiteUrl } from "../../lib/seo";
 
 export const GET: APIRoute = async ({ site }) => {
@@ -30,7 +31,9 @@ export const GET: APIRoute = async ({ site }) => {
         title: post.data.title,
         description: post.data.description,
         url: url(`/blog/${post.id}/`),
-        bodyMarkdown: post.body ?? "",
+        // M-20A: el outbox ActivityPub es superficie publica — un post
+        // protegido lleva solo teaser ?? description, nunca el cuerpo.
+        bodyMarkdown: publicBodyForAccess(post.data.access, post.body ?? "", post.data.teaser, post.data.description),
         flairs,
         pubDate: post.data.pubDate,
         updatedAt: post.data.pubDate,
