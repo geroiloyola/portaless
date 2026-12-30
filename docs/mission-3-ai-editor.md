@@ -11,7 +11,7 @@
 
 ## Step 1 — Get the repository on your computer and start the MCP bridge (4 minutes)
 
-Portaless includes a built-in [MCP](./glossary.md#plain-language-glossary) server with **20 tools** so your AI assistant can read pages, create drafts, add blocks, and propose updates strictly within the permissions you approve.
+Portaless includes a built-in [MCP](./glossary.md#plain-language-glossary) server with **23 tools** so your AI assistant can read pages, create drafts, add blocks, and propose updates strictly within the permissions you approve.
 
 1. If you do not have your fork on your computer yet, open your fork on GitHub and either:
    - Select **Code → Download ZIP** and unzip the folder, **or**

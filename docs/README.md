@@ -53,6 +53,7 @@ If this is your first time with Portaless, follow the 4 linear missions in order
 | [`openai-compatible-provider.md`](./openai-compatible-provider.md) | English | How to configure and check the OpenAI-compatible provider, including the minimal Python mock; explicit subset and external-verification limits |
 | [`private-node.md`](./private-node.md) | English | C37–C39: minimal/private Docker profiles, Tailscale, backups and the resource budget |
 | [`dual-repo-priv-public.md`](./dual-repo-priv-public.md) | English | **Dual-Repo (`Priv ↔ Public`, `v2.2.0`)**: fail-closed Sanitizer Gate (`export:public`), Mode 1 (\$0 Git Bridge), Mode 2 (API Bridge + HMAC return webhooks), threat matrix & runbook |
+| [`commerce-api.md`](./commerce-api.md) | English | **Neutral Commerce API (v2.4.0, M-20A/B)**: gateway-free transactional rails, idempotent entitlements, fail-closed paywall, optional Trust Layer, agent-first catalog, MCP tools and sandbox capabilities |
 
 ## Vera Trust Stack — APW, Witness Index, SVRI/HSVR — [`protocol-apw/`](./protocol-apw/)
 
@@ -107,7 +108,7 @@ Mostly Spanish (design-era documents); verify claims against `ROADMAP.md` — so
 - [`self-hosting.md`](./self-hosting.md) · [`self-hosting-verification.md`](./self-hosting-verification.md) (ES) — self-host guides.
 - [`testing/disposable-staging.md`](./testing/disposable-staging.md) (English) — isolated local staging fixture, synthetic data and ownership-checked cleanup.
 - [`DEPLOY_GITHUB_PAGES.md`](./DEPLOY_GITHUB_PAGES.md) (English) — static GitHub Pages setup (Mission 1).
-- [`DEPLOY_CLOUDFLARE_PAGES.md`](./DEPLOY_CLOUDFLARE_PAGES.md) · [`COMMERCE_SETUP.md`](./COMMERCE_SETUP.md) · [`first-steps.md`](./first-steps.md) (ES) — Cloudflare Pages, commerce, and optional Spanish local Docker guide.
+- [`DEPLOY_CLOUDFLARE_PAGES.md`](./DEPLOY_CLOUDFLARE_PAGES.md) · [`COMMERCE_SETUP.md`](./COMMERCE_SETUP.md) · [`commerce-api.md`](./commerce-api.md) · [`first-steps.md`](./first-steps.md) (ES) — Cloudflare Pages, commerce (legacy Medusa module, neutral commerce rails v2.4.0), and optional Spanish local Docker guide.
 - [`archive/ROADMAP-ARCHIVE.md`](./archive/ROADMAP-ARCHIVE.md) (ES) — PR-by-PR roadmap history (#1..#75).
 - [`archive/v0.0.9.30-estado.md`](./archive/v0.0.9.30-estado.md) (ES) — historical release-state note.
 

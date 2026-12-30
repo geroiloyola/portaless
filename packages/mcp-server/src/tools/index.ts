@@ -19,3 +19,5 @@ export { registerRevokePermissionTool } from "./revoke-permission";
 export type { RegisterRevokePermissionToolDeps } from "./revoke-permission";
 export { registerListInstalledPluginsTool } from "./list-installed-plugins";
 export type { RegisterListInstalledPluginsToolDeps } from "./list-installed-plugins";
+export { registerCommerceTools } from "./commerce";
+export type { RegisterCommerceToolsDeps } from "./commerce";

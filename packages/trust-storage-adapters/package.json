@@ -49,6 +49,18 @@
     "./trust-ledger": {
       "types": "./src/trust-ledger.mjs",
       "import": "./src/trust-ledger.mjs"
+    },
+    "./url-guard": {
+      "types": "./src/url-guard.mjs",
+      "import": "./src/url-guard.mjs"
+    },
+    "./commerce-store": {
+      "types": "./src/commerce-store.mjs",
+      "import": "./src/commerce-store.mjs"
+    },
+    "./commerce-catalog": {
+      "types": "./src/commerce-catalog.mjs",
+      "import": "./src/commerce-catalog.mjs"
     }
   },
   "dependencies": {}
