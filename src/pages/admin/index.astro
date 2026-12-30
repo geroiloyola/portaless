@@ -30,15 +30,19 @@ const appVersion = typeof pkg.version === "string" ? pkg.version : "0.7.11";
     >
       <Greeting base={base} />
       <DailyTasks base={base} />
-      <ExecutiveSearch />
-      <SitePulse />
-      <ExecutiveOverview base={base} version={appVersion} />
-      <ContinueList base={base} />
-      <VersionLine base={base} version={appVersion} />
-      <NodeDetails base={base} />
+      <div class="ad-desk-recent-group">
+        <ExecutiveSearch />
+        <ContinueList base={base} />
+      </div>
+      <div data-admin-tier="pro">
+        <SitePulse />
+        <ExecutiveOverview base={base} version={appVersion} />
+        <VersionLine base={base} version={appVersion} />
+        <NodeDetails base={base} />
+      </div>
       <Onboarding base={base} />
 
-      <nav class="ad-mobile-desk-bar" aria-label="Acciones rápidas del escritorio">
+      <nav class="ad-mobile-desk-bar" data-admin-tier="pro" aria-label="Acciones rápidas del escritorio">
         <a class="ad-btn ad-btn--primary" href={`${cleanBase}/admin/publications`}>
           {ADMIN_COPY.desk.ctaNewPublication}
         </a>

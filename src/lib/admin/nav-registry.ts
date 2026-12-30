@@ -45,6 +45,12 @@ export interface AdminNavItem {
   keywords?: string[];
   /** True when shown in main editorial/site nav even in GitHub Direct mode. */
   githubDirect?: boolean;
+  /** True when shown in Simple Mode daily navigation (SSOT for desktop rail, drawer & mobile dock). */
+  simpleTier?: boolean;
+  /** Optional Simple Mode href override when the daily destination differs from Advanced view. */
+  simpleHref?: string;
+  /** Optional i18n key for the Simple Mode short label. */
+  simpleLabelKey?: string;
 }
 
 export interface AdminCommand {
@@ -69,6 +75,8 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     shortcut: "g d",
     keywords: ["inicio", "home", "panel", "admin"],
     githubDirect: true,
+    simpleTier: true,
+    simpleLabelKey: "dock.home",
   },
   {
     id: "publications",
@@ -80,6 +88,9 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     shortcut: "g p",
     keywords: ["blog", "posts", "articulos", "markdown", "publications"],
     githubDirect: true,
+    simpleTier: true,
+    simpleHref: "/admin/publications",
+    simpleLabelKey: "dock.write",
   },
   {
     id: "pub-drafts",
@@ -140,6 +151,8 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     requires: "pages",
     keywords: ["paginas", "rutas", "propuestas"],
     githubDirect: true,
+    simpleTier: true,
+    simpleLabelKey: "dock.pages",
   },
   {
     id: "editor",
@@ -162,6 +175,8 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     shortcut: "g a",
     keywords: ["tema", "skin", "colores", "header", "menu"],
     githubDirect: true,
+    simpleTier: true,
+    simpleLabelKey: "dock.look",
   },
   {
     id: "plugins",
@@ -477,6 +492,17 @@ export function filterNavItemsByMode(mode: AdminMode): {
     }
   }
   return { primary, nodeOnly };
+}
+
+/**
+ * Returns the 4 canonical Simple Mode daily destinations from ADMIN_NAV_ITEMS
+ * (Home, Write, Pages, Look) with their Simple Mode hrefs.
+ */
+export function getSimpleNavItems(): AdminNavItem[] {
+  return ADMIN_NAV_ITEMS.filter((item) => item.simpleTier).map((item) => ({
+    ...item,
+    href: item.simpleHref ?? item.href,
+  }));
 }
 
 function normalizeQuery(text: string): string {

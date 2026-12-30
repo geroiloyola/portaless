@@ -1,6 +1,10 @@
 ---
 import { ADMIN_COPY } from "../../lib/admin/copy.es";
-import { ADMIN_NAV_ITEMS, type AdminNavGroup } from "../../lib/admin/nav-registry";
+import {
+  ADMIN_NAV_ITEMS,
+  getSimpleNavItems,
+  type AdminNavGroup,
+} from "../../lib/admin/nav-registry";
 import AccountMenu from "./AccountMenu.astro";
 import ConnectionPill from "./ConnectionPill.astro";
 import AdminIcon from "./icons/AdminIcon.astro";
@@ -14,6 +18,7 @@ interface Props {
 
 const { active, base, variant = "sidebar" } = Astro.props;
 const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
+const siteHref = base || "/";
 
 const groups: AdminNavGroup[] = ["editorial", "site", "server", "trust"];
 const itemsByGroup = groups.map((group) => ({
@@ -22,6 +27,7 @@ const itemsByGroup = groups.map((group) => ({
   items: ADMIN_NAV_ITEMS.filter((item) => item.group === group),
 }));
 
+const simpleItems = getSimpleNavItems();
 const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
 ---
 {variant === "sidebar" ? (
@@ -44,11 +50,42 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
     </div>
 
     <nav class="ad-sidebar-nav" aria-label="Secciones del panel">
+      <div class="ad-nav-group ad-nav-group--simple" data-ad-nav-simple data-admin-tier="simple">
+        {simpleItems.map((item) => (
+          <a
+            class="ad-nav-link"
+            href={`${cleanBase}${item.href}`}
+            data-ad-requires={item.requires}
+            data-ad-nav-id={item.id}
+            aria-current={
+              active === item.id || (item.id === "pages" && active === "editor")
+                ? "page"
+                : undefined
+            }
+            title={item.label}
+          >
+            <AdminIcon name={item.icon} size={18} />
+            <span class="ad-nav-label" data-i18n={item.simpleLabelKey ?? `nav.${item.id}`}>{item.label}</span>
+          </a>
+        ))}
+        <hr class="ad-nav-divider" />
+        <a
+          class="ad-nav-link ad-nav-link--external"
+          href={siteHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-ad-simple-view-site
+        >
+          <AdminIcon name="external" size={18} />
+          <span class="ad-nav-label" data-i18n="daily.viewSiteShort">View site</span>
+        </a>
+      </div>
+
       {itemsByGroup.map(({ group, label, items }) => (
         <div
           class="ad-nav-group"
           data-ad-nav-group={group}
-          data-admin-tier={group === "server" || group === "trust" ? "pro" : "daily"}
+          data-admin-tier="pro"
         >
           <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`}>{label}</span>
           {items.map((item) => (
@@ -68,7 +105,7 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
         </div>
       ))}
 
-      <details class="ad-node-only-details" data-ad-node-only-group hidden>
+      <details class="ad-node-only-details" data-ad-node-only-group data-admin-tier="pro" hidden>
         <summary class="ad-node-only-summary">
           <span>{ADMIN_COPY.nodeOnlyGroupTitle}</span>
         </summary>
@@ -83,7 +120,9 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
 
     <div class="ad-sidebar-footer">
       <ConnectionPill />
-      <TrustSeal />
+      <div data-admin-tier="pro">
+        <TrustSeal />
+      </div>
       <div class="ad-sidebar-footer-bar">
         <AccountMenu />
         <button
@@ -118,11 +157,41 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
     </div>
 
     <nav class="ad-sidebar-nav" aria-label="Navegación móvil del panel">
+      <div class="ad-nav-group ad-nav-group--simple" data-ad-nav-simple data-admin-tier="simple">
+        {simpleItems.map((item) => (
+          <a
+            class="ad-nav-link"
+            href={`${cleanBase}${item.href}`}
+            data-ad-requires={item.requires}
+            data-ad-nav-id={item.id}
+            aria-current={
+              active === item.id || (item.id === "pages" && active === "editor")
+                ? "page"
+                : undefined
+            }
+          >
+            <AdminIcon name={item.icon} size={18} />
+            <span class="ad-nav-label" data-i18n={item.simpleLabelKey ?? `nav.${item.id}`}>{item.label}</span>
+          </a>
+        ))}
+        <hr class="ad-nav-divider" />
+        <a
+          class="ad-nav-link ad-nav-link--external"
+          href={siteHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-ad-simple-view-site
+        >
+          <AdminIcon name="external" size={18} />
+          <span class="ad-nav-label" data-i18n="daily.viewSiteShort">View site</span>
+        </a>
+      </div>
+
       {itemsByGroup.map(({ group, label, items }) => (
         <div
           class="ad-nav-group"
           data-ad-nav-group={group}
-          data-admin-tier={group === "server" || group === "trust" ? "pro" : "daily"}
+          data-admin-tier="pro"
         >
           <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`}>{label}</span>
           {items.map((item) => (
@@ -140,7 +209,7 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
         </div>
       ))}
 
-      <details class="ad-node-only-details" data-ad-node-only-group hidden>
+      <details class="ad-node-only-details" data-ad-node-only-group data-admin-tier="pro" hidden>
         <summary class="ad-node-only-summary">
           <span>{ADMIN_COPY.nodeOnlyGroupTitle}</span>
         </summary>
@@ -155,7 +224,9 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
 
     <div class="ad-sidebar-footer">
       <ConnectionPill />
-      <TrustSeal />
+      <div data-admin-tier="pro">
+        <TrustSeal />
+      </div>
       <div class="ad-sidebar-footer-bar">
         <AccountMenu />
         <button

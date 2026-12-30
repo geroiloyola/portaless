@@ -8,8 +8,8 @@ interface Props {
 const { base } = Astro.props;
 const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
 ---
-<section class="ad-continue" aria-labelledby="ad-continue-heading">
-  <h2 id="ad-continue-heading" class="ad-section-eyebrow">
+<section class="ad-continue" aria-label={ADMIN_COPY.desk.continueHeading}>
+  <h2 id="ad-continue-heading" class="ad-section-eyebrow" data-admin-tier="pro">
     {ADMIN_COPY.desk.continueHeading}
   </h2>
 
