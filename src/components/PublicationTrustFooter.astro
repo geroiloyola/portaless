@@ -5,7 +5,7 @@ const { provenance, certification, lang = "es", historyHref = null, showLineageL
 const visible = displayProvenance({ displayPublic: true }, provenance);
 const badge = visible && provenance ? renderProvenanceBadgeHtml({ status: provenance.type, lastActorDid: provenance.dids?.[0], agentName: provenance.agentName }, { lang, historyHref }) : "";
 const cert = visible ? renderCertificationBadgeHtml(certification, { lang }) : "";
-const lineageLabel = lang === "en" ? "See versions and APWC history" : "Ver versiones e historial APWC";
+const lineageLabel = lang === "en" ? "See history and authenticity" : "Ver historial y autenticidad";
 ---
 {(badge || cert || showLineageLink) && (
   <footer class="publication-trust-footer" aria-label="Provenance / Community review">

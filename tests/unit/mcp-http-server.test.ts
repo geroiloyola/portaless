@@ -216,3 +216,70 @@ describe("startMcpHttpServer -- transporte stateless Opcion B", () => {
     expect(revoked.json).toEqual({ error: "unauthorized" });
   });
 });
+
+// ---------------------------------------------------------------------------
+// v2.3.8: el cupo de concurrencia (activeRequests) solo lo consume tráfico
+// YA autenticado. Regresión: antes el tope global corria antes de verificar
+// el Bearer, asi que una ráfaga pre-auth podia agotar los slots y responder
+// 503 a agentes legítimos. Aqui se arranca un servidor con
+// maxConcurrentRequests: 1 y verify() deliberadamente lento (150 ms) para
+// que la ráfaga concurrente sea determinista: con el codigo viejo, el primer
+// request en llegar retiene el unico slot durante la verificacion y el resto
+// recibe 503; con el fix, los no autenticados responden 401 sin consumir
+// slots y el request autenticado valido pasa.
+// ---------------------------------------------------------------------------
+describe("v2.3.8: ráfagas pre-auth no agotan activeRequests", () => {
+  it("sin token / token inválido responden 401 sin bloquear al request autenticado válido", async () => {
+    // Store aislado para este servidor (el factory cachea por env; al resetear
+    // obtiene una instancia nueva solo para este test).
+    __resetMcpAgentTokenStoreFactoryForTests();
+    const store = await createMcpAgentTokenStore({});
+    const validToken = (await store.issue({ agentKeyId: "ed25519:http-burst", displayName: "Agente Burst" })).token;
+
+    const burstServer = await startMcpHttpServer({
+      env: {},
+      pageStore: { save: async (l: unknown) => l, load: async () => null } as never,
+      permissionStore: new InMemoryPermissionStore(),
+      pluginRegistry: { list: async () => [] } as never,
+      auditLog: new InMemoryAuditLogStore(),
+      usageLedger: new InMemoryUsageLedgerStore(),
+      maxConcurrentRequests: 1,
+    });
+
+    // verify() lento: mantiene la ventana de concurrencia abierta de forma
+    // determinista para que la ráfaga solape en el tiempo.
+    const originalVerify = store.verify.bind(store);
+    const verifySpy = vi.spyOn(store, "verify").mockImplementation(async (token: string) => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return originalVerify(token);
+    });
+
+    try {
+      const noAuth = () => mcpPost(burstServer.url, INIT);
+      const badAuth = (i: number) => mcpPost(burstServer.url, INIT, { authorization: `Bearer token-invalido-${i}` });
+      const goodAuth = () => mcpPost(burstServer.url, INIT, { authorization: `Bearer ${validToken}` });
+
+      const [r1, r2, r3, r4, r5, r6] = await Promise.all([
+        noAuth(),
+        noAuth(),
+        badAuth(1),
+        badAuth(2),
+        badAuth(3),
+        goodAuth(),
+      ]);
+
+      // Todo el tráfico pre-auth responde 401 (nunca 503 server_busy).
+      for (const r of [r1, r2, r3, r4, r5]) {
+        expect(r.status).toBe(401);
+        expect(r.json).toEqual({ error: "unauthorized" });
+      }
+      // Y el request autenticado válido NO queda bloqueado por la ráfaga.
+      expect(r6.status).toBe(200);
+      expect(r6.json?.result?.serverInfo?.name).toBeTruthy();
+    } finally {
+      verifySpy.mockRestore();
+      await burstServer.close();
+      __resetMcpAgentTokenStoreFactoryForTests();
+    }
+  });
+});

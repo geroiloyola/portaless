@@ -265,7 +265,10 @@ export async function signReleaseManifest({
     manifest.schemaVersion = RELEASE_MANIFEST_SCHEMA_VERSION_V2;
     manifest.alg = RELEASE_MANIFEST_HYBRID_ALG;
     // kid determinista derivado de la clave pública ML-DSA-65 (nunca vacío).
-    manifest.kid = `k-${(await sha256Hex(encodeBase64Url(publicKey))).slice(0, 16)}`;
+    // v2.3.8: se hashea los BYTES crudos de la clave pública. Antes se pasaba
+    // el string base64url a sha256Hex, donde new Uint8Array(str) produce 0
+    // bytes y el kid salía siempre "k-e3b0c44298fc1c14" (SHA-256 de vacío).
+    manifest.kid = `k-${(await sha256Hex(publicKey)).slice(0, 16)}`;
     manifest.pqc = {
       alg: RELEASE_MANIFEST_HYBRID_ALG,
       mlDsa65PublicKey: encodeBase64Url(publicKey),

@@ -1066,6 +1066,54 @@ describe("v0.13.0: release manifest con clave ML-DSA-65 pineada", () => {
 });
 
 // ---------------------------------------------------------------------------
+// v2.3.8 (P1) — kid del release manifest v2 derivado de los BYTES de la
+// clave pública. Regresión: antes se hasheaba el string base64url y
+// new Uint8Array(str) producía 0 bytes -> kid siempre "k-e3b0c44298fc1c14".
+// ---------------------------------------------------------------------------
+describe("v2.3.8: kid del release manifest v2 = k- + sha256(bytes clave pública).slice(0,16)", () => {
+  it("firma un manifiesto v2 real y el kid no es el hash vacío ni deriva del string base64url", async () => {
+    const { signReleaseManifest, loadSigningKeyFromEnv } = await import(
+      "../../scripts/sign-release-manifest.mjs"
+    );
+    const { privateKey } = generateKeyPairSync("ed25519");
+    const rawSeedHex = Buffer.from(privateKey.export({ format: "jwk" }).d as string, "base64url").toString("hex");
+    const signingKey = loadSigningKeyFromEnv(rawSeedHex);
+
+    const dir = mkdtempSync(join(tmpdir(), "portaless-kid-v238-"));
+    try {
+      const tarballPath = join(dir, "release.tar.gz");
+      writeFileSync(tarballPath, Buffer.from("portaless-v238-kid-regression-tarball"));
+
+      const manifest = await signReleaseManifest({
+        tag: "v9.9.9",
+        tarball: tarballPath,
+        signingKey,
+        pqcSeed: Buffer.from(new Uint8Array(32).fill(11)).toString("hex"),
+        publishedAt: "2026-12-30T00:00:00.000Z",
+      });
+
+      expect(manifest.schemaVersion).toBe(2);
+      expect(manifest.kid).toMatch(/^k-[0-9a-f]{16}$/);
+      // P1: nunca más el SHA-256 de la cadena vacía.
+      expect(manifest.kid).not.toBe("k-e3b0c44298fc1c14");
+
+      // El kid debe coincidir EXACTAMENTE con el SHA-256 de los bytes crudos
+      // de la clave pública ML-DSA-65 que el propio manifiesto declara.
+      const publicKeyBytes = new Uint8Array(Buffer.from(manifest.pqc.mlDsa65PublicKey, "base64url"));
+      expect(publicKeyBytes.byteLength).toBeGreaterThan(0);
+      const expectedKid = `k-${(await sha256HexOf(publicKeyBytes)).slice(0, 16)}`;
+      expect(manifest.kid).toBe(expectedKid);
+
+      // Y NO debe ser el hash del string base64url (el bug previo).
+      const wrongKid = `k-${(await sha256HexOf(new TextEncoder().encode(manifest.pqc.mlDsa65PublicKey))).slice(0, 16)}`;
+      expect(manifest.kid).not.toBe(wrongKid);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // v1.9.0 (Fase 2, Lote 2.3) — Release Manifest dual v1 | v2
 // ---------------------------------------------------------------------------
 describe("v1.9.0: release manifest dual v1 | v2 (portaless-release-manifest/v2)", () => {
