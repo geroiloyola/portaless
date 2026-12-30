@@ -35,6 +35,19 @@ closed).
 
 ## Unreleased
 
+## [2.4.0] — 2026-12-30
+
+### Added
+- **M-20A — Neutral transactional rails (gateway-free commerce):** migration `v29_neutral_commerce_rails` adds `commerce_offers`, `commerce_members`, `commerce_entitlements` (UNIQUE `idempotency_key` atomic anti-replay) and `commerce_member_sessions` (SHA-256 of tokens only), plus `access`/`teaser`/`offer_slug` columns on `publications`. Fail-closed paywall on all public surfaces (blog HTML/MD, RSS, Atom, ActivityPub outbox, search index, `publications.json`, Node feeds, Dual-Repo Sanitizer Gate with teaser-only stubs). Idempotent entitlements API (`POST /api/v1/commerce/entitlements`, mandatory `Idempotency-Key`: 200 idempotent / 409 `idempotency_conflict`), offer CRUD with strict anti-SSRF `checkout_url` validation, reader magic-link sessions (`portaless_member_session` cookie, HttpOnly; Secure; SameSite=Lax; 30-day TTL) and protected content delivery (`Cache-Control: private, no-store`). Optional Trust Layer (`off|optional|required`) with canonical `portaless-commerce-receipt/v1` receipts (hash-only without a node key — never a faked signature) and Web Bot Auth on agent reads. Agent-first catalog `GET /.well-known/portaless-commerce.json` (`portaless-commerce-catalog/v1`) with teaser-only unlocks and discovery from `<head>`/`/llms.txt`. Everything behind `ENABLE_COMMERCE` (fail-closed `404 commerce_disabled`). Guide: `docs/commerce-api.md`.
+- **M-20B — Sandbox capabilities, MCP commerce tools, OpenAPI 3.1:** `commerce:read` (public offer fields + aggregate counts, zero member PII) and `commerce:checkout` (`portaless-commerce-handoff/v1`; plugin-injected price/currency/checkoutUrl rejected `INVALID_ARGS`; open-redirect-blocked `returnPath`; canonical `checkout_url` re-validated anti-SSRF) connected in `CAPABILITY_BACKENDS` (remaining 501s: `media:read`, `media:write`, `site:admin`). Three native MCP tools: `commerce_get_catalog`, `commerce_inspect_offer`, `commerce_check_entitlement` (requires the `commerce:read` capability granted to the agent). OpenAPI 3.1 documents all M-20 endpoints (tag `commerce`, scopes `commerce:read`/`commerce:write`, `Idempotency-Key` header). The commerce store, catalog core and anti-SSRF URL guard moved to the Node-L0 package `@portaless/trust-storage-adapters` (`./commerce-store`, `./commerce-catalog`, `./url-guard`) so functions/ (L5), plugin-sandbox (L3) and mcp-server (L4) share one implementation (provenance-store pattern); `functions/_shared/` keeps re-exports for backward compatibility.
+
+### Changed
+- **MCP tool inventory: 20 → 23 tools** (`MCP_TOOL_NAMES` in `packages/mcp-server/src/metadata.ts`, connection profile `/.well-known/portaless-mcp.json`, docs updated).
+- **API key scopes:** `commerce:read` / `commerce:write` added to the OpenAPI `ApiKey` scope enums (they already existed in `functions/_shared/api-keys.js` since M-20A).
+
+### Security
+- **Invariant maintained:** Portaless Core never processes payments nor integrates gateways (zero Stripe/MercadoPago/Paddle/LemonSqueezy/PayPal code, constants or SDKs); `checkout_url` always points to the owner's external system and is re-validated anti-SSRF at every handoff. Known follow-up: the legacy Medusa/Mercur storefront module (`src/commerce/`) shares the `ENABLE_COMMERCE` env name with the neutral rails (rename tracked as hygiene task).
+
 ## [2.3.8] — 2026-12-30
 
 ### Fixed

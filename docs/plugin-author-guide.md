@@ -181,10 +181,12 @@ that is **off by default**:
 
 - The **HTTPS installer is behind a flag, off by default**, and is not announced,
   until the external sandbox review closes (ROADMAP Phase 14 exit criteria).
-- **5 of 12 capabilities have no backend** and answer `501` (§3). `site:admin`
+- **3 of 12 capabilities have no backend** and answer `501` (§3): `media:read`,
+  `media:write` and `site:admin`. `site:admin`
   is a **recorded decision, not a gap** (it has no defined operation set for a
-  plugin). `media:*` and `commerce:checkout` need an external provider or a
-  per-plugin media namespace. `email:send` **shipped**: you send only
+  plugin). `media:*` need a per-plugin media namespace. `commerce:read` and
+  `commerce:checkout` **shipped in v2.4.0** (M-20B) against the neutral commerce
+  rails — see `docs/commerce-api.md` §5. `email:send` **shipped**: you send only
   `{ template, to, data }` for a template the site owner approved; the core
   injects the `from` and enforces a per-plugin daily quota (default 50/day), and
   rejects any `from`/`cc`/`bcc` in the payload.

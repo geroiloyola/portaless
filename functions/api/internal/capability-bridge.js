@@ -143,7 +143,7 @@ export async function onRequestPost(context) {
       code === "EMAIL_FROM_NOT_CONFIGURED" ||
       code === "EMAIL_QUOTA_BACKEND_UNAVAILABLE"
         ? 501
-        : code === "PAGE_NOT_FOUND"
+        : code === "PAGE_NOT_FOUND" || code === "OFFER_NOT_FOUND"
           ? 404
           : code === "STORAGE_INVALID_KEY" || code === "INVALID_ARGS"
             ? 400

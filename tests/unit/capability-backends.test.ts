@@ -179,17 +179,21 @@ describe("dispatchCapability: enruta por id al handler correcto", () => {
 });
 
 describe("CAPABILITY_BACKENDS es la fuente de verdad de que tiene backend", () => {
-  it("incluye content:*/storage:*/agent:identify/email:send y excluye las que siguen en 501", () => {
+  it("incluye content:*/storage:*/agent:identify/email:send/commerce:* y excluye las que siguen en 501", () => {
     expect(hasCapabilityBackend("storage:read")).toBe(true);
     expect(hasCapabilityBackend("storage:write")).toBe(true);
     expect(hasCapabilityBackend("content:read")).toBe(true);
     expect(hasCapabilityBackend("agent:identify")).toBe(true);
     expect(hasCapabilityBackend("email:send")).toBe(true);
+    expect(hasCapabilityBackend("commerce:read")).toBe(true);
+    expect(hasCapabilityBackend("commerce:checkout")).toBe(true);
     expect(hasCapabilityBackend("media:read")).toBe(false);
-    expect(hasCapabilityBackend("commerce:read")).toBe(false);
+    expect(hasCapabilityBackend("media:write")).toBe(false);
     expect(hasCapabilityBackend("site:admin")).toBe(false);
     expect(CAPABILITY_BACKENDS.map((b) => b.id).sort()).toEqual([
       "agent:identify",
+      "commerce:checkout",
+      "commerce:read",
       "content:read",
       "content:write",
       "email:send",

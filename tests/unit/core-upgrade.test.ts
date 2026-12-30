@@ -902,7 +902,7 @@ describe("zero-deps: firma/upgrade corren sin node_modules (sign-release-manifes
 
   it("never adds a new trust-adapter subpath in satellite src/functions and delivers every new phase-6 core file", async () => {
     const { extractSpecifiers } = await import("../../scripts/check-architecture-boundaries.mjs");
-    const existingSubpaths = new Set(["provenance-core", "voter-reputation-core", "certification-core", "trust-policy-core", "provenance-signer", "provenance-store", "provenance-anchor", "ranking-math", "trust-ledger"]);
+    const existingSubpaths = new Set(["provenance-core", "voter-reputation-core", "certification-core", "trust-policy-core", "provenance-signer", "provenance-store", "provenance-anchor", "ranking-math", "trust-ledger", "url-guard", "commerce-store", "commerce-catalog"]);
     function inspect(dir: string) {
       for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
         const rel = `${dir}/${entry.name}`;

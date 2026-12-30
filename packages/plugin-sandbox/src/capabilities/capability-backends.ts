@@ -25,6 +25,13 @@ import type { CapabilityId, CapabilityHostBridge } from "../types";
 import { createPluginStorageStore } from "../registry/plugin-storage";
 import { createPluginEmailQuotaStore, DEFAULT_DAILY_EMAIL_LIMIT, utcDay } from "../registry/plugin-email-quota";
 import { createUsageLedgerStore } from "@portaless/trust-storage-adapters";
+import {
+  createCommerceStore,
+  isCommerceEnabled,
+  isCommerceStoreConfigured,
+  isValidCommerceSlug,
+  validatePublicHttpsUrl,
+} from "@portaless/trust-storage-adapters/commerce-store";
 import { isEmailAddress, isEmailTemplateId, parseEmailSettings, renderEmailTemplate } from "@portaless/email-transport/config";
 import { EmailSendError, sendEmail } from "@portaless/email-transport/send";
 
@@ -90,11 +97,90 @@ function periodForOffsetUtc(offset: number): string {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+// ---------------------------------------------------------------------------
+// Commerce neutral (M-20B): mapeadores publicos y guardas de args.
+// REGLA DE PRIVACIDAD: commerce:read/checkout NUNCA devuelven emails de
+// miembros, member_id, external_ref, idempotency_key, token_hash ni secretos;
+// se mapean campos publicos explicitamente (allowlist), nunca el row crudo.
+// ---------------------------------------------------------------------------
+
+interface CommerceOfferRow {
+  id: string;
+  slug: string;
+  name: string;
+  summary: string;
+  kind: string;
+  displayPrice?: string | null;
+  currency?: string | null;
+  billingInterval?: string | null;
+  checkoutUrl?: string | null;
+  termsUrl?: string | null;
+  fulfillmentSummary?: string | null;
+  trustMode?: string | null;
+  metadata?: unknown;
+  active?: boolean | number;
+}
+
+/** Vista publica de una oferta: exactamente los campos del catalogo abierto. */
+function publicCommerceOffer(offer: CommerceOfferRow): Record<string, unknown> {
+  return {
+    id: offer.id,
+    slug: offer.slug,
+    name: offer.name,
+    summary: offer.summary,
+    kind: offer.kind,
+    ...(offer.displayPrice ? { displayPrice: offer.displayPrice } : {}),
+    ...(offer.currency ? { currency: offer.currency } : {}),
+    ...(offer.billingInterval ? { billingInterval: offer.billingInterval } : {}),
+    ...(offer.fulfillmentSummary ? { fulfillmentSummary: offer.fulfillmentSummary } : {}),
+    ...(offer.termsUrl ? { termsUrl: offer.termsUrl } : {}),
+    reviewAndCheckoutUrl: offer.checkoutUrl ?? null,
+    trustMode: offer.trustMode ?? "optional",
+    ...(offer.metadata ? { metadata: offer.metadata } : {}),
+  };
+}
+
+/**
+ * returnPath same-origin estricto: ruta relativa que empieza por "/" y NO por
+ * "//" (//host es open redirect), sin esquema, sin backslashes ni controles.
+ * Se verifica ademas resolviendo contra un origen ficticio: si la resolucion
+ * cambia de origen, se rechaza (cubre "/\\host" y variantes).
+ */
+function isSafeSameOriginReturnPath(value: unknown): value is string {
+  if (typeof value !== "string" || value.length === 0 || value.length > 2048) return false;
+  if (!value.startsWith("/") || value.startsWith("//")) return false;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) return false; // javascript:, data:, https:
+  if (/[\\\n\r\t]/.test(value)) return false;
+  try {
+    const resolved = new URL(value, "https://same-origin.invalid");
+    if (resolved.origin !== "https://same-origin.invalid") return false;
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+/** Allowlist estricta de claves de args: rechaza (no ignora) cualquier otra. */
+function assertAllowedArgs(args: Record<string, unknown>, allowed: readonly string[], capability: string): void {
+  const allowedSet = new Set(allowed);
+  const forbidden = Object.keys(args).filter((k) => !allowedSet.has(k));
+  if (forbidden.length > 0) {
+    throw capabilityError(
+      "INVALID_ARGS",
+      `${capability}: campos no permitidos (${forbidden.join(", ")}). Solo se acepta { ${allowed.join(", ")} }.`,
+    );
+  }
+}
+
 export interface CapabilityBackendEnv {
   DB?: any;
   PORTALESS_SQLITE_PATH?: string;
   PORTALESS_PLUGIN_EMAIL_DAILY_LIMIT?: string | number;
   __PORTALESS_RUNTIME?: string;
+  // Commerce neutral (M-20B): el gate y el store viven en el paquete Node-L0
+  // (@portaless/trust-storage-adapters/commerce-store), compartido con L5/L4.
+  ENABLE_COMMERCE?: string;
+  COMMERCE_TRUST_LAYER?: string;
 }
 
 /**
@@ -326,6 +412,125 @@ export function createCapabilityHostBridge(
       }
       return { sent: true, template: template.id, remainingToday: Math.max(0, limit - consumed.count) };
     },
+    // commerce:read -- SOLO LECTURA del catalogo neutral de ofertas (M-20B).
+    // Fail-closed: sin ENABLE_COMMERCE o sin store persistente (D1/SQLite) ->
+    // NOT_CONFIGURED (el caller lo traduce a 501), nunca un exito contra una
+    // base efimera InMemory. Args con allowlist estricta; action default
+    // "list_offers". NUNCA expone PII de miembros: solo campos publicos de la
+    // oferta y conteos agregados de entitlements vigentes.
+    commerceRead: async (payload) => {
+      if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+        throw capabilityError("INVALID_ARGS", "commerce:read requiere un objeto { action?, slug? }.");
+      }
+      const args = payload as Record<string, unknown>;
+      assertAllowedArgs(args, ["action", "slug"], "commerce:read");
+      if (!isCommerceEnabled(env) || !isCommerceStoreConfigured(env)) {
+        throw notConfigured(
+          "commerce:read requiere ENABLE_COMMERCE activo y un store de commerce persistente configurado (D1/SQLite); commerce_disabled.",
+        );
+      }
+      const action = args.action === undefined ? "list_offers" : args.action;
+      if (action !== "list_offers" && action !== "get_offer") {
+        throw capabilityError(
+          "INVALID_ARGS",
+          `commerce:read: action '${String(action)}' no soportada. Use 'list_offers' o 'get_offer'.`,
+        );
+      }
+      const store = await createCommerceStore(env);
+      try {
+        if (action === "list_offers") {
+          const offers = (await store.listOffers({ includeInactive: false })) as CommerceOfferRow[];
+          const countsById = (await store.countCurrentEntitlementsByOffer()) as Record<string, number>;
+          const activeEntitlementsByOffer: Record<string, number> = {};
+          for (const offer of offers) {
+            activeEntitlementsByOffer[offer.slug] = countsById[offer.id] ?? 0;
+          }
+          return {
+            offers: offers.map((offer) => publicCommerceOffer(offer)),
+            activeOffersCount: offers.length,
+            activeEntitlementsByOffer,
+          };
+        }
+        const slug = args.slug;
+        if (typeof slug !== "string" || !isValidCommerceSlug(slug)) {
+          throw capabilityError("INVALID_ARGS", "commerce:read get_offer requiere { slug: string } valido.");
+        }
+        const offer = (await store.getOfferBySlug(slug)) as CommerceOfferRow | null;
+        if (!offer || !offer.active) {
+          throw capabilityError("OFFER_NOT_FOUND", `Oferta '${slug}' no existe o esta inactiva.`);
+        }
+        return { offer: publicCommerceOffer(offer) };
+      } finally {
+        await store.close?.();
+      }
+    },
+    // commerce:checkout -- HANDOFF NEUTRAL (M-20B): el plugin solo puede pedir
+    // { offerSlug, returnPath? }; el precio, la moneda y la URL de cobro los
+    // fija el SITIO (lectura canonica de commerce_offers), nunca el plugin.
+    // Cualquier intento de inyectar amount/price/currency/checkoutUrl se
+    // RECHAZA con INVALID_ARGS. Devuelve un sobre portaless-commerce-handoff/v1
+    // listo para revision humana o de agente; el Core NUNCA procesa el pago.
+    commerceCheckout: async (payload) => {
+      if (payload === null || typeof payload !== "object" || Array.isArray(payload)) {
+        throw capabilityError("INVALID_ARGS", "commerce:checkout requiere un objeto { offerSlug, returnPath? }.");
+      }
+      const args = payload as Record<string, unknown>;
+      assertAllowedArgs(args, ["offerSlug", "returnPath"], "commerce:checkout");
+      if (!isCommerceEnabled(env) || !isCommerceStoreConfigured(env)) {
+        throw notConfigured(
+          "commerce:checkout requiere ENABLE_COMMERCE activo y un store de commerce persistente configurado (D1/SQLite); commerce_disabled.",
+        );
+      }
+      const offerSlug = args.offerSlug;
+      if (typeof offerSlug !== "string" || !isValidCommerceSlug(offerSlug)) {
+        throw capabilityError("INVALID_ARGS", "commerce:checkout requiere { offerSlug: string } valido.");
+      }
+      let returnPath: string | null = null;
+      if (args.returnPath !== undefined && args.returnPath !== null) {
+        if (!isSafeSameOriginReturnPath(args.returnPath)) {
+          throw capabilityError(
+            "INVALID_ARGS",
+            "commerce:checkout: 'returnPath' debe ser una ruta relativa same-origin (empieza por '/' y no por '//', sin esquema ni host).",
+          );
+        }
+        returnPath = args.returnPath;
+      }
+      const store = await createCommerceStore(env);
+      try {
+        const offer = (await store.getOfferBySlug(offerSlug)) as CommerceOfferRow | null;
+        if (!offer || !offer.active) {
+          throw capabilityError("OFFER_NOT_FOUND", `Oferta '${offerSlug}' no existe o esta inactiva.`);
+        }
+        // Re-validacion fail-closed de la URL de cobro canonica: aunque se
+        // valido al escribirla, se vuelve a verificar aqui (anti-SSRF) antes
+        // de entregarla a codigo de terceros.
+        const safeCheckoutUrl = validatePublicHttpsUrl(offer.checkoutUrl);
+        if (!safeCheckoutUrl) {
+          throw capabilityError(
+            "UNSAFE_CHECKOUT_URL",
+            "La URL de cobro configurada para esta oferta no es https publica segura; el sitio debe corregirla antes de habilitar el checkout.",
+          );
+        }
+        return {
+          schema: "portaless-commerce-handoff/v1",
+          offerSlug: offer.slug,
+          name: offer.name,
+          summary: offer.summary,
+          kind: offer.kind,
+          ...(offer.displayPrice ? { displayPrice: offer.displayPrice } : {}),
+          ...(offer.currency ? { currency: offer.currency } : {}),
+          ...(offer.billingInterval ? { billingInterval: offer.billingInterval } : {}),
+          ...(offer.fulfillmentSummary ? { fulfillmentSummary: offer.fulfillmentSummary } : {}),
+          termsUrl: offer.termsUrl ?? null,
+          reviewAndCheckoutUrl: safeCheckoutUrl,
+          returnPath,
+          trustMode: offer.trustMode ?? "optional",
+          humanReviewRequired: true,
+        };
+      } finally {
+        await store.close?.();
+      }
+    },
   };
 }
 
@@ -347,7 +552,12 @@ export interface CapabilityBackendSpec {
 // plugin solo puede pedir una PLANTILLA aprobada por el dueno (nunca texto
 // libre), el `from` lo inyecta el core desde el dominio verificado del sitio, y
 // hay cuota diaria por plugin. Ver email-config.ts y plugin-email-quota.ts.
-// El resto (media:*, commerce:*) necesita proveedor externo o namespace propio.
+// `commerce:read` / `commerce:checkout` se conectan en M-20B contra los rieles
+// neutrales del Core (store en @portaless/trust-storage-adapters/commerce-store,
+// compartido con functions/ L5 y mcp-server L4): lectura de ofertas publicas
+// sin PII y handoff de checkout donde el precio y la URL de cobro los fija el
+// sitio. El Core NUNCA procesa pagos ni integra pasarelas.
+// El resto (media:*) sigue sin backend: necesita namespace propio del plugin.
 
 /** Las capacidades que HOY tienen backend real. Una nueva se agrega aqui. */
 export const CAPABILITY_BACKENDS: CapabilityBackendSpec[] = [
@@ -357,6 +567,8 @@ export const CAPABILITY_BACKENDS: CapabilityBackendSpec[] = [
   { id: "storage:write", method: "storageWrite", withPlugin: true },
   { id: "agent:identify", method: "agentIdentify", withPlugin: false },
   { id: "email:send", method: "emailSend", withPlugin: true },
+  { id: "commerce:read", method: "commerceRead", withPlugin: false },
+  { id: "commerce:checkout", method: "commerceCheckout", withPlugin: false },
 ];
 
 export function hasCapabilityBackend(id: CapabilityId | string): boolean {

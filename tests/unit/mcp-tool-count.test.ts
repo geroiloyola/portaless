@@ -19,7 +19,11 @@ const contextToolsSrc = readFileSync(join(root, "packages/mcp-server/src/tools/s
 const contextToolCount = [...contextToolsSrc.matchAll(/server\.registerTool\(/g)].length;
 const proposalToolsSrc = readFileSync(join(root, "packages/mcp-server/src/tools/revision-proposals.ts"), "utf8");
 const proposalToolCount = [...proposalToolsSrc.matchAll(/server\.registerTool\(/g)].length;
-const TOOL_COUNT = registered.length + contextToolCount + proposalToolCount;
+// M-20B: registerCommerceTools registra 3 tools desde tools/commerce.ts
+// (commerce_get_catalog, commerce_inspect_offer, commerce_check_entitlement).
+const commerceToolsSrc = readFileSync(join(root, "packages/mcp-server/src/tools/commerce.ts"), "utf8");
+const commerceToolCount = [...commerceToolsSrc.matchAll(/server\.registerTool\(/g)].length;
+const TOOL_COUNT = registered.length + contextToolCount + proposalToolCount + commerceToolCount;
 
 // Docs que un agente o un usuario nuevo leen primero. Si uno publica
 // "N (real) tools", N tiene que ser el conteo real.
@@ -33,8 +37,8 @@ const DOCS = [
 ];
 
 describe("conteo de tools MCP: server.ts es la fuente de verdad", () => {
-  it("cada registro compartido/directo corresponde a una tool y el total es 20", () => {
-    expect(TOOL_COUNT).toBe(20);
+  it("cada registro compartido/directo corresponde a una tool y el total es 23", () => {
+    expect(TOOL_COUNT).toBe(23);
     // Sin duplicados: dos register de la misma tool seria un bug.
     expect(new Set(registered).size).toBe(registered.length);
   });

@@ -128,8 +128,9 @@ concedidas simultaneamente sin interferencia entre si).
 
 Tener el *puente* (la capacidad cruza al host) no es tener el *backend* (hay un
 handler real detras). La Fase 14 conecta los backends **uno a la vez**. Hoy
-7 de las 12 capacidades tienen una via real de ejecucion; las otras cinco
-responden `501`:
+9 de las 12 capacidades tienen una via real de ejecucion; las otras tres
+(`media:read`, `media:write`, `site:admin`) responden `501` (desde v2.4.0
+`commerce:read`/`commerce:checkout` tienen backend real, ver M-20B):
 
 | Capacidad | Backend real |
 | --- | --- |

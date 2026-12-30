@@ -12,26 +12,12 @@
 
 import { createHash } from "node:crypto";
 import { verifyWebBotAuthRequest } from "@verared/trust-layer";
-import { COMMERCE_TRUST_MODES } from "./commerce-store.js";
+
+// resolveCommerceTrustMode viva en el paquete Node-L0 (compartida con
+// plugin-sandbox L3 y mcp-server L4); se re-exporta aqui por retrocompatibilidad.
+export { resolveCommerceTrustMode } from "@portaless/trust-storage-adapters/commerce-catalog";
 
 export const COMMERCE_RECEIPT_SCHEMA = "portaless-commerce-receipt/v1";
-
-/**
- * Resuelve el modo de trust layer efectivo: la variable de entorno
- * COMMERCE_TRUST_LAYER (off|optional|required) gana si es valida; si no, manda
- * offer.trust_mode; default "optional". Valores desconocidos de la env fallan
- * cerrado a "required" (nunca degradan silenciosamente a "off").
- */
-export function resolveCommerceTrustMode(env = {}, offer = null) {
-  const raw = String(env?.COMMERCE_TRUST_LAYER ?? "").trim().toLowerCase();
-  if (raw !== "") {
-    if (COMMERCE_TRUST_MODES.includes(raw)) return raw;
-    return "required"; // fail-closed ante configuracion desconocida
-  }
-  const offerMode = String(offer?.trustMode ?? "").trim().toLowerCase();
-  if (COMMERCE_TRUST_MODES.includes(offerMode)) return offerMode;
-  return "optional";
-}
 
 /** JSON canonico determinista (claves ordenadas) para hash/firma. */
 export function canonicalJsonStable(value) {

@@ -1,5 +1,12 @@
-// M-20A — Catalogo "Agent-First Commerce" (builder puro compartido por
-// GET /.well-known/portaless-commerce.json y el alias GET /api/v1/commerce/catalog).
+// M-20A — Handler HTTP del catalogo "Agent-First Commerce"
+// (GET /.well-known/portaless-commerce.json y alias GET /api/v1/commerce/catalog).
+//
+// El nucleo PURGO (buildCommerceCatalog / resolveCatalogTrustMode /
+// COMMERCE_CATALOG_SCHEMA / resolveCommerceTrustMode) vive en el paquete
+// Node-L0 @portaless/trust-storage-adapters/commerce-catalog, compartido con
+// plugin-sandbox (L3) y mcp-server (L4); aqui se re-exporta por
+// retrocompatibilidad. Este archivo solo conserva lo exclusivo de L5: el gate
+// ENABLE_COMMERCE, la inspeccion Web Bot Auth y la identidad del sitio.
 //
 // Disenado para que cualquier agente (MCP, CLI, ChatGPT, Claude, Mistral,
 // Gemini o un simple curl) entienda EN UNA peticion HTTP que vende el sitio,
@@ -7,89 +14,20 @@
 // sin parsear HTML ni ejecutar JS. El Core NO procesa tarjetas: el cobro lo
 // hace el sistema externo del dueño/distribuidor en reviewAndCheckoutUrl.
 
-import { resolveCommerceTrustMode, enforceAgentTrustForRead } from "./commerce-trust.js";
+import { enforceAgentTrustForRead } from "./commerce-trust.js";
 import { commerceGate, commerceJson, resolveCommerceSiteInfo } from "./commerce-http.js";
 import { createCommerceStore } from "./commerce-store.js";
+import {
+  buildCommerceCatalog,
+  resolveCatalogTrustMode,
+} from "@portaless/trust-storage-adapters/commerce-catalog";
 
-export const COMMERCE_CATALOG_SCHEMA = "portaless-commerce-catalog/v1";
-
-/**
- * Construye el documento del catalogo. Entradas ya normalizadas:
- *   site:    { name, url, did }
- *   offers:  filas de commerce_offers (camelCase, solo activas)
- *   unlocks: [{ offerSlug, slug, title, teaser, url }] contenido protegido
- *   trust:   { layerMode, agentTrust? }
- * Devuelve el objeto JSON-serializable con schema "portaless-commerce-catalog/v1".
- */
-export function buildCommerceCatalog({ site, offers = [], unlocks = [], trust = {}, generatedAt = new Date().toISOString(), basePath = "" }) {
-  const base = String(basePath || "").replace(/\/$/, "");
-  const unlocksByOffer = new Map();
-  for (const unlock of unlocks) {
-    if (!unlock || typeof unlock.offerSlug !== "string") continue;
-    if (!unlocksByOffer.has(unlock.offerSlug)) unlocksByOffer.set(unlock.offerSlug, []);
-    unlocksByOffer.get(unlock.offerSlug).push({
-      slug: unlock.slug,
-      title: unlock.title,
-      ...(unlock.teaser ? { teaser: unlock.teaser } : {}),
-      url: unlock.url,
-    });
-  }
-
-  const layerMode = trust.layerMode ?? "optional";
-  return {
-    schema: COMMERCE_CATALOG_SCHEMA,
-    generatedAt,
-    site: {
-      name: site?.name ?? "Portaless",
-      url: site?.url ?? "",
-      did: site?.did ?? null,
-    },
-    trust: {
-      layerMode,
-      didDocumentUrl: `${base}/.well-known/did.json`,
-      agentPolicyUrl: `${base}/.well-known/portaless-agent-policy.json`,
-      verifiableReceipts: layerMode !== "off",
-      ...(trust.agentTrust ? { agentTrust: trust.agentTrust } : {}),
-    },
-    offers: offers.map((offer) => ({
-      id: offer.id,
-      slug: offer.slug,
-      name: offer.name,
-      summary: offer.summary,
-      kind: offer.kind,
-      ...(offer.displayPrice ? { displayPrice: offer.displayPrice } : {}),
-      ...(offer.currency ? { currency: offer.currency } : {}),
-      ...(offer.billingInterval ? { billingInterval: offer.billingInterval } : {}),
-      ...(offer.fulfillmentSummary ? { fulfillmentSummary: offer.fulfillmentSummary } : {}),
-      ...(offer.termsUrl ? { termsUrl: offer.termsUrl } : {}),
-      reviewAndCheckoutUrl: offer.checkoutUrl,
-      trustMode: offer.trustMode ?? "optional",
-      unlocks: unlocksByOffer.get(offer.slug) ?? [],
-    })),
-    agentProtocol: {
-      humanReviewRequired: true,
-      directPurchaseNote:
-        "Presenta summary, displayPrice, currency, fulfillmentSummary y reviewAndCheckoutUrl al usuario para revision y pago externo; Portaless Core no procesa tarjetas.",
-      entitlementGrantEndpoint: `${base}/api/v1/commerce/entitlements`,
-      readerAuthEndpoint: `${base}/api/commerce/auth/magic-link`,
-      protectedContentTemplate: `${base}/api/commerce/content/{slug}`,
-    },
-  };
-}
-
-/**
- * Resuelve el modo de trust layer del catalogo: la env MAND over las ofertas
- * (si alguna oferta exige "required", el catalogo completo la hereda — un
- * agente no autenticado no debe ver ni los metadatos de esa oferta).
- */
-export function resolveCatalogTrustMode(env = {}, offers = []) {
-  const envMode = resolveCommerceTrustMode(env, null);
-  const envRaw = String(env?.COMMERCE_TRUST_LAYER ?? "").trim().toLowerCase();
-  if (envRaw !== "") return envMode; // la env manda (incl. fail-closed a required)
-  if (offers.some((o) => (o.trustMode ?? "optional") === "required")) return "required";
-  if (offers.some((o) => (o.trustMode ?? "optional") === "optional")) return "optional";
-  return offers.length > 0 ? "off" : envMode;
-}
+export {
+  COMMERCE_CATALOG_SCHEMA,
+  buildCommerceCatalog,
+  resolveCatalogTrustMode,
+  resolveCommerceTrustMode,
+} from "@portaless/trust-storage-adapters/commerce-catalog";
 
 /**
  * Handler compartido de GET /.well-known/portaless-commerce.json y del alias

@@ -10,6 +10,9 @@ export const MCP_HTTP_PATH = "/mcp";
 export const MCP_TOOL_NAMES = [
   "apply_theme",
   "approve_page_revision",
+  "commerce_check_entitlement",
+  "commerce_get_catalog",
+  "commerce_inspect_offer",
   "create_page",
   "delete_block",
   "get_page_context",
