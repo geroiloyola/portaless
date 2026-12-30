@@ -96,9 +96,9 @@
 
 .ag-rec-badge {
   font-size: 0.72rem;
-  font-weight: 700;
+  font-weight: 600;
   padding: 0.12rem 0.45rem;
-  border-radius: var(--ad-r-pill, 999px);
+  border-radius: var(--ad-r-sm);
   background: var(--ad-accent, var(--portaless-accent, #C5D86D));
   color: var(--ad-on-accent, #181410);
 }

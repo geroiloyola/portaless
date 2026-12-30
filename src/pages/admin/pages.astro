@@ -69,8 +69,8 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
       flex: 1 1 200px; min-width: 0; min-height: 44px;
     }
     .pm-primary-btn {
-      border: none; background: var(--portaless-accent); color: #261C15; min-height: 44px;
-      padding: 8px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.9rem;
+      border: none; background: var(--portaless-accent); color: var(--ad-on-accent); min-height: 44px;
+      padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem;
       display: inline-flex; align-items: center; justify-content: center;
     }
     .pm-secondary-btn {
@@ -83,7 +83,7 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
     .pm-table-wrap { max-inline-size: 100%; overflow-x: auto; }
     .pm-table {
       width: 100%; max-width: 760px; border-collapse: collapse;
-      border: 1px solid var(--portaless-border); border-radius: 12px; overflow: hidden;
+      border: 1px solid var(--portaless-border); border-radius: var(--ad-r-md);
     }
     .pm-table th, .pm-table td {
       text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--portaless-border); font-size: 0.9rem;
@@ -101,11 +101,11 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
     .pm-msg { margin-top: 12px; font-size: 0.85rem; }
     .pm-msg.pm-err { color: var(--danger-fg, #B3372C); }
     .pm-badge {
-      display: inline-block; padding: 2px 8px; border-radius: 999px;
-      font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em;
+      display: inline-block; padding: 2px 8px; border-radius: var(--ad-r-sm);
+      font-size: 0.72rem; font-weight: 600; letter-spacing: 0.02em;
     }
-    .pm-badge--draft { background: rgba(217, 160, 46, 0.16); color: #B8860B; }
-    .pm-badge--published { background: rgba(46, 160, 90, 0.16); color: #2E9A5A; }
+    .pm-badge--draft { background: rgba(217, 160, 46, 0.16); color: var(--ad-warn); }
+    .pm-badge--published { background: rgba(46, 160, 90, 0.16); color: var(--ad-ok); }
     .pm-badge--private { background: rgba(120, 120, 120, 0.16); color: var(--muted); }
     .pm-pub-btn {
       border: 1px solid var(--portaless-border); background: transparent;
@@ -116,8 +116,8 @@ import AdminAuthGate from "../../components/AdminAuthGate.astro";
     .pm-proposal { border: 1px solid var(--portaless-border); border-radius: 12px; padding: 16px; margin: 12px 0; }
     .pm-proposal h3 { margin: 0 0 8px; font-size: 1rem; }
     .pm-proposal pre { max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border-radius: 8px; background: var(--panel-bg); }
-    .pm-proposal-stale { color: var(--danger-fg, #B3372C); font-weight: 700; }
-    .pm-approve-btn { border: 0; background: var(--portaless-accent); color: #261C15; padding: 8px 14px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    .pm-proposal-stale { color: var(--danger-fg, #B3372C); font-weight: 600; }
+    .pm-approve-btn { border: 0; background: var(--portaless-accent); color: var(--ad-on-accent); padding: 8px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; }
     .pm-approve-btn:disabled { opacity: .55; cursor: not-allowed; }
   </style>
   </AdminAuthGate>

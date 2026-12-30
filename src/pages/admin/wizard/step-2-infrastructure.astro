@@ -307,7 +307,7 @@ import WizardSessionBanner from "../../../components/WizardSessionBanner.astro";
 
 <style>
   .wiz-page-header { margin-bottom: 28px; max-width: 560px; }
-  .wiz-step-indicator { margin: 0 0 6px; font-size: 0.78rem; color: var(--portaless-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .wiz-step-indicator { margin: 0 0 6px; font-size: 0.78rem; color: var(--portaless-muted); text-transform: none; letter-spacing: 0; }
   .wiz-page-title { margin: 0 0 6px; font-size: 1.4rem; }
   .wiz-page-subtitle { margin: 0; color: var(--portaless-muted); font-size: 0.9rem; line-height: 1.5; }
 
@@ -349,10 +349,10 @@ import WizardSessionBanner from "../../../components/WizardSessionBanner.astro";
     margin-top: 6px;
     padding: 3px 8px;
     border-radius: 4px;
-    background: #2a2d33;
+    background: var(--ad-sunken, #efefe8);
     color: var(--portaless-muted);
     font-size: 0.7rem;
-    text-transform: uppercase;
+    text-transform: none;
     letter-spacing: 0.03em;
   }
   .wiz-gh-status { font-size: 0.8rem; color: var(--portaless-muted); margin-top: 4px; }
@@ -362,7 +362,7 @@ import WizardSessionBanner from "../../../components/WizardSessionBanner.astro";
     padding: 7px 12px;
     border-radius: var(--radius-button, 8px);
     background: var(--portaless-accent);
-    color: #261C15;
+    color: var(--ad-on-accent, #181410);
     font-size: 0.82rem;
     font-weight: 600;
     text-decoration: none;

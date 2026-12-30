@@ -38,13 +38,13 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
   .rc-header p { max-width: 70ch; color: var(--muted, #6E6653); }
   .rc-card { border: 1px solid var(--panel-border, #E4E6C3); border-radius: 12px; padding: 16px; background: var(--panel-bg, #fff); }
   .rc-hint { color: var(--muted, #6E6653); }
-  .rc-hint.rc-error { color: #d3383f; }
+  .rc-hint.rc-error { color: var(--ad-err, #b91c1c); }
   .rc-table-wrap { overflow-x: auto; }
   .rc-table { width: 100%; border-collapse: collapse; }
   .rc-table th, .rc-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--panel-border, #E4E6C3); vertical-align: top; }
   .rc-table th { font-size: 0.85em; color: var(--muted, #6E6653); }
   .rc-table code { font-size: 0.9em; }
-  .rc-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--bg, #F7F7F2); border: 1px solid var(--panel-border, #E4E6C3); font-size: 0.8em; }
+  .rc-badge { display: inline-block; padding: 1px 8px; border-radius: var(--ad-r-sm, 6px); background: var(--bg, #F7F7F2); border: 1px solid var(--panel-border, #E4E6C3); font-size: 0.8em; }
 </style>
 
 <script>

@@ -54,7 +54,7 @@
 .plg-notice {
   background: var(--ad-sunken, #efefe8);
   border: 1px solid var(--ad-line, #ddd8ce);
-  border-left: 3px solid var(--ad-ink-2, #4a4239);
+  border-color: var(--ad-line-strong);
   border-radius: var(--ad-r-sm, 6px);
   padding: var(--ad-s-3, 12px) var(--ad-s-4, 16px);
   min-width: 0;
@@ -63,7 +63,7 @@
 .plg-notice-title {
   margin: 0 0 var(--ad-s-1, 4px);
   font-size: var(--ad-t-sm, 0.84rem);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ad-ink, #181410);
 }
 
@@ -209,7 +209,7 @@
   min-height: var(--ad-target-min, 44px);
   padding: 0 var(--ad-s-3, 12px);
   border: 1px solid var(--ad-line-strong, #beb7aa);
-  border-radius: var(--ad-r-pill, 999px);
+  border-radius: var(--ad-r-sm);
   background: var(--ad-surface, #ffffff);
   color: var(--ad-ink-2, #4a4239);
   font-size: var(--ad-t-sm, 0.84rem);
@@ -227,41 +227,41 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 9px;
-  border-radius: var(--ad-r-pill, 999px);
+  border-radius: var(--ad-r-sm);
   border: 1px solid transparent;
   font-size: 0.76rem;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.35;
 }
 
 .plg-badge-official {
-  background: #dbeafe;
-  border-color: #93c5fd;
-  color: #1e3a8a;
+  background: var(--ad-trust-bg);
+  border-color: var(--ad-trust);
+  color: var(--ad-trust);
 }
 
 .plg-badge-certified {
-  background: #d1fae5;
-  border-color: #6ee7b7;
-  color: #065f46;
+  background: color-mix(in srgb, var(--ad-ok) 12%, var(--ad-surface));
+  border-color: var(--ad-ok);
+  color: var(--ad-ok);
 }
 
 .plg-badge-verified {
-  background: #ede9fe;
-  border-color: #c4b5fd;
-  color: #4c1d95;
+  background: var(--ad-sunken);
+  border-color: var(--ad-line-strong);
+  color: var(--ad-ink);
 }
 
 .plg-badge-community {
-  background: #f3f4f6;
-  border-color: #d1d5db;
-  color: #1f2937;
+  background: var(--ad-sunken);
+  border-color: var(--ad-line);
+  color: var(--ad-ink-2);
 }
 
 .plg-badge-invalid {
-  background: #fee2e2;
-  border-color: #fca5a5;
-  color: #991b1b;
+  background: color-mix(in srgb, var(--ad-err) 12%, var(--ad-surface));
+  border-color: var(--ad-err);
+  color: var(--ad-err);
 }
 
 .plg-badge-neutral {
@@ -271,15 +271,15 @@
 }
 
 .plg-badge-egress-none {
-  background: #ecfdf5;
-  border-color: #a7f3d0;
-  color: #065f46;
+  background: color-mix(in srgb, var(--ad-ok) 12%, var(--ad-surface));
+  border-color: var(--ad-ok);
+  color: var(--ad-ok);
 }
 
 .plg-badge-egress-net {
-  background: #fffbeb;
-  border-color: #fcd34d;
-  color: #92400e;
+  background: color-mix(in srgb, var(--ad-warn) 12%, var(--ad-surface));
+  border-color: var(--ad-warn);
+  color: var(--ad-warn);
 }
 
 .plg-did-list {
@@ -368,7 +368,7 @@
 
 .plg-btn-danger {
   background: transparent;
-  border-color: #fca5a5;
+  border-color: var(--ad-err);
   color: var(--ad-err, #b91c1c);
 }
 
@@ -380,15 +380,15 @@
 }
 
 .plg-result-ok {
-  border-color: #86efac;
-  background: #f0fdf4;
-  color: #14532d;
+  border-color: var(--ad-ok);
+  background: color-mix(in srgb, var(--ad-ok) 12%, var(--ad-surface));
+  color: var(--ad-ok);
 }
 
 .plg-result-err {
-  border-color: #fca5a5;
-  background: #fef2f2;
-  color: #7f1d1d;
+  border-color: var(--ad-err);
+  background: color-mix(in srgb, var(--ad-err) 12%, var(--ad-surface));
+  color: var(--ad-err);
 }
 
 .plg-result-header {
@@ -442,5 +442,13 @@
 
   .plg-actions .plg-btn {
     width: 100%;
+  }
+}
+
+@media (max-width: 767px) {
+  .plg-search-input,
+  .plg-text-input,
+  .plg-field textarea {
+    font-size: max(1rem, 16px);
   }
 }

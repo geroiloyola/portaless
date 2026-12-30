@@ -319,7 +319,7 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
   .sec-badge {
     display: inline-block;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: var(--ad-r-sm, 6px);
     font-size: 0.78rem;
     font-family: var(--font-mono);
     border: 1px solid var(--portaless-border);
@@ -350,7 +350,7 @@ import AdminLogoutButton from "../../../components/AdminLogoutButton.astro";
   .sec-btn {
     border: 1px solid var(--accent-text);
     background: var(--portaless-accent);
-    color: #261C15;
+    color: var(--ad-on-accent, #181410);
     border-radius: var(--radius-button, 8px);
     padding: 9px 18px;
     font-size: 0.85rem;

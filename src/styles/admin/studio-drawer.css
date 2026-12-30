@@ -12,7 +12,7 @@
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--ad-r-sm);
   border: 1px solid var(--ad-line);
   background: var(--ad-sunken);
   color: var(--ad-ink-2);
@@ -34,8 +34,8 @@
 .ad-save-pill[data-state="offline"],
 .ad-save-pill[data-state="conflict"],
 .ad-save-pill[data-state="error"] {
-  border-color: var(--ad-danger);
-  color: var(--ad-danger);
+  border-color: var(--ad-err);
+  color: var(--ad-err);
 }
 
 .ad-save-btn {
@@ -91,7 +91,7 @@
 .ad-publish-drawer__title {
   margin: 0;
   font-size: 1rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .ad-publish-drawer__body {
@@ -112,7 +112,7 @@
 
 .ad-drawer-section__summary {
   cursor: pointer;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 0.85rem;
   color: var(--ad-ink);
   padding: 4px 0;
@@ -241,7 +241,7 @@
   background: var(--ad-sunken);
   font-family: var(--ad-font-mono);
   font-size: 0.78rem;
-  font-weight: 700;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -267,11 +267,11 @@
 }
 
 .ad-apwc-meta__row dt {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ad-ink-3);
-  text-transform: uppercase;
-  font-size: 0.68rem;
-  letter-spacing: 0.04em;
+  text-transform: none;
+  font-size: 0.75rem;
+  letter-spacing: 0;
 }
 
 .ad-apwc-meta__row dd {
@@ -311,7 +311,7 @@
 }
 
 .ad-recovery-banner--offline {
-  border-color: var(--ad-danger);
+  border-color: var(--ad-err);
 }
 
 .ad-recovery-banner--draft {
@@ -340,6 +340,7 @@
   max-height: calc(100vh - 48px);
   padding: 0;
   border: 1px solid var(--ad-line);
+  border: 1px solid var(--ad-line-strong);
   border-radius: var(--ad-r-lg);
   background: var(--ad-surface);
   color: var(--ad-ink);
@@ -362,7 +363,7 @@
 .ad-studio-dialog__title {
   margin: 0;
   font-size: 1.05rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .ad-studio-dialog__meta {
@@ -445,7 +446,7 @@
 }
 
 .ad-diff__line[data-kind="del"] {
-  background: color-mix(in srgb, var(--ad-danger) 14%, transparent);
+  background: color-mix(in srgb, var(--ad-err) 14%, transparent);
   color: var(--ad-ink);
 }
 
@@ -455,7 +456,7 @@
 
 .ad-diff__marker {
   user-select: none;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .ad-diff__collapsed {

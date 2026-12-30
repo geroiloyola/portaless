@@ -248,12 +248,12 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     border: 1px solid currentColor;
   }
   .wm-banner-ok {
-    background: #ecfdf5;
-    color: #065f46;
+    background: color-mix(in srgb, var(--ad-ok, #166534) 12%, var(--ad-surface, #ffffff));
+    color: var(--ad-ok, #166534);
   }
   .wm-banner-error {
-    background: #fef2f2;
-    color: #991b1b;
+    background: color-mix(in srgb, var(--ad-err, #b91c1c) 12%, var(--ad-surface, #ffffff));
+    color: var(--ad-err, #b91c1c);
   }
   .wm-tabs {
     display: flex;
@@ -273,9 +273,9 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     cursor: pointer;
   }
   .wm-tab-active {
-    background: #111827;
-    color: #ffffff;
-    border-color: #111827;
+    background: var(--ad-ink, #181410);
+    color: var(--ad-canvas, #f7f7f2);
+    border-color: var(--ad-ink, #181410);
   }
   .wm-card {
     background: var(--color-surface, #ffffff);
@@ -320,16 +320,17 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     cursor: pointer;
   }
   .wm-btn-primary {
-    background: #111827;
-    color: #ffffff;
+    background: var(--ad-ink, #181410);
+    color: var(--ad-canvas, #f7f7f2);
   }
   .wm-btn-danger {
-    background: #b91c1c;
-    color: #ffffff;
+    background: color-mix(in srgb, var(--ad-err, #b91c1c) 14%, var(--ad-surface, #ffffff));
+    color: var(--ad-err, #b91c1c);
+    border-color: var(--ad-err, #b91c1c);
   }
   .wm-btn-ghost {
     background: transparent;
-    border-color: #d1d5db;
-    color: #111827;
+    border-color: var(--ad-line-strong, #beb7aa);
+    color: var(--ad-ink, #181410);
   }
 </style>

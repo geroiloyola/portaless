@@ -14,17 +14,17 @@
   border-radius: 12px;
   min-width: 0;
 }
-.ed-row__title { margin: 0; font-size: var(--ad-t-heading); font-weight: 700; overflow-wrap: anywhere; }
+.ed-row__title { margin: 0; font-size: var(--ad-t-heading); font-weight: 600; overflow-wrap: anywhere; }
 .ed-row__badges, .ed-row__meta, .ed-row__actions { display: flex; flex-wrap: wrap; gap: var(--ad-s-2); align-items: center; min-width: 0; }
 .ed-row__meta { color: var(--ad-ink-2); font-size: var(--ad-t-sm); }
 .ed-badge {
   display: inline-flex;
   align-items: center;
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--ad-r-sm);
   border: 1px solid var(--ad-line-strong);
   font-size: var(--ad-t-eyebrow);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ad-ink);
 }
 .ed-badge--published { color: var(--ad-ok); border-color: var(--ad-ok); }
