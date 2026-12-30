@@ -35,6 +35,18 @@ closed).
 
 ## Unreleased
 
+## [2.3.8] — 2026-12-30
+
+### Fixed
+- **P1 — Empty release `kid` in `scripts/sign-release-manifest.mjs`:** the hybrid v2 manifest `kid` was computed as `sha256Hex(encodeBase64Url(publicKey))`, passing a string into `sha256Hex` where `new Uint8Array(str)` yields 0 bytes — every v2 release manifest emitted `kid: "k-e3b0c44298fc1c14"` (SHA-256 of the empty string). The raw public-key bytes are now hashed: `kid = "k-" + sha256(publicKey).slice(0, 16)`. Regression test in `tests/unit/core-upgrade.test.ts` (bug reproduced on the old code).
+- **MCP pre-auth concurrency exhaustion (`packages/mcp-server/src/http.ts`):** the global `activeRequests` cap ran before Bearer verification, so unauthenticated bursts could exhaust the slots and return 503 to legitimate agents. The slot is now acquired only after successful auth (M-13 order auth → `rateLimit.allow(rateKey)` preserved); pre-auth bursts get 401 without consuming slots. Regression test in `tests/unit/mcp-http-server.test.ts` (fails on the old code, passes with the fix).
+
+### Changed
+- **`effectiveTier: "official"` in `POST /admin/api/plugins/verify`:** a valid v2 hybrid signature whose `publisherDid` belongs to the official roots (SSOT `src/lib/trust-roots.mjs` → `OFFICIAL_PLUGIN_SIGNING_DIDS`) is promoted from "verified" to "official"; third-party valid signatures stay "verified" and failures "invalid". Covered in `tests/unit/plugin-verify-tier.test.ts` (new) and `tests/unit/plugin-trust-v2.test.ts`.
+- **IERS table id de-hardcoded in `scripts/check-architecture-boundaries.mjs`:** the installed IERS table id is now compared dynamically against `SPEC-PIN.json` `spec.v2.iersTable.id`, failing closed when the pin does not declare it (test updated in `tests/unit/architecture-boundaries.test.ts`).
+- **UX copy:** Fine-Grained PAT steps in `AdminAuthGate`/`GitHubDirectGuide` now state that `Contents: Read and write` suffices for direct publishing and that Dual-Repo (`/admin/public-sync`) additionally requires `Actions: Read and write` (avoids 403 when dispatching `publish-to-public.yml`); the `PublicationTrustFooter` lineage button reads "Ver historial y autenticidad" / "See history and authenticity" instead of APWC jargon (Playwright spec updated).
+- **Docs hygiene pre-NLnet:** `SECURITY.md` support version v2.3.2 → v2.3.8; `README.md` aligned (v2.3.8 badge, real vector counts 68/68 `v1` + 28/28 `v2`, 27 `v2` JSON vectors, L1 = 20); `ROADMAP.md` residual `vera-trust-spec` links moved from `v0.1.0-draft.1` to `v0.2.1` (all targets verified to exist at the tag); `docs/ecosystem-architecture.md` updated to v2.3.8 with real conformance counts and an honest summary (`gst-v2` active emission, SLH-DSA read-only historical verification only).
+
 ## [2.3.7] — 2026-12-30
 
 ### Changed

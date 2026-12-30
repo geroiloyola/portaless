@@ -193,7 +193,7 @@ test("public LineagePill: lang:es/en, asymmetric Layer 1/2/3, /explore/ & /blog/
       "Declarada por una persona"
     );
     await expect(page.locator(".publication-trust-footer [data-lineage-open-modal]")).toContainText(
-      "Ver versiones e historial APWC"
+      "Ver historial y autenticidad"
     );
     await page.locator("[data-lineage-toggle]").click();
     await expect(page.locator("[data-lineage-human-line]")).toContainText(
@@ -287,7 +287,7 @@ test("public LineagePill: lang:es/en, asymmetric Layer 1/2/3, /explore/ & /blog/
 
     await expect(page.locator("[data-lineage-panel] [data-lineage-open-modal]")).toHaveCount(0);
     const openModalBtn = page.locator(".publication-trust-footer [data-lineage-open-modal]");
-    await expect(openModalBtn).toContainText("See versions and APWC history");
+    await expect(openModalBtn).toContainText("See history and authenticity");
     await openModalBtn.click();
 
     const dialog = page.locator("[data-lineage-modal]");

@@ -36,6 +36,18 @@ function json(body, status = 200) {
   );
 }
 
+// v2.3.8: tier efectivo de un sobre portaless-plugin-signature/v2 ya verificado.
+// Una firma v2 válida cuyo publisherDid pertenece a las raíces oficiales
+// (SSOT src/lib/trust-roots.mjs, componer OFFICIAL_PLUGIN_SIGNING_DIDS) se
+// promociona a "official"; las firmas v2 válidas de terceros quedan en
+// "verified" y cualquier fallo en "invalid".
+export function computeEffectiveTier(v2Result) {
+  if (!v2Result || v2Result.ok !== true) return "invalid";
+  const publisherDid = typeof v2Result.publisherDid === "string" ? v2Result.publisherDid : "";
+  if (publisherDid && OFFICIAL_PLUGIN_SIGNING_DIDS.includes(publisherDid)) return "official";
+  return "verified";
+}
+
 const KNOWN_ECOSYSTEM_PLUGINS = [
   {
     id: "@portaless/posse-syndicator",
@@ -180,7 +192,7 @@ export async function onRequestPost(context) {
         typeof payload.expectedMlDsa65PublicKey === "string" ? payload.expectedMlDsa65PublicKey : null,
       verifyMlDsa65: async (bytes, sig, pub) => verifyMlDsa65(bytes, sig, pub),
     });
-    const tier = v2Result.ok ? "verified" : "invalid";
+    const tier = computeEffectiveTier(v2Result);
     return json(
       {
         ok: v2Result.ok,

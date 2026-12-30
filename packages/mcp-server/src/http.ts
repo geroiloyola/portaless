@@ -71,22 +71,29 @@ export async function startMcpHttpServer(
   const tokenStore = await createMcpAgentTokenStore(env);
   const resolveAgent = createBearerTokenAgentIdentityResolver(tokenStore);
   let activeRequests = 0;
+  // v2.3.8: el cupo de concurrencia solo lo consume tráfico YA autenticado.
+  // Antes el tope global activeRequests corria ANTES de verificar el header
+  // Authorization y una ráfaga pre-auth (sin token / token inválido) podia
+  // agotar los slots y responder 503 a agentes legítimos. Ahora el slot se
+  // adquiere dentro de handleRequest, despues de autenticar el Bearer
+  // (se mantiene intacto el orden M-13: auth -> rateLimit.allow(rateKey)).
+  const tryAcquireRequestSlot = (): boolean => {
+    if (activeRequests >= maxConcurrentRequests) return false;
+    activeRequests += 1;
+    return true;
+  };
+  const releaseRequestSlot = (): void => {
+    activeRequests -= 1;
+  };
 
   const httpServer = createHttpServer((req, res) => {
-    if (activeRequests >= maxConcurrentRequests) {
-      res.writeHead(503, { "content-type": "application/json", "retry-after": "1" });
-      res.end(JSON.stringify({ error: "server_busy" }));
-      return;
-    }
-    activeRequests += 1;
-    void handleRequest(req, res, stores, resolveAgent, tokenStore, hostAllowlist, originAllowlist, rateLimit, maxRequestBodyBytes)
+    void handleRequest(req, res, stores, resolveAgent, tokenStore, hostAllowlist, originAllowlist, rateLimit, maxRequestBodyBytes, tryAcquireRequestSlot, releaseRequestSlot)
       .catch(() => {
         if (!res.headersSent) {
           res.writeHead(500, { "content-type": "application/json" });
           res.end(JSON.stringify({ error: "internal_error" }));
         } else if (!res.writableEnded) res.end();
-      })
-      .finally(() => { activeRequests -= 1; });
+      });
   });
   httpServer.headersTimeout = 10_000;
   httpServer.requestTimeout = 30_000;
@@ -123,6 +130,8 @@ async function handleRequest(
   allowedOrigins: Set<string>,
   rateLimit: IpRateLimiter,
   maxRequestBodyBytes: number,
+  tryAcquireRequestSlot: () => boolean,
+  releaseRequestSlot: () => void,
 ): Promise<void> {
   const rawHost = req.headers.host;
   if (!rawHost || !allowedHosts.includes(normalizeHostname(rawHost))) {
@@ -169,39 +178,50 @@ async function handleRequest(
     return;
   }
 
-  const rateKey = `${verifiedAgent.agentKeyId}:${req.socket.remoteAddress ?? "unknown"}`;
-  if (!rateLimit.allow(rateKey)) {
-    res.writeHead(429, { "content-type": "application/json", "retry-after": "60" });
-    res.end(JSON.stringify({ error: "rate_limited" }));
+  // v2.3.8: solo el tráfico ya autenticado consume el cupo de concurrencia;
+  // las rafagas pre-auth responden 401 arriba sin tocar activeRequests.
+  if (!tryAcquireRequestSlot()) {
+    res.writeHead(503, { "content-type": "application/json", "retry-after": "1" });
+    res.end(JSON.stringify({ error: "server_busy" }));
     return;
   }
-
-  (req as unknown as { auth?: { token: string; clientId: string; scopes: string[] } }).auth = {
-    token: rawBearer,
-    clientId: "",
-    scopes: [],
-  };
-
-  // Server + transport nuevos por peticion (regla stateless del SDK).
   try {
-    const server: McpServer = createPortalessMcpServer({ ...stores, resolveAgent });
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, maxRequestBodySize: maxRequestBodyBytes });
-    await server.connect(transport);
-    await transport.handleRequest(req, res);
-    res.on("close", () => {
-      transport.close().catch(() => {});
-      server.close().catch(() => {});
-    });
-  } catch {
-    // Un fallo del transporte no debe quedar como 500 vacio: se loguea
-    // antes de responder, para que el operador vea la causa real.
-    console.error("[portaless-mcp-server] MCP HTTP request failed.");
-    if (!res.headersSent) {
-      res.writeHead(500, { "content-type": "application/json" });
-      res.end(JSON.stringify({ error: "internal_error" }));
-    } else if (!res.writableEnded) {
-      res.end();
+    const rateKey = `${verifiedAgent.agentKeyId}:${req.socket.remoteAddress ?? "unknown"}`;
+    if (!rateLimit.allow(rateKey)) {
+      res.writeHead(429, { "content-type": "application/json", "retry-after": "60" });
+      res.end(JSON.stringify({ error: "rate_limited" }));
+      return;
     }
+
+    (req as unknown as { auth?: { token: string; clientId: string; scopes: string[] } }).auth = {
+      token: rawBearer,
+      clientId: "",
+      scopes: [],
+    };
+
+    // Server + transport nuevos por peticion (regla stateless del SDK).
+    try {
+      const server: McpServer = createPortalessMcpServer({ ...stores, resolveAgent });
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, maxRequestBodySize: maxRequestBodyBytes });
+      await server.connect(transport);
+      await transport.handleRequest(req, res);
+      res.on("close", () => {
+        transport.close().catch(() => {});
+        server.close().catch(() => {});
+      });
+    } catch {
+      // Un fallo del transporte no debe quedar como 500 vacio: se loguea
+      // antes de responder, para que el operador vea la causa real.
+      console.error("[portaless-mcp-server] MCP HTTP request failed.");
+      if (!res.headersSent) {
+        res.writeHead(500, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "internal_error" }));
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  } finally {
+    releaseRequestSlot();
   }
 }
 

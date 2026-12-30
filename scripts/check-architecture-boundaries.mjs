@@ -638,7 +638,7 @@ export function checkVeraredPin(root) {
     }
 
     // Si el tarball está instalado, valida la presencia de la tabla IERS
-    // IERS-C-2026.1 y de los vectores v2 del release v0.2.0.
+    // pineada en SPEC-PIN.json y de los vectores v2 del release v0.2.0.
     const installedSpecDir = resolve(root, "node_modules/@verared/spec");
     if (existsSync(installedSpecDir)) {
       const iersPath = resolve(installedSpecDir, "spec/vectors/temporal/v0.2/iers-c-2026.1.json");
@@ -648,14 +648,20 @@ export function checkVeraredPin(root) {
       } else {
         try {
           const iers = JSON.parse(readFileSync(iersPath, "utf8"));
-          // H-3: además del formato, el digest IERS instalado debe coincidir
-          // exactamente con el pineado en SPEC-PIN.json (spec.v2.iersTable.jcsSha256,
-          // sin prefijo "sha256:").
+          // H-3: además del formato, el id y el digest IERS instalados deben
+          // coincidir exactamente con lo pineado en SPEC-PIN.json
+          // (spec.v2.iersTable.id / spec.v2.iersTable.jcsSha256, sin prefijo
+          // "sha256:"). v2.3.8: el id ya NO está hardcodeado — se compara
+          // dinámicamente contra el pin y falla cerrado si el pin no declara
+          // spec.v2.iersTable.id.
+          const pinnedIersId = spec.v2?.iersTable?.id;
           const pinnedJcs = spec.v2?.iersTable?.jcsSha256;
           const expectedIersDigest =
             typeof pinnedJcs === "string" && /^[a-f0-9]{64}$/.test(pinnedJcs) ? `sha256:${pinnedJcs}` : null;
           if (
-            iers.id !== "IERS-C-2026.1" ||
+            typeof pinnedIersId !== "string" ||
+            pinnedIersId.length === 0 ||
+            iers.id !== pinnedIersId ||
             typeof iers.digest !== "string" ||
             !/^sha256:[0-9a-f]{64}$/.test(iers.digest) ||
             (expectedIersDigest !== null && iers.digest !== expectedIersDigest)

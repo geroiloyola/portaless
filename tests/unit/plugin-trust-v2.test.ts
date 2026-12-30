@@ -429,3 +429,24 @@ describe("M-11: key_did_mismatch fail-closed incluso con customVerifier (delegac
     expect(result.trustTier).toBe("verified_v2_hybrid");
   });
 });
+
+// ---------------------------------------------------------------------------
+// v2.3.8: effectiveTier del endpoint con firma v2 REAL de un tercero (DID
+// aleatorio fuera de las raíces oficiales) debe quedar en "verified", no
+// promocionarse a "official". El caso oficial se cubre en
+// plugin-verify-tier.test.ts (no hay clave privada de DID-C en el repo).
+// ---------------------------------------------------------------------------
+describe("v2.3.8: effectiveTier verified para firmas v2 reales de terceros", () => {
+  it("un sobre v2 híbrida válida de un DID aleatorio verifica ok con effectiveTier verified", async () => {
+    const publisher = await generateHybridPublisher();
+    const env = await signV2Envelope(publisher);
+
+    const res = await verifyEndpointRequest({ signatureEnvelope: env });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    expect(body.result.valid).toBe(true);
+    expect(body.result.publisherDid).toBe(publisher.publisherDid);
+    expect(body.result.effectiveTier).toBe("verified");
+  });
+});

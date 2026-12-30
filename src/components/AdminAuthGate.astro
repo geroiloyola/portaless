@@ -55,7 +55,7 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
           <ol>
             <li>Abre GitHub y crea un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">token personal limitado (Fine-Grained PAT)</a>.</li>
             <li>En acceso a repositorios, elige <strong>Only select repositories</strong> y marca solo el repositorio de tu sitio.</li>
-            <li>En permisos del repositorio, activa únicamente <strong>Contents: Read and write</strong>. No marques permisos adicionales ni acceso a otros repositorios.</li>
+            <li>En permisos del repositorio, activa <strong>Contents: Read and write</strong>: con ese permiso basta para publicar directamente. Si usas Dual-Repo (<code>/admin/public-sync</code>), activa además <strong>Actions: Read and write</strong> — sin él, disparar <code>publish-to-public.yml</code> falla con 403. No marques otros permisos ni acceso a otros repositorios.</li>
             <li>Escribe abajo tu repositorio (<code>usuario/repo</code>), la rama (<code>main</code>) y pega el token. Se guarda solo en esta pestaña del navegador, nunca se sube al repositorio, y se envía directo a GitHub al publicar.</li>
           </ol>
         </details>

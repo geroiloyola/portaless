@@ -771,22 +771,22 @@ describe("repository scan and CLI --report / --strict behavior", () => {
     const lockJson = JSON.stringify({ lockfileVersion: 3, packages: lockPackages });
     const iersPath = "node_modules/@verared/spec/spec/vectors/temporal/v0.2/iers-c-2026.1.json";
     const vectorsPath = "node_modules/@verared/spec/spec/vectors/v2/conformance-v2.0.json";
-    const iersWith = (digest: string) =>
-      JSON.stringify({ id: "IERS-C-2026.1", digest, validUntilUnixSeconds: "1809129600", smearPolicy: "reject", entries: [] });
+    const iersWith = (digest: string, id = "IERS-C-2026.1") =>
+      JSON.stringify({ id, digest, validUntilUnixSeconds: "1809129600", smearPolicy: "reject", entries: [] });
 
-    const run = (pin: unknown, iersDigest: string) => {
+    const run = (pin: unknown, iersDigest: string, iersId = "IERS-C-2026.1") => {
       const root = makeTempRepo({
         "SPEC-PIN.json": JSON.stringify(pin),
         NOTICE: NOTICE_TEXT,
         "package.json": pkgJson,
         "package-lock.json": lockJson,
-        [iersPath]: iersWith(iersDigest),
+        [iersPath]: iersWith(iersDigest, iersId),
         [vectorsPath]: JSON.stringify({ suite: "verared-conformance-v2", vectors: [] }),
       });
       return spawnSync(process.execPath, [scriptPath, "--strict", "--root", root], { cwd: repoRoot, encoding: "utf8" });
     };
 
-    // Baseline: digest instalado == pineado -> 0
+    // Baseline: id y digest instalados == pineados -> 0
     expect(run(basePin, `sha256:${pinnedJcs}`).status).toBe(0);
 
     // Digest distinto del pineado -> invalid-iers-table fail-closed
@@ -794,10 +794,19 @@ describe("repository scan and CLI --report / --strict behavior", () => {
     expect(tampered.status).toBe(1);
     expect(tampered.stdout).toContain("invalid-iers-table");
 
-    // Sin bloque v2 en SPEC-PIN solo se valida el formato (digest bien formado pasa)
+    // v2.3.8: el id instalado se compara contra spec.v2.iersTable.id del pin
+    // (ya no contra un literal hardcodeado): id distinto -> fail-closed.
+    const wrongId = run(basePin, `sha256:${pinnedJcs}`, "IERS-C-2027.1");
+    expect(wrongId.status).toBe(1);
+    expect(wrongId.stdout).toContain("invalid-iers-table");
+
+    // v2.3.8: sin bloque v2 en SPEC-PIN falta spec.v2.iersTable.id -> el
+    // chequeo falla cerrado (antes solo se validaba el formato y pasaba).
     const pinNoV2 = structuredClone(basePin) as Record<string, unknown>;
     delete (pinNoV2.spec as Record<string, unknown>).v2;
-    expect(run(pinNoV2, `sha256:${"b".repeat(64)}`).status).toBe(0);
+    const noV2 = run(pinNoV2, `sha256:${pinnedJcs}`);
+    expect(noV2.status).toBe(1);
+    expect(noV2.stdout).toContain("invalid-iers-table");
 
     // Digest malformado -> invalid-iers-table aunque no haya bloque v2
     const malformed = run(pinNoV2, "not-a-digest");
