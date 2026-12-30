@@ -18,9 +18,12 @@ const base = import.meta.env.BASE_URL;
   <AdminAuthGate>
   <div class="pub-admin-header" data-base-path={base} data-pub-studio-root>
     <div>
-      <p class="pub-breadcrumb"><a href="/admin">← Panel</a> · <a href="/admin/pages">Páginas</a> · <a href="/admin/editor">Editor Visual</a></p>
-      <h1 class="pub-admin-title">Publications</h1>
-      <p class="pub-admin-subtitle">
+      <a class="ad-pub-simple-back" href={`${base.replace(/\/$/, "")}/admin/`} data-admin-tier="simple">
+        ← <span data-i18n="pub.backToPosts">Posts</span>
+      </a>
+      <p class="pub-breadcrumb" data-admin-tier="pro"><a href="/admin">← Panel</a> · <a href="/admin/pages">Páginas</a> · <a href="/admin/editor">Editor Visual</a></p>
+      <h1 class="pub-admin-title" data-admin-tier="pro">Publications</h1>
+      <p class="pub-admin-subtitle" data-admin-tier="pro">
         Redacta artículos en Markdown, gestiona borradores y publica directo en este nodo sin tocar Git.
       </p>
     </div>
@@ -30,11 +33,12 @@ const base = import.meta.env.BASE_URL;
         id="pub-drawer-toggle"
         class="ad-btn ad-btn--ghost"
         aria-expanded="false"
+        data-admin-tier="pro"
       >
         {ADMIN_COPY.studio.drawerToggle}
       </button>
       <SaveStatus buttonId="pub-save-primary" statusId="pub-save-status" initialLabel="Guardar" />
-      <button type="button" id="pub-new-btn" class="pub-btn pub-btn-primary">+ Nueva publicación</button>
+      <button type="button" id="pub-new-btn" class="pub-btn pub-btn-primary" data-admin-tier="pro">+ Nueva publicación</button>
     </div>
   </div>
 
@@ -43,7 +47,7 @@ const base = import.meta.env.BASE_URL;
   <div id="pub-node-banner" class="pub-banner pub-banner-error" role="alert" hidden></div>
   <div id="pub-role-notice" class="pub-banner" role="status" hidden></div>
 
-  <details id="gh-direct-details" class="gh-direct-panel">
+  <details id="gh-direct-details" class="gh-direct-panel" data-admin-tier="pro">
     <summary>Modo GitHub Directo (sin servidor)</summary>
     <p class="gh-direct-note">
       Para sitios 100 % estáticos en GitHub Pages. Usa un <strong>Fine-Grained PAT</strong> limitado
@@ -75,7 +79,7 @@ const base = import.meta.env.BASE_URL;
     <p id="gh-direct-status" class="pub-muted" role="status" aria-live="polite"></p>
   </details>
 
-  <details id="posse-config-details" class="gh-direct-panel">
+  <details id="posse-config-details" class="gh-direct-panel" data-admin-tier="pro">
     <summary>Sindicación POSSE (Bluesky / Mastodon)</summary>
     <p class="gh-direct-note">
       Configura tus credenciales de AT Protocol (Bluesky) o Mastodon en este nodo para sindicar
@@ -119,7 +123,7 @@ const base = import.meta.env.BASE_URL;
   </details>
 
   <div class="pub-workspace">
-    <aside class="pub-sidebar" aria-label="Listado de Publications">
+    <aside class="pub-sidebar" aria-label="Listado de Publications" data-admin-tier="pro">
       <div class="pub-sidebar-head">
         <h2>Artículos</h2>
       </div>

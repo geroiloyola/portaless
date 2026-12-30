@@ -796,3 +796,166 @@
   }
 }
 
+/* Simple Mode editorial desk (M-19 — 760px focus column, 3 symmetric quick actions, Recent + search) */
+html[data-admin-mode="simple"] .ad-desk {
+  max-width: 760px;
+  gap: var(--ad-s-6);
+}
+
+html[data-admin-mode="simple"] .ad-desk-greeting {
+  align-items: center;
+  padding-bottom: var(--ad-s-6);
+}
+
+html[data-admin-mode="simple"] .ad-desk-greeting-title {
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+html[data-admin-mode="simple"] .ad-daily-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ad-s-3);
+}
+
+html[data-admin-mode="simple"] .ad-daily-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ad-s-2);
+  min-height: 48px;
+  padding: var(--ad-s-2) var(--ad-s-3);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-sm);
+  background: var(--ad-surface);
+  color: var(--ad-ink);
+  text-decoration: none;
+  transition: border-color var(--ad-transition-fast) ease, background-color var(--ad-transition-fast) ease;
+}
+
+html[data-admin-mode="simple"] .ad-daily-card:hover {
+  border-color: var(--ad-line-strong);
+  background: var(--ad-sunken);
+}
+
+html[data-admin-mode="simple"] .ad-daily-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--ad-ink-2);
+  flex: 0 0 auto;
+}
+
+html[data-admin-mode="simple"] .ad-daily-card__body {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+html[data-admin-mode="simple"] .ad-daily-card__title {
+  font-size: var(--ad-t-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ad-desk-recent-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+html[data-admin-mode="simple"] .ad-exec-search {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+html[data-admin-mode="simple"] .ad-exec-search__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ad-s-4);
+  padding-bottom: var(--ad-s-3);
+  border-bottom: 1px solid var(--ad-line-strong);
+}
+
+.ad-desk-recent-title {
+  margin: 0;
+  font-family: var(--ad-font-display);
+  font-size: var(--ad-t-title);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  color: var(--ad-ink);
+  text-wrap: balance;
+}
+
+html[data-admin-mode="simple"] .ad-exec-search__input {
+  width: 220px;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 0 var(--ad-s-3);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-sm);
+  background: var(--ad-surface);
+  color: var(--ad-ink);
+}
+
+html[data-admin-mode="simple"] .ad-continue-list {
+  border-top: 0;
+}
+
+html[data-admin-mode="simple"] .ad-continue-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 60px;
+  padding: var(--ad-s-3) 0;
+}
+
+@media (max-width: 640px) {
+  html[data-admin-mode="simple"] .ad-desk-greeting {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--ad-s-4);
+    padding-bottom: var(--ad-s-4);
+  }
+
+  html[data-admin-mode="simple"] .ad-desk-actions,
+  html[data-admin-mode="simple"] .ad-desk-actions .ad-btn--primary {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  html[data-admin-mode="simple"] .ad-daily-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--ad-s-2);
+  }
+
+  html[data-admin-mode="simple"] .ad-daily-card {
+    padding: var(--ad-s-2);
+    gap: var(--ad-s-1);
+  }
+
+  html[data-admin-mode="simple"] .ad-daily-card__icon {
+    display: none;
+  }
+
+  html[data-admin-mode="simple"] .ad-exec-search__input {
+    width: 150px;
+    min-height: 44px;
+  }
+
+  html[data-admin-mode="simple"] .ad-continue-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: var(--ad-s-1);
+    min-height: 64px;
+  }
+}
+

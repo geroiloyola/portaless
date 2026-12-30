@@ -27,7 +27,7 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
         <p class="ad-ps-hint" data-i18n="publicSync.nodeNoticeBody">
           The browser $0 Git Bridge uses GitHub Direct. On a self-hosted Node, run npm run sync:public:api with your PORTALESS_PUBLIC_API_KEY.
         </p>
-        <pre class="ad-ps-code"><code>PORTALESS_PUBLIC_API_URL=https://public.example.com \
+        <pre class="ad-ps-code" data-admin-tier="pro"><code>PORTALESS_PUBLIC_API_URL=https://public.example.com \
 PORTALESS_PUBLIC_API_KEY=pk_live_... \
 npm run sync:public:api -- --dry-run</code></pre>
       </section>

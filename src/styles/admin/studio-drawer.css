@@ -72,7 +72,6 @@
   flex-direction: column;
   background: var(--ad-surface);
   border-left: 1px solid var(--ad-line);
-  box-shadow: var(--ad-e2);
   color: var(--ad-ink);
 }
 

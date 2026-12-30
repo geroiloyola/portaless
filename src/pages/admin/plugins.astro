@@ -43,7 +43,7 @@ const TIERS: PluginTrustTier[] = ["official", "certified", "verified", "communit
         </p>
       </aside>
 
-      <section class="plg-card" aria-labelledby="plg-repos-heading">
+      <section class="plg-card" aria-labelledby="plg-repos-heading" data-admin-tier="pro">
         <h2 id="plg-repos-heading" data-i18n="applins.reposHeading">Applins repositories</h2>
         <p class="plg-help" data-i18n="applins.reposHelp">
           Subscribe to signed HTTPS repositories (portaless-applins-index/v1). Every community repository pins its publisher DID and SHA-256 fingerprint on first use (TOFU) and never auto-installs.
@@ -124,7 +124,7 @@ const TIERS: PluginTrustTier[] = ["official", "certified", "verified", "communit
         <div class="plg-list" id="plg-known-list"></div>
       </section>
 
-      <section class="plg-card" aria-labelledby="plg-trust-dir-heading">
+      <section class="plg-card" aria-labelledby="plg-trust-dir-heading" data-admin-tier="pro">
         <h2 id="plg-trust-dir-heading" data-i18n="applins.trustDirHeading">Trust directory</h2>
         <p class="plg-help" data-i18n="applins.trustDirHelp">Official signing DIDs pinned in Portaless core:</p>
         <ul class="plg-did-list">
@@ -146,7 +146,7 @@ const TIERS: PluginTrustTier[] = ["official", "certified", "verified", "communit
         </div>
       </section>
 
-      <section class="plg-card" aria-labelledby="plg-verify-heading">
+      <section class="plg-card" aria-labelledby="plg-verify-heading" data-admin-tier="pro">
         <h2 id="plg-verify-heading" data-i18n="applins.verifyHeading">Live signature verifier (v1 &amp; v2)</h2>
         <p class="plg-help" data-i18n="applins.verifyHelp">
           Paste a manifest.json and optional plugin-signature.json (v1 Ed25519 or v2 Ed25519 + ML-DSA-65) to verify integrity and trust tier.
