@@ -752,7 +752,7 @@ html[data-admin-mode="pro"] [data-admin-tier="simple"] {
   display: none !important;
 }
 
-/* Gear icon mode toggle (Simple = Portaless orange, Advanced = complex RGB) */
+/* Material Symbols inline mode toggle (tv_signin = Simple, display_settings = Advanced) */
 .ad-mode-toggle {
   display: inline-flex;
   align-items: center;
@@ -767,21 +767,32 @@ html[data-admin-mode="pro"] [data-admin-tier="simple"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
-  min-height: 36px;
+  min-width: 44px;
+  min-height: 44px;
   padding: var(--ad-s-1) var(--ad-s-2);
   border: 1px solid transparent;
   border-radius: 4px;
   background: transparent;
   color: var(--ad-ink-2);
   cursor: pointer;
-  transition: background-color var(--ad-transition-fast) ease, border-color var(--ad-transition-fast) ease;
+  transition: background-color var(--ad-transition-fast) ease, border-color var(--ad-transition-fast) ease, color var(--ad-transition-fast) ease;
+}
+
+@media (pointer: fine) and (min-width: 641px) {
+  .ad-mode-toggle__btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+}
+
+.ad-mode-toggle__btn:hover {
+  color: var(--ad-ink);
 }
 
 .ad-mode-toggle__btn[aria-pressed="true"] {
   background: var(--ad-surface);
-  border-color: var(--ad-line);
-  color: var(--ad-ink);
+  border-color: var(--ad-line-strong);
+  color: var(--ad-accent-ink);
 }
 
 .ad-mode-toggle__btn:focus-visible {
@@ -789,48 +800,9 @@ html[data-admin-mode="pro"] [data-admin-tier="simple"] {
   outline-offset: 2px;
 }
 
-.ad-gear-icon {
+.ad-mode-icon {
   display: block;
   flex: 0 0 auto;
-}
-
-.ad-gear-icon--simple {
-  color: #EA580C;
-}
-
-[data-admin-shell][data-theme="dark"] .ad-gear-icon--simple {
-  color: #FB923C;
-}
-
-.ad-gear-rgb-r {
-  stroke: #DC2626;
-}
-
-.ad-gear-rgb-g {
-  stroke: #16A34A;
-}
-
-.ad-gear-rgb-b {
-  stroke: #2563EB;
-}
-
-[data-admin-shell][data-theme="dark"] .ad-gear-rgb-r {
-  stroke: #F87171;
-}
-
-[data-admin-shell][data-theme="dark"] .ad-gear-rgb-g {
-  stroke: #4ADE80;
-}
-
-[data-admin-shell][data-theme="dark"] .ad-gear-rgb-b {
-  stroke: #60A5FA;
-}
-
-@media (max-width: 640px) {
-  .ad-mode-toggle__btn {
-    min-width: 44px;
-    min-height: 44px;
-  }
 }
 
 

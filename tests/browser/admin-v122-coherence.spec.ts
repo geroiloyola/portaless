@@ -72,15 +72,20 @@ test.describe("v1.2.2 Admin mobile & desktop UX coherence", () => {
       const simpleBtn = page.locator('[data-admin-mode-btn="simple"]');
       const proBtn = page.locator('[data-admin-mode-btn="pro"]');
       await expect(simpleBtn).toHaveAttribute("aria-label", "Simple");
+      await expect(simpleBtn).toHaveAttribute("title", "Simple");
       await expect(proBtn).toHaveAttribute("aria-label", "Advanced");
-      await expect(simpleBtn.locator("svg.ad-gear-icon--simple")).toBeVisible();
-      await expect(proBtn.locator("svg.ad-gear-icon--pro")).toBeVisible();
+      await expect(proBtn).toHaveAttribute("title", "Advanced");
+      await expect(simpleBtn.locator('svg.ad-mode-icon--simple[viewBox="0 -960 960 960"]')).toBeVisible();
+      await expect(proBtn.locator('svg.ad-mode-icon--pro[viewBox="0 -960 960 960"]')).toBeVisible();
+      await expect(page.locator('link[href*="fonts.googleapis.com"]')).toHaveCount(0);
 
       await langSelects.selectOption("es");
       await expect(proBtn).toHaveAttribute("aria-label", "Avanzado");
+      await expect(proBtn).toHaveAttribute("title", "Avanzado");
       await expect(page.locator(".ad-desk-recent-title")).toHaveText("Recientes");
       await langSelects.selectOption("en");
       await expect(proBtn).toHaveAttribute("aria-label", "Advanced");
+      await expect(proBtn).toHaveAttribute("title", "Advanced");
       await expect(page.locator(".ad-desk-recent-title")).toHaveText("Recent");
 
       // 2. Exactly 1 visible search bar on /admin/ and zero horizontal overflow
@@ -93,7 +98,7 @@ test.describe("v1.2.2 Admin mobile & desktop UX coherence", () => {
       );
       expect(overflow).toBeLessThanOrEqual(1);
 
-      // 3. Gear mode toggle actually hides/shows [data-admin-tier="pro"] (NodeDetails, Advanced settings) and persists across reload
+      // 3. Mode toggle actually hides/shows [data-admin-tier="pro"] (NodeDetails, Advanced settings) and persists across reload
       const advancedSettings = page.locator("#ad-advanced-settings");
       const nodeDetails = page.locator("#ai-advanced-section");
       await expect(page.locator("html")).toHaveAttribute("data-admin-mode", "simple");
@@ -129,9 +134,21 @@ test.describe("v1.2.2 Admin mobile & desktop UX coherence", () => {
         expect(routeOverflow).toBeLessThanOrEqual(1);
       }
 
-      // 5. Navigating to /admin/pages/ never returns 404
+      // 5. Navigating to /admin/pages/ in static / 404 mode shows default editable page, zero HTTP 404 error, and zero console errors
+      const pageConsoleErrors: string[] = [];
+      page.on("console", (msg) => {
+        if (msg.type() === "error") pageConsoleErrors.push(msg.text());
+      });
+      await page.route("**/admin/api/pages", (route) =>
+        route.fulfill({ status: 404, contentType: "text/plain", body: "Not Found" })
+      );
       const pagesRes = await page.goto("/admin/pages/");
       expect(pagesRes?.status()).toBe(200);
+      await expect(page.locator("#pm-table")).toBeVisible();
+      await expect(page.locator('#pm-tbody a[href="/admin/editor?slug=home"]')).toBeVisible();
+      await expect(page.locator("#pm-load-error")).toBeHidden();
+      await expect(page.locator("body")).not.toContainText("HTTP 404");
+      expect(pageConsoleErrors).toEqual([]);
     });
   }
 });

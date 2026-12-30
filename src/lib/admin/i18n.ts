@@ -141,6 +141,7 @@ const EN_DICT = {
   "pub.savedLocal": "Saved on this device",
   "pub.publishAction": "Publish",
   "pub.saveDraftAction": "Save draft",
+  "pages.defaultHomeTitle": "Home page",
 
   "dock.navLabel": "Mobile quick navigation",
   "dock.home": "Home",
@@ -422,6 +423,7 @@ const ES_DICT: Record<AdminUiKey, string> = {
   "pub.savedLocal": "Guardado en este dispositivo",
   "pub.publishAction": "Publicar",
   "pub.saveDraftAction": "Guardar borrador",
+  "pages.defaultHomeTitle": "Portada",
 
   "dock.navLabel": "Navegación rápida móvil",
   "dock.home": "Inicio",
@@ -697,6 +699,7 @@ const ZH_DICT: Record<AdminUiKey, string> = {
   "pub.savedLocal": "已保存在此设备",
   "pub.publishAction": "发布",
   "pub.saveDraftAction": "保存草稿",
+  "pages.defaultHomeTitle": "首页",
 
   "dock.navLabel": "移动端快捷导航",
   "dock.home": "首页",
@@ -976,6 +979,7 @@ const PT_DICT: Record<AdminUiKey, string> = {
   "pub.savedLocal": "Salvo neste dispositivo",
   "pub.publishAction": "Publicar",
   "pub.saveDraftAction": "Salvar rascunho",
+  "pages.defaultHomeTitle": "Página inicial",
 
   "dock.navLabel": "Navegação rápida móvel",
   "dock.home": "Início",
