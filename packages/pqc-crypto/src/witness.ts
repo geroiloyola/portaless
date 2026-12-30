@@ -86,8 +86,14 @@ async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as unknown as BufferSource));
 }
 
-/** SHA-256 de un mensaje (hex). */
-export async function sha256Hex(message: string | Uint8Array): Promise<string> {
+/**
+ * SHA-256 de un mensaje (hex). NO se exporta: hybrid.ts exporta un sha256Hex
+ * semánticamente idéntico y los star exports de index.ts colisionaban con este
+ * nombre, lo que rompía el linking ESM real de Node (p. ej. al importar
+ * functions/_shared/provenance-pqc.js en Modo Nodo). Uso interno solamente;
+ * los consumidores usan el sha256Hex de hybrid.ts (misma semántica).
+ */
+async function sha256Hex(message: string | Uint8Array): Promise<string> {
   const bytes = typeof message === "string" ? textEncoder.encode(message) : message;
   return toHex(await sha256(bytes));
 }

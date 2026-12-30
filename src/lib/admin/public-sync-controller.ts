@@ -30,7 +30,7 @@ import { currentAdminLang } from "./lang-controller";
 export const PUBLIC_SYNC_CONFIG_PATH = "src/config/public-sync.json";
 export const PUBLIC_SYNC_CONFIG_SCHEMA = "portaless-public-sync/v1";
 export const PUBLIC_SYNC_SECRET_NAME = "PUBLIC_SYNC_TOKEN";
-export const DEFAULT_CORE_WORKFLOW_TAG = "v2.3.1";
+export const DEFAULT_CORE_WORKFLOW_TAG = "v2.3.3";
 
 const TARGET_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const TARGET_BRANCH_RE = /^[A-Za-z0-9._/-]+$/;

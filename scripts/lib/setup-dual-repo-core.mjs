@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { exportPublicProjection } from "./public-projection-core.mjs";
 
-export const DEFAULT_CORE_TAG = "v2.3.1";
+export const DEFAULT_CORE_TAG = "v2.3.3";
 export const PUBLIC_SYNC_CONFIG_SCHEMA = "portaless-public-sync/v1";
 export const PUBLIC_SYNC_SECRET_NAME = "PUBLIC_SYNC_TOKEN";
 
@@ -124,7 +124,7 @@ export function validateSetupDualRepoOptions(input = {}) {
     return {
       ok: false,
       code: "invalid_core_tag",
-      error: "Invalid --core-tag: expected immutable semver tag like 'v2.3.1'.",
+      error: "Invalid --core-tag: expected immutable semver tag like 'v2.3.3'.",
     };
   }
 

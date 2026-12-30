@@ -12,6 +12,10 @@
 
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { getActiveTcjTable } from "../src/lib/gus-time.ts";
+import { assertNativeDepsForNodeMode, hasActivePlugins } from "../server/native-deps-guard.mjs";
+
+const DOCTOR_ROOT = resolve(import.meta.dirname ?? new URL("..", import.meta.url).pathname, "..");
 
 async function main() {
   const args = process.argv.slice(2);
@@ -27,11 +31,35 @@ async function main() {
   console.log(`  base: ${sqlitePath}`);
   console.log(`  codigo espera: schema v${schemaVersion()}`);
 
+  // M-18 (v2.3.4): tabla TCJ temporal firmada opcional (fail-closed si invalida).
+  if (process.env.PORTALESS_TCJ_BUNDLE_JSON) {
+    const { loadTcjBundleFromEnv } = await import("../functions/_shared/provenance-pqc.js");
+    await loadTcjBundleFromEnv(process.env);
+    console.log("  tcj: bundle iers-tcj-bundle/v1 verificado y registrado.");
+  }
+  // M-18: alerta preventiva cuando la tabla TCJ activa queda a < 60 dias de su
+  // validUntilUnixSeconds (hay que publicar/registrar un bundle firmado nuevo).
+  const activeTable = getActiveTcjTable();
+  const nowUnix = BigInt(Math.floor(Date.now() / 1000));
+  const daysLeft = Number(activeTable.validUntilUnixSeconds - nowUnix) / 86400;
+  console.log(`  tcj: tabla activa ${activeTable.id} (valida hasta unix ${activeTable.validUntilUnixSeconds}, quedan ${daysLeft.toFixed(1)} dias)`);
+  if (daysLeft < 60) {
+    console.log(
+      `  ALERTA TCJ: la tabla ${activeTable.id} vence en ${daysLeft.toFixed(1)} dias (< 60). ` +
+        "Publica y registra un bundle iers-tcj-bundle/v1 firmado (PORTALESS_TCJ_BUNDLE_JSON) antes del vencimiento; " +
+        "despues de validUntil la conversion TCJ falla cerrado (TABLE_EXTRAPOLATED)."
+    );
+  }
+
   if (!existsSync(sqlitePath)) {
     console.log("  estado: no hay base todavia (se creara en el primer arranque).");
     console.log("  OK.");
     return;
   }
+
+  // M-18 (v2.3.4): guardas fail-closed de dependencias nativas opcionales
+  // antes de abrir SQLite (mensaje claro si se instalo con --omit=optional).
+  await assertNativeDepsForNodeMode({ requireIsolatedVm: hasActivePlugins(DOCTOR_ROOT, process.env) });
 
   const { openSqlite } = await import("@portaless/sqlite-driver");
   const { REQUIRED_TABLES } = await import("./setup.mjs");

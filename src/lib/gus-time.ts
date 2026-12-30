@@ -207,6 +207,138 @@ export const IERS_C_2026_1_TABLE: IersTcjTable = Object.freeze({
   entries: IERS_C_2026_1_ENTRIES,
 });
 
+// ---------------------------------------------------------------------------
+// M-18 (v2.3.4) — tabla TCJ ACTIVA dinámica (bootstrap + bundles firmados).
+//
+// IERS_C_2026_1_TABLE sigue siendo el bootstrap por defecto (0 imports,
+// compatible con satélites estáticos $0). En Modo Nodo se puede registrar una
+// tabla temporal firmada (iers-tcj-bundle/v1) cuya VERIFICACIÓN CRIPTOGRÁFICA
+// híbrida (Ed25519 + ML-DSA-65 contra la raíz configurada) se realiza en el
+// runtime del nodo (functions/_shared/provenance-pqc.js) ANTES de llamar a
+// registerSignedTcjTable: src/ no puede importar @noble/* ni node:crypto, así
+// que esta capa valida la ESTRUCTURA fail-closed (esquema, secuencia monótona,
+// horizonte, preservación inmutable de las 29 filas históricas, forma del
+// digest) y el caller garantiza la firma (defensa en profundidad en ambas
+// capas; ninguna degrada a Ed25519-only).
+// ---------------------------------------------------------------------------
+
+let activeTcjTable: IersTcjTable = IERS_C_2026_1_TABLE;
+let activeTcjSequence = 1;
+
+/** Tabla TCJ activa (bootstrap IERS-C-2026.1 hasta que se registre un bundle firmado). */
+export function getActiveTcjTable(): IersTcjTable {
+  return activeTcjTable;
+}
+
+/** Sequence monótona de la tabla activa (1 = bootstrap embebido). */
+export function getActiveTcjSequence(): number {
+  return activeTcjSequence;
+}
+
+const BOOTSTRAP_ENTRY_COUNT = IERS_C_2026_1_ENTRIES.length; // 29 filas históricas
+
+function deepFreezeTcjTable(table: IersTcjTable): IersTcjTable {
+  for (const entry of table.entries) Object.freeze(entry);
+  Object.freeze(table.entries);
+  return Object.freeze(table);
+}
+
+/**
+ * Registra una tabla TCJ temporal YA VERIFICADA criptográficamente por el
+ * runtime del nodo (ver functions/_shared/provenance-pqc.js). Validación
+ * estructural fail-closed: si algo no cumple, lanza GusTimeError y la tabla
+ * activa NO cambia. Reglas:
+ *   - forma: id, digest sha256:<hex64>, smearPolicy "reject", validUntil bigint;
+ *   - las 29 filas históricas del bootstrap se preservan INMUTABLES como
+ *     prefijo exacto (append-only: nunca se alteran filas previas);
+ *   - fromUnixSeconds estrictamente creciente; taiMinusUtcSeconds no
+ *     decreciente y con saltos de a lo sumo +1 (regla de validateTcjTable);
+ *   - el horizonte validUntilUnixSeconds se EXTIEENDE estrictamente respecto
+ *     de la tabla activa (nunca se acorta ni se re-registra igual);
+ *   - sequence monótona creciente respecto de la activa.
+ */
+export function registerSignedTcjTable(
+  candidate: IersTcjTable,
+  opts: { sequence?: number } = {}
+): IersTcjTable {
+  const fail = (reason: string): never => {
+    throw new GusTimeError("TCJ_TABLE_UNTRUSTED", `registerSignedTcjTable: ${reason}`);
+  };
+  if (!candidate || typeof candidate !== "object") fail("tabla no es un objeto");
+  const table = candidate as IersTcjTable;
+  if (typeof table.id !== "string" || !table.id.trim() || table.id.length > 128) fail("id inválido");
+  if (typeof table.digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(table.digest)) {
+    fail("digest debe ser sha256:<hex64>");
+  }
+  if (table.smearPolicy !== "reject") fail("smearPolicy debe ser \"reject\"");
+  if (typeof table.validUntilUnixSeconds !== "bigint") fail("validUntilUnixSeconds debe ser bigint");
+  if (!Array.isArray(table.entries) || table.entries.length < BOOTSTRAP_ENTRY_COUNT || table.entries.length > 1024) {
+    fail(`entries debe tener entre ${BOOTSTRAP_ENTRY_COUNT} y 1024 filas`);
+  }
+  // Preservación inmutable de las 29 filas históricas previas (prefijo exacto).
+  for (let i = 0; i < BOOTSTRAP_ENTRY_COUNT; i += 1) {
+    const expected = IERS_C_2026_1_ENTRIES[i];
+    const actual = table.entries[i];
+    if (
+      !actual ||
+      actual.fromUnixSeconds !== expected.fromUnixSeconds ||
+      actual.taiMinusUtcSeconds !== expected.taiMinusUtcSeconds
+    ) {
+      fail(`fila histórica ${i} alterada: las ${BOOTSTRAP_ENTRY_COUNT} filas previas son inmutables (append-only)`);
+    }
+  }
+  // Sequence monótona y Horizonte estrictamente creciente.
+  let previousEpoch: bigint | undefined;
+  let previousOffset = 0;
+  for (const entry of table.entries) {
+    if (
+      !entry ||
+      typeof entry.fromUnixSeconds !== "bigint" ||
+      typeof entry.taiMinusUtcSeconds !== "number" ||
+      !Number.isSafeInteger(entry.taiMinusUtcSeconds) ||
+      entry.taiMinusUtcSeconds < 0 ||
+      entry.taiMinusUtcSeconds > 1024
+    ) {
+      fail("entrada con forma inválida");
+    }
+    if (entry.fromUnixSeconds > table.validUntilUnixSeconds) fail("entrada más allá del horizonte");
+    if (previousEpoch !== undefined) {
+      if (entry.fromUnixSeconds <= previousEpoch) fail("fromUnixSeconds no es estrictamente creciente");
+      if (entry.taiMinusUtcSeconds < previousOffset || entry.taiMinusUtcSeconds > previousOffset + 1) {
+        fail("taiMinusUtcSeconds con salto inválido (debe ser 0 o +1)");
+      }
+    }
+    previousEpoch = entry.fromUnixSeconds;
+    previousOffset = entry.taiMinusUtcSeconds;
+  }
+  if (table.validUntilUnixSeconds <= activeTcjTable.validUntilUnixSeconds) {
+    fail("validUntilUnixSeconds debe extender estrictamente el horizonte de la tabla activa");
+  }
+  const sequence = opts.sequence ?? activeTcjSequence + 1;
+  if (!Number.isSafeInteger(sequence) || sequence <= activeTcjSequence) {
+    fail("sequence debe ser un entero estrictamente mayor que el de la tabla activa");
+  }
+  const frozen = deepFreezeTcjTable({
+    id: table.id,
+    digest: table.digest,
+    validUntilUnixSeconds: table.validUntilUnixSeconds,
+    smearPolicy: "reject",
+    entries: table.entries.map((e) => ({
+      fromUnixSeconds: e.fromUnixSeconds,
+      taiMinusUtcSeconds: e.taiMinusUtcSeconds,
+    })),
+  });
+  activeTcjTable = frozen;
+  activeTcjSequence = sequence;
+  return frozen;
+}
+
+/** Restaura el bootstrap embebido (aislamiento de tests). */
+export function resetActiveTcjTableForTests(): void {
+  activeTcjTable = IERS_C_2026_1_TABLE;
+  activeTcjSequence = 1;
+}
+
 export class GusTimeError extends Error {
   code: string;
   constructor(code: string, message: string) {
@@ -240,16 +372,17 @@ export function unixSecondsToTcjSeconds(unixSeconds: number, opts: TcjConvertOpt
     throw new GusTimeError("INVALID_TIME", `nanos fuera de rango [0, 999999999]: ${String(opts.nanos)}`);
   }
   const unix = BigInt(unixSeconds);
-  const validUntil = IERS_C_2026_1_TABLE.validUntilUnixSeconds;
+  const table = getActiveTcjTable();
+  const validUntil = table.validUntilUnixSeconds;
   if (unix > validUntil || (unix === validUntil && nanos > 0)) {
     if (opts.strict === false) return null;
     throw new GusTimeError(
       "TABLE_EXTRAPOLATED",
-      `unixSeconds ${unixSeconds} está fuera del horizonte de IERS-C-2026.1 (válido hasta ${validUntil})`
+      `unixSeconds ${unixSeconds} está fuera del horizonte de ${table.id} (válido hasta ${validUntil})`
     );
   }
   let offset = 0;
-  for (const entry of IERS_C_2026_1_TABLE.entries) {
+  for (const entry of table.entries) {
     if (entry.fromUnixSeconds > unix) break;
     offset = entry.taiMinusUtcSeconds;
   }

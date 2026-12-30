@@ -34,7 +34,7 @@ describe("PR 2B — npm run setup:dual-repo core & CLI security", () => {
           coreTag: DEFAULT_CORE_TAG,
         },
       });
-      expect(DEFAULT_CORE_TAG).toBe("v2.3.1");
+      expect(DEFAULT_CORE_TAG).toBe("v2.3.3");
     });
 
     it("rejects traversal, leading hyphens, self-sync (case-insensitive), bad deliveryMode, bad coreTag, and CLI secret flags", () => {
@@ -84,13 +84,13 @@ describe("PR 2B — npm run setup:dual-repo core & CLI security", () => {
   });
 
   describe("deterministic renderers & official template", () => {
-    it("renders publish-to-public workflow pinned to @v2.3.1 with minimal permissions, dry_run: true default, and blocks YAML injection", () => {
+    it("renders publish-to-public workflow pinned to @v2.3.3 with minimal permissions, dry_run: true default, and blocks YAML injection", () => {
       const yaml = renderPublishToPublicWorkflow({
         targetRepo: "alice/alice.github.io",
         targetBranch: "main",
       });
       expect(yaml).toContain("permissions:\n  contents: read");
-      expect(yaml).toContain("uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.1");
+      expect(yaml).toContain("uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.3");
       expect(yaml).toContain("default: true");
       expect(yaml).toContain("dry_run: ${{ inputs.dry_run }}");
       expect(yaml).toContain("target_repo: alice/alice.github.io");
@@ -116,10 +116,10 @@ describe("PR 2B — npm run setup:dual-repo core & CLI security", () => {
       });
     });
 
-    it("ships infra/github-pages/publish-to-public.yml pinned to @v2.3.1 with contents: read and dry_run: true default", () => {
+    it("ships infra/github-pages/publish-to-public.yml pinned to @v2.3.3 with contents: read and dry_run: true default", () => {
       const template = readFileSync(join(ROOT, "infra/github-pages/publish-to-public.yml"), "utf8");
       expect(template).toContain("permissions:\n  contents: read");
-      expect(template).toContain("uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.1");
+      expect(template).toContain("uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.3");
       expect(template).toContain("default: true");
       expect(template).toContain("PUBLIC_SYNC_TOKEN: ${{ secrets.PUBLIC_SYNC_TOKEN }}");
     });
@@ -245,7 +245,7 @@ describe("PR 2B — npm run setup:dual-repo core & CLI security", () => {
       expect(dryJson.ok).toBe(true);
       expect(dryJson.dryRun).toBe(true);
       expect(dryJson.secretConfigured).toBe(false);
-      expect(dryJson.options.coreTag).toBe("v2.3.1");
+      expect(dryJson.options.coreTag).toBe("v2.3.3");
       expect(dryJson.smokeTest.cleaned).toBe(true);
     });
   });

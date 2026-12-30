@@ -7,7 +7,7 @@
 Your own website, hosted for free, built so anyone can run and edit it without depending on a paid platform.
 
 [![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-5A6B24?style=flat&labelColor=261C15)](./LICENSE)
-[![Release: v2.3.2](https://img.shields.io/badge/release-v2.3.2-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
+[![Release: v2.3.4](https://img.shields.io/badge/release-v2.3.4-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
 [![Status: open to everyone](https://img.shields.io/badge/status-open%20to%20everyone-5A6B24?style=flat&labelColor=261C15)](./ROADMAP.md)
 [![Astro](https://img.shields.io/badge/built%20with-Astro-6E6653?style=flat&labelColor=261C15)](https://astro.build)
 
@@ -60,7 +60,7 @@ npm run self-host:dev
 
 **Vera Trust Stack** is APW + Local Trust Protocol + SVRI + HSVR. **Local Trust Protocol** means each node applies its own policy to verified evidence.
 
-**Version numbers, so they do not get confused:** the **Core** release (this repository) is **v2.3.2** (security hardening, Dual-Repo parity and supply-chain gates on top of the Native `/admin/public-sync` UI + 1-command `npm run setup:dual-repo` on top of Dual-Repo `Priv ↔ Public` Bridge & Phase 4 Safe Prune); `SUITE_VERSION` is **2.1.0** (68 read-only `v1` historical regression vectors + 24 `v2` vectors graded `L0–L3`); [`SPEC-PIN.json`](./SPEC-PIN.json) pins the *external* normative spec and stack (`@verared/spec` `0.2.1`, `@verared/*` `0.2.2`), which follow their own repositories. Existing `v1.x` satellite sites must upgrade through the **`v1.9.0`** dual-verification bridge before jumping to **`v2.0.0+`** (`v1.x → v1.9.0 → v2.0.0 → v2.3.2`).
+**Version numbers, so they do not get confused:** the **Core** release (this repository) is **v2.3.4** (M-18: hybrid v2 release signing, optional native deps, dynamic signed IERS; on top of v2.3.2 security hardening, Dual-Repo parity and supply-chain gates on top of the Native `/admin/public-sync` UI + 1-command `npm run setup:dual-repo` on top of Dual-Repo `Priv ↔ Public` Bridge & Phase 4 Safe Prune); `SUITE_VERSION` is **2.1.0** (68 read-only `v1` historical regression vectors + 28 `v2` vectors graded `L0–L3`); [`SPEC-PIN.json`](./SPEC-PIN.json) pins the *external* normative spec and stack (`@verared/spec` `0.2.1`, `@verared/*` `0.2.2`), which follow their own repositories. Existing `v1.x` satellite sites must upgrade through the **`v1.9.0`** dual-verification bridge before jumping to **`v2.0.0+`** (`v1.x → v1.9.0 → v2.0.0 → v2.3.4`).
 
 - **Ecosystem Architecture & VERAPQC (`v2.3.2`):** [`docs/ecosystem-architecture.md`](./docs/ecosystem-architecture.md) — Static Core (\$0 on GitHub Pages, strict CSP A-07) vs Node Mode (Cloudflare Pages/D1 or self-hosted Node/Docker + SQLite, migrations v1 → v28 including `gst_replay_nonces`), Core vs Satellites (`core-manifest.json`), `v2`-only active emission (embedded real TCJ `IERS-C-2026.1` with 0 imports in `src/`, `portaless-pqc-hybrid/v2` with signed `alg`/`kid`, `gst-v2` seals + atomic `SQLiteReplayStore`, C2PA `org.verared.pqc`, and `portaless-release-manifest/v2`), permanent read-only historical `v1` verification (SLH-DSA FIPS 205 + RFC 6962 Merkle witnessing + pre-cutover `v1` hybrid envelopes), `did:apw` key-event logs, ActivityPub inbox, OpenAPI 3.1 + Content API v1 + HMAC webhooks.
 - **Dual-Repo `Priv ↔ Public` Bridge (`v2.2.0–v2.3.0`):** [`docs/dual-repo-priv-public.md`](./docs/dual-repo-priv-public.md) — zero-terminal `/admin/public-sync` UI + Topbar `Private Space / Public Site` badge (`v2.3.0`), 1-command `npm run setup:dual-repo` + [`infra/github-pages/publish-to-public.yml`](./infra/github-pages/publish-to-public.yml), fail-closed Sanitizer Gate (`npm run export:public`), reusable Mode 1 (\$0 GitHub Pages) Git Bridge (`.github/workflows/sync-public-projection.yml`), Mode 2 (Node Mode) Content API bridge (`npm run sync:public:api`), and signed return webhook verification (`verifyPublicBridgeWebhook`).
@@ -97,7 +97,7 @@ npm run self-host:dev
 npm run check:boundaries                                   # --strict architecture & license gate
 npm run verify:claims                                      # boundaries + claims, honesty, links & runtime parity
 npm run conformance:apw                                    # 68/68 v1 read-only historical regression vectors
-npm run conformance:apw:v2                                 # 24/24 v2 vectors (suite 2.1.0)
+npm run conformance:apw:v2                                 # 28/28 v2 vectors (suite 2.1.0)
 npm run conformance:l0                                     # only the L0 vectors (25)
 npm run conformance:l1                                     # only the L1 vectors (23)
 npm run conformance:l2                                     # only the L2 vectors (12)

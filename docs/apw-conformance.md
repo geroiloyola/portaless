@@ -8,7 +8,7 @@ vectors — and the same suite gates every pull request in CI.
 ```bash
 npm ci
 npm run conformance:apw              # human-readable report (all 68 v1 read-only historical vectors)
-npm run conformance:apw:v2           # parallel v2 suite (24 vectors: apw-apwc-2.0.json)
+npm run conformance:apw:v2           # parallel v2 suite (28 vectors: apw-apwc-2.0.json)
 npm run conformance:apw -- --json    # machine-readable JSON on stdout
 npm run conformance:apw -- --level L0
 npm run conformance:apw -- --area gus-gt
@@ -33,7 +33,7 @@ It lives in `scripts/` on purpose: it must never ship a byte to `dist/`. Because
 it only reads the repository's own pure modules, running it also proves that
 those modules stay free of external dependencies (the satellite rule).
 
-## Areas, levels, and vectors (68 v1 read-only + 24 v2)
+## Areas, levels, and vectors (68 v1 read-only + 28 v2)
 
 In **v2.1.0** (Phase 4 safe prune), the 3 `v1` emission vectors (`hybrid.envelope.shape`,
 `slh.seal.shape`, `slh.reject.seal_malformed_gus`) were retired alongside public `v1`
@@ -126,7 +126,7 @@ npm run conformance:apw                # every normative vector must still pass
 `spec/conformance-vectors/apw-apwc-2.0.json` runs alongside the intact **68/68** `v1` read-only historical regression suite (`apw-apwc-1.0.json`):
 
 ```bash
-npm run conformance:apw:v2                 # human-readable report (24 v2 vectors)
+npm run conformance:apw:v2                 # human-readable report (28 v2 vectors)
 npm run conformance:apw:v2 -- --json       # machine-readable JSON on stdout
 npm run conformance:apw -- --spec v2 --level L0
 npm run conformance:apw -- --spec v2 --list
@@ -140,7 +140,7 @@ npm run conformance:apw -- --spec v2 --list
 | `L2` | `c2pa-v2` | 2 | C2PA v2 `org.verared.pqc` assertion JUMBF round-trip and fail-closed decode of corrupted JUMBF payloads. |
 | `L3` | `release-manifest-v2` | 5 | Dual-verify `portaless-release-manifest/v2` with signed `alg`/`kid`, substitution rejection, unknown schema rejection, and `pqc_unavailable` fail-closed. |
 
-Total: **8 + 5 + 4 + 2 + 5 = 24 vectors** (`8 L0 + 9 L1 + 2 L2 + 5 L3`), carrying public material only (enforced on both `apw-apwc-1.0.json` and `apw-apwc-2.0.json` in `tests/unit/apw-conformance.test.ts`).
+Total: **8 + 7 + 4 + 3 + 6 = 28 vectors** (`8 L0 + 11 L1 + 3 L2 + 6 L3`), carrying public material only (enforced on both `apw-apwc-1.0.json` and `apw-apwc-2.0.json` in `tests/unit/apw-conformance.test.ts`).
 
 ## Machine-readable output
 

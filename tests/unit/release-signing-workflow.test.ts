@@ -93,3 +93,34 @@ describe("v1.2.1 — firma de release fail-closed en el repositorio oficial", ()
     expect(source).toContain("FAIL-CLOSED in the official repository");
   });
 });
+
+describe("M-18 (v2.3.4) — emisión híbrida schemaVersion 2 fail-closed", () => {
+  it("el job corre bajo el environment protegido release-signing e instala dependencias", () => {
+    expect(source).toContain("environment: release-signing");
+    expect(source).toContain("npm ci --no-audit --no-fund");
+  });
+
+  it("el paso de firma recibe PORTALESS_PQC_ML_DSA_SEED del entorno/secretos", () => {
+    expect(source).toContain("PORTALESS_PQC_ML_DSA_SEED: ${{ secrets.PORTALESS_PQC_ML_DSA_SEED }}");
+  });
+
+  it("la ausencia de la semilla ML-DSA-65 es ::error:: + exit 1 en el repo oficial", () => {
+    const seedGuard = lines.findIndex((line) => line === 'if [ -z "${PORTALESS_PQC_ML_DSA_SEED}" ]; then');
+    expect(seedGuard).toBeGreaterThan(-1);
+    // La guarda PQC va DESPUÉS de la guarda de la clave Ed25519 (que sigue
+    // siendo la primera sentencia del bloque) y antes de la guarda del tag.
+    expect(seedGuard).toBeGreaterThan(missingKeyGuard);
+    expect(seedGuard).toBeLessThan(lines.findIndex((line) => line === 'if [ -z "${TAG}" ]; then'));
+    const officialSeedGuard = lines.findIndex(
+      (line, index) => index > seedGuard && line === 'if [ "${REPO}" = "' + OFFICIAL_REPO + '" ]; then'
+    );
+    expect(officialSeedGuard).toBe(seedGuard + 1);
+    expect(lines[officialSeedGuard + 1]).toContain("::error::");
+    expect(lines[officialSeedGuard + 1]).toContain("PORTALESS_PQC_ML_DSA_SEED");
+    expect(lines[officialSeedGuard + 2]).toContain("exit 1");
+    // Sigue habiendo exactamente un exit 0 alcanzable (el skip limpio de fork
+    // de la guarda Ed25519); la guarda PQC no introduce ninguno nuevo.
+    const zeroExits = lines.filter((line) => line === "exit 0");
+    expect(zeroExits).toHaveLength(1);
+  });
+});

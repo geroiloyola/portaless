@@ -30,7 +30,8 @@ import {
   bytesToBase64Url,
   base64UrlToBytes,
 } from "./pqc-hybrid.js";
-import { unixSecondsToTcjSeconds, formatGusCanonicalV2Tcj } from "../../src/lib/gus-time.ts";
+import { unixSecondsToTcjSeconds, formatGusCanonicalV2Tcj, getActiveTcjTable, getActiveTcjSequence, registerSignedTcjTable, IERS_C_2026_1_TABLE } from "../../src/lib/gus-time.ts";
+import { VERARED_SPEC_ROOT } from "../../src/lib/trust-roots.mjs";
 import { GST_REPLAY_SCOPE } from "@portaless/persistence-migrations/replay-store";
 
 export const PROVENANCE_PQC_DOMAIN = "apw-provenance";
@@ -380,4 +381,181 @@ async function verifyGstV2Seal(seal, input) {
     }
   }
   return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// M-18 (v2.3.4) — bundles de tabla TCJ firmados (iers-tcj-bundle/v1).
+//
+// Desacopla src/lib/gus-time.ts de la constante congelada IERS_C_2026_1_TABLE:
+// la tabla embebida sigue siendo el bootstrap, y en Modo Nodo se puede cargar
+// una tabla TEMPORAL firmada (p. ej. vía PORTALESS_TCJ_BUNDLE_JSON) que extiende
+// el horizonte validUntilUnixSeconds. La verificación es fail-closed y NUNCA
+// degrada a Ed25519-only:
+//   1. forma del bundle (schema iers-tcj-bundle/v1, rootId VERARED-SPEC-ROOT,
+//      sequence monótona, coordenadas bigint como strings decimales);
+//   2. digest SHA-256 canónico de la tabla recomputado (preimagen JCS idéntica
+//      a validateTcjTable de @verared/gerarion-time) === digest declarado;
+//   3. preservación inmutable de las 29 filas históricas del bootstrap
+//      (prefijo exacto, append-only) y horizonte estrictamente creciente;
+//   4. firma HÍBRIDA Ed25519 + ML-DSA-65 (sobre portaless-pqc-hybrid/v2, domain
+//      apw-tcj-bundle, minVersion 2) contra la raíz configurada: claves
+//      explícitas (opts, tests), env (PORTALESS_TCJ_ROOT_ED25519_JWK /
+//      PORTALESS_TCJ_ROOT_MLDSA65_B64U) o anclas SSOT de VERARED_SPEC_ROOT.
+//      Sin raíz configurada o con cualquiera de las dos mitades inválida →
+//      RECHAZO (pqc_downgrade_rejected / hybrid_*_invalid). Solo tras verificar
+//      se llama a registerSignedTcjTable (que re-valida la estructura en
+//      src/lib/gus-time.ts, defensa en profundidad).
+// ---------------------------------------------------------------------------
+
+export const TCJ_BUNDLE_SCHEMA = "iers-tcj-bundle/v1";
+export const TCJ_BUNDLE_DOMAIN = "apw-tcj-bundle";
+
+const TCJ_BOOTSTRAP_ENTRY_COUNT = IERS_C_2026_1_TABLE.entries.length; // 29
+
+/** Preimagen canónica del digest de tabla (idéntica a validateTcjTable de @verared/gerarion-time). */
+function tcjTableDigestPreimage(table) {
+  return {
+    id: table.id,
+    smearPolicy: "reject",
+    validUntilUnixSeconds: String(table.validUntilUnixSeconds),
+    entries: table.entries.map((e) => ({
+      fromUnixSeconds: String(e.fromUnixSeconds),
+      taiMinusUtcSeconds: e.taiMinusUtcSeconds,
+    })),
+  };
+}
+
+/** Recomputa el digest canónico sha256:<hex> de una tabla TCJ (coords bigint). */
+export async function computeTcjTableDigest(table) {
+  return `sha256:${await sha256Hex(jcsCanonicalize(tcjTableDigestPreimage(table)))}`;
+}
+
+function reviveTcjTableCoords(rawTable) {
+  const decimal = /^-?\d+$/;
+  if (!rawTable || typeof rawTable !== "object") throw new Error("tcj bundle: table ausente");
+  if (typeof rawTable.validUntilUnixSeconds !== "string" || !decimal.test(rawTable.validUntilUnixSeconds)) {
+    throw new Error("tcj bundle: validUntilUnixSeconds debe ser string decimal");
+  }
+  if (!Array.isArray(rawTable.entries)) throw new Error("tcj bundle: entries debe ser array");
+  const entries = rawTable.entries.map((e, i) => {
+    if (!e || typeof e.fromUnixSeconds !== "string" || !decimal.test(e.fromUnixSeconds)) {
+      throw new Error(`tcj bundle: entries[${i}].fromUnixSeconds debe ser string decimal`);
+    }
+    return { fromUnixSeconds: BigInt(e.fromUnixSeconds), taiMinusUtcSeconds: e.taiMinusUtcSeconds };
+  });
+  return {
+    id: rawTable.id,
+    digest: rawTable.digest,
+    validUntilUnixSeconds: BigInt(rawTable.validUntilUnixSeconds),
+    smearPolicy: rawTable.smearPolicy,
+    entries,
+  };
+}
+
+/** Resuelve las claves públicas de la raíz firmante del bundle (fail-closed si no hay). */
+function resolveTcjRootKeys(opts = {}, env = process.env) {
+  if (opts.rootEd25519PublicKeyJwk && opts.rootMlDsa65PublicKeyB64u) {
+    return { ed25519PublicKeyJwk: opts.rootEd25519PublicKeyJwk, mlDsa65PublicKeyB64u: opts.rootMlDsa65PublicKeyB64u };
+  }
+  const jwkRaw = typeof env?.PORTALESS_TCJ_ROOT_ED25519_JWK === "string" ? env.PORTALESS_TCJ_ROOT_ED25519_JWK.trim() : "";
+  const mlRaw = typeof env?.PORTALESS_TCJ_ROOT_MLDSA65_B64U === "string" ? env.PORTALESS_TCJ_ROOT_MLDSA65_B64U.trim() : "";
+  if (jwkRaw && mlRaw) {
+    return { ed25519PublicKeyJwk: JSON.parse(jwkRaw), mlDsa65PublicKeyB64u: mlRaw };
+  }
+  // Anclas SSOT (VERARED_SPEC_ROOT): hoy status bootstrap-pending-ceremony, sin
+  // claves pineadas; cuando la ceremonia las publique vivirán aquí.
+  const ssot = VERARED_SPEC_ROOT;
+  if (ssot && ssot.ed25519PublicKeyJwk && ssot.mlDsa65PublicKeyB64u) {
+    return { ed25519PublicKeyJwk: ssot.ed25519PublicKeyJwk, mlDsa65PublicKeyB64u: ssot.mlDsa65PublicKeyB64u };
+  }
+  return null;
+}
+
+/**
+ * Verifica un bundle iers-tcj-bundle/v1 fail-closed y, solo si TODO pasa,
+ * registra la tabla como activa (registerSignedTcjTable). Lanza Error con la
+ * razón en cualquier fallo; la tabla activa no cambia.
+ *
+ * @param {string|object} bundleOrJson bundle parseado o JSON string
+ * @param {{ rootEd25519PublicKeyJwk?: JsonWebKey, rootMlDsa65PublicKeyB64u?: string, env?: object }} opts
+ */
+export async function verifyAndRegisterTcjBundle(bundleOrJson, opts = {}) {
+  const env = opts.env ?? process.env;
+  let bundle = bundleOrJson;
+  if (typeof bundleOrJson === "string") {
+    try {
+      bundle = JSON.parse(bundleOrJson);
+    } catch {
+      throw new Error("tcj bundle: JSON inválido");
+    }
+  }
+  if (!bundle || typeof bundle !== "object") throw new Error("tcj bundle: no es un objeto");
+  if (bundle.schema !== TCJ_BUNDLE_SCHEMA) throw new Error(`tcj bundle: schema desconocido (${String(bundle.schema)})`);
+  if (bundle.rootId !== VERARED_SPEC_ROOT.rootId) {
+    throw new Error(`tcj bundle: rootId ${String(bundle.rootId)} no coincide con ${VERARED_SPEC_ROOT.rootId}`);
+  }
+  if (!Number.isSafeInteger(bundle.sequence) || bundle.sequence <= getActiveTcjSequence()) {
+    throw new Error("tcj bundle: sequence no es monótona respecto de la tabla activa");
+  }
+  const table = reviveTcjTableCoords(bundle.table);
+
+  // Digest canónico recomputado === declarado.
+  const actualDigest = await computeTcjTableDigest(table);
+  if (actualDigest !== table.digest) {
+    throw new Error(`tcj bundle: digest canónico no coincide (declarado ${String(table.digest)}, actual ${actualDigest})`);
+  }
+  // Preservación inmutable de las 29 filas históricas (defensa en profundidad;
+  // registerSignedTcjTable la re-valida en src/).
+  for (let i = 0; i < TCJ_BOOTSTRAP_ENTRY_COUNT; i += 1) {
+    const expected = IERS_C_2026_1_TABLE.entries[i];
+    const actual = table.entries[i];
+    if (!actual || actual.fromUnixSeconds !== expected.fromUnixSeconds || actual.taiMinusUtcSeconds !== expected.taiMinusUtcSeconds) {
+      throw new Error(`tcj bundle: fila histórica ${i} alterada (append-only)`);
+    }
+  }
+  if (table.validUntilUnixSeconds <= getActiveTcjTable().validUntilUnixSeconds) {
+    throw new Error("tcj bundle: validUntilUnixSeconds no extiende el horizonte activo");
+  }
+
+  // Firma híbrida contra la raíz configurada (minVersion 2: Ed25519-only se
+  // rechaza con pqc_downgrade_rejected, sin degradación silenciosa).
+  const rootKeys = resolveTcjRootKeys(opts, env);
+  if (!rootKeys) {
+    throw new Error(
+      "tcj bundle: raíz firmante no configurada (define PORTALESS_TCJ_ROOT_ED25519_JWK y " +
+        "PORTALESS_TCJ_ROOT_MLDSA65_B64U, o pinea las claves en VERARED_SPEC_ROOT)"
+    );
+  }
+  const { signature, ...payloadObject } = bundle;
+  const payload = jcsCanonicalize(payloadObject);
+  const result = await verifyHybrid({
+    domain: TCJ_BUNDLE_DOMAIN,
+    payload,
+    envelope: signature ?? null,
+    ed25519PublicKey: rootKeys.ed25519PublicKeyJwk,
+    mlDsa65PublicKeyB64u: rootKeys.mlDsa65PublicKeyB64u,
+    minVersion: 2,
+  });
+  if (!result.valid) {
+    throw new Error(`tcj bundle: firma híbrida inválida (${result.reason})`);
+  }
+  // kid debe derivarse de la clave ML-DSA-65 pineada (misma derivación que el
+  // release manifest): bind adicional entre sobre y raíz.
+  const expectedKid = `k-${(await sha256Hex(rootKeys.mlDsa65PublicKeyB64u)).slice(0, 16)}`;
+  if (signature.kid !== expectedKid) {
+    throw new Error(`tcj bundle: kid ${String(signature.kid)} no corresponde a la clave ML-DSA-65 pineada`);
+  }
+
+  return registerSignedTcjTable(table, { sequence: bundle.sequence });
+}
+
+/**
+ * Carga PORTALESS_TCJ_BUNDLE_JSON (Modo Nodo): verifica y registra el bundle.
+ * Devuelve null si la variable no está definida; lanza (fail-closed) si está
+ * definida pero inválida.
+ */
+export async function loadTcjBundleFromEnv(env = process.env) {
+  const raw = typeof env?.PORTALESS_TCJ_BUNDLE_JSON === "string" ? env.PORTALESS_TCJ_BUNDLE_JSON.trim() : "";
+  if (!raw) return null;
+  return verifyAndRegisterTcjBundle(raw, { env });
 }

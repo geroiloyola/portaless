@@ -168,7 +168,7 @@ describe("v1.2.1 — niveles de conformidad L0..L3", () => {
     }
   });
 
-  it("docs/apw-conformance.md documenta el total exacto de 68 vectores v1 + 24 v2, --level L0..L3 y conformance:l0..l3", async () => {
+  it("docs/apw-conformance.md documenta el total exacto de 68 vectores v1 + 28 v2, --level L0..L3 y conformance:l0..l3", async () => {
     const { readFileSync } = await import("node:fs");
     const doc = readFileSync(resolve(ROOT, "docs/apw-conformance.md"), "utf8");
     expect(doc).toContain("68");
