@@ -2,10 +2,13 @@
 #
 # Security invariant (pre-PR RCE prevention):
 #   - Job `upgrade-pr` holds `contents: write` and `pull-requests: write`, and
-#     NEVER runs `npm ci`, `npm install`, `npm run build`, or any script from
-#     the downloaded release tarball. It only runs the local zero-deps
-#     `scripts/upgrade-core.mjs` (which also refuses `.github/**`, `package.json`,
-#     and `package-lock.json` fail-closed).
+#     NEVER runs `npm ci`, `npm run build`, or any script from the satellite
+#     `package.json` or downloaded release tarball. It only installs pinned
+#     `@noble/post-quantum@0.7.1` in `/tmp/portaless-pqc-verify` with
+#     `--ignore-scripts` (outside the repo) to verify `schemaVersion: 2`
+#     hybrid manifests via `PORTALESS_PQC_ML_DSA_IMPL`, and runs the local
+#     zero-deps `scripts/upgrade-core.mjs` (which also refuses `.github/**`,
+#     `package.json`, and `package-lock.json` fail-closed).
 #   - Job `verify-build` runs `npm ci` + `npm run build` on the opened PR branch
 #     in a separate job with strictly `permissions: { contents: read }` and ZERO
 #     secrets.
@@ -54,12 +57,40 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Setup isolated ML-DSA-65 verifier (outside repo, --ignore-scripts)
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/portaless-pqc-verify
+          mkdir -p /tmp/portaless-pqc-verify
+          printf '{"private":true,"type":"module"}\n' > /tmp/portaless-pqc-verify/package.json
+          npm install --prefix /tmp/portaless-pqc-verify --no-save --ignore-scripts --no-audit --no-fund --no-package-lock @noble/post-quantum@0.7.1
+          cat <<'EOF' > /tmp/portaless-pqc-verify/pqc-ml-dsa-impl.mjs
+          import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+
+          function decodeB64Url(input) {
+            const b64 = String(input).replace(/-/g, "+").replace(/_/g, "/");
+            return Uint8Array.from(Buffer.from(b64, "base64"));
+          }
+
+          export function verifyMlDsa65B64u(payloadBytes, signatureB64u, publicKeyB64u) {
+            try {
+              const sig = decodeB64Url(signatureB64u);
+              const pub = decodeB64Url(publicKeyB64u);
+              if (!sig.length || !pub.length) return false;
+              return ml_dsa65.verify(sig, payloadBytes, pub);
+            } catch {
+              return false;
+            }
+          }
+          EOF
+
       - name: Run zero-deps Portaless Core Upgrade (fail-closed)
         id: upgrade
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TARGET_VERSION: ${{ inputs.target_version }}
           DRY_RUN: ${{ inputs.dry_run }}
+          PORTALESS_PQC_ML_DSA_IMPL: file:///tmp/portaless-pqc-verify/pqc-ml-dsa-impl.mjs
         run: |
           set -euo pipefail
           ARGS=(--version "${TARGET_VERSION:-latest}" --json)

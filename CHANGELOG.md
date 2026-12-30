@@ -43,6 +43,7 @@ closed).
   - **Editorial CSS Cleanup:** Removed 3 slop rules (hardcoded language menu shadow, segmented button shadow, laptop base linear-gradient) and replaced 7 decorative shadows with crisp `1px solid` hairlines while preserving 6 functional/a11y rules.
   - **Public Honesty & Plain Copy:** Hid `SVRI: Pendiente` noise on Layer 1 (`PublicSvriBadge` without inline `style` + `LineagePill`), switched `BetaPage.astro` to dynamic `package.json` version, and polished Fine-Grained PAT steps in `AdminAuthGate` and `GitHubDirectGuide`.
   - **WCAG 2.2 AA & Verification:** Expanded `@axe-core/playwright` contrast matrix (Simple/Advanced × light/dark × 1440px/375px) and Playwright coherence/responsive coverage.
+  - **Reusable Satellite Upgrade (`reusable-upgrade.yml`):** Provisions an isolated `/tmp/portaless-pqc-verify` ML-DSA-65 verifier (`@noble/post-quantum@0.7.1` with `--ignore-scripts`, outside the repo) passed via `PORTALESS_PQC_ML_DSA_IMPL` so satellites verify `schemaVersion: 2` hybrid manifests fail-closed without running `npm ci` in the write job.
 
 ## [2.3.4] - 2026-12-29
 
