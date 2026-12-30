@@ -69,7 +69,13 @@ function canWrite(role) {
 async function loadPluginFromArtifact(env, entry) {
   const artifacts = await createPluginArtifactStore(env);
   const pluginId = entry.pluginId;
-  const authorIsDid = typeof entry.author === "string" && entry.author.startsWith("did:apw:");
+  // PR2 bloqueador 3: el autor puede ser did:apw: (legacy) o did:key:z...
+  // (instalado por HTTP con sobre v2). Sin esto, un plugin did:key caía a la
+  // rama "legacy" que filtra artefactos solo por nombre -- pudo resolver el
+  // artefacto de OTRO publicador con el mismo nombre de plugin.
+  const authorIsDid =
+    typeof entry.author === "string" &&
+    (entry.author.startsWith("did:apw:") || entry.author.startsWith("did:key:z"));
   const hasActiveVersion = authorIsDid && typeof entry.version === "string" && entry.version.length > 0;
 
   let artifact = null;
