@@ -1,0 +1,63 @@
+{
+  "//": "M-18 (v2.3.4) — typecheck de contraste (no emite). Cubre 33 archivos de src/lib/ que typecheckean limpios hoy (incluida toda la superficie M-18: gus-time.ts, plugin-trust.ts, lineage-summary.ts, core-upgrade.ts, provenance-core.ts...) + shim de types/ para globales de Node (el repo no depende de @types/node). Quedan fuera 17 archivos src/lib/ con deuda de tipos PREEXISTENTE (src/lib/admin/*, webmentions.ts, redirects-config.ts, publications.ts, projections.ts, site-skin-config.ts, content-federation.ts, etc.) y scripts/*.ts (arrastran packages/plugin-sandbox con errores legacy): su saneamiento queda para M-19+. `npm run typecheck` debe terminar con exit 0; la lista se amplía a medida que se sanea la deuda.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowJs": false,
+    "checkJs": false,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false
+  },
+  "include": [
+    "types/**/*.d.ts",
+    "src/lib/admin-capabilities.ts",
+    "src/lib/admin-email-stepup.ts",
+    "src/lib/apwc.ts",
+    "src/lib/atomic-responsive-icons.ts",
+    "src/lib/content-policy.ts",
+    "src/lib/core-upgrade.ts",
+    "src/lib/did-vote.ts",
+    "src/lib/ecosystem-theme.ts",
+    "src/lib/explore-pagination.ts",
+    "src/lib/federation-caps.ts",
+    "src/lib/gus-time.ts",
+    "src/lib/header-config.ts",
+    "src/lib/home.ts",
+    "src/lib/i18n-links.ts",
+    "src/lib/i18n.ts",
+    "src/lib/lineage-pill-client.ts",
+    "src/lib/lineage-summary.ts",
+    "src/lib/llms-txt.ts",
+    "src/lib/media-responsive.ts",
+    "src/lib/plugin-trust.ts",
+    "src/lib/provenance-core.ts",
+    "src/lib/public-locales.ts",
+    "src/lib/public-shell.ts",
+    "src/lib/pwa-register.ts",
+    "src/lib/rbac.ts",
+    "src/lib/routes.ts",
+    "src/lib/rss.ts",
+    "src/lib/seo.ts",
+    "src/lib/site-lang.ts",
+    "src/lib/sitemap.ts",
+    "src/lib/site-profile.d.ts",
+    "src/lib/static-search.ts",
+    "src/lib/theme-contract.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
+}

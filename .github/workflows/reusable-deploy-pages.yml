@@ -46,6 +46,15 @@ jobs:
           PORTALESS_SITE_PROFILE: ${{ inputs.site_profile }}
         run: |
           set -euo pipefail
+          # M-18 (v2.3.4): better-sqlite3 e isolated-vm ya son optionalDependencies,
+          # pero NO usamos `npm ci --omit=optional` aquí: la toolchain de build
+          # (rolldown de vite 8 y los bindings @rolldown/binding-* / @esbuild/*)
+          # declara sus binarios de plataforma como optionalDependencies, y
+          # --omit=optional los omite todos → `astro build` falla con
+          # "Cannot find native binding" (verificado en local, v2.3.4).
+          # Se mantiene npm ci completo: en ubuntu-latest better-sqlite3 usa
+          # prebuild-install (descarga binaria, sin compilar) y el beneficio de
+          # optionalDependencies es que un nativo que falle NO tumbla el install.
           npm ci --no-audit --no-fund
           npm run build
 

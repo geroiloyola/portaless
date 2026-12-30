@@ -22,6 +22,16 @@
 # emits portaless-release-manifest/v2 (schemaVersion 2, alg + kid inside the
 # canonico firmado por ambas mitades); without the seed it keeps emitting v1
 # Ed25519-only, so zero-deps satellites on v1.x keep verifying.
+#
+# M-18 (v2.3.4): the job runs under the protected `release-signing`
+# environment, installs dependencies (npm ci) so @noble/post-quantum /
+# scripts/pqc-ml-dsa-impl.mjs are available, and passes
+# PORTALESS_PQC_ML_DSA_SEED to the signer to emit schemaVersion 2
+# (Ed25519 + ML-DSA-65 over DID-B). In the official repository a missing
+# seed is FAIL-CLOSED (::error:: + exit 1): a v2.3.4+ release is never
+# published with the hybrid half silently omitted. Forks keep emitting the
+# legacy v1 Ed25519-only manifest (clean notice), because the seed does not
+# belong to the fork owner.
 
 name: Sign release manifest
 
@@ -42,6 +52,9 @@ jobs:
   sign-release-manifest:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # M-18 (v2.3.4): protected environment that holds PORTALESS_PQC_ML_DSA_SEED
+    # (repo-level secrets like PORTALESS_RELEASE_SIGNING_KEY remain visible).
+    environment: release-signing
     steps:
       - uses: actions/checkout@v4
         with:
@@ -51,12 +64,16 @@ jobs:
         with:
           node-version: "24"
 
-      # No npm ci needed: the signer only uses node:crypto + local .mjs modules.
-      # Note: keeps v1 (DID-B) emission for v2.3.2 (PORTALESS_PQC_ML_DSA_SEED
-      # remains intentionally unset until v2.3.3 after satellites receive pqc-crypto).
+      # M-18 (v2.3.4): the hybrid schemaVersion 2 signer needs
+      # @noble/post-quantum via scripts/pqc-ml-dsa-impl.mjs, so dependencies
+      # must be installed before signing (the v1 Ed25519-only path did not).
+      - name: Install dependencies (hybrid ML-DSA-65 signer)
+        run: npm ci --no-audit --no-fund
+
       - name: Sign, verify and upload release-manifest.json
         env:
           PORTALESS_RELEASE_SIGNING_KEY: ${{ secrets.PORTALESS_RELEASE_SIGNING_KEY }}
+          PORTALESS_PQC_ML_DSA_SEED: ${{ secrets.PORTALESS_PQC_ML_DSA_SEED }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
           REPO: ${{ github.repository }}
@@ -72,6 +89,17 @@ jobs:
             fi
             echo "::notice::PORTALESS_RELEASE_SIGNING_KEY is not defined (fork: ${REPO}); skipping release-manifest.json signing."
             exit 0
+          fi
+          # M-18 (v2.3.4) — fail-closed en el repositorio oficial: sin semilla
+          # ML-DSA-65 no hay emisión híbrida schemaVersion 2, y un release
+          # v2.3.4+ no se publica con la mitad PQC omitida en silencio.
+          # En un fork la emisión legacy v1 (Ed25519-only) sigue limpia.
+          if [ -z "${PORTALESS_PQC_ML_DSA_SEED}" ]; then
+            if [ "${REPO}" = "geroiloyola/portaless" ]; then
+              echo "::error::PORTALESS_PQC_ML_DSA_SEED is not defined in ${REPO}; refusing to publish a v2.3.4+ release without the hybrid ML-DSA-65 half. Configure the secret in the release-signing environment and re-run this workflow."
+              exit 1
+            fi
+            echo "::notice::PORTALESS_PQC_ML_DSA_SEED is not defined (fork: ${REPO}); emitting legacy v1 Ed25519-only manifest."
           fi
           if [ -z "${TAG}" ]; then
             echo "::error::No release tag available (release event or --dispatch input)."

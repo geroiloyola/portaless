@@ -29,6 +29,8 @@ export const PQC_DOMAINS = Object.freeze([
   // v0.14.0 (Fase R3): Key Event Log de did:apw y recibos de witnessing.
   "apw-did-key-log",
   "apw-witness",
+  // M-18 (v2.3.4): bundles de tabla TCJ firmados (iers-tcj-bundle/v1).
+  "apw-tcj-bundle",
 ] as const);
 
 export type PqcDomain = (typeof PQC_DOMAINS)[number];

@@ -1,6 +1,6 @@
 {
   "name": "portaless",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "Portaless: CMS ligero open source basado en Astro, sin hosting pagado, con modulo de comercio opcional, Trust Layer para agentes de IA, dashboard modular con skins, Visual Elements",
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -52,6 +52,7 @@
     "verify:design": "vitest run tests/unit/theme-pack.test.ts tests/unit/visual-elements-css-first-and-bento.test.ts tests/unit/header-actions-and-explore-scope.test.ts tests/unit/static-sweep.test.ts tests/unit/security-headers.test.ts",
     "check:boundaries": "node scripts/check-architecture-boundaries.mjs --strict",
     "check:boundaries:report": "node scripts/check-architecture-boundaries.mjs --report",
+    "typecheck": "tsc -p tsconfig.check.json --noEmit",
     "portaless:upgrade": "node scripts/upgrade-core.mjs",
     "portaless:sign-release": "node scripts/sign-release-manifest.mjs",
     "import": "node scripts/import-content.mjs",
@@ -69,7 +70,6 @@
     "@verared/reputation": "0.2.2",
     "@verared/trust-layer": "0.2.2",
     "astro": "^7.3.3",
-    "better-sqlite3": "^12.0.0",
     "canonicalize": "^2.0.0",
     "tsx": "^4.23.13",
     "web-bot-auth": "^0.1.0"
@@ -88,5 +88,8 @@
     "@vitest/coverage-v8": "^5.0.5",
     "typescript": "~5.6.3",
     "vitest": "^5.0.5"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^12.0.0"
   }
 }

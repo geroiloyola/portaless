@@ -305,14 +305,18 @@ describe("M-14: Reusable workflows & Gates (a)/(e) CI invariants", () => {
     expect(yml).toContain("id-token: write");
   });
 
-  it("sign-release-manifest.yml enforces Gate (a) version parity and keeps v1 (DID-B) signing without PQC seed", () => {
+  it("sign-release-manifest.yml enforces Gate (a) version parity and (M-18, v2.3.4) activates hybrid v2 signing with fail-closed seed guard", () => {
     const yml = readFileSync(join(ROOT, ".github/workflows/sign-release-manifest.yml"), "utf8");
     expect(yml).toContain('EXPECTED_VERSION="${TAG#v}"');
     expect(yml).toContain("require('./package.json').version");
     expect(yml).toContain("require('./core-manifest.json').appliedVersion");
     expect(yml).toContain("Gate (a) version mismatch");
-    // Must NOT activate PORTALESS_PQC_ML_DSA_SEED in v2.3.2
-    expect(yml).not.toContain("secrets.PORTALESS_PQC_ML_DSA_SEED");
+    // M-18 (v2.3.4): la política de v2.3.2 ("no activar la semilla") queda
+    // superada — ahora el workflow pasa la semilla para emitir schemaVersion 2
+    // y es fail-closed en el repo oficial si falta.
+    expect(yml).toContain("secrets.PORTALESS_PQC_ML_DSA_SEED");
+    expect(yml).toContain('if [ -z "${PORTALESS_PQC_ML_DSA_SEED}" ]; then');
+    expect(yml).toContain("environment: release-signing");
   });
 
   it("upgrade.yml wires Gate (e) satellite-upgrade-e2e job with read-only permissions", () => {

@@ -9,7 +9,7 @@
 | Path | Best for | How it works |
 |---|---|---|
 | **Option 1 — Zero-terminal in browser (`/admin/public-sync`)** | Non-technical authors & editors (`$0` GitHub Pages) | Open `/admin/public-sync` in your Private Space (confirmed by the permanent **`Private Space` / `Public Site`** badge in the topbar). Save your public destination repo (`src/config/public-sync.json`), follow the 1-click GitHub links to create your scoped Fine-Grained PAT and `PUBLIC_SYNC_TOKEN` secret, review the local preview of published vs protected drafts, and click **Dry-Run** or **Publish**. |
-| **Option 2 — 1-command CLI (`npm run setup:dual-repo`)** | Developers & operators automating initial setup | Run `npm run setup:dual-repo -- --priv-repo <owner>/<site>-priv --public-repo <owner>/<owner>.github.io`. Validates inputs fail-closed, creates the private repo if needed, installs [`infra/github-pages/publish-to-public.yml`](../infra/github-pages/publish-to-public.yml) (`@v2.3.1`) and `src/config/public-sync.json`, uploads `PUBLIC_SYNC_TOKEN` via `stdin` (never argv), and runs a real Sanitizer Gate isolation smoke test (`--dry-run` and `--smoke-only` work completely offline). |
+| **Option 2 — 1-command CLI (`npm run setup:dual-repo`)** | Developers & operators automating initial setup | Run `npm run setup:dual-repo -- --priv-repo <owner>/<site>-priv --public-repo <owner>/<owner>.github.io`. Validates inputs fail-closed, creates the private repo if needed, installs [`infra/github-pages/publish-to-public.yml`](../infra/github-pages/publish-to-public.yml) (`@v2.3.3`) and `src/config/public-sync.json`, uploads `PUBLIC_SYNC_TOKEN` via `stdin` (never argv), and runs a real Sanitizer Gate isolation smoke test (`--dry-run` and `--smoke-only` work completely offline). |
 
 ---
 
@@ -83,7 +83,7 @@ permissions:
 
 jobs:
   sync:
-    uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.1
+    uses: geroiloyola/portaless/.github/workflows/sync-public-projection.yml@v2.3.3
     with:
       target_repo: "alice/alice.github.io"
       target_branch: "main"
