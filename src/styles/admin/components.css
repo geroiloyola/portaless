@@ -59,12 +59,12 @@
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: var(--ad-r-pill);
+  border-radius: var(--ad-r-sm);
   border: 1px solid var(--ad-line);
   background: var(--ad-sunken);
   color: var(--ad-ink-2);
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -75,12 +75,12 @@
   gap: 6px;
   max-width: 240px;
   padding: 4px 10px;
-  border-radius: var(--ad-r-pill);
+  border-radius: var(--ad-r-sm);
   border: 1px solid var(--ad-line);
   background: var(--ad-sunken);
   color: var(--ad-ink);
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -107,12 +107,12 @@
   min-height: var(--ad-target-min);
   padding: 0 var(--ad-s-2);
   border: 1px solid transparent;
-  border-radius: var(--ad-r-md);
+  border-radius: var(--ad-r-sm);
   background: transparent;
   color: var(--ad-ink-2);
   font: inherit;
   font-size: 0.8rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
   text-align: left;
 }
@@ -142,7 +142,7 @@
   max-width: 82vw;
   padding: var(--ad-s-3);
   border: 1px solid var(--ad-line-strong);
-  border-radius: var(--ad-r-lg);
+  border-radius: var(--ad-r-md);
   background: var(--ad-surface);
   color: var(--ad-ink);
 }
@@ -150,7 +150,7 @@
 .ad-trust-popover-title {
   margin: 0 0 var(--ad-s-1);
   font-size: 0.84rem;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .ad-trust-popover-desc {
@@ -177,12 +177,12 @@
   align-items: center;
   gap: 5px;
   padding: 3px 9px;
-  border-radius: var(--ad-r-pill);
+  border-radius: var(--ad-r-sm);
   border: 1px solid var(--ad-line);
   background: var(--ad-sunken);
   color: var(--ad-ink-2);
   font-size: 0.76rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .ad-prov-chip--manual {
@@ -214,7 +214,7 @@
   min-width: 220px;
   padding: var(--ad-s-2);
   border: 1px solid var(--ad-line-strong);
-  border-radius: var(--ad-r-lg);
+  border-radius: var(--ad-r-md);
   background: var(--ad-surface);
   display: flex;
   flex-direction: column;
@@ -261,8 +261,9 @@
 /* CommandPalette <dialog> */
 .ad-cmd-dialog {
   width: min(92vw, 560px);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   padding: 0;
-  border: 1px solid var(--ad-line);
+  border: 1px solid var(--ad-line-strong);
   border-radius: var(--ad-r-lg);
   background: var(--ad-surface);
   color: var(--ad-ink);
@@ -446,26 +447,27 @@
 }
 
 .ad-lang-select {
-  min-height: 36px;
+  min-height: var(--ad-target-min);
   padding: 4px 8px;
-  border-radius: var(--ad-r-md, 8px);
-  border: 1px solid var(--ad-line, #d8d3c8);
-  background: var(--ad-surface, #ffffff);
-  color: var(--ad-ink, #1c1917);
+  border-radius: var(--ad-r-sm);
+  border: 1px solid var(--ad-line);
+  background: var(--ad-surface);
+  color: var(--ad-ink);
   font: inherit;
   font-size: 0.82rem;
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
 }
 
 .ad-lang-select:focus-visible {
-  outline: 2px solid var(--ad-accent, #5a6b24);
+  outline: 2px solid var(--ad-accent);
   outline-offset: 2px;
 }
 
 @media (max-width: 640px) {
   .ad-lang-select {
     min-height: 44px;
+    font-size: max(1rem, 16px);
   }
 }
 
@@ -473,9 +475,9 @@
 .ad-mode-toggle {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--ad-line, #d5d5ce);
-  border-radius: 4px;
-  background: var(--ad-canvas, #f4f4f1);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-sm);
+  background: var(--ad-canvas);
   overflow: hidden;
 }
 
@@ -483,27 +485,27 @@
   appearance: none;
   border: 0;
   background: transparent;
-  color: var(--ad-ink-2, #5b5c5f);
+  color: var(--ad-ink-2);
   font: inherit;
   font-size: 0.8rem;
-  font-weight: 600;
-  min-height: 34px;
+  font-weight: 500;
+  min-height: var(--ad-target-min);
   padding: 4px 10px;
   cursor: pointer;
-  transition: background-color 0.18s ease, color 0.18s ease;
+  transition: background-color var(--ad-transition-base) ease, color var(--ad-transition-base) ease;
 }
 
 .ad-mode-toggle__btn + .ad-mode-toggle__btn {
-  border-left: 1px solid var(--ad-line, #d5d5ce);
+  border-left: 1px solid var(--ad-line);
 }
 
 .ad-mode-toggle__btn[aria-pressed="true"] {
-  background: var(--ad-ink, #16171a);
-  color: var(--ad-canvas, #f4f4f1);
+  background: var(--ad-ink);
+  color: var(--ad-canvas);
 }
 
 .ad-mode-toggle__btn:focus-visible {
-  outline: 2px solid var(--ad-accent, #5a6b24);
+  outline: 2px solid var(--ad-accent);
   outline-offset: -2px;
 }
 
@@ -519,7 +521,7 @@
   }
 
   [data-admin-shell][data-shell-state="ready"] .ad-main {
-    padding-bottom: 92px;
+    padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
   }
 
   [data-admin-shell][data-shell-state="ready"] .admin-bottom-dock {
@@ -530,9 +532,9 @@
     right: 0;
     bottom: 0;
     z-index: 80;
-    background: var(--ad-surface, #ffffff);
-    border-top: 1px solid var(--ad-line, #d5d5ce);
-    padding: 4px 6px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: var(--ad-surface);
+    border-top: 1px solid var(--ad-line);
+    padding: 4px calc(6px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(6px + env(safe-area-inset-left, 0px));
   }
 
   .admin-bottom-dock__item {
@@ -543,21 +545,22 @@
     gap: 2px;
     min-height: 48px;
     padding: 4px 2px;
-    color: var(--ad-ink-2, #5b5c5f);
+    color: var(--ad-ink-2);
     text-decoration: none;
     font-size: 0.72rem;
-    font-weight: 600;
-    border-radius: 4px;
-    transition: color 0.18s ease, background-color 0.18s ease;
+    font-weight: 500;
+    border-radius: var(--ad-r-sm);
+    transition: color var(--ad-transition-base) ease, background-color var(--ad-transition-base) ease;
   }
 
   .admin-bottom-dock__item[aria-current="page"] {
-    color: var(--ad-ink, #16171a);
-    background: var(--ad-canvas, #f4f4f1);
+    color: var(--ad-ink);
+    background: var(--ad-canvas);
+    font-weight: 600;
   }
 
   .admin-bottom-dock__item:focus-visible {
-    outline: 2px solid var(--ad-accent, #5a6b24);
+    outline: 2px solid var(--ad-accent);
     outline-offset: 2px;
   }
 }

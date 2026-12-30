@@ -74,7 +74,7 @@
 /* Block 0 (v1.2.0) — Clean editorial typography & flat surface discipline */
 [data-admin-shell] h1,
 [data-admin-shell] h2 {
-  font-family: var(--ad-font-serif, Georgia, "Times New Roman", serif);
+  font-family: var(--ad-font-display);
   font-weight: 400;
   font-style: normal;
   font-optical-sizing: auto;
@@ -87,6 +87,29 @@
 [data-admin-shell] p,
 [data-admin-shell] li {
   text-wrap: pretty;
+}
+
+/* Technical strings (DID, APWC, hashes, URLs, slugs) never force horizontal overflow */
+[data-admin-shell] :is(code, kbd, samp) {
+  overflow-wrap: anywhere;
+}
+
+[data-admin-shell] pre {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+/* Sober tactile press feedback without hover/bounce dependency */
+[data-admin-shell] :is(button, a.ad-btn, .ad-nav-link, .ad-daily-card, .ad-filter-chip, .ad-exec-agent-chip):active:not(:disabled) {
+  background-color: var(--ad-sunken);
+  border-color: var(--ad-line-strong);
+}
+
+/* Prevent iOS Safari / WebView auto-zoom on form controls in mobile viewports */
+@media (max-width: 767px) {
+  [data-admin-shell] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]), select, textarea) {
+    font-size: max(1rem, 16px);
+  }
 }
 
 /* Simple vs Pro mode visibility — pure CSS, zero inline styles (CSP A-07) */
@@ -116,6 +139,12 @@ html[lang^="zh"] [data-admin-shell] {
   line-height: 1.65;
 }
 
+html[lang^="zh"] [data-admin-shell] h1,
+html[lang^="zh"] [data-admin-shell] h2 {
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
 /* Simple Mode focus-first Publications composer (720–760px editorial column) */
 html[data-admin-mode="simple"] .pub-admin-header {
   max-width: 760px;
@@ -132,7 +161,7 @@ html[data-admin-mode="simple"] .pub-admin-header {
   display: inline-flex;
   align-items: center;
   gap: var(--ad-s-2);
-  min-height: 36px;
+  min-height: var(--ad-target-min);
   color: var(--ad-ink-2);
   text-decoration: none;
   font-size: var(--ad-t-sm);

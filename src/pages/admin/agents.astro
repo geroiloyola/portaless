@@ -508,7 +508,7 @@ import "../../styles/admin/legacy-pages.css";
     background: var(--panel-bg);
   }
   .ag-term-name { font-size: 0.88rem; font-weight: 600; }
-  .ag-term-access { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+  .ag-term-access { font-size: 0.72rem; text-transform: none; letter-spacing: 0; font-weight: 600; }
   .ag-term-access-allow { color: var(--success-fg); }
   .ag-term-access-charge { color: var(--accent-text); }
   .ag-term-access-block { color: var(--danger-fg); }
@@ -524,7 +524,7 @@ import "../../styles/admin/legacy-pages.css";
   .ag-rule { margin-bottom: 18px; }
   .ag-rule-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .ag-rule-name { font-size: 0.88rem; font-weight: 600; }
-  .ag-rule-current { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--portaless-muted); }
+  .ag-rule-current { font-size: 0.72rem; text-transform: none; letter-spacing: 0; color: var(--portaless-muted); }
   .ag-rule-help { margin: 4px 0 8px; font-size: 0.78rem; color: var(--portaless-muted); line-height: 1.45; }
   .ag-select, .ag-price-input {
     width: 100%;
@@ -543,7 +543,7 @@ import "../../styles/admin/legacy-pages.css";
   .ag-submit {
     border: 1px solid var(--accent-text);
     background: var(--portaless-accent);
-    color: #261C15;
+    color: var(--ad-on-accent, #181410);
     border-radius: var(--radius-button, 8px);
     padding: 8px 18px;
     font-size: 0.85rem;

@@ -19,8 +19,8 @@
 
 .ad-ap-title {
   margin: 0 0 var(--ad-s-1);
-  font-size: var(--ad-t-h1);
-  font-weight: 700;
+  font-size: var(--ad-t-display);
+  font-weight: 600;
   color: var(--ad-ink);
 }
 
@@ -53,9 +53,9 @@
 .ad-ap-alert {
   margin: 0;
   padding: var(--ad-s-3) var(--ad-s-4);
-  border: 1px solid var(--ad-danger);
+  border: 1px solid var(--ad-err);
   border-radius: var(--ad-r-md);
-  background: color-mix(in srgb, var(--ad-danger) 10%, var(--ad-surface));
+  background: color-mix(in srgb, var(--ad-err) 10%, var(--ad-surface));
   color: var(--ad-ink);
   font-size: 0.85rem;
   line-height: 1.5;
@@ -99,7 +99,7 @@
 .ad-ap-card__title {
   margin: 0;
   font-size: 0.96rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ad-ink);
 }
 
@@ -158,7 +158,7 @@
   min-height: 36px;
   padding: 4px 10px;
   border: 1px solid var(--ad-line);
-  border-radius: var(--ad-r-pill);
+  border-radius: var(--ad-r-sm);
   background: var(--ad-canvas);
   font-size: 0.78rem;
   color: var(--ad-ink);
@@ -230,7 +230,7 @@
   max-width: 100%;
   padding: 3px 8px;
   border: 1px solid var(--ad-line);
-  border-radius: var(--ad-r-pill);
+  border-radius: var(--ad-r-sm);
   background: var(--ad-sunken);
   color: var(--ad-ink);
   font-family: var(--ad-font-mono);
@@ -243,11 +243,11 @@
   background: transparent;
   color: var(--ad-ink-2);
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   min-width: 24px;
   min-height: 24px;
-  border-radius: var(--ad-r-pill);
+  border-radius: var(--ad-r-sm);
 }
 
 .ad-ap-preview-col {
@@ -293,7 +293,7 @@
 
 .ad-ap-meta-code {
   font-family: var(--ad-font-mono);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ad-ink);
   padding: 2px 6px;
   border-radius: var(--ad-r-sm);

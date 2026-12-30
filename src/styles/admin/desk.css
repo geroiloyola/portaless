@@ -69,16 +69,16 @@
 }
 
 .ad-pulse-label {
-  font-size: var(--ad-t-eyebrow);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ad-ink-3);
 }
 
 .ad-pulse-value {
   font-family: var(--ad-font-display);
-  font-size: var(--ad-t-h1);
+  font-size: var(--ad-t-display);
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
   color: var(--ad-ink);
@@ -89,8 +89,8 @@
 
 .ad-pulse-value--time {
   font-family: var(--ad-font-sans);
-  font-size: var(--ad-t-h2);
-  font-weight: 600;
+  font-size: var(--ad-t-title);
+  font-weight: 500;
 }
 
 /* 3. ContinueList */
@@ -102,10 +102,10 @@
 
 .ad-section-eyebrow {
   margin: 0;
-  font-size: var(--ad-t-eyebrow);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ad-ink-3);
 }
 
@@ -135,13 +135,12 @@
 }
 
 .ad-continue-row--local {
-  border-left: 3px solid var(--ad-warn);
-  padding-left: var(--ad-s-3);
+  background: color-mix(in srgb, var(--ad-warn) 6%, var(--ad-surface));
 }
 
 .ad-continue-title {
   font-size: var(--ad-t-body);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ad-ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -156,9 +155,9 @@
 
 .ad-continue-status {
   font-size: 0.76rem;
-  font-weight: 600;
-  padding: 2px 9px;
-  border-radius: var(--ad-r-pill);
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: var(--ad-r-sm);
   border: 1px solid var(--ad-line);
   background: var(--ad-sunken);
   color: var(--ad-ink-2);
@@ -186,7 +185,7 @@
 .ad-desk-state-box {
   padding: var(--ad-s-6) var(--ad-s-5);
   border: 1px solid var(--ad-line);
-  border-radius: var(--ad-r-lg);
+  border-radius: var(--ad-r-md);
   background: var(--ad-surface);
   display: flex;
   flex-direction: column;
@@ -197,7 +196,7 @@
 .ad-desk-state-title {
   margin: 0;
   font-family: var(--ad-font-display);
-  font-size: var(--ad-t-h2);
+  font-size: var(--ad-t-title);
   color: var(--ad-ink);
 }
 
@@ -335,7 +334,7 @@
 .ai-risk-summary-title {
   display: block;
   font-size: var(--ad-t-body);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ad-ink);
   margin-bottom: 4px;
 }
@@ -357,7 +356,7 @@
 
 .ai-apw-badge {
   padding: 4px 10px;
-  border-radius: var(--ad-r-pill);
+  border-radius: var(--ad-r-sm);
   border: 1px solid var(--ad-ok);
   color: var(--ad-ok);
   font-size: 0.78rem;
@@ -431,7 +430,7 @@
 
 .ai-risk-count {
   font-family: var(--ad-font-display);
-  font-size: var(--ad-t-h1);
+  font-size: var(--ad-t-display);
   font-variant-numeric: tabular-nums;
   color: var(--ad-ink);
 }
@@ -454,6 +453,11 @@
     grid-template-columns: minmax(0, 1fr) auto;
     row-gap: var(--ad-s-1);
   }
+  .ad-continue-title {
+    grid-column: 1 / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .ad-continue-kind,
   .ad-continue-time {
     font-size: 0.75rem;
@@ -466,24 +470,20 @@
 
 @media (max-width: 639px) {
   .ad-desk {
-    padding-bottom: 72px;
+    padding-bottom: var(--ad-s-4);
   }
   .ad-mobile-desk-bar {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
+    position: static;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--ad-s-1);
-    padding: var(--ad-s-2) var(--ad-s-3);
+    gap: var(--ad-s-2);
+    padding: var(--ad-s-3) 0 0;
     border-top: 1px solid var(--ad-line);
-    background: var(--ad-surface);
+    background: transparent;
   }
   .ad-mobile-desk-bar a {
     min-height: 44px;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     padding: 0 var(--ad-s-2);
   }
 }
@@ -497,7 +497,7 @@
   gap: var(--ad-s-3);
   padding: var(--ad-s-4);
   border: 1px solid var(--ad-line);
-  border-radius: var(--ad-r-lg);
+  border-radius: var(--ad-r-md);
   background: var(--ad-surface);
   min-width: 0;
 }
@@ -507,19 +507,22 @@
   gap: var(--ad-s-2);
   align-items: center;
   min-width: 0;
+  width: 100%;
 }
 .ad-exec-search__input {
   flex: 1 1 240px;
   min-width: 0;
   width: 100%;
   min-height: 44px;
+  height: auto;
   padding: 10px 14px;
   border: 1px solid var(--ad-line-strong);
-  border-radius: 10px;
+  border-radius: var(--ad-r-sm);
   background: var(--ad-canvas);
   color: var(--ad-ink);
   font: inherit;
   font-size: max(1rem, 16px);
+  line-height: 1.4;
 }
 .ad-exec-search__clear { min-height: 44px; }
 .ad-exec-search__clear[hidden],
@@ -541,17 +544,17 @@
   min-width: 0;
 }
 .ad-exec-filter-label {
-  font-size: var(--ad-t-eyebrow);
-  font-weight: 700;
+  font-size: 0.78rem;
+  font-weight: 600;
   color: var(--ad-ink-2);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform: none;
+  letter-spacing: 0;
   min-inline-size: 86px;
 }
 .ad-filter-chip {
   min-height: 44px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--ad-r-sm);
   border: 1px solid var(--ad-line-strong);
   background: var(--ad-canvas);
   color: var(--ad-ink);
@@ -564,7 +567,7 @@
   background: var(--ad-accent);
   color: var(--ad-on-accent);
   border-color: var(--ad-accent-ink);
-  font-weight: 700;
+  font-weight: 600;
 }
 .ad-exec-search__count { margin: 0; font-size: var(--ad-t-sm); color: var(--ad-ink-2); }
 .ad-exec-search__empty { margin: 0; padding: var(--ad-s-4); text-align: center; color: var(--ad-ink-2); border: 1px dashed var(--ad-line-strong); border-radius: 10px; }
@@ -585,7 +588,7 @@
   background: var(--ad-canvas);
   min-width: 0;
 }
-.ad-exec-result__title { margin: 0; font-size: var(--ad-t-body); font-weight: 700; overflow-wrap: anywhere; }
+.ad-exec-result__title { margin: 0; font-size: var(--ad-t-body); font-weight: 600; overflow-wrap: anywhere; }
 .ad-exec-result__meta,
 .ad-exec-result__actions { display: flex; flex-wrap: wrap; gap: var(--ad-s-2); align-items: center; min-width: 0; }
 .ad-exec-result__meta { font-size: var(--ad-t-sm); color: var(--ad-ink-2); }
@@ -626,7 +629,7 @@
 }
 .ad-exec-kpi:hover { border-color: var(--ad-accent-ink); }
 .ad-exec-kpi__label { font-size: var(--ad-t-eyebrow); color: var(--ad-ink-2); overflow-wrap: anywhere; }
-.ad-exec-kpi__value { font-size: 1.35rem; font-weight: 700; color: var(--ad-ink); }
+.ad-exec-kpi__value { font-size: 1.35rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ad-ink); }
 .ad-exec-split { display: flex; flex-wrap: wrap; gap: var(--ad-s-3); }
 .ad-exec-stat { flex: 1 1 90px; display: grid; gap: 2px; padding: var(--ad-s-2) var(--ad-s-3); border-radius: 8px; background: var(--ad-canvas); min-width: 0; }
 .ad-exec-sublabel { margin: 0; font-size: var(--ad-t-sm); font-weight: 600; color: var(--ad-ink-2); }
@@ -634,7 +637,7 @@
 .ad-exec-agent-chip {
   min-height: 44px;
   padding: 6px 12px;
-  border-radius: 999px;
+  border-radius: var(--ad-r-sm);
   border: 1px solid var(--ad-line-strong);
   background: var(--ad-canvas);
   color: var(--ad-ink);
@@ -668,6 +671,25 @@
   .ad-exec-filter-label { min-inline-size: 100%; }
 }
 
+@media (max-width: 639px) {
+  .ad-exec-search__bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ad-exec-search__input {
+    flex: 0 0 auto;
+    width: 100%;
+    min-height: 44px;
+    font-size: max(1rem, 16px);
+  }
+  .ad-exec-kpis {
+    grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  }
+  .ad-exec-stat {
+    flex: 1 1 130px;
+  }
+}
+
 /* v1.1.0 — Daily tasks (4 tactile cards) + Advanced & site settings */
 .ad-daily-section {
   display: grid;
@@ -678,9 +700,9 @@
 .ad-daily-heading {
   margin: 0;
   font-size: var(--ad-t-sm);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
   color: var(--ad-ink-2);
 }
 
@@ -703,7 +725,7 @@
   color: var(--ad-ink);
   text-decoration: none;
   min-width: 0;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition: border-color var(--ad-transition-base) ease, background-color var(--ad-transition-base) ease;
 }
 
 .ad-daily-card:hover {
@@ -738,7 +760,7 @@
 
 .ad-daily-card__title {
   font-size: 0.98rem;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ad-ink);
 }
 

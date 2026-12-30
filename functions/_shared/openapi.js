@@ -24,7 +24,7 @@ export const OPENAPI_DOCUMENT = {
   openapi: "3.1.0",
   info: {
     title: "Portaless API",
-    version: "2.3.6",
+    version: "2.3.7",
     summary: "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks y sesiones.",
     license: { name: "AGPL-3.0-or-later", identifier: "AGPL-3.0-or-later" },
   },

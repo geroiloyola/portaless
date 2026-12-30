@@ -153,24 +153,24 @@ npm run portaless:upgrade</code></pre>
     .upd-subtitle { margin: 0; color: var(--portaless-muted); font-size: 0.95rem; }
     .upd-workspace { display: grid; gap: 18px; }
     .upd-card {
-      padding: 20px; border: 1px solid var(--portaless-border); border-radius: 14px;
+      padding: 20px; border: 1px solid var(--portaless-border); border-radius: var(--ad-r-md);
       background: var(--panel-bg, #fff);
     }
     .upd-card h2 { margin: 0 0 10px; font-size: 1.08rem; }
     .upd-row-between { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .upd-badge {
-      padding: 4px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+      padding: 4px 12px; border-radius: var(--ad-r-sm); font-size: 0.8rem; font-weight: 600;
       border: 1px solid var(--portaless-border); color: var(--portaless-fg);
     }
     .upd-badge-ok { border-color: var(--success-fg, #4A6B1F); color: var(--success-fg, #4A6B1F); }
-    .upd-badge-warn { background: var(--portaless-accent); color: #261C15; border-color: transparent; }
+    .upd-badge-warn { background: var(--portaless-accent); color: var(--ad-on-accent); border-color: transparent; }
     .upd-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin: 14px 0 0; }
     .upd-metrics dt { font-size: 0.78rem; color: var(--portaless-muted); margin-bottom: 4px; }
     .upd-metrics dd { margin: 0; font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .upd-link { font-size: 0.82rem; font-weight: 500; }
     .upd-hint { margin: 0 0 12px; font-size: 0.85rem; color: var(--portaless-muted); line-height: 1.5; }
     .upd-pill-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-    .upd-pill { padding: 4px 10px; border: 1px solid var(--portaless-border); border-radius: 999px; font-size: 0.82rem; }
+    .upd-pill { padding: 4px 10px; border: 1px solid var(--portaless-border); border-radius: var(--ad-r-sm); font-size: 0.82rem; }
     .upd-grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
     .upd-field { display: block; }
     .upd-field span { display: block; font-size: 0.8rem; color: var(--portaless-muted); margin-bottom: 4px; }
@@ -181,11 +181,11 @@ npm run portaless:upgrade</code></pre>
     }
     .upd-actions { display: flex; flex-wrap: wrap; gap: 10px; }
     .upd-btn {
-      min-height: 44px; padding: 8px 16px; border-radius: 10px; font: inherit; font-weight: 700;
+      min-height: 44px; padding: 8px 16px; border-radius: 10px; font: inherit; font-weight: 600;
       cursor: pointer; border: 1px solid var(--portaless-border);
     }
-    .upd-btn-primary { background: var(--portaless-accent); color: #261C15; border-color: transparent; }
-    .upd-btn-confirm { background: #261C15; color: #fff; border-color: transparent; }
+    .upd-btn-primary { background: var(--portaless-accent); color: var(--ad-on-accent); border-color: transparent; }
+    .upd-btn-confirm { background: var(--ad-ink, #181410); color: var(--ad-canvas, #f7f7f2); border-color: transparent; }
     .upd-btn-secondary { background: transparent; color: var(--portaless-fg); }
     .upd-code {
       margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; overflow-x: auto; max-inline-size: 100%;
@@ -196,7 +196,9 @@ npm run portaless:upgrade</code></pre>
     .upd-feedback.upd-ok { color: var(--success-fg, #4A6B1F); }
     .upd-feedback.upd-err { color: var(--danger-fg, #B3372C); }
     .upd-links-row { display: flex; gap: 16px; margin: 8px 0 0; font-size: 0.88rem; }
-  </style>
+  
+    .upd-metrics dd { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+</style>
   </AdminAuthGate>
 </AdminShell>
 

@@ -133,6 +133,12 @@ async function setupAdminRoutes(page: Page) {
   await page.route(/\/admin\/editorial(\/|\?|$)/, html("admin/editorial/index.html"));
   await page.route(/\/admin\/flairs(\/|\?|$)/, html("admin/flairs/index.html"));
   await page.route(/\/admin\/appearance(\/|\?|$)/, html("admin/appearance/index.html"));
+  await page.route(/\/admin\/publications(\/|\?|$)/, html("admin/publications/index.html"));
+  await page.route(/\/admin\/pages(\/|\?|$)/, html("admin/pages/index.html"));
+  await page.route(/\/admin\/plugins(\/|\?|$)/, html("admin/plugins/index.html"));
+  await page.route(/\/admin\/public-sync(\/|\?|$)/, html("admin/public-sync/index.html"));
+  await page.route(/\/admin\/backups(\/|\?|$)/, html("admin/backups/index.html"));
+  await page.route(/\/admin\/updates(\/|\?|$)/, html("admin/updates/index.html"));
   await page.route("**/admin/api/me", (route) =>
     route.fulfill({ contentType: "application/json", body: dist("admin/api/me") })
   );
@@ -331,12 +337,25 @@ test.describe("WCAG 2.2 AA (axe-core) - rutas admin (GitHub Directo mockeado)", 
   });
 
   for (const mode of ["simple", "pro"] as const) {
+    const routes =
+      mode === "pro"
+        ? [
+            "/admin/",
+            "/admin/publications",
+            "/admin/pages",
+            "/admin/appearance",
+            "/admin/plugins",
+            "/admin/public-sync",
+            "/admin/backups",
+            "/admin/updates",
+          ]
+        : ["/admin/", "/admin/publications", "/admin/appearance"];
     for (const theme of ["light", "dark"] as const) {
       for (const vp of [
         { name: "desktop-1440x900", width: 1440, height: 900 },
         { name: "mobile-375x812", width: 375, height: 812 },
       ]) {
-        test(`M-19 matrix (${mode} / ${theme} / ${vp.name}): /admin/, /admin/publications, /admin/appearance`, async ({
+        test(`matrix (${mode} / ${theme} / ${vp.name}): ${routes.length} admin views WCAG + overflow`, async ({
           page,
         }) => {
           await page.setViewportSize({ width: vp.width, height: vp.height });
@@ -348,7 +367,7 @@ test.describe("WCAG 2.2 AA (axe-core) - rutas admin (GitHub Directo mockeado)", 
             { m: mode, t: theme }
           );
           await setupAdminRoutes(page);
-          for (const route of ["/admin/", "/admin/publications", "/admin/appearance"]) {
+          for (const route of routes) {
             await page.goto(route);
             await page.waitForLoadState("networkidle");
             await page.evaluate((t) => {
@@ -356,6 +375,14 @@ test.describe("WCAG 2.2 AA (axe-core) - rutas admin (GitHub Directo mockeado)", 
               const shell = document.querySelector("[data-admin-shell]");
               if (shell) shell.setAttribute("data-theme", t);
             }, theme);
+            const overflow = await page.evaluate(() => ({
+              scrollWidth: document.documentElement.scrollWidth,
+              innerWidth: window.innerWidth,
+            }));
+            expect(
+              overflow.scrollWidth,
+              `${route} [${mode}/${theme}/${vp.name}]: horizontal overflow`
+            ).toBeLessThanOrEqual(overflow.innerWidth + 1);
             await expectAccessible(page, `${route} [${mode}/${theme}/${vp.name}]`);
           }
         });

@@ -35,6 +35,15 @@ closed).
 
 ## Unreleased
 
+## [2.3.7] — 2026-12-30
+
+### Changed
+- **Unified Editorial & Mobile-First CSS for Advanced Mode (`pro`)**:
+  - Repaired 54 undefined `--ad-*` variable references across `backups.css`, `public-sync.css`, `desk.css`, `studio.css`, `studio-drawer.css`, `agent-policy.css`, and `base.css`.
+  - Eliminated light-only hardcoded hex colors (including Tailwind pastels/purple in `plugins.css`, `federation.astro`, `newsletter.astro`, `webmentions.astro`, `users.astro`, and `publications.astro`), fixing WCAG AA contrast in dark mode and on `.aa-submit` / active `.ad-nav-shortcut`.
+  - Standardized editorial craft (`unslop` + `portaless-design`): removed all `text-transform: uppercase` + wide-tracked labels, lowered `700/800` weights to `600`, unified chip/badge radii to `var(--ad-r-sm)` (`6px`), removed layout-thrashing `transition: width`, and added `tabular-nums`, `:active` press states, CJK heading tracking, and `env(safe-area-inset-*)`.
+  - Hardened mobile (`375×812` / `390×844`): Topbar search renders as a `44×44` icon button on `<= 639px` with `.sr-only` label, dedicated full-width `ExecutiveSearch` input (`>= 16px`), 2-column KPIs/stats on `<= 639px`, in-flow `.ad-mobile-desk-bar` (zero collision with `.admin-bottom-dock`), and wrapped `<pre>` / technical strings (`0` horizontal overflow and `0` `axe-core` WCAG 2.2 AA violations across all 8 Advanced views).
+
 ## [2.3.6] - 2026-12-30
 
 - **Topbar Material Symbols inline mode icons (`Topbar.astro`):** Replaced gear SVGs with official inline Material Symbols Outlined paths (`tv_signin` for Simple, `display_settings` for Advanced; `viewBox="0 -960 960 960"`, zero external font CDNs, localized `title`/`aria-label`/`.sr-only` in `en`, `es`, `zh`, `pt`).

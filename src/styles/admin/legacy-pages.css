@@ -21,8 +21,9 @@
 }
 
 .admin-auth-error {
-  background: #331313;
-  color: #ff8f8f;
+  background: color-mix(in srgb, var(--ad-err) 12%, var(--ad-surface));
+  border: 1px solid var(--ad-err);
+  color: var(--ad-err);
   padding: 10px 14px;
   border-radius: 8px;
   margin-bottom: 16px;
@@ -62,8 +63,8 @@
   padding: 10px;
   border-radius: var(--radius-button, 8px);
   background: var(--accent);
-  color: #261C15;
-  font-weight: 700;
+  color: var(--ad-on-accent);
+  font-weight: 600;
   border: none;
   cursor: pointer;
 }
@@ -90,7 +91,7 @@
   color: var(--text, #261C15);
   padding: 20px;
   border-radius: 12px;
-  min-width: 300px;
+  min-width: min(300px, calc(100vw - 32px));
   display: grid;
   gap: 10px;
   border: 1px solid var(--panel-border, #E4E6C3);
@@ -134,3 +135,5 @@
 .sm-block-btn {
   display: block;
 }
+
+@media (max-width: 640px) { .admin-auth-card { margin: 24px auto; padding: 0 16px; } .admin-auth-input, .em-t-subject { min-height: 44px; font-size: max(1rem, 16px); } .admin-auth-submit { min-height: 44px; } }

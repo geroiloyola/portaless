@@ -507,7 +507,7 @@ import "../../styles/admin/legacy-pages.css";
   .ep-new-key-copy {
     border: 1px solid var(--accent-text);
     background: var(--portaless-accent);
-    color: #261C15;
+    color: var(--ad-on-accent, #181410);
     border-radius: var(--radius-button, 8px);
     padding: 8px 14px;
     font-size: 0.8rem;
@@ -553,7 +553,7 @@ import "../../styles/admin/legacy-pages.css";
   .ep-submit {
     border: 1px solid var(--accent-text);
     background: var(--portaless-accent);
-    color: #261C15;
+    color: var(--ad-on-accent, #181410);
     border-radius: var(--radius-button, 8px);
     padding: 8px 18px;
     font-size: 0.85rem;
@@ -565,7 +565,7 @@ import "../../styles/admin/legacy-pages.css";
 
   .ep-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
   .ep-table th, .ep-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--portaless-border); vertical-align: middle; }
-  .ep-table th { color: var(--portaless-muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  .ep-table th { color: var(--portaless-muted); font-weight: 600; font-size: 0.75rem; text-transform: none; letter-spacing: 0; }
   .ep-empty-row { text-align: center; color: var(--portaless-muted); padding: 24px; }
 
   .ep-status-active { color: var(--success-fg); }
@@ -586,7 +586,7 @@ import "../../styles/admin/legacy-pages.css";
     font-size: 0.78rem;
     cursor: pointer;
   }
-  .ep-key-btn:hover { background: var(--portaless-accent); color: #261C15; }
+  .ep-key-btn:hover { background: var(--portaless-accent); color: var(--ad-on-accent, #181410); }
 
   .ep-link-btn {
     border: none;

@@ -9,7 +9,7 @@
 
 .ad-backups-header {
   padding-bottom: 1rem;
-  border-bottom: 1px solid var(--ad-border);
+  border-bottom: 1px solid var(--ad-line);
 }
 
 .ad-backups-title {
@@ -25,15 +25,15 @@
 
 .ad-backups-subtitle {
   margin: 0;
-  color: var(--ad-muted);
+  color: var(--ad-ink-2);
   line-height: 1.55;
   text-wrap: pretty;
 }
 
 .ad-backups-step {
   padding: 1.25rem;
-  border: 1px solid var(--ad-border);
-  border-radius: var(--ad-radius, 6px);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-sm);
   background: var(--ad-surface);
   display: flex;
   flex-direction: column;
@@ -46,7 +46,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding-bottom: 0.65rem;
-  border-bottom: 1px solid var(--ad-border);
+  border-bottom: 1px solid var(--ad-line);
 }
 
 .ad-backups-step-title {
@@ -60,9 +60,9 @@
 
 .ad-backups-step-badge {
   font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ad-muted);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ad-ink-2);
 }
 
 .ad-backups-controls {
@@ -75,9 +75,9 @@
 .ad-backups-file-input {
   min-height: 44px;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--ad-border-strong, var(--ad-border));
-  border-radius: var(--ad-radius, 6px);
-  background: var(--ad-bg);
+  border: 1px solid var(--ad-line-strong);
+  border-radius: var(--ad-r-sm);
+  background: var(--ad-canvas);
   color: var(--ad-ink);
   max-width: 100%;
 }
@@ -85,9 +85,9 @@
 .ad-backups-notice {
   margin: 0;
   padding: 0.75rem 0.9rem;
-  border: 1px solid var(--ad-border);
-  border-left: 3px solid var(--ad-accent);
-  background: var(--ad-bg);
+  border: 1px solid var(--ad-line);
+  border-color: var(--ad-line-strong);
+  background: var(--ad-canvas);
   font-size: 0.92rem;
   line-height: 1.5;
   color: var(--ad-ink);
@@ -103,15 +103,15 @@
 .ad-backups-table td {
   padding: 0.65rem 0.75rem;
   text-align: left;
-  border-bottom: 1px solid var(--ad-border);
+  border-bottom: 1px solid var(--ad-line);
 }
 
 .ad-backups-table th {
   font-weight: 500;
-  color: var(--ad-muted);
+  color: var(--ad-ink-2);
   font-size: 0.82rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform: none;
+  letter-spacing: 0;
 }
 
 .ad-backups-table td:last-child,
@@ -133,8 +133,8 @@
   gap: 0.45rem;
   min-height: 44px;
   padding: 0.25rem 0.65rem;
-  border: 1px solid var(--ad-border);
-  border-radius: var(--ad-radius, 6px);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-sm);
   cursor: pointer;
 }
 
@@ -146,22 +146,22 @@
   gap: 0.3rem;
   font-family: var(--ad-font-mono, monospace);
   font-size: 0.84rem;
-  color: var(--ad-muted);
+  color: var(--ad-ink-2);
 }
 
 .ad-backups-errors {
   margin: 0;
   padding: 0.75rem 1rem 0.75rem 1.8rem;
-  border: 1px solid var(--ad-danger, #b42318);
-  border-radius: var(--ad-radius, 6px);
-  color: var(--ad-danger, #b42318);
+  border: 1px solid var(--ad-err);
+  border-radius: var(--ad-r-sm);
+  color: var(--ad-err);
   font-size: 0.9rem;
 }
 
 .ad-backups-progress {
   margin: 0;
   font-size: 0.92rem;
-  color: var(--ad-muted);
+  color: var(--ad-ink-2);
 }
 
 .ad-backups-feedback {
@@ -180,3 +180,7 @@
     align-items: stretch;
   }
 }
+
+.ad-backups-file-list li { overflow-wrap: anywhere; }
+.ad-backups-table td { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .ad-backups-file-input { font-size: max(1rem, 16px); } }

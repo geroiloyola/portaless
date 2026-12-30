@@ -257,7 +257,7 @@ for (const name of SKIN_NAMES) {
     .ap-load-error { color: var(--danger-fg, #B3372C); }
     .ap-themepack-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; }
     .ap-themepack-item { padding: 10px 12px; border: 1px solid var(--panel-border); border-radius: 8px; background: var(--bg); }
-    .ap-themepack-badge { display: inline-block; margin-left: 8px; padding: 2px 8px; font-size: 0.75rem; border-radius: 999px; border: 1px solid var(--panel-border); color: var(--accent-text); }
+    .ap-themepack-badge { display: inline-block; margin-left: 8px; padding: 2px 8px; font-size: 0.75rem; border-radius: var(--ad-r-sm); border: 1px solid var(--panel-border); color: var(--accent-text); }
     .ap-form {
       max-width: 640px; margin-bottom: 24px; padding: 20px 24px;
       border: 1px solid var(--portaless-border); border-radius: 12px;
@@ -271,7 +271,7 @@ for (const name of SKIN_NAMES) {
       width: 100%; max-width: 320px; padding: 8px 10px;
       border: 1px solid var(--portaless-border); border-radius: 8px;
       background: var(--portaless-bg); color: var(--portaless-fg);
-      font-size: 0.9rem; font-family: inherit;
+      font-size: max(1rem, 16px); min-height: 44px; font-family: inherit;
     }
     .ap-field input[type="color"] {
       width: 48px; height: 32px; padding: 2px; border: 1px solid var(--portaless-border);
@@ -281,8 +281,8 @@ for (const name of SKIN_NAMES) {
     .ap-hint { margin: 0 0 14px; font-size: 0.8rem; color: var(--portaless-muted); line-height: 1.5; }
     .ap-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
     .ap-save-btn {
-      border: none; background: var(--portaless-accent); color: #261C15;
-      padding: 9px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.9rem;
+      border: none; background: var(--portaless-accent); color: var(--ad-on-accent);
+      padding: 9px 18px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem;
     }
     .ap-reset-btn {
       border: 1px solid var(--portaless-border); background: transparent;
@@ -317,7 +317,7 @@ for (const name of SKIN_NAMES) {
     .ap-preview-title { font-size: 0.92rem; color: var(--text); }
     .ap-preview-badge {
       padding: 2px 10px;
-      border-radius: 999px;
+      border-radius: var(--ad-r-sm);
       font-size: 0.76rem;
       font-weight: 600;
       background: var(--panel-bg);
@@ -331,9 +331,9 @@ for (const name of SKIN_NAMES) {
       padding: 6px 12px;
       border-radius: 8px;
       font-size: 0.8rem;
-      font-weight: 700;
+      font-weight: 600;
       background: var(--accent);
-      color: #261C15;
+      color: var(--ad-on-accent);
     }
     .ap-preview-link { font-size: 0.82rem; font-weight: 600; color: var(--accent-text); text-decoration: underline; }
   </style>

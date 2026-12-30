@@ -10,7 +10,7 @@
 
 .ad-ps-header {
   padding-bottom: 1rem;
-  border-bottom: 1px solid var(--ad-border);
+  border-bottom: 1px solid var(--ad-line);
 }
 
 .ad-ps-title {
@@ -26,7 +26,7 @@
 
 .ad-ps-subtitle {
   margin: 0;
-  color: var(--ad-muted);
+  color: var(--ad-ink-2);
   line-height: 1.55;
   text-wrap: pretty;
 }
@@ -39,8 +39,8 @@
 
 .ad-ps-card {
   padding: 1.25rem;
-  border: 1px solid var(--ad-border);
-  border-radius: var(--ad-radius, 6px);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-sm);
   background: var(--ad-surface);
   display: flex;
   flex-direction: column;
@@ -53,7 +53,7 @@
   justify-content: space-between;
   gap: 1rem;
   padding-bottom: 0.65rem;
-  border-bottom: 1px solid var(--ad-border);
+  border-bottom: 1px solid var(--ad-line);
 }
 
 .ad-ps-card-title {
@@ -67,9 +67,9 @@
 
 .ad-ps-badge {
   font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ad-muted);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ad-ink-2);
   white-space: nowrap;
 }
 
@@ -77,15 +77,15 @@
   margin: 0;
   font-size: 0.92rem;
   line-height: 1.55;
-  color: var(--ad-muted);
+  color: var(--ad-ink-2);
 }
 
 .ad-ps-notice {
   margin: 0;
   padding: 0.75rem 0.9rem;
-  border: 1px solid var(--ad-border);
+  border: 1px solid var(--ad-line);
   border-left: 3px solid var(--ad-accent);
-  background: var(--ad-bg);
+  background: var(--ad-canvas);
   font-size: 0.92rem;
   line-height: 1.5;
   color: var(--ad-ink);
@@ -119,9 +119,9 @@
   min-width: 0;
   min-height: 44px;
   padding: 0.55rem 0.75rem;
-  border: 1px solid var(--ad-border-strong, var(--ad-border));
-  border-radius: var(--ad-radius, 6px);
-  background: var(--ad-bg);
+  border: 1px solid var(--ad-line-strong);
+  border-radius: var(--ad-r-sm);
+  background: var(--ad-canvas);
   color: var(--ad-ink);
   font: inherit;
   font-size: max(1rem, 16px);
@@ -129,7 +129,7 @@
 
 .ad-ps-pro-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 0.9rem;
 }
 
@@ -161,23 +161,23 @@
 
 .ad-ps-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 0.75rem;
   margin: 0;
 }
 
 .ad-ps-metric {
   padding: 0.75rem 0.85rem;
-  border: 1px solid var(--ad-border);
-  border-radius: var(--ad-radius, 6px);
-  background: var(--ad-bg);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-sm);
+  background: var(--ad-canvas);
 }
 
 .ad-ps-metric dt {
   font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ad-muted);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ad-ink-2);
   margin-bottom: 0.25rem;
 }
 
@@ -203,7 +203,7 @@
 }
 
 .ad-ps-details {
-  border-top: 1px solid var(--ad-border);
+  border-top: 1px solid var(--ad-line);
   padding-top: 0.75rem;
 }
 
@@ -220,13 +220,15 @@
 .ad-ps-code {
   margin: 0.5rem 0 0;
   padding: 0.85rem;
-  border: 1px solid var(--ad-border);
-  border-radius: var(--ad-radius, 6px);
-  background: var(--ad-bg);
+  border: 1px solid var(--ad-line);
+  border-radius: var(--ad-r-sm);
+  background: var(--ad-canvas);
   color: var(--ad-ink);
   font-size: 0.8rem;
   line-height: 1.45;
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: visible;
   max-inline-size: 100%;
 }
 
@@ -245,15 +247,15 @@
 .ad-ps-table td {
   padding: 0.6rem 0.75rem;
   text-align: left;
-  border-bottom: 1px solid var(--ad-border);
+  border-bottom: 1px solid var(--ad-line);
 }
 
 .ad-ps-table th {
   font-size: 0.78rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ad-muted);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ad-ink-2);
 }
 
 .ad-ps-table td:last-child,
@@ -262,6 +264,12 @@
 }
 
 @media (max-width: 639px) {
+  .ad-ps-card-head {
+    flex-wrap: wrap;
+  }
+  .ad-ps-badge {
+    white-space: normal;
+  }
   .ad-ps-card {
     padding: 1rem;
   }

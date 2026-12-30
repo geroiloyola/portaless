@@ -16,7 +16,7 @@ export interface ManifestValidationResult {
  * contra package.json (tests/unit/plugin-sdk-parity.test.ts) para que no
  * derive en silencio.
  */
-export const CORE_VERSION = "2.3.6";
+export const CORE_VERSION = "2.3.7";
 
 /**
  * ¿La version del core satisface el rango de `engines.portaless`? Misma
