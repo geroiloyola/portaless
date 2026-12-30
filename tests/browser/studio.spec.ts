@@ -1,6 +1,14 @@
 import { test, expect } from "@playwright/test";
 import { login } from "./helpers";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!window.localStorage.getItem("portaless_admin_mode")) {
+      window.localStorage.setItem("portaless_admin_mode", "pro");
+    }
+  });
+});
+
 test.describe("Visual Studio v0.6.0 Block C", () => {
   test("inherits theme pack tokens, switches viewports/canvas theme independently, adds 7 blocks, reorders via keyboard & pointer, blocks XSS, and has 0 inline styles/CSP violations", async ({
     page,

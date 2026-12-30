@@ -4,6 +4,14 @@
 import { test, expect } from "@playwright/test";
 import { login } from "./helpers";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!window.localStorage.getItem("portaless_admin_mode")) {
+      window.localStorage.setItem("portaless_admin_mode", "pro");
+    }
+  });
+});
+
 test("el dashboard muestra el resumen de riesgo de permisos", async ({ page }) => {
   await login(page);
   await page.goto("/admin/");

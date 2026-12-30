@@ -1,10 +1,6 @@
 ---
 import { ADMIN_COPY } from "../../lib/admin/copy.es";
-import {
-  ADMIN_NAV_ITEMS,
-  getSimpleNavItems,
-  type AdminNavGroup,
-} from "../../lib/admin/nav-registry";
+import { ADMIN_NAV_ITEMS, type AdminNavGroup } from "../../lib/admin/nav-registry";
 import AccountMenu from "./AccountMenu.astro";
 import ConnectionPill from "./ConnectionPill.astro";
 import AdminIcon from "./icons/AdminIcon.astro";
@@ -27,7 +23,6 @@ const itemsByGroup = groups.map((group) => ({
   items: ADMIN_NAV_ITEMS.filter((item) => item.group === group),
 }));
 
-const simpleItems = getSimpleNavItems();
 const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
 ---
 {variant === "sidebar" ? (
@@ -50,24 +45,70 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
     </div>
 
     <nav class="ad-sidebar-nav" aria-label="Secciones del panel">
-      <div class="ad-nav-group ad-nav-group--simple" data-ad-nav-simple data-admin-tier="simple">
-        {simpleItems.map((item) => (
-          <a
-            class="ad-nav-link"
-            href={`${cleanBase}${item.href}`}
-            data-ad-requires={item.requires}
-            data-ad-nav-id={item.id}
-            aria-current={
-              active === item.id || (item.id === "pages" && active === "editor")
-                ? "page"
-                : undefined
-            }
-            title={item.label}
-          >
-            <AdminIcon name={item.icon} size={18} />
-            <span class="ad-nav-label" data-i18n={item.simpleLabelKey ?? `nav.${item.id}`}>{item.label}</span>
-          </a>
-        ))}
+      {itemsByGroup.map(({ group, label, items }) => (
+        <div
+          class="ad-nav-group"
+          data-ad-nav-group={group}
+          data-admin-tier={group === "server" || group === "trust" ? "pro" : undefined}
+        >
+          <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`} data-admin-tier="pro">{label}</span>
+          {items.map((item) => (
+            item.simpleHref ? (
+              <>
+                <a
+                  class="ad-nav-link"
+                  href={`${cleanBase}${item.simpleHref}`}
+                  data-ad-requires={item.requires}
+                  data-ad-nav-id={`${item.id}-simple`}
+                  data-admin-tier="simple"
+                  aria-current={active === item.id ? "page" : undefined}
+                  title={item.label}
+                >
+                  <AdminIcon name={item.icon} size={18} />
+                  <span class="ad-nav-label" data-i18n={item.simpleLabelKey ?? `nav.${item.id}`}>{item.label}</span>
+                </a>
+                <a
+                  class="ad-nav-link"
+                  href={`${cleanBase}${item.href}`}
+                  data-ad-requires={item.requires}
+                  data-ad-nav-id={item.id}
+                  data-admin-tier="pro"
+                  aria-current={active === item.id ? "page" : undefined}
+                  title={item.label}
+                >
+                  <AdminIcon name={item.icon} size={18} />
+                  <span class="ad-nav-label" data-admin-i18n={`nav.${item.id}`}>{item.label}</span>
+                  {item.shortcut && <span class="ad-nav-shortcut">{item.shortcut}</span>}
+                </a>
+              </>
+            ) : (
+              <a
+                class="ad-nav-link"
+                href={`${cleanBase}${item.href}`}
+                data-ad-requires={item.requires}
+                data-ad-nav-id={item.id}
+                data-admin-tier={item.simpleTier ? undefined : "pro"}
+                aria-current={
+                  active === item.id || (item.id === "pages" && active === "editor")
+                    ? "page"
+                    : undefined
+                }
+                title={item.label}
+              >
+                <AdminIcon name={item.icon} size={18} />
+                <span
+                  class="ad-nav-label"
+                  data-admin-i18n={`nav.${item.id}`}
+                  data-i18n={item.simpleLabelKey}
+                >{item.label}</span>
+                {item.shortcut && <span class="ad-nav-shortcut" data-admin-tier="pro">{item.shortcut}</span>}
+              </a>
+            )
+          ))}
+        </div>
+      ))}
+
+      <div class="ad-nav-group ad-nav-group--simple-ext" data-ad-nav-simple data-admin-tier="simple">
         <hr class="ad-nav-divider" />
         <a
           class="ad-nav-link ad-nav-link--external"
@@ -80,30 +121,6 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
           <span class="ad-nav-label" data-i18n="daily.viewSiteShort">View site</span>
         </a>
       </div>
-
-      {itemsByGroup.map(({ group, label, items }) => (
-        <div
-          class="ad-nav-group"
-          data-ad-nav-group={group}
-          data-admin-tier="pro"
-        >
-          <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`}>{label}</span>
-          {items.map((item) => (
-            <a
-              class="ad-nav-link"
-              href={`${cleanBase}${item.href}`}
-              data-ad-requires={item.requires}
-              data-ad-nav-id={item.id}
-              aria-current={active === item.id ? "page" : undefined}
-              title={item.label}
-            >
-              <AdminIcon name={item.icon} size={18} />
-              <span class="ad-nav-label" data-admin-i18n={`nav.${item.id}`}>{item.label}</span>
-              {item.shortcut && <span class="ad-nav-shortcut">{item.shortcut}</span>}
-            </a>
-          ))}
-        </div>
-      ))}
 
       <details class="ad-node-only-details" data-ad-node-only-group data-admin-tier="pro" hidden>
         <summary class="ad-node-only-summary">
@@ -157,23 +174,65 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
     </div>
 
     <nav class="ad-sidebar-nav" aria-label="Navegación móvil del panel">
-      <div class="ad-nav-group ad-nav-group--simple" data-ad-nav-simple data-admin-tier="simple">
-        {simpleItems.map((item) => (
-          <a
-            class="ad-nav-link"
-            href={`${cleanBase}${item.href}`}
-            data-ad-requires={item.requires}
-            data-ad-nav-id={item.id}
-            aria-current={
-              active === item.id || (item.id === "pages" && active === "editor")
-                ? "page"
-                : undefined
-            }
-          >
-            <AdminIcon name={item.icon} size={18} />
-            <span class="ad-nav-label" data-i18n={item.simpleLabelKey ?? `nav.${item.id}`}>{item.label}</span>
-          </a>
-        ))}
+      {itemsByGroup.map(({ group, label, items }) => (
+        <div
+          class="ad-nav-group"
+          data-ad-nav-group={group}
+          data-admin-tier={group === "server" || group === "trust" ? "pro" : undefined}
+        >
+          <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`} data-admin-tier="pro">{label}</span>
+          {items.map((item) => (
+            item.simpleHref ? (
+              <>
+                <a
+                  class="ad-nav-link"
+                  href={`${cleanBase}${item.simpleHref}`}
+                  data-ad-requires={item.requires}
+                  data-ad-nav-id={`${item.id}-simple`}
+                  data-admin-tier="simple"
+                  aria-current={active === item.id ? "page" : undefined}
+                >
+                  <AdminIcon name={item.icon} size={18} />
+                  <span class="ad-nav-label" data-i18n={item.simpleLabelKey ?? `nav.${item.id}`}>{item.label}</span>
+                </a>
+                <a
+                  class="ad-nav-link"
+                  href={`${cleanBase}${item.href}`}
+                  data-ad-requires={item.requires}
+                  data-ad-nav-id={item.id}
+                  data-admin-tier="pro"
+                  aria-current={active === item.id ? "page" : undefined}
+                >
+                  <AdminIcon name={item.icon} size={18} />
+                  <span class="ad-nav-label" data-admin-i18n={`nav.${item.id}`}>{item.label}</span>
+                </a>
+              </>
+            ) : (
+              <a
+                class="ad-nav-link"
+                href={`${cleanBase}${item.href}`}
+                data-ad-requires={item.requires}
+                data-ad-nav-id={item.id}
+                data-admin-tier={item.simpleTier ? undefined : "pro"}
+                aria-current={
+                  active === item.id || (item.id === "pages" && active === "editor")
+                    ? "page"
+                    : undefined
+                }
+              >
+                <AdminIcon name={item.icon} size={18} />
+                <span
+                  class="ad-nav-label"
+                  data-admin-i18n={`nav.${item.id}`}
+                  data-i18n={item.simpleLabelKey}
+                >{item.label}</span>
+              </a>
+            )
+          ))}
+        </div>
+      ))}
+
+      <div class="ad-nav-group ad-nav-group--simple-ext" data-ad-nav-simple data-admin-tier="simple">
         <hr class="ad-nav-divider" />
         <a
           class="ad-nav-link ad-nav-link--external"
@@ -186,28 +245,6 @@ const nodeOnlyItems = ADMIN_NAV_ITEMS.filter((item) => !item.githubDirect);
           <span class="ad-nav-label" data-i18n="daily.viewSiteShort">View site</span>
         </a>
       </div>
-
-      {itemsByGroup.map(({ group, label, items }) => (
-        <div
-          class="ad-nav-group"
-          data-ad-nav-group={group}
-          data-admin-tier="pro"
-        >
-          <span class="ad-nav-group-label" data-admin-i18n={`group.${group}`}>{label}</span>
-          {items.map((item) => (
-            <a
-              class="ad-nav-link"
-              href={`${cleanBase}${item.href}`}
-              data-ad-requires={item.requires}
-              data-ad-nav-id={item.id}
-              aria-current={active === item.id ? "page" : undefined}
-            >
-              <AdminIcon name={item.icon} size={18} />
-              <span class="ad-nav-label" data-admin-i18n={`nav.${item.id}`}>{item.label}</span>
-            </a>
-          ))}
-        </div>
-      ))}
 
       <details class="ad-node-only-details" data-ad-node-only-group data-admin-tier="pro" hidden>
         <summary class="ad-node-only-summary">

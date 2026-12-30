@@ -35,6 +35,15 @@ closed).
 
 ## Unreleased
 
+## [2.3.5] - 2026-12-30
+
+- **M-19 — Effortless Simple Mode UX (`unslop` + `portaless-design`):**
+  - **SSOT Simple Navigation & Gear Icon Mode Toggle:** `nav-registry.ts` defines the 4 canonical daily destinations (`Home`, `Write`, `Pages`, `Look`) + `View site` across desktop rail, mobile drawer, and fixed bottom dock (`Pages` fixed to `/admin/pages`). `Topbar.astro` replaces text-only mode buttons with a Portaless orange simple gear icon and a complex RGB gear icon for Advanced (`Advanced` / `Avanzado` / `高级` / `Avançado`), preserving `portaless_admin_mode="simple|pro"` and accessible labels in all 4 languages.
+  - **Clean Editorial Desk & Focus-First Composer:** `/admin/` presents a 1-row greeting + single primary CTA, 3 symmetric quick actions, and `Recent` (`ContinueList`) with integrated search; technical panels (`NodeDetails`, `SitePulse`, `ExecutiveOverview`, `VersionLine`, APWC/DID chips) are gated via `data-admin-tier="pro"`. `/admin/publications` centers a 720–760px editorial column and gates `ProvenanceControl`, `PublishDrawer` technical fields, `public-sync` CLI details, and `plugins` TOFU/DID/JSON verifiers to Advanced mode.
+  - **Editorial CSS Cleanup:** Removed 3 slop rules (hardcoded language menu shadow, segmented button shadow, laptop base linear-gradient) and replaced 7 decorative shadows with crisp `1px solid` hairlines while preserving 6 functional/a11y rules.
+  - **Public Honesty & Plain Copy:** Hid `SVRI: Pendiente` noise on Layer 1 (`PublicSvriBadge` without inline `style` + `LineagePill`), switched `BetaPage.astro` to dynamic `package.json` version, and polished Fine-Grained PAT steps in `AdminAuthGate` and `GitHubDirectGuide`.
+  - **WCAG 2.2 AA & Verification:** Expanded `@axe-core/playwright` contrast matrix (Simple/Advanced × light/dark × 1440px/375px) and Playwright coherence/responsive coverage.
+
 ## [2.3.4] - 2026-12-29
 
 - **M-18 — Firma híbrida v2 en releases:** `.github/workflows/sign-release-manifest.yml` corre ahora bajo el environment protegido `release-signing`, instala dependencias (`npm ci`) y pasa `PORTALESS_PQC_ML_DSA_SEED` al firmador para emitir `release-manifest.json` con **schemaVersion 2** (Ed25519 + ML-DSA-65 sobre DID-B, `alg`/`kid` dentro del canónico firmado por ambas mitades). En el repo oficial la ausencia de la semilla es fail-closed (`::error::` + exit 1); los forks siguen emitiendo v1 Ed25519-only. Gate (a) de paridad de versiones y verificación post-upload del asset intactos. Nuevo dominio PQC `apw-tcj-bundle`.

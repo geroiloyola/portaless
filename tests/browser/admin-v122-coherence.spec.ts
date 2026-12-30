@@ -57,7 +57,7 @@ test.describe("v1.2.2 Admin mobile & desktop UX coherence", () => {
       await mockGitHubDirect(page);
       await connectGitHubDirect(page, "/admin/");
 
-      // 1. Exactly 1 visible language selector with 4 options (en, es, zh, pt), and changing to es translates DOM
+      // 1. Exactly 1 visible language selector with 4 options (en, es, zh, pt), and changing to es translates DOM & gear aria-labels
       const langSelects = page.locator("[data-portaless-admin-lang]");
       await expect(langSelects).toHaveCount(1);
       await expect(langSelects).toBeVisible();
@@ -69,11 +69,19 @@ test.describe("v1.2.2 Admin mobile & desktop UX coherence", () => {
         "Português",
       ]);
 
-      await expect(page.locator("#ad-daily-heading")).toHaveText("Daily tasks");
+      const simpleBtn = page.locator('[data-admin-mode-btn="simple"]');
+      const proBtn = page.locator('[data-admin-mode-btn="pro"]');
+      await expect(simpleBtn).toHaveAttribute("aria-label", "Simple");
+      await expect(proBtn).toHaveAttribute("aria-label", "Advanced");
+      await expect(simpleBtn.locator("svg.ad-gear-icon--simple")).toBeVisible();
+      await expect(proBtn.locator("svg.ad-gear-icon--pro")).toBeVisible();
+
       await langSelects.selectOption("es");
-      await expect(page.locator("#ad-daily-heading")).toHaveText("Tareas diarias");
+      await expect(proBtn).toHaveAttribute("aria-label", "Avanzado");
+      await expect(page.locator(".ad-desk-recent-title")).toHaveText("Recientes");
       await langSelects.selectOption("en");
-      await expect(page.locator("#ad-daily-heading")).toHaveText("Daily tasks");
+      await expect(proBtn).toHaveAttribute("aria-label", "Advanced");
+      await expect(page.locator(".ad-desk-recent-title")).toHaveText("Recent");
 
       // 2. Exactly 1 visible search bar on /admin/ and zero horizontal overflow
       await expect(page.locator("[data-desk-search-input]")).toHaveCount(1);
@@ -85,24 +93,43 @@ test.describe("v1.2.2 Admin mobile & desktop UX coherence", () => {
       );
       expect(overflow).toBeLessThanOrEqual(1);
 
-      // 3. Simple | Pro toggle actually hides/shows [data-admin-tier="pro"] and persists across reload
+      // 3. Gear mode toggle actually hides/shows [data-admin-tier="pro"] (NodeDetails, Advanced settings) and persists across reload
       const advancedSettings = page.locator("#ad-advanced-settings");
+      const nodeDetails = page.locator("#ai-advanced-section");
       await expect(page.locator("html")).toHaveAttribute("data-admin-mode", "simple");
       await expect(advancedSettings).toBeHidden();
+      await expect(nodeDetails).toBeHidden();
 
-      await page.locator('[data-admin-mode-btn="pro"]').click();
+      await proBtn.click();
       await expect(page.locator("html")).toHaveAttribute("data-admin-mode", "pro");
       await expect(advancedSettings).toBeVisible();
+      await expect(nodeDetails).toBeVisible();
 
       await page.reload();
       await expect(page.locator("html")).toHaveAttribute("data-admin-mode", "pro");
       await expect(advancedSettings).toBeVisible();
+      await expect(nodeDetails).toBeVisible();
 
-      await page.locator('[data-admin-mode-btn="simple"]').click();
+      await simpleBtn.click();
       await expect(page.locator("html")).toHaveAttribute("data-admin-mode", "simple");
       await expect(advancedSettings).toBeHidden();
+      await expect(nodeDetails).toBeHidden();
 
-      // 4. Navigating to /admin/pages/ never returns 404
+      // 4. Mobile dock Pages link points to /admin/pages & zero overflow on /admin/publications and /admin/appearance
+      if (vp.width <= 640) {
+        const dockPages = page.locator('[data-admin-bottom-dock] a[href$="/admin/pages"]');
+        await expect(dockPages).toHaveCount(1);
+      }
+
+      for (const route of ["/admin/publications", "/admin/appearance"]) {
+        await page.goto(route);
+        const routeOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        );
+        expect(routeOverflow).toBeLessThanOrEqual(1);
+      }
+
+      // 5. Navigating to /admin/pages/ never returns 404
       const pagesRes = await page.goto("/admin/pages/");
       expect(pagesRes?.status()).toBe(200);
     });

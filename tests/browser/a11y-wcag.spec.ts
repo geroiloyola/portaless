@@ -329,4 +329,37 @@ test.describe("WCAG 2.2 AA (axe-core) - rutas admin (GitHub Directo mockeado)", 
     await page.waitForLoadState("networkidle");
     await expectAccessible(page, "GET /admin/appearance");
   });
+
+  for (const mode of ["simple", "pro"] as const) {
+    for (const theme of ["light", "dark"] as const) {
+      for (const vp of [
+        { name: "desktop-1440x900", width: 1440, height: 900 },
+        { name: "mobile-375x812", width: 375, height: 812 },
+      ]) {
+        test(`M-19 matrix (${mode} / ${theme} / ${vp.name}): /admin/, /admin/publications, /admin/appearance`, async ({
+          page,
+        }) => {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.addInitScript(
+            ({ m, t }) => {
+              window.localStorage.setItem("portaless_admin_mode", m);
+              window.localStorage.setItem("portaless-theme", t);
+            },
+            { m: mode, t: theme }
+          );
+          await setupAdminRoutes(page);
+          for (const route of ["/admin/", "/admin/publications", "/admin/appearance"]) {
+            await page.goto(route);
+            await page.waitForLoadState("networkidle");
+            await page.evaluate((t) => {
+              document.documentElement.setAttribute("data-theme", t);
+              const shell = document.querySelector("[data-admin-shell]");
+              if (shell) shell.setAttribute("data-theme", t);
+            }, theme);
+            await expectAccessible(page, `${route} [${mode}/${theme}/${vp.name}]`);
+          }
+        });
+      }
+    }
+  }
 });
