@@ -23,6 +23,7 @@ import { publicOriginFromEnv } from "../_shared/public-origin.js";
 import { SITE_LANG } from "../../src/lib/site-lang.ts";
 import { t } from "../../src/lib/i18n.ts";
 import { renderPublicHeaderHtml } from "../../src/lib/public-shell.ts";
+import { isProtectedAccess, publicBodyForAccess } from "../../src/lib/post-access.ts";
 import { readProvenancePolicy, readPublicationProvenance } from "../_shared/provenance-policy.js";
 import { displayProvenance } from "../../src/lib/provenance-policy-core.mjs";
 import { readNodeTrust } from "../_shared/node-certificates.js";
@@ -79,7 +80,19 @@ function renderPublicationHtml(pub, request, env, syndications = [], webmentions
   const description = escapeHtml(pub.description || "");
   const origin = publicOriginFromEnv(env, request) || new URL(request.url).origin;
   const canonicalUrl = `${origin}/blog/${encodeURIComponent(pub.slug)}/`;
-  const renderedBody = renderSafeMarkdown(pub.body);
+  // M-20A (paywall fail-closed): un post con access !== "public" NUNCA renderiza
+  // su cuerpo en la pagina publica del nodo — solo teaser ?? description y una
+  // nota editorial con el puntero al catalogo de comercio.
+  const access = pub.access ?? "public";
+  const protectedPost = isProtectedAccess(access);
+  const renderedBody = protectedPost
+    ? renderSafeMarkdown(publicBodyForAccess(access, "", pub.teaser, pub.description))
+    : renderSafeMarkdown(pub.body);
+  const paywallNoteHtml = protectedPost
+    ? `<div class="paywall-note" data-access="${escapeHtml(access)}"><p>${escapeHtml(
+        access === "paid" ? "Este contenido requiere adquirir el acceso." : "Este contenido requiere una membresía."
+      )} Consulta las condiciones y el desbloqueo en el <a href="/.well-known/portaless-commerce.json">catálogo para agentes</a>.</p></div>`
+    : "";
   const repostHtml = renderRepostAttributionHtml(pub.repostOf);
   const provenanceHtml = renderProvenanceBadgeHtml(
     provenanceState ?? {
@@ -144,6 +157,7 @@ ${headerHtml}
       ${flairsHtml}
     </header>
     ${repostHtml}
+    ${paywallNoteHtml}
     <div class="pub-body e-content">${renderedBody}</div>
     ${showProvenance ? `<footer class="publication-trust-footer" aria-label="Provenance / Community review">${provenanceHtml}${certificationHtml}</footer>` : ""}
     ${syndicationHtml}

@@ -70,7 +70,14 @@ describe("API keys: formato y hash", () => {
   });
 
   it("scopes: solo los cuatro conocidos, nunca vacios", () => {
-    expect(API_KEY_SCOPES).toEqual(["content:read", "content:write", "webhooks:manage", "metrics:read"]);
+    expect(API_KEY_SCOPES).toEqual([
+      "content:read",
+      "content:write",
+      "webhooks:manage",
+      "metrics:read",
+      "commerce:read",
+      "commerce:write",
+    ]);
     expect(isValidScopeList([])).toBe(false);
     expect(isValidScopeList(["content:read", "unknown:scope"])).toBe(false);
     expect(isValidScopeList("content:read" as any)).toBe(false);

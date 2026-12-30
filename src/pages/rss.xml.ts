@@ -7,6 +7,7 @@ import { getCollection } from "astro:content";
 import { getSiteUrl } from "../lib/seo";
 import { buildRssXml } from "../lib/feeds";
 import { joinSiteUrl, publishedPosts } from "../lib/llms-txt";
+import { publicBodyForAccess } from "../lib/post-access";
 import { getSiteProfileConfig } from "../lib/site-profile.mjs";
 import { SITE_LANG } from "../lib/site-lang";
 
@@ -36,7 +37,7 @@ export const GET: APIRoute = async ({ site }) => {
         title: post.data.title,
         description: post.data.description,
         url: url(`/blog/${post.id}/`),
-        bodyMarkdown: post.body ?? "",
+        bodyMarkdown: publicBodyForAccess(post.data.access, post.body ?? "", post.data.teaser, post.data.description),
         flairs,
         pubDate: post.data.pubDate,
         repostOf: post.data.repostOf,

@@ -5,6 +5,7 @@
 
 import { withSecurityHeaders } from "./_shared/security-headers.js";
 import { isPublicationLive } from "./_shared/publications.js";
+import { isProtectedAccess, normalizePostAccess } from "../src/lib/post-access.ts";
 import { createPublicationsStore } from "./_shared/publications-store.js";
 import { createPosseSyndicationStore } from "./_shared/posse-store.js";
 import { computeCertificationSummaryForTarget } from "./_shared/certification-runtime.js";
@@ -50,6 +51,11 @@ export async function onRequestGet(context) {
             pubDate: p.pubDate,
             updatedAt: p.updatedAt,
             href: `/blog/${p.slug}/`,
+            // M-20A: metadatos de acceso; si la fila declara access protegido,
+            // solo teaser/offerSlug (el cuerpo NUNCA se emite por este endpoint).
+            access: normalizePostAccess(p.access),
+            ...(isProtectedAccess(p.access) && p.offerSlug ? { offerSlug: p.offerSlug } : {}),
+            ...(isProtectedAccess(p.access) && p.teaser ? { teaser: p.teaser } : {}),
             ...(p.repostOf ? { repostOf: p.repostOf } : {}),
             // v21: resumen de provenance declarada (author_id jamas se expone).
             provenance: {

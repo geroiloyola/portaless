@@ -1,6 +1,7 @@
 // Shared D1/SQLite dynamic feed builder for /rss.xml and /atom.xml.
 import { buildAtomXml, buildRssXml } from "../../src/lib/feeds.ts";
 import { isPublicationLive } from "../../src/lib/publications.ts";
+import { publicBodyForAccess } from "../../src/lib/post-access.ts";
 import { SITE_LANG } from "../../src/lib/site-lang.ts";
 import { publicOriginFromEnv } from "./public-origin.js";
 import { createPublicationsStore } from "./publications-store.js";
@@ -38,7 +39,10 @@ export async function serveDynamicFeed(context, format, now = new Date()) {
     title: p.title,
     description: p.description ?? "",
     url: `${origin}/blog/${encodeURIComponent(p.slug)}/`,
-    bodyMarkdown: p.body ?? "",
+    // M-20A: si la fila declara access !== "public", el feed NUNCA lleva el
+    // cuerpo — solo teaser ?? description (fail-closed; hoy las filas de la
+    // tabla publications no tienen access, asi que se leen como publicas).
+    bodyMarkdown: publicBodyForAccess(p.access, p.body ?? "", p.teaser, p.description),
     flairs: Array.isArray(p.flairs) ? p.flairs : [],
     pubDate: p.pubDate,
     updatedAt: p.updatedAt ?? p.pubDate,

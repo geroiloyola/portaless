@@ -66,8 +66,15 @@ export interface Props {
    * o "admin" (oculta Header y Footer públicos para AdminShell estilo Ghost).
    */
   chrome?: "public" | "admin";
+  /**
+   * M-20A: control de acceso de la página actual ("public" | "members" | "paid").
+   * Si no es "public", el head anuncia el catálogo de comercio para agentes
+   * (<link rel="alternate" type="application/json">) y un <meta
+   * name="portaless:access"> — 100 % estático, sin scripts ni estilos inline.
+   */
+  access?: "public" | "members" | "paid";
 }
-const { title = "Portaless", description = "Sitio construido con Portaless", markdownUrl, lang = SITE_LANG, alternates = [], alternatePath, languageAlternate, pageTheme: rawPageTheme, pageThemeModes: rawPageThemeModes, headerContext = null, chrome = "public" } = Astro.props;
+const { title = "Portaless", description = "Sitio construido con Portaless", markdownUrl, lang = SITE_LANG, alternates = [], alternatePath, languageAlternate, pageTheme: rawPageTheme, pageThemeModes: rawPageThemeModes, headerContext = null, chrome = "public", access = "public" } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
 const llmsTxtUrl = `${base}/llms.txt`;
 // Phase 6: el feed de los posts publicados se anuncia desde TODAS las
@@ -125,6 +132,12 @@ const { effectivePageTheme: pageTheme, effectivePageThemeModes: pageThemeModes }
       <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
     ))}
     {markdownUrl && <link rel="alternate" type="text/markdown" href={markdownUrl} />}
+    {access !== "public" && (
+      <>
+        <link rel="alternate" type="application/json" title="Portaless Commerce Catalog" href={`${base}/.well-known/portaless-commerce.json`} />
+        <meta name="portaless:access" content={access} />
+      </>
+    )}
     <!-- Phase 0: hoja del skin activo del sitio. Va despues de global.css
          (que trae la paleta oficial como default) para sobreescribirla.
          En hosting estatico sin functions el 404 lo ignora el navegador

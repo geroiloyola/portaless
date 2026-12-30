@@ -71,6 +71,8 @@ const SOURCES = [
   { path: "schema-additions/webhooks-openapi-sessions-2fa.sql", selfBanner: true },
   { path: "schema-additions/activitypub-inbox.sql", selfBanner: true },
   { path: "schema-additions/did-key-events.sql", selfBanner: true },
+  { path: "schema-additions/gst-replay-nonces.sql", selfBanner: true },
+  { path: "schema-additions/commerce.sql", selfBanner: true },
 ];
 
 const BANNER_LINE = "-- -----------------------------------------------------------------------------";

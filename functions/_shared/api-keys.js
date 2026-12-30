@@ -10,15 +10,23 @@
 // El token completo se devuelve UNA sola vez al crearlo. En la base solo viven
 // `key_prefix` y `key_hash` = SHA-256(token completo).
 //
-// Scopes: content:read, content:write, webhooks:manage, metrics:read. Un scope
-// desconocido o una lista vacia se rechaza fail-closed: una key sin scopes
-// validos nunca se crea y una key con scopes invalidos nunca autoriza.
+// Scopes: content:read, content:write, webhooks:manage, metrics:read,
+// commerce:read, commerce:write (M-20A: rieles transaccionales neutrales).
+// Un scope desconocido o una lista vacia se rechaza fail-closed: una key sin
+// scopes validos nunca se crea y una key con scopes invalidos nunca autoriza.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { openSqlite } from "@portaless/sqlite-driver";
 import { API_KEYS_PREFIX_INDEX_DDL, API_KEYS_TABLE_DDL } from "@portaless/persistence-migrations/ddl";
 
-export const API_KEY_SCOPES = Object.freeze(["content:read", "content:write", "webhooks:manage", "metrics:read"]);
+export const API_KEY_SCOPES = Object.freeze([
+  "content:read",
+  "content:write",
+  "webhooks:manage",
+  "metrics:read",
+  "commerce:read",
+  "commerce:write",
+]);
 
 export const API_KEY_PREFIX_LABEL = "pk_live";
 const API_KEY_PREFIX_BYTES = 6; // 12 hex
