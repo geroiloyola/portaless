@@ -438,7 +438,13 @@ main.container:has([data-admin-shell]) {
   max-height: 100dvh;
   background: var(--ad-surface);
   color: var(--ad-ink);
-  box-shadow: var(--ad-e3);
+  border-right: 1px solid var(--ad-line);
+}
+
+.ad-nav-divider {
+  border: 0;
+  border-top: 1px solid var(--ad-line);
+  margin: var(--ad-s-3) var(--ad-s-2);
 }
 
 .ad-mobile-drawer::backdrop {
@@ -583,9 +589,8 @@ main.container:has([data-admin-shell]) {
   min-width: 100%;
   background: var(--ad-surface, #fff);
   color: var(--ad-ink, inherit);
-  border: 1px solid var(--ad-line, #DDD8CE);
+  border: 1px solid var(--ad-line-strong, #BEB7AA);
   border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 .ad-lang__menu[hidden] { display: none; }
 .ad-lang__option {

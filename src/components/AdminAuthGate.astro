@@ -51,12 +51,12 @@ const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
     <div id="ag-panel-github" class="ag-tab-panel" role="tabpanel" aria-labelledby="ag-tab-github" data-ag-panel="github" hidden>
       <section id="github-direct-guide" class="github-guide">
         <details open>
-          <summary>Modo GitHub Directo · Conecta tu repositorio en 4 pasos</summary>
+          <summary>Conecta tu repositorio de GitHub en 4 pasos</summary>
           <ol>
-            <li>Crea un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Fine-Grained Personal Access Token en GitHub</a>.</li>
-            <li>Selecciona <strong>Only select repositories</strong> → el repositorio de tu sitio.</li>
-            <li>En <strong>Repository permissions → Contents: Read and write</strong>. Es el único permiso que requiere GitHub Directo; no necesita acceso a Actions ni a otros repositorios.</li>
-            <li>Pega <code>owner/repo</code>, la rama (<code>main</code>) y el token. Se guarda solo en <code>sessionStorage</code> de este navegador local, nunca se sube al repositorio. Se envía únicamente a la API de GitHub para tus operaciones.</li>
+            <li>Abre GitHub y crea un <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">token personal limitado (Fine-Grained PAT)</a>.</li>
+            <li>En acceso a repositorios, elige <strong>Only select repositories</strong> y marca solo el repositorio de tu sitio.</li>
+            <li>En permisos del repositorio, activa únicamente <strong>Contents: Read and write</strong>. No marques permisos adicionales ni acceso a otros repositorios.</li>
+            <li>Escribe abajo tu repositorio (<code>usuario/repo</code>), la rama (<code>main</code>) y pega el token. Se guarda solo en esta pestaña del navegador, nunca se sube al repositorio, y se envía directo a GitHub al publicar.</li>
           </ol>
         </details>
         <p class="ag-prefill-note" data-ag-prefill-note hidden></p>

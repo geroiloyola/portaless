@@ -113,7 +113,7 @@ const panelForensicId = `${uid}-panel-forensic`;
         aria-expanded="false"
         aria-controls={panelId}
       >
-        {summary.svriBadge && (
+        {summary.svriBadge && summary.svriBadge.level !== "pending" && (
           <span
             class="lp-svri-dot"
             data-svri-tone={summary.svriBadge.tone}

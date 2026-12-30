@@ -141,11 +141,10 @@
   width: 260px;
   max-width: 82vw;
   padding: var(--ad-s-3);
-  border: 1px solid var(--ad-line);
+  border: 1px solid var(--ad-line-strong);
   border-radius: var(--ad-r-lg);
   background: var(--ad-surface);
   color: var(--ad-ink);
-  box-shadow: var(--ad-e2);
 }
 
 .ad-trust-popover-title {
@@ -214,10 +213,9 @@
   z-index: 60;
   min-width: 220px;
   padding: var(--ad-s-2);
-  border: 1px solid var(--ad-line);
+  border: 1px solid var(--ad-line-strong);
   border-radius: var(--ad-r-lg);
   background: var(--ad-surface);
-  box-shadow: var(--ad-e2);
   display: flex;
   flex-direction: column;
   gap: var(--ad-s-1);
@@ -745,9 +743,94 @@
   }
 }
 
-/* Authoritative Simple | Pro tier visibility (overrides layout display rules cleanly) */
+/* Authoritative Simple | Advanced tier visibility (overrides layout display rules cleanly) */
 html[data-admin-mode="simple"] [data-admin-tier="pro"] {
   display: none !important;
+}
+
+html[data-admin-mode="pro"] [data-admin-tier="simple"] {
+  display: none !important;
+}
+
+/* Gear icon mode toggle (Simple = Portaless orange, Advanced = complex RGB) */
+.ad-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--ad-line-strong);
+  border-radius: var(--ad-r-sm);
+  background: var(--ad-sunken);
+}
+
+.ad-mode-toggle__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding: var(--ad-s-1) var(--ad-s-2);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ad-ink-2);
+  cursor: pointer;
+  transition: background-color var(--ad-transition-fast) ease, border-color var(--ad-transition-fast) ease;
+}
+
+.ad-mode-toggle__btn[aria-pressed="true"] {
+  background: var(--ad-surface);
+  border-color: var(--ad-line);
+  color: var(--ad-ink);
+}
+
+.ad-mode-toggle__btn:focus-visible {
+  outline: 2px solid var(--ad-accent-ink);
+  outline-offset: 2px;
+}
+
+.ad-gear-icon {
+  display: block;
+  flex: 0 0 auto;
+}
+
+.ad-gear-icon--simple {
+  color: #EA580C;
+}
+
+[data-admin-shell][data-theme="dark"] .ad-gear-icon--simple {
+  color: #FB923C;
+}
+
+.ad-gear-rgb-r {
+  stroke: #DC2626;
+}
+
+.ad-gear-rgb-g {
+  stroke: #16A34A;
+}
+
+.ad-gear-rgb-b {
+  stroke: #2563EB;
+}
+
+[data-admin-shell][data-theme="dark"] .ad-gear-rgb-r {
+  stroke: #F87171;
+}
+
+[data-admin-shell][data-theme="dark"] .ad-gear-rgb-g {
+  stroke: #4ADE80;
+}
+
+[data-admin-shell][data-theme="dark"] .ad-gear-rgb-b {
+  stroke: #60A5FA;
+}
+
+@media (max-width: 640px) {
+  .ad-mode-toggle__btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 

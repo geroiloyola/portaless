@@ -132,9 +132,15 @@ const EN_DICT = {
 
   "mode.label": "Interface mode",
   "mode.simple": "Simple",
-  "mode.pro": "Pro",
+  "mode.pro": "Advanced",
   "mode.switchedSimple": "Switched to Simple mode.",
-  "mode.switchedPro": "Switched to Pro mode.",
+  "mode.switchedPro": "Switched to Advanced mode.",
+  "daily.viewSiteShort": "View site",
+  "desk.simpleRecent": "Recent",
+  "pub.backToPosts": "Posts",
+  "pub.savedLocal": "Saved on this device",
+  "pub.publishAction": "Publish",
+  "pub.saveDraftAction": "Save draft",
 
   "dock.navLabel": "Mobile quick navigation",
   "dock.home": "Home",
@@ -407,9 +413,15 @@ const ES_DICT: Record<AdminUiKey, string> = {
 
   "mode.label": "Modo de interfaz",
   "mode.simple": "Simple",
-  "mode.pro": "Pro",
+  "mode.pro": "Avanzado",
   "mode.switchedSimple": "Cambiado a modo Simple.",
-  "mode.switchedPro": "Cambiado a modo Pro.",
+  "mode.switchedPro": "Cambiado a modo Avanzado.",
+  "daily.viewSiteShort": "Ver sitio",
+  "desk.simpleRecent": "Recientes",
+  "pub.backToPosts": "Publicaciones",
+  "pub.savedLocal": "Guardado en este dispositivo",
+  "pub.publishAction": "Publicar",
+  "pub.saveDraftAction": "Guardar borrador",
 
   "dock.navLabel": "Navegación rápida móvil",
   "dock.home": "Inicio",
@@ -676,9 +688,15 @@ const ZH_DICT: Record<AdminUiKey, string> = {
 
   "mode.label": "界面模式",
   "mode.simple": "简洁",
-  "mode.pro": "专业",
+  "mode.pro": "高级",
   "mode.switchedSimple": "已切换到简洁模式。",
-  "mode.switchedPro": "已切换到专业模式。",
+  "mode.switchedPro": "已切换到高级模式。",
+  "daily.viewSiteShort": "查看网站",
+  "desk.simpleRecent": "最近内容",
+  "pub.backToPosts": "文章",
+  "pub.savedLocal": "已保存在此设备",
+  "pub.publishAction": "发布",
+  "pub.saveDraftAction": "保存草稿",
 
   "dock.navLabel": "移动端快捷导航",
   "dock.home": "首页",
@@ -949,9 +967,15 @@ const PT_DICT: Record<AdminUiKey, string> = {
 
   "mode.label": "Modo de interface",
   "mode.simple": "Simples",
-  "mode.pro": "Pro",
+  "mode.pro": "Avançado",
   "mode.switchedSimple": "Alterado para o modo Simples.",
-  "mode.switchedPro": "Alterado para o modo Pro.",
+  "mode.switchedPro": "Alterado para o modo Avançado.",
+  "daily.viewSiteShort": "Ver site",
+  "desk.simpleRecent": "Recentes",
+  "pub.backToPosts": "Publicações",
+  "pub.savedLocal": "Salvo neste dispositivo",
+  "pub.publishAction": "Publicar",
+  "pub.saveDraftAction": "Salvar rascunho",
 
   "dock.navLabel": "Navegação rápida móvel",
   "dock.home": "Início",
@@ -1211,6 +1235,12 @@ export function applyAdminUiTranslations(root: ParentNode, lang: AdminUiLang): v
     const key = el.getAttribute("data-i18n-aria");
     if (key && hasAdminUiKey(key)) {
       el.setAttribute("aria-label", tAdmin(key, lang));
+    }
+  }
+  for (const el of root.querySelectorAll<HTMLElement>("[data-i18n-title]")) {
+    const key = el.getAttribute("data-i18n-title");
+    if (key && hasAdminUiKey(key)) {
+      el.setAttribute("title", tAdmin(key, lang));
     }
   }
 }

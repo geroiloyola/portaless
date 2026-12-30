@@ -108,7 +108,7 @@ test("HSVR shows the audit banner when historical keys or E-13 evidence is missi
   await expect(banner).toHaveAttribute("data-audit-reason", "historical_key_unavailable");
 });
 
-test("public Trust badge shows only the qualitative level, never the numeric SVRI", async ({ page }) => {
+test("public Trust badge hides pending noise and shows only qualitative level when evaluated", async ({ page }) => {
   await page.route("**/trust/default", async (route) => {
     if (route.request().headers().accept?.includes("text/html")) return route.continue();
     return route.fulfill({
@@ -123,7 +123,24 @@ test("public Trust badge shows only the qualitative level, never the numeric SVR
   });
   await page.goto("/trust/");
   const badge = page.locator("[data-svri-badge]");
-  await expect(badge).toContainText("SVRI: Pendiente");
+  await expect(badge).toBeHidden();
+
+  await page.unroute("**/trust/default");
+  await page.route("**/trust/default", async (route) => {
+    if (route.request().headers().accept?.includes("text/html")) return route.continue();
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        siteId: "default",
+        self: [], agent: [], community: [], escrowReports: [],
+        projection: { svri: { version: "1.0", publicLevel: "safe" } },
+      }),
+    });
+  });
+  await page.reload();
+  await expect(badge).toBeVisible();
+  await expect(badge).toContainText("SVRI: Seguro");
   await expect(badge).not.toContainText(/\d+\.\d+\/10/);
   await expect(badge).toHaveAttribute("href", "/trust/explicacion-svri");
 });

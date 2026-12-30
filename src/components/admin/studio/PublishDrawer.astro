@@ -35,7 +35,7 @@ const { idPrefix = "drawer", scope = "publication" } = Astro.props;
     <details class="ad-drawer-section" open>
       <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionSummary}</summary>
       <div class="ad-drawer-section__content">
-        <div class="ad-drawer-field">
+        <div class="ad-drawer-field" data-admin-tier="pro">
           <label for={`${idPrefix}-slug`}>Slug</label>
           <input id={`${idPrefix}-slug`} type="text" data-drawer-slug readonly />
         </div>
@@ -71,7 +71,7 @@ const { idPrefix = "drawer", scope = "publication" } = Astro.props;
       </div>
     </details>
 
-    <details class="ad-drawer-section" open>
+    <details class="ad-drawer-section" open data-admin-tier="pro">
       <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionSchedule}</summary>
       <div class="ad-drawer-section__content">
         <div class="ad-drawer-field">
@@ -88,7 +88,7 @@ const { idPrefix = "drawer", scope = "publication" } = Astro.props;
     </details>
 
     {scope === "publication" && (
-      <details class="ad-drawer-section">
+      <details class="ad-drawer-section" data-admin-tier="pro">
         <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionOrigin}</summary>
         <div class="ad-drawer-section__content">
           <div class="ad-drawer-field">
@@ -123,7 +123,7 @@ const { idPrefix = "drawer", scope = "publication" } = Astro.props;
       </details>
     )}
 
-    <details class="ad-drawer-section" open data-drawer-apwc-section>
+    <details class="ad-drawer-section" open data-drawer-apwc-section data-admin-tier="pro">
       <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionApwc}</summary>
       <div class="ad-drawer-section__content">
         <div class="ad-apwc-card">
@@ -156,7 +156,7 @@ const { idPrefix = "drawer", scope = "publication" } = Astro.props;
       </div>
     </details>
 
-    <details class="ad-drawer-section" open>
+    <details class="ad-drawer-section" open data-admin-tier="pro">
       <summary class="ad-drawer-section__summary">{ADMIN_COPY.studio.sectionProvenance}</summary>
       <div class="ad-drawer-section__content">
         <ProvenanceControl idPrefix={idPrefix} />

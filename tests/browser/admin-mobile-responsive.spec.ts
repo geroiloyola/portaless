@@ -1,6 +1,14 @@
 import { test, expect, type Page } from "@playwright/test";
 import { login } from "./helpers";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!window.localStorage.getItem("portaless_admin_mode")) {
+      window.localStorage.setItem("portaless_admin_mode", "pro");
+    }
+  });
+});
+
 const VIEWPORTS = [
   { name: "390x844", width: 390, height: 844 },
   { name: "360x740", width: 360, height: 740 },

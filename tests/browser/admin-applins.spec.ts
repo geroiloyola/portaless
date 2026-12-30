@@ -2,6 +2,14 @@ import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!window.localStorage.getItem("portaless_admin_mode")) {
+      window.localStorage.setItem("portaless_admin_mode", "pro");
+    }
+  });
+});
+
 const dist = (rel: string) => readFileSync(join(process.cwd(), "dist", rel));
 
 async function mockStaticPluginsHost(page: import("@playwright/test").Page) {

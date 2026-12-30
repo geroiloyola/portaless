@@ -1,12 +1,13 @@
 ---
 import { adminT, DEFAULT_ADMIN_LANG } from "../../../lib/admin/admin-i18n";
 ---
-<section class="ad-exec-search" data-desk-search aria-labelledby="ad-exec-search-heading">
-  <h2 id="ad-exec-search-heading" class="ad-section-eyebrow" data-admin-i18n="search.label">
+<section class="ad-exec-search" data-desk-search aria-label={adminT(DEFAULT_ADMIN_LANG, "search.label")} data-admin-i18n-aria-label="search.label">
+  <h2 id="ad-exec-search-heading" class="ad-section-eyebrow" data-admin-i18n="search.label" data-admin-tier="pro">
     {adminT(DEFAULT_ADMIN_LANG, "search.label")}
   </h2>
 
   <div class="ad-exec-search__bar">
+    <h2 class="ad-desk-recent-title" data-admin-tier="simple" data-i18n="desk.simpleRecent">Recent</h2>
     <input
       type="search"
       class="ad-exec-search__input"
@@ -28,7 +29,7 @@ import { adminT, DEFAULT_ADMIN_LANG } from "../../../lib/admin/admin-i18n";
     </button>
   </div>
 
-  <div class="ad-exec-filters" data-desk-search-filters>
+  <div class="ad-exec-filters" data-desk-search-filters data-admin-tier="pro">
     <div class="ad-exec-filter-group" role="group" aria-label={adminT(DEFAULT_ADMIN_LANG, "search.filter.type")} data-admin-i18n-aria-label="search.filter.type">
       <span class="ad-exec-filter-label" data-admin-i18n="search.filter.type">{adminT(DEFAULT_ADMIN_LANG, "search.filter.type")}</span>
       <button type="button" class="ad-filter-chip" data-filter-group="type" data-filter-value="all" aria-pressed="true" data-admin-i18n="search.filter.all">Todos</button>

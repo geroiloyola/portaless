@@ -397,7 +397,7 @@ import PublicSvriBadge from "../../components/trust/PublicSvriBadge.astro";
       if (svriBadge) {
         const level = getPublicSvriLevel(snapshot.projection?.svri);
         svriBadge.dataset.svriLevel = level.id;
-        svriBadge.style.setProperty("--svri-color", `var(${level.colorToken})`);
+        svriBadge.hidden = level.id === "pending";
         svriBadge.setAttribute("aria-label", `${level.label}. Qué significa este nivel`);
         const label = svriBadge.querySelector("span");
         if (label) label.textContent = level.label;

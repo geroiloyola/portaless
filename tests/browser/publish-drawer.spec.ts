@@ -3,6 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { login } from "./helpers";
 
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!window.localStorage.getItem("portaless_admin_mode")) {
+      window.localStorage.setItem("portaless_admin_mode", "pro");
+    }
+  });
+});
+
 const dist = (rel: string) => readFileSync(join(process.cwd(), "dist", rel));
 
 const FAKE_PAT = "github_pat_11TESTBLOCKD0000000000_FAKE_FOR_PLAYWRIGHT";

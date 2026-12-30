@@ -75,6 +75,7 @@ function renderContinueRow(item: DeskItem): HTMLAnchorElement {
 
   const kind = document.createElement("span");
   kind.className = "ad-chip";
+  kind.setAttribute("data-admin-tier", "pro");
   kind.textContent =
     item.kind === "page" ? ADMIN_COPY.desk.kindPage : ADMIN_COPY.desk.kindPublication;
 
@@ -116,6 +117,7 @@ function createResultItem(record: ApwcSearchRecord): HTMLLIElement {
 
   const typeChip = document.createElement("span");
   typeChip.className = "ad-chip";
+  typeChip.setAttribute("data-admin-tier", "pro");
   const typeKey = record.kind === "page" ? "search.type.page" : "search.type.publication";
   typeChip.setAttribute("data-admin-i18n", typeKey);
   typeChip.textContent = adminT(lang, typeKey);
@@ -123,6 +125,7 @@ function createResultItem(record: ApwcSearchRecord): HTMLLIElement {
 
   const provChip = document.createElement("span");
   provChip.className = "ad-chip";
+  provChip.setAttribute("data-admin-tier", "pro");
   const provKey = `prov.${record.authorship}`;
   provChip.setAttribute("data-admin-i18n", provKey);
   provChip.textContent = adminT(lang, provKey);
@@ -131,11 +134,13 @@ function createResultItem(record: ApwcSearchRecord): HTMLLIElement {
   if (record.apwcVersion) {
     const vChip = document.createElement("span");
     vChip.className = "ad-chip";
+    vChip.setAttribute("data-admin-tier", "pro");
     vChip.textContent = `APWC v${record.apwcVersion}`;
     meta.appendChild(vChip);
   }
   if (record.agentLabels.length > 0) {
     const aSpan = document.createElement("span");
+    aSpan.setAttribute("data-admin-tier", "pro");
     aSpan.textContent = record.agentLabels.join(", ");
     meta.appendChild(aSpan);
   }

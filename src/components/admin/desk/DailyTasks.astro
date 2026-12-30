@@ -9,36 +9,36 @@ const { base } = Astro.props;
 const cleanBase = base.endsWith("/") ? base.slice(0, -1) : base;
 const siteHref = base || "/";
 ---
-<section class="ad-daily-section" aria-labelledby="ad-daily-heading" data-desk-daily-tasks>
-  <h2 id="ad-daily-heading" class="ad-daily-heading" data-i18n="daily.heading">Daily tasks</h2>
+<section class="ad-daily-section" aria-label="Quick actions" data-i18n-aria="daily.heading" data-desk-daily-tasks>
+  <h2 id="ad-daily-heading" class="ad-daily-heading" data-i18n="daily.heading" data-admin-tier="pro">Daily tasks</h2>
   <div class="ad-daily-grid">
-    <a class="ad-daily-card" href={`${cleanBase}/admin/publications`} data-daily-task="write-post">
+    <a class="ad-daily-card" href={`${cleanBase}/admin/publications`} data-daily-task="write-post" data-admin-tier="pro">
       <span class="ad-daily-card__icon" aria-hidden="true">
-        <AdminIcon name="publications" size={22} />
+        <AdminIcon name="publications" size={18} />
       </span>
       <span class="ad-daily-card__body">
         <span class="ad-daily-card__title" data-i18n="daily.writePost">Write a post</span>
-        <span class="ad-daily-card__desc" data-i18n="daily.writePostDesc">Draft or publish articles and updates.</span>
+        <span class="ad-daily-card__desc" data-i18n="daily.writePostDesc" data-admin-tier="pro">Draft or publish articles and updates.</span>
       </span>
     </a>
 
     <a class="ad-daily-card" href={`${cleanBase}/admin/pages`} data-daily-task="edit-pages">
       <span class="ad-daily-card__icon" aria-hidden="true">
-        <AdminIcon name="pages" size={22} />
+        <AdminIcon name="pages" size={18} />
       </span>
       <span class="ad-daily-card__body">
-        <span class="ad-daily-card__title" data-i18n="daily.editPages">Edit pages</span>
-        <span class="ad-daily-card__desc" data-i18n="daily.editPagesDesc">Update your home page and site sections.</span>
+        <span class="ad-daily-card__title" data-i18n="dock.pages">Pages</span>
+        <span class="ad-daily-card__desc" data-i18n="daily.editPagesDesc" data-admin-tier="pro">Update your home page and site sections.</span>
       </span>
     </a>
 
     <a class="ad-daily-card" href={`${cleanBase}/admin/appearance`} data-daily-task="customize-look">
       <span class="ad-daily-card__icon" aria-hidden="true">
-        <AdminIcon name="appearance" size={22} />
+        <AdminIcon name="appearance" size={18} />
       </span>
       <span class="ad-daily-card__body">
-        <span class="ad-daily-card__title" data-i18n="daily.customizeLook">Customize look &amp; menu</span>
-        <span class="ad-daily-card__desc" data-i18n="daily.customizeLookDesc">Change colors, theme, and top navigation.</span>
+        <span class="ad-daily-card__title" data-i18n="dock.look">Look</span>
+        <span class="ad-daily-card__desc" data-i18n="daily.customizeLookDesc" data-admin-tier="pro">Change colors, theme, and top navigation.</span>
       </span>
     </a>
 
@@ -50,27 +50,11 @@ const siteHref = base || "/";
       data-daily-task="view-site"
     >
       <span class="ad-daily-card__icon" aria-hidden="true">
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-          class="ad-icon"
-        >
-          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-          <polyline points="15 3 21 3 21 9" />
-          <line x1="10" y1="14" x2="21" y2="3" />
-        </svg>
+        <AdminIcon name="external" size={18} />
       </span>
       <span class="ad-daily-card__body">
-        <span class="ad-daily-card__title" data-i18n="daily.viewSite">View my site</span>
-        <span class="ad-daily-card__desc" data-i18n="daily.viewSiteDesc">Open your live website in a new tab.</span>
+        <span class="ad-daily-card__title" data-i18n="daily.viewSiteShort">View site</span>
+        <span class="ad-daily-card__desc" data-i18n="daily.viewSiteDesc" data-admin-tier="pro">Open your live website in a new tab.</span>
       </span>
     </a>
   </div>

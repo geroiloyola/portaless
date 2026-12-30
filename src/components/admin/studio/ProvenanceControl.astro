@@ -8,7 +8,7 @@ interface Props {
 
 const { idPrefix = "drawer" } = Astro.props;
 ---
-<div class="ad-prov-control" data-prov-control>
+<div class="ad-prov-control" data-prov-control data-admin-tier="pro">
   <div class="ad-prov-control__preview" data-prov-chip-host>
     <span data-prov-chip-slot="manual"><ProvenanceChip variant="manual" /></span>
     <span data-prov-chip-slot="revisada" hidden><ProvenanceChip variant="revisada" /></span>
