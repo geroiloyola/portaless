@@ -99,15 +99,15 @@ test.describe("v1.3.0 /admin/plugins — Applins F-Droid UI, i18n, and mobile co
       await expect(page.locator("#plg-known-heading")).toHaveText("Applins catalog & permissions");
       await expect(page.locator("#plg-verify-heading")).toHaveText("Live signature verifier (v1 & v2)");
 
-      // Built-in repository and catalog items rendered (v2.4.1: 6 items, 3 oficiales)
+      // Built-in repository and catalog items rendered (v2.4.2: 8 items, 5 oficiales)
       await expect(page.locator("#plg-repos-list article")).toHaveCount(1);
-      await expect(page.locator("#plg-known-list article")).toHaveCount(6);
+      await expect(page.locator("#plg-known-list article")).toHaveCount(8);
 
-      // 2. Category filter works (tools: forms, reading-badge, provenance-audit)
+      // 2. Category filter works (tools: forms, reading-badge, provenance-audit, ecom-offer, provenance-badge)
       await page.locator('[data-plg-category="tools"]').click();
-      await expect(page.locator("#plg-known-list article")).toHaveCount(3);
+      await expect(page.locator("#plg-known-list article")).toHaveCount(5);
       await page.locator('[data-plg-category="all"]').click();
-      await expect(page.locator("#plg-known-list article")).toHaveCount(6);
+      await expect(page.locator("#plg-known-list article")).toHaveCount(8);
 
       // 2b. v2.4.1: en GitHub Direct mode no hay sesion de servidor (cookie),
       // asi que las APIs /admin/api/* responden 401 y la seccion de instalados
@@ -173,8 +173,8 @@ test.describe("v1.3.0 /admin/plugins — Applins F-Droid UI, i18n, and mobile co
     // installerEnabled=false en la fixture -> aviso discreto visible, sin botones Instalar.
     await expect(page.locator("#plg-installer-notice")).toBeVisible();
     await expect(page.locator("#plg-known-list button", { hasText: "Install" })).toHaveCount(0);
-    // El catalogo built-in sigue renderizando con sesion de nodo.
-    await expect(page.locator("#plg-known-list article")).toHaveCount(6);
+    // El catalogo built-in sigue renderizando con sesion de nodo (v2.4.2: 8 items).
+    await expect(page.locator("#plg-known-list article")).toHaveCount(8);
 
     expect(consoleErrors).toEqual([]);
   });
