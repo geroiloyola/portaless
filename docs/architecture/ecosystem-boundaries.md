@@ -194,7 +194,7 @@ empaqueta el tarball real, lo instala en un proyecto vacio e importa `.` y
   plugin_source_backend_unavailable` de workerd para los plugins instalados.
   El instalador sigue detras del flag apagado por defecto mientras la revision
   externa del sandbox esta pendiente.
-- **Capacidades**: 9 de las 12 tienen una via real de ejecucion (8 backends
+- **Capacidades**: 10 de las 13 tienen una via real de ejecucion (9 backends
   no-red en `CAPABILITY_BACKENDS` mas `network:fetch`, que lo implementa cada
   adaptador del sandbox). Las otras tres (`media:read/write`, `site:admin`)
   devuelven `501 NOT_CONFIGURED` — `commerce:read/checkout` conectaron en v2.4.0 (M-20B) —

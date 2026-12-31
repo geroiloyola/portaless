@@ -54,6 +54,8 @@ export interface UiRenderResult {
 const ATTR_ALLOWLIST = new Set([
   "class",
   "href",
+  "action",
+  "method",
   "type",
   "name",
   "value",
@@ -370,6 +372,17 @@ function renderBlock(
       const el = makeEl(doc, "form", "pua-form");
       setAttr(el, "data-pua-form-id", block.formId);
       if (block.actionId) setAttr(el, "data-pua-action-id", block.actionId);
+      // F-08: formulario de envío HTTP real cuando hay `action` valida y NO
+      // hay `actionId` — el navegador POSTea de forma nativa (0 JS de
+      // cliente). Con `actionId` se conserva el despacho por callback.
+      const httpAction =
+        !block.actionId && typeof block.action === "string" && isSafeUiHref(block.action)
+          ? block.action
+          : null;
+      if (httpAction) {
+        setAttr(el, "action", httpAction);
+        setAttr(el, "method", "post");
+      }
       for (const field of block.fields) {
         el.appendChild(renderField(doc, field, locale));
       }
@@ -393,6 +406,9 @@ function renderBlock(
       actions.appendChild(submit);
       el.appendChild(actions);
       el.addEventListener("submit", (event) => {
+        // F-08: en un formulario de envío HTTP (action sin actionId) NO se
+        // cancela el submit — el navegador hace el POST nativo.
+        if (httpAction) return;
         event.preventDefault();
         const actionId = block.actionId;
         if (actionId && onAction) {

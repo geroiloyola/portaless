@@ -35,6 +35,21 @@ closed).
 
 ## Unreleased
 
+## [2.4.2] — 2026-12-31
+
+### Added
+- **`site:identity:read` capability, full sandbox/bridge wiring (SDK v0.3.1 parity):** the read-only public site-identity snapshot capability (`domain`, `did`, `didDocumentUrl`, `didDocumentPresent`, `txtVerified`, `revoked`, `checkedAt` — protocol facts only, zero private key material) is now a first-class `CapabilityId`, registered in `capability-registry` exactly as `@portaless/plugin-sdk@0.3.1` declares it (anti-drift deep-equal test green), connected in `CAPABILITY_BACKENDS` (`siteIdentityRead`, no plugin namespace), supported by the HTTP capability bridge (200 instead of 501/400), exposed as `capabilities.siteIdentityRead` in the `node-isolated-vm` isolate, and listed in the edge adapters' `NON_NETWORK_CAPABILITIES` (Cloudflare Workers for Platforms, Deno Deploy). The host handler resolves through `readSiteIdentitySnapshot` (fail-closed: any DNS/HTTP/parse error yields `txtVerified: false`; `revoked: true` always wins). Regression tests at the real HTTP boundary (200 with a valid token) and at `dispatchCapability` level. Published capability counts updated truthfully: 13 plugin capability ids, 10 with a real execution path (9 host-bridge backends + `network:fetch`), 3 still answering explicit 501 by decision (`media:read`, `media:write`, `site:admin`).
+- **`@portaless/plugin-sdk` pinned to v0.3.1** (immutable release tarball; SHA-256 verified against the release `SHA256SUMS`): adds the `site:identity:read` capability + `SiteIdentitySnapshot` contract and the F-19 action-params bounds of the `portaless-ui/v1` contract.
+
+### Fixed
+- **F-08 — public `UiFormBlock` with a real HTTP `action`:** when a form block declares `action` (validated with `isSafeUiHref`) and no `actionId`, `UiBlock.astro` (SSR/SSG, 0 client JS) now emits `<form action method="post">` with a `type="submit"` button, and the admin `ui-surface-renderer` sets `action`/`method` (allowlist-extended) and does **not** `preventDefault()` the submit — the browser POSTs natively. Forms with `actionId` keep the exact previous callback-dispatched behavior. `javascript:` actions are rejected fail-closed by the SDK contract validation (nothing renders). Regression tests in `tests/unit/ui-surface-contract.test.ts`.
+- **F-09 — install-success crash (HTTP 200) in `/admin/plugins`:** the submit handler called `showToast(tAdmin("applins.installSuccess", lang))` with an undefined `lang` (ReferenceError) and a string instead of `ShowToastOptions`. Now `showToast({ kind: "success", message, lang })` with `currentLang()`, and password/TOTP inputs are cleared in a `finally` (success, error, network failure) and on dialog cancel — zero residual credentials in the DOM. `src/lib/admin/plugins-controller.ts` added to `tsconfig.check.json`; `npm run typecheck` exits 0 with it included. DOM regression tests in `tests/unit/admin-plugins-install.test.ts` (mutation-checked against the original bug).
+- **F-15 — built-in catalog sync:** `BUILT_IN_REPOSITORIES[0].applinCount` 3 → 5 and `BUILT_IN_CATALOG` synced with the official signed applins index: `portaless-reading-badge@1.1.0`, `portaless-plugin-forms@0.2.1`, `portaless-provenance-audit@0.2.1`, `portaless-ecom-offer@0.1.1`, `portaless-provenance-badge@0.1.0` (`site:identity:read`), each with its real `entry` (`dist/plugin-entry.js` only for forms; `index.js` for the other four); `openInstallDialog` pre-fills the manifest with the item's real entry instead of hardcoding `dist/plugin-entry.js`.
+- **F-20 — version bump 2.4.1 → 2.4.2:** `package.json`/`package-lock.json` (root version + SDK pin only), `core-manifest.json` (`appliedVersion`), `CORE_VERSION` in `manifest-schema.ts`, `functions/_shared/openapi.js` + regenerated `public/openapi.json`, and the OpenAPI version assertion in `tests/unit/api-keys-and-content-api.test.ts`.
+
+### Security
+- **Invariant maintained:** `site:identity:read` is read-only protocol facts (public DID + DNS APW status); no private key material is exposed to plugins, and the snapshot fails closed on any resolution error. CSP A-07 preserved (0 `innerHTML`, 0 inline `style=`, 0 `set:html`; the renderer's attribute allowlist gains only `action`/`method`, with `action` values re-validated through `isSafeUiHref`).
+
 ## [2.4.1] — 2026-12-31
 
 ### Fixed

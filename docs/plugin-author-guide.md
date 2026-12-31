@@ -181,7 +181,7 @@ that is **off by default**:
 
 - The **HTTPS installer is behind a flag, off by default**, and is not announced,
   until the external sandbox review closes (ROADMAP Phase 14 exit criteria).
-- **3 of 12 capabilities have no backend** and answer `501` (§3): `media:read`,
+- **3 of 13 capabilities have no backend** and answer `501` (§3): `media:read`,
   `media:write` and `site:admin`. `site:admin`
   is a **recorded decision, not a gap** (it has no defined operation set for a
   plugin). `media:*` need a per-plugin media namespace. `commerce:read` and

@@ -22,6 +22,7 @@
   },
   "include": [
     "types/**/*.d.ts",
+    "src/lib/admin/plugins-controller.ts",
     "src/lib/admin-capabilities.ts",
     "src/lib/admin-email-stepup.ts",
     "src/lib/apwc.ts",

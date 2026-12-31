@@ -410,4 +410,109 @@ describe("ui-surface-renderer: contrato portaless-ui/v1", () => {
     expect(details.getAttribute("open")).toBe("open");
     expect(findAll(details, "summary").length).toBe(1);
   });
+
+  it("F-08: UiFormBlock con action valida (sin actionId) emite form[action][method=post] + button[type=submit] y NO cancela el submit", () => {
+    const { doc, container } = makeContainer();
+    const surface = {
+      schema: "portaless-ui/v1",
+      surface: "admin",
+      pluginId: "com-example",
+      blocks: [
+        {
+          type: "form",
+          formId: "contact",
+          action: "/api/forms/submit",
+          fields: [{ name: "email", type: "email", label: "Email", required: true }],
+          submitLabel: "Send",
+        },
+      ],
+    };
+    const dispatches: UiActionDispatch[] = [];
+    const result = renderUiSurface(surface, container as unknown as HTMLElement, {
+      doc: doc as unknown as Document,
+      onAction: (d) => dispatches.push(d),
+    });
+    expect(result.ok).toBe(true);
+
+    const form = findAll(container, "form")[0];
+    expect(form).toBeDefined();
+    expect(form.getAttribute("action")).toBe("/api/forms/submit");
+    expect(form.getAttribute("method")).toBe("post");
+    expect(form.getAttribute("data-pua-action-id")).toBeNull();
+
+    const submit = findAll(form, "button")[0];
+    expect(submit.getAttribute("type")).toBe("submit");
+
+    // El submit NO se cancela: el navegador hace el POST nativo (0 JS).
+    let prevented = false;
+    form.dispatch("submit", {
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(false);
+    expect(dispatches).toEqual([]);
+  });
+
+  it("F-08: action javascript: se rechaza fail-closed (contrato invalido, nada se renderiza)", () => {
+    const { doc, container } = makeContainer();
+    const surface = {
+      schema: "portaless-ui/v1",
+      surface: "admin",
+      pluginId: "com-example",
+      blocks: [
+        {
+          type: "form",
+          formId: "contact",
+          action: "javascript:alert(1)",
+          fields: [{ name: "email", type: "email", label: "Email" }],
+          submitLabel: "Send",
+        },
+      ],
+    };
+    const result = renderUiSurface(surface, container as unknown as HTMLElement, {
+      doc: doc as unknown as Document,
+    });
+    expect(result.ok).toBe(false);
+    expect(findAll(container, "form")).toEqual([]);
+  });
+
+  it("F-08: form con actionId conserva el despacho controlado por callback (comportamiento previo intacto)", () => {
+    const { doc, container } = makeContainer();
+    const surface = {
+      schema: "portaless-ui/v1",
+      surface: "admin",
+      pluginId: "com-example",
+      blocks: [
+        {
+          type: "form",
+          formId: "f9",
+          actionId: "submit-f9",
+          fields: [{ name: "email", type: "email", label: "Email" }],
+          submitLabel: "Send",
+        },
+      ],
+    };
+    const dispatches: UiActionDispatch[] = [];
+    const result = renderUiSurface(surface, container as unknown as HTMLElement, {
+      doc: doc as unknown as Document,
+      onAction: (d) => dispatches.push(d),
+    });
+    expect(result.ok).toBe(true);
+    const form = findAll(container, "form")[0];
+    // sin action HTTP: no se emiten action/method
+    expect(form.getAttribute("action")).toBeNull();
+    expect(form.getAttribute("method")).toBeNull();
+    expect(form.getAttribute("data-pua-action-id")).toBe("submit-f9");
+    // el submit SI se cancela y despacha por callback
+    let prevented = false;
+    form.dispatch("submit", {
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    expect(prevented).toBe(true);
+    expect(dispatches).toHaveLength(1);
+    expect(dispatches[0]).toMatchObject({ actionId: "submit-f9", source: "form", formId: "f9" });
+  });
 });

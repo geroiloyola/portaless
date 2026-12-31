@@ -1,4 +1,4 @@
-// Documento OpenAPI 3.1 canonico de Portaless (v2.4.1).
+// Documento OpenAPI 3.1 canonico de Portaless (v2.4.2).
 //
 // Una sola fuente: `functions/api/openapi.json.js` lo sirve en caliente y
 // `scripts/generate-openapi.mjs` escribe la copia estatica public/openapi.json
@@ -28,7 +28,7 @@ export const OPENAPI_DOCUMENT = {
   openapi: "3.1.0",
   info: {
     title: "Portaless API",
-    version: "2.4.1",
+    version: "2.4.2",
     summary: "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks, sesiones y rieles de comercio neutrales.",
     license: { name: "AGPL-3.0-or-later", identifier: "AGPL-3.0-or-later" },
   },

@@ -96,6 +96,12 @@ export const capabilityRegistry: Record<CapabilityId, CapabilityDefinition> = {
     description: "Permite consultar el ledger del Trust Layer (qué agentes de IA visitaron el sitio).",
     risk: "bajo",
   },
+  "site:identity:read": {
+    id: "site:identity:read", category: "Administración",
+    label: "Leer identidad pública del sitio",
+    description: "Permite consultar el DID público del sitio y el estado de verificación DNS APW (solo lectura, sin llaves privadas).",
+    risk: "bajo",
+  },
   "site:admin": {
     id: "site:admin", category: "Administración",
     label: "Modificar configuración del sitio",

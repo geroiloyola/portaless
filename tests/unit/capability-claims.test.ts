@@ -32,9 +32,9 @@ function capabilitiesWithoutBackend() {
 }
 
 describe("plugin capability backends: published claims", () => {
-  it("has 8 non-network host-bridge backends and 3 capabilities still at 501 (M-20B)", () => {
-    expect([...PLUGIN_CAPABILITY_IDS]).toHaveLength(12);
-    expect(capabilityBackends().size).toBe(8);
+  it("has 9 non-network host-bridge backends and 3 capabilities still at 501 (v2.4.2)", () => {
+    expect([...PLUGIN_CAPABILITY_IDS]).toHaveLength(13);
+    expect(capabilityBackends().size).toBe(9);
     expect(capabilitiesWithoutBackend()).toEqual([
       "media:read",
       "media:write",
@@ -70,7 +70,7 @@ describe("plugin capability backends: published claims", () => {
     // actualizar el copy — cero escrituras fuera de este repo. Se flaggea en el
     // reporte de M-20B; aqui solo se verifican los docs de ESTE repo.
     expect(readFileSync(join(root, "README.md"), "utf8")).toContain("three plugin capabilities");
-    expect(readFileSync(join(root, "docs/plugin-author-guide.md"), "utf8")).toContain("3 of 12 capabilities");
-    expect(readFileSync(join(root, "docs/architecture/ecosystem-boundaries.md"), "utf8")).toContain("9 de las 12");
+    expect(readFileSync(join(root, "docs/plugin-author-guide.md"), "utf8")).toContain("3 of 13 capabilities");
+    expect(readFileSync(join(root, "docs/architecture/ecosystem-boundaries.md"), "utf8")).toContain("10 de las 13");
   });
 });
