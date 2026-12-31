@@ -8,9 +8,10 @@ import {
   type LineageProvenanceInput,
 } from "../lib/lineage-summary";
 import {
-  readSiteIdentityEnv,
+  formatSelfDeclaredPubDateLabel,
   type SiteIdentityBadgeInput,
 } from "../lib/site-identity-badge";
+import { resolveSiteIdentityForBuild } from "../lib/site-identity-resolver";
 import SiteIdentityBadge from "./SiteIdentityBadge.astro";
 import "../styles/lineage-pill.css";
 
@@ -23,6 +24,7 @@ interface Props {
   base?: string;
   idPrefix?: string;
   showModalTrigger?: boolean;
+  siteIdentityInput?: SiteIdentityBadgeInput | null;
 }
 
 const {
@@ -34,6 +36,7 @@ const {
   base = "/",
   idPrefix = "lp",
   showModalTrigger = true,
+  siteIdentityInput: providedSiteIdentityInput = null,
 } = Astro.props;
 
 const isEs = typeof lang === "string" && lang.toLowerCase().startsWith("es");
@@ -93,15 +96,14 @@ const hasAgentPolicyFile =
 
 // Badge de identidad del sitio (Entregable B): apagado por defecto; solo
 // emite salida cuando ENABLE_PROVENANCE_BADGE=true/1, hay DID válido
-// configurado y did.json está publicado. Se integra aquí (dialog existente,
-// Capa 2 forense) para no crear una tercera barra de insignias.
-const siteIdentityInput: SiteIdentityBadgeInput = {
-  ...readSiteIdentityEnv(process.env),
-  didDocumentPresent:
-    existsSync(join(process.cwd(), "public/.well-known/did.json")) ||
-    existsSync(join(process.cwd(), "src/pages/.well-known/did.json")) ||
-    existsSync(join(process.cwd(), "src/pages/.well-known/did.json.ts")),
-};
+// configurado y did.json está publicado. Se resuelve una sola vez por build
+// mediante resolveSiteIdentityForBuild (0 llamadas de red si el flag está off).
+const siteIdentityInput: SiteIdentityBadgeInput =
+  providedSiteIdentityInput ?? (await resolveSiteIdentityForBuild());
+const provenanceBadgeEnabled = siteIdentityInput.enabled;
+const selfDeclaredPubDateLabel = provenanceBadgeEnabled
+  ? formatSelfDeclaredPubDateLabel(lang)
+  : null;
 
 const showSpoilerLabel = isEs ? "Mostrar valor técnico" : "Show technical value";
 const hideSpoilerLabel = isEs ? "Ocultar valor técnico" : "Hide technical value";
@@ -140,7 +142,14 @@ const panelForensicId = `${uid}-panel-forensic`;
         )}
         <span class="lp-date-text">
           {validDate ? (
-            <time datetime={isoDate}>{triggerDateLabel}</time>
+            <>
+              {selfDeclaredPubDateLabel && (
+                <span class="lp-declared-date-label" data-declared-pubdate-label>
+                  {selfDeclaredPubDateLabel}:{" "}
+                </span>
+              )}
+              <time datetime={isoDate}>{triggerDateLabel}</time>
+            </>
           ) : (
             triggerDateLabel
           )}
@@ -468,6 +477,12 @@ const panelForensicId = `${uid}-panel-forensic`;
                   <dd><code class="lp-mono-block">{provenance.agentRuntime}</code></dd>
                 </>
               )}
+              {selfDeclaredPubDateLabel && formattedDate && (
+                <>
+                  <dt>{selfDeclaredPubDateLabel}</dt>
+                  <dd><time datetime={isoDate}>{formattedDate}</time></dd>
+                </>
+              )}
               {provenance?.generatedAt && (
                 <>
                   <dt>generatedAt</dt>
@@ -513,9 +528,21 @@ const panelForensicId = `${uid}-panel-forensic`;
     </dialog>
   </div>
 ) : formattedDate ? (
-  <p class="lp-static-date">
-    <time datetime={isoDate}>{formattedDate}</time>
-  </p>
+  <>
+    <p class="lp-static-date">
+      {selfDeclaredPubDateLabel && (
+        <span class="lp-declared-date-label" data-declared-pubdate-label>
+          {selfDeclaredPubDateLabel}:{" "}
+        </span>
+      )}
+      <time datetime={isoDate}>{formattedDate}</time>
+    </p>
+    {provenanceBadgeEnabled && (
+      <SiteIdentityBadge input={siteIdentityInput} lang={lang} base={base} />
+    )}
+  </>
+) : provenanceBadgeEnabled ? (
+  <SiteIdentityBadge input={siteIdentityInput} lang={lang} base={base} />
 ) : null}
 
 <script>

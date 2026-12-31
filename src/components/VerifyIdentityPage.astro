@@ -1,0 +1,127 @@
+---
+/**
+ * VerifyIdentityPage.astro — human-readable «Cómo comprobarlo» / «How to verify»
+ * static page.
+ *
+ * - Strict CSP A-07 static markup: zero client scripts, zero third-party
+ *   browser requests, zero cookies, zero inline styles, zero inline event
+ *   handlers, and zero raw HTML injection.
+ * - Full portaless-design editorial craft (light/dark, WCAG 2.2 AA, 375px).
+ * - Non-color state indicators (inline SVG icons + explicit text tags).
+ */
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { getVerifyIdentityCopy } from "../lib/verify-identity-content";
+import type { SiteIdentityLang } from "../lib/site-identity-badge";
+import "../styles/verify-identity.css";
+
+interface Props {
+  lang?: SiteIdentityLang;
+}
+
+const { lang = "en" } = Astro.props;
+const copy = getVerifyIdentityCopy(lang);
+const base = import.meta.env.BASE_URL ?? "/";
+const baseNoSlash = base.replace(/\/+$/, "");
+const didDocumentHref = `${baseNoSlash}/.well-known/did.json`;
+const homeHref = `${baseNoSlash}/`;
+
+const languageAlternate =
+  copy.lang === "es"
+    ? { hreflang: "en", href: `${baseNoSlash}/verify-identity/`, label: "EN", compact: true }
+    : { hreflang: "es", href: `${baseNoSlash}/como-comprobarlo/`, label: "ES", compact: true };
+---
+
+<BaseLayout
+  title={copy.pageTitle}
+  description={copy.metaDescription}
+  lang={copy.lang}
+  languageAlternate={languageAlternate}
+>
+  <article class="vi-page" data-verify-identity-page data-verify-lang={copy.lang}>
+    <header class="vi-header">
+      <p class="vi-eyebrow">{copy.eyebrow}</p>
+      <h1>{copy.heading}</h1>
+      <p class="vi-intro">{copy.intro}</p>
+    </header>
+
+    <section class="vi-section" aria-labelledby="vi-meaning-heading">
+      <h2 id="vi-meaning-heading">{copy.whatItMeansHeading}</h2>
+      <p>{copy.whatItMeansBody}</p>
+    </section>
+
+    <section class="vi-section" aria-labelledby="vi-limits-heading">
+      <h2 id="vi-limits-heading">{copy.whatItDoesNotHeading}</h2>
+      <ul class="vi-limits">
+        {copy.whatItDoesNotItems.map((item) => (
+          <li>{item}</li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="vi-section" aria-labelledby="vi-steps-heading">
+      <h2 id="vi-steps-heading">{copy.howToVerifyHeading}</h2>
+      <p>{copy.howToVerifyIntro}</p>
+      <ol class="vi-steps">
+        {copy.steps.map((step) => (
+          <li class="vi-step">
+            <h3>{step.title}</h3>
+            <p>{step.body}</p>
+            {step.command && (
+              <pre class="vi-cmd"><code>{step.command}</code></pre>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <section class="vi-section" aria-labelledby="vi-states-heading">
+      <h2 id="vi-states-heading">{copy.statesHeading}</h2>
+      <p>{copy.statesIntro}</p>
+      <ul class="vi-states">
+        {copy.states.map((item) => (
+          <li class="vi-state-card" data-identity-state={item.state}>
+            <div class="vi-state-head">
+              <span class="vi-state-tag">
+                {item.state === "verified" && (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <path d="M20 6L9 17l-5-5" />
+                  </svg>
+                )}
+                {item.state === "published" && (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 10v6" />
+                    <path d="M12 7h.01" />
+                  </svg>
+                )}
+                {item.state === "revoked" && (
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M5.6 5.6l12.8 12.8" />
+                  </svg>
+                )}
+                <span>{item.tag}</span>
+              </span>
+              <h3>{item.heading}</h3>
+            </div>
+            <p>{item.body}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section class="vi-section" aria-labelledby="vi-static-heading">
+      <h2 id="vi-static-heading">{copy.staticDateHeading}</h2>
+      <p>{copy.staticDateBody}</p>
+    </section>
+
+    <section class="vi-section" aria-labelledby="vi-tech-heading">
+      <h2 id="vi-tech-heading">{copy.technicalHeading}</h2>
+      <p>{copy.technicalBody}</p>
+      <div class="vi-tech-links">
+        <a class="vi-link vi-link--secondary" href={didDocumentHref}>{copy.didDocumentLabel}</a>
+        <a class="vi-link" href={homeHref}>{copy.backHomeLabel}</a>
+      </div>
+    </section>
+  </article>
+</BaseLayout>

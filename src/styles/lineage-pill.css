@@ -55,6 +55,11 @@
   text-underline-offset: 3px;
 }
 
+.lp-declared-date-label {
+  font-weight: 500;
+  text-decoration: none;
+}
+
 .lp-caret {
   font-size: 0.72em;
   opacity: 0.75;
@@ -406,14 +411,14 @@
 }
 
 .lp-btn-primary {
-  background: var(--accent, #1d4ed8);
-  border-color: var(--accent, #1d4ed8);
+  background: #1e40af;
+  border-color: #1e40af;
   color: #ffffff;
 }
 
 .lp-btn-primary:hover {
-  opacity: 0.92;
-  background: var(--accent, #1d4ed8);
+  background: #1e3a8a;
+  border-color: #1e3a8a;
 }
 
 .lp-verify-row {

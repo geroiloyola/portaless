@@ -1,0 +1,298 @@
+/* Human-readable «Cómo comprobarlo» / «How to verify» page styles.
+ * Strict portaless-design editorial craft:
+ * - Upright Roman serif h1/h2 (weight 400, sentence case, 0 italics/gradients)
+ * - 1px solid hairline dividers, flat editorial surfaces (no drop shadows,
+ *   no gradients, no frosted glass)
+ * - WCAG 2.2 AA contrast in light & dark mode, 0 overflow at 375px
+ */
+
+.vi-page {
+  --vi-ink: var(--portaless-fg, var(--text, #181410));
+  --vi-ink-2: #4a4239;
+  --vi-surface: var(--panel-bg, #ffffff);
+  --vi-sunken: #f3f1ea;
+  --vi-line: var(--portaless-border, var(--panel-border, #ddd8ce));
+  --vi-ok: #166534;
+  --vi-err: #b91c1c;
+  --vi-trust: #1e40af;
+
+  max-width: 68ch;
+  width: 100%;
+  margin-inline: auto;
+  padding: 2rem 1rem 3.5rem;
+  box-sizing: border-box;
+  color: var(--vi-ink);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+@media (prefers-color-scheme: dark) {
+  .vi-page {
+    --vi-ink: #f7f7f2;
+    --vi-ink-2: #d4ccc2;
+    --vi-surface: #1d1915;
+    --vi-sunken: #14110e;
+    --vi-line: #312a23;
+    --vi-ok: #86efac;
+    --vi-err: #fca5a5;
+    --vi-trust: #93c5fd;
+  }
+}
+
+html[data-theme="dark"] .vi-page {
+  --vi-ink: #f7f7f2;
+  --vi-ink-2: #d4ccc2;
+  --vi-surface: #1d1915;
+  --vi-sunken: #14110e;
+  --vi-line: #312a23;
+  --vi-ok: #86efac;
+  --vi-err: #fca5a5;
+  --vi-trust: #93c5fd;
+}
+
+html[data-theme="light"] .vi-page {
+  --vi-ink: #181410;
+  --vi-ink-2: #4a4239;
+  --vi-surface: #ffffff;
+  --vi-sunken: #f3f1ea;
+  --vi-line: #ddd8ce;
+  --vi-ok: #166534;
+  --vi-err: #b91c1c;
+  --vi-trust: #1e40af;
+}
+
+.vi-header {
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--vi-line);
+  margin-bottom: 1.75rem;
+}
+
+.vi-eyebrow {
+  margin: 0 0 0.4rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--vi-ink-2);
+}
+
+.vi-page h1 {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-display, Georgia, "Times New Roman", serif);
+  font-weight: 400;
+  font-style: normal;
+  font-optical-sizing: auto;
+  text-transform: none;
+  text-wrap: balance;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  font-size: clamp(1.75rem, 3.2vw, 2.35rem);
+  color: var(--vi-ink);
+}
+
+.vi-page h2 {
+  margin: 2rem 0 0.65rem;
+  font-family: var(--font-display, Georgia, "Times New Roman", serif);
+  font-weight: 400;
+  font-style: normal;
+  font-optical-sizing: auto;
+  text-transform: none;
+  text-wrap: balance;
+  letter-spacing: -0.018em;
+  line-height: 1.15;
+  font-size: clamp(1.3rem, 2.2vw, 1.6rem);
+  color: var(--vi-ink);
+}
+
+.vi-page h3 {
+  margin: 0 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--vi-ink);
+}
+
+.vi-page p,
+.vi-page li {
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.vi-intro {
+  margin: 0;
+  color: var(--vi-ink-2);
+}
+
+.vi-section {
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--vi-line);
+}
+
+.vi-section:last-of-type {
+  border-bottom: 0;
+}
+
+.vi-limits {
+  margin: 0.75rem 0 0;
+  padding: 1rem 1.15rem 1rem 2rem;
+  background: var(--vi-surface);
+  border: 1px solid var(--vi-line);
+  border-left: 3px solid var(--vi-err);
+  border-radius: 6px;
+}
+
+.vi-limits li + li {
+  margin-top: 0.45rem;
+}
+
+.vi-steps {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.vi-step {
+  padding: 1rem;
+  background: var(--vi-surface);
+  border: 1px solid var(--vi-line);
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.vi-step p {
+  margin: 0;
+  color: var(--vi-ink-2);
+  font-size: 0.96rem;
+}
+
+.vi-cmd {
+  margin: 0.65rem 0 0;
+  padding: 0.65rem 0.8rem;
+  background: var(--vi-sunken);
+  border: 1px solid var(--vi-line);
+  border-radius: 6px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.84rem;
+  color: var(--vi-ink);
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vi-states {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.vi-state-card {
+  padding: 1rem;
+  background: var(--vi-surface);
+  border: 1px solid var(--vi-line);
+  border-left: 3px solid var(--vi-line);
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.vi-state-card[data-identity-state="verified"] {
+  border-left-color: var(--vi-ok);
+}
+
+.vi-state-card[data-identity-state="published"] {
+  border-left-color: var(--vi-trust);
+}
+
+.vi-state-card[data-identity-state="revoked"] {
+  border-left-color: var(--vi-err);
+}
+
+.vi-state-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.vi-state-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--vi-line);
+  border-radius: 4px;
+  background: var(--vi-sunken);
+  color: var(--vi-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.vi-state-card[data-identity-state="verified"] .vi-state-tag {
+  border-color: var(--vi-ok);
+  color: var(--vi-ok);
+}
+
+.vi-state-card[data-identity-state="published"] .vi-state-tag {
+  border-color: var(--vi-trust);
+  color: var(--vi-trust);
+}
+
+.vi-state-card[data-identity-state="revoked"] .vi-state-tag {
+  border-color: var(--vi-err);
+  color: var(--vi-err);
+}
+
+.vi-state-card p {
+  margin: 0;
+  color: var(--vi-ink-2);
+  font-size: 0.95rem;
+}
+
+.vi-tech-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  margin-top: 0.85rem;
+}
+
+.vi-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--vi-ink);
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.vi-link--secondary {
+  color: var(--vi-ink-2);
+  font-weight: 500;
+}
+
+.vi-link:focus-visible {
+  outline: 2px solid var(--vi-trust);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (max-width: 375px) {
+  .vi-page {
+    padding: 1.5rem 0.75rem 2.75rem;
+  }
+
+  .vi-step,
+  .vi-state-card {
+    padding: 0.85rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vi-page * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

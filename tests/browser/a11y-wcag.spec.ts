@@ -305,6 +305,160 @@ test.describe("WCAG 2.2 AA (axe-core) - rutas publicas", () => {
       rmSync(outDir, { recursive: true, force: true });
     }
   });
+
+  test("Provenance Badge (verified) + paginas Como comprobarlo (es/en, claro/oscuro, 375px y 1440px, 0 peticiones externas, 0 cookies)", async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000);
+    const stageDir = mkdtempSync(join(tmpdir(), "portaless-prov-stage-"));
+    const outDir = mkdtempSync(join(tmpdir(), "portaless-prov-out-"));
+    const didDocPath = join(stageDir, "did.json");
+    let staticServer: { baseUrl: string; close: () => Promise<void> } | null = null;
+    try {
+      cpSync(join(process.cwd(), "site-profiles/starter/pages"), join(stageDir, "pages"), { recursive: true });
+      cpSync(join(process.cwd(), "site-profiles/starter/posts"), join(stageDir, "posts"), { recursive: true });
+      writeFileSync(
+        join(stageDir, "posts/bienvenida-es.md"),
+        [
+          "---",
+          'title: "Bienvenida a tu sitio Portaless"',
+          'description: "Artículo de prueba en español para Provenance Badge WCAG 2.2 AA."',
+          "lang: es",
+          "pubDate: 2026-11-25",
+          "provenance:",
+          '  type: "manual"',
+          '  publisher: "@portaless"',
+          "apwc:",
+          '  code: "AW1116J6es12GHPBENGDg"',
+          '  subjectDid: "did:apw:portaless.local:publications:bienvenida-es:v1"',
+          "  version: 1",
+          '  contentHash: "sha256:6fe0da841a23457d5f4d8ff2e3e339b2789f8fc145bea32921bc7ff0a06d2106"',
+          "---",
+          "",
+          "Artículo de prueba en español.",
+          "",
+        ].join("\n")
+      );
+      writeFileSync(
+        didDocPath,
+        JSON.stringify({ id: "did:apw:example.com", verificationMethod: [] })
+      );
+      execFileSync(
+        process.execPath,
+        ["node_modules/astro/bin/astro.mjs", "build", "--outDir", outDir],
+        {
+          cwd: process.cwd(),
+          env: {
+            ...process.env,
+            PORTALESS_SITE_PROFILE: "starter",
+            PORTALESS_STAGE_PROFILE_DIR: stageDir,
+            ENABLE_PROVENANCE_BADGE: "true",
+            PORTALESS_SITE_DID: "did:apw:example.com",
+            PORTALESS_IDENTITY_STATUS: "verified",
+            PORTALESS_IDENTITY_VERIFIED_AT: "2026-11-26T12:00:00.000Z",
+            PORTALESS_DID_DOCUMENT_PATH: didDocPath,
+          },
+          stdio: "pipe",
+        }
+      );
+      staticServer = await startStaticDirServer(outDir);
+      const origin = new URL(staticServer.baseUrl).origin;
+      const thirdPartyRequests: string[] = [];
+      page.on("request", (req) => {
+        const url = req.url();
+        if (/^https?:\/\//i.test(url) && !url.startsWith(origin)) {
+          thirdPartyRequests.push(url);
+        }
+      });
+
+      const viewports = [
+        { name: "mobile-375x812", width: 375, height: 812 },
+        { name: "desktop-1440x900", width: 1440, height: 900 },
+      ];
+      const themes = ["light", "dark"] as const;
+      const posts = [
+        {
+          route: "/blog/welcome/",
+          expectedPubLabel: "Published (self-declared by site)",
+          expectedVerifyHref: /\/verify-identity\//,
+        },
+        {
+          route: "/blog/bienvenida-es/",
+          expectedPubLabel: "Publicado (según el sitio)",
+          expectedVerifyHref: /\/como-comprobarlo\//,
+        },
+      ];
+
+      for (const theme of themes) {
+        for (const vp of viewports) {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+
+          // 1) Paginas humanas «Como comprobarlo» (es) y «How to verify» (en)
+          for (const route of ["/como-comprobarlo/", "/verify-identity/"]) {
+            const res = await page.goto(`${staticServer.baseUrl}${route}`);
+            expect(res?.status(), route).toBe(200);
+            await page.evaluate((t) => {
+              document.documentElement.setAttribute("data-theme", t);
+            }, theme);
+            await expect(page.locator("[data-verify-identity-page]")).toBeVisible();
+            const overflow = await page.evaluate(() => ({
+              scrollWidth: document.documentElement.scrollWidth,
+              innerWidth: window.innerWidth,
+            }));
+            expect(
+              overflow.scrollWidth,
+              `${route} [${theme}/${vp.name}]: horizontal overflow`
+            ).toBeLessThanOrEqual(overflow.innerWidth + 1);
+            await expectAccessible(page, `${route} [${theme}/${vp.name}]`);
+          }
+
+          // 2) Articulos (en y es) con ENABLE_PROVENANCE_BADGE=true: rotulo honesto pubDate + SiteIdentityBadge en modal
+          for (const post of posts) {
+            const postRes = await page.goto(`${staticServer.baseUrl}${post.route}`);
+            expect(postRes?.status(), post.route).toBe(200);
+            await page.evaluate((t) => {
+              document.documentElement.setAttribute("data-theme", t);
+            }, theme);
+            const pubLabel = page.locator("[data-declared-pubdate-label]").first();
+            await expect(pubLabel).toBeVisible();
+            await expect(pubLabel).toContainText(post.expectedPubLabel);
+
+            await page.locator("[data-lineage-open-modal]").first().click();
+            await expect(page.locator("[data-lineage-modal]")).toBeVisible();
+            await page.locator('[role="tab"]').nth(1).click();
+
+            const badge = page.locator(".sib-root[data-identity-state='verified']");
+            await expect(badge).toBeVisible();
+            // No depende solo del color: tag textual + icono SVG presentes
+            await expect(badge.locator("[data-identity-tag='verified']")).toBeVisible();
+            await expect(badge.locator("svg")).toHaveCount(1);
+            await expect(badge.locator("a.sib-link").first()).toHaveAttribute(
+              "href",
+              post.expectedVerifyHref
+            );
+
+            const postOverflow = await page.evaluate(() => ({
+              scrollWidth: document.documentElement.scrollWidth,
+              innerWidth: window.innerWidth,
+            }));
+            expect(
+              postOverflow.scrollWidth,
+              `${post.route} [${theme}/${vp.name}]: horizontal overflow`
+            ).toBeLessThanOrEqual(postOverflow.innerWidth + 1);
+            await expectAccessible(page, `${post.route} SiteIdentityBadge [${theme}/${vp.name}]`);
+          }
+        }
+      }
+
+      expect(thirdPartyRequests, "0 peticiones a terceros desde el navegador").toEqual([]);
+      expect(await context.cookies(), "0 cookies").toEqual([]);
+    } finally {
+      await staticServer?.close();
+      rmSync(stageDir, { recursive: true, force: true });
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
 });
 
 test.describe("WCAG 2.2 AA (axe-core) - rutas admin (GitHub Directo mockeado)", () => {

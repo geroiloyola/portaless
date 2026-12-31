@@ -94,6 +94,48 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
     expect(css).toMatch(/font-variant-numeric:\s*tabular-nums/);
   });
 
+  it("Provenance Badge & Verify Identity: 0 JS cliente, 0 set:html, 0 style=, 0 on*= y CSS editorial plano", () => {
+    const provenanceAstroFiles = [
+      join(process.cwd(), "src/components/SiteIdentityBadge.astro"),
+      join(process.cwd(), "src/components/VerifyIdentityPage.astro"),
+      join(process.cwd(), "src/pages/verify-identity.astro"),
+      join(process.cwd(), "src/pages/como-comprobarlo.astro"),
+    ];
+    for (const file of provenanceAstroFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(content, `set:html in ${file}`).not.toMatch(/set:html/);
+      expect(content, `raw HTML sink in ${file}`).not.toMatch(
+        /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/
+      );
+      expect(content, `<script> in ${file}`).not.toMatch(/<script\b/i);
+      expect(content, `Inline style=""/style={} in ${file}`).not.toMatch(/\sstyle\s*=\s*["'{]/i);
+      expect(content, `Inline on*= handler in ${file}`).not.toMatch(/\son[a-z]+\s*=/i);
+      expect(content, `Inline <style is:inline> in ${file}`).not.toMatch(/<style[^>]*\bis:inline\b/i);
+    }
+
+    const provenanceTsFiles = [
+      join(process.cwd(), "src/lib/site-identity-badge.ts"),
+      join(process.cwd(), "src/lib/site-identity-resolver.ts"),
+      join(process.cwd(), "src/lib/verify-identity-content.ts"),
+    ];
+    for (const file of provenanceTsFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(content, `raw HTML sink in ${file}`).not.toMatch(
+        /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/
+      );
+    }
+
+    for (const cssPath of [
+      join(process.cwd(), "src/styles/site-identity-badge.css"),
+      join(process.cwd(), "src/styles/verify-identity.css"),
+    ]) {
+      const css = readFileSync(cssPath, "utf8");
+      expect(css, `box-shadow in ${cssPath}`).not.toMatch(/box-shadow/);
+      expect(css, `gradient in ${cssPath}`).not.toMatch(/linear-gradient|radial-gradient/);
+      expect(css, `backdrop-filter in ${cssPath}`).not.toMatch(/backdrop-filter/);
+    }
+  });
+
   it("compiled HTML for 100% of dist/admin pages has 0 inline scripts, 0 on* handlers, 0 <style>, and 0 style=", () => {
     const distAdminDir = join(process.cwd(), "dist/admin");
     if (!existsSync(distAdminDir)) {

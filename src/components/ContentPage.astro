@@ -13,6 +13,8 @@ import JsonLd from "../../packages/visual-elements/astro-integration/JsonLd.astr
 import SeoHead from "./SeoHead.astro";
 import PublicationTrustFooter from "./PublicationTrustFooter.astro";
 import LineagePill from "./LineagePill.astro";
+import SiteIdentityBadge from "./SiteIdentityBadge.astro";
+import { resolveSiteIdentityForBuild } from "../lib/site-identity-resolver";
 import { getSiteUrl } from "../lib/seo";
 import { SITE_LANG } from "../lib/site-lang";
 import { versionHref, type ContentPage, type PageVersion } from "../lib/content-pages";
@@ -123,6 +125,7 @@ const revisionHistoryModules = import.meta.glob<{ default: PublicRevisionHistory
 const revisionHistory = layout.publicationId
   ? Object.values(revisionHistoryModules).map((module) => module.default).find((history) => history.publicationId === layout.publicationId)
   : undefined;
+const siteIdentityInput = await resolveSiteIdentityForBuild();
 ---
 
 <BaseLayout
@@ -149,7 +152,7 @@ const revisionHistory = layout.publicationId
     </Fragment>
   )}
   <PageRenderer layout={layout} />
-  {(pageApwc || pageProvenance) && (
+  {(pageApwc || pageProvenance) ? (
     <LineagePill
       pubDate={pageDate}
       apwc={pageApwc}
@@ -158,8 +161,11 @@ const revisionHistory = layout.publicationId
       siteOwner={siteOwner}
       base={base}
       showModalTrigger={false}
+      siteIdentityInput={siteIdentityInput}
     />
-  )}
+  ) : siteIdentityInput.enabled ? (
+    <SiteIdentityBadge input={siteIdentityInput} lang={pageLang} base={base} />
+  ) : null}
   <PublicationTrustFooter
     provenance={layout.provenance}
     certification={layout.certification}

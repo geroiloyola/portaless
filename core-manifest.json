@@ -12,6 +12,8 @@
     "src/pages/admin/",
     "src/pages/api/",
     "src/pages/trust/",
+    "src/pages/verify-identity.astro",
+    "src/pages/como-comprobarlo.astro",
     "src/pages/offline.astro",
     "src/pages/explore.astro",
     "src/pages/explore/",

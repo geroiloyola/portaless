@@ -34,6 +34,7 @@ export interface SiteIdentityBadgeInput extends SiteIdentityEnvInput {
 
 export interface SiteIdentityBadge {
   state: SiteIdentityStatus;
+  statusTag: string;
   title: string;
   body: string;
   did: string;
@@ -90,66 +91,96 @@ function normalizeLang(lang: string | undefined): SiteIdentityLang {
   return "en";
 }
 
+const PUB_DATE_LABELS: Record<SiteIdentityLang, string> = {
+  es: "Publicado (según el sitio)",
+  en: "Published (self-declared by site)",
+  zh: "发布时间（站点自声明）",
+  pt: "Publicado (autodeclarado pelo site)",
+};
+
+/**
+ * Rótulo honesto para `pubDate` cuando `ENABLE_PROVENANCE_BADGE=true`.
+ * Aclara que la fecha la declara el propio sitio (sin sello temporal externo).
+ */
+export function formatSelfDeclaredPubDateLabel(lang?: string): string {
+  return PUB_DATE_LABELS[normalizeLang(lang)];
+}
+
 const TEXT: Record<SiteIdentityLang, {
+  publishedTag: string;
   publishedTitle: string;
   publishedBody: string;
+  verifiedTag: string;
   verifiedTitle: (date: string) => string;
   verifiedBody: (date: string) => string;
+  revokedTag: string;
   revokedTitle: string;
   revokedBody: string;
   howToVerify: string;
   didDocument: string;
 }> = {
   es: {
+    publishedTag: "Solo declarada",
     publishedTitle: "Este sitio publica una identidad",
     publishedBody:
       "El documento DID está publicado en /.well-known/did.json. La resolución DNS _apw todavía no ha sido comprobada en este build: esto es una declaración del sitio, no una verificación.",
+    verifiedTag: "Comprobada",
     verifiedTitle: (date) => `Identidad del dominio comprobada el ${date}`,
     verifiedBody: (date) =>
       `DNS _apw y clave coincidente comprobados el ${date}. Puedes reverificarlo de forma independiente con el documento DID público.`,
+    revokedTag: "Revocada",
     revokedTitle: "Identidad revocada",
     revokedBody:
       "El documento DID de este sitio declara revoked: true. No se muestra ninguna marca positiva de confianza.",
     howToVerify: "Cómo comprobarlo",
-    didDocument: "Documento DID (/.well-known/did.json)",
+    didDocument: "Documento técnico (/.well-known/did.json)",
   },
   en: {
+    publishedTag: "Declared only",
     publishedTitle: "This site publishes an identity",
     publishedBody:
       "The DID document is published at /.well-known/did.json. DNS _apw resolution has not been checked in this build yet: this is a site declaration, not a verification.",
+    verifiedTag: "Verified",
     verifiedTitle: (date) => `Domain identity verified on ${date}`,
     verifiedBody: (date) =>
       `DNS _apw and matching key verified on ${date}. You can re-verify it independently against the public DID document.`,
+    revokedTag: "Revoked",
     revokedTitle: "Identity revoked",
     revokedBody:
       "This site's DID document declares revoked: true. No positive trust mark is shown.",
     howToVerify: "How to verify",
-    didDocument: "DID document (/.well-known/did.json)",
+    didDocument: "Technical DID document (/.well-known/did.json)",
   },
   zh: {
+    publishedTag: "仅声明",
     publishedTitle: "本站发布了一个身份",
     publishedBody:
       "DID 文档已发布在 /.well-known/did.json。本次构建尚未检查 DNS _apw 解析：这是站点声明，而非验证。",
+    verifiedTag: "已验证",
     verifiedTitle: (date) => `域名身份已于 ${date} 验证`,
     verifiedBody: (date) =>
       `DNS _apw 与匹配密钥已于 ${date} 验证。您可以对照公开的 DID 文档独立复核。`,
+    revokedTag: "已撤销",
     revokedTitle: "身份已撤销",
     revokedBody: "本站的 DID 文档声明 revoked: true。不展示任何正面信任标记。",
     howToVerify: "如何验证",
-    didDocument: "DID 文档 (/.well-known/did.json)",
+    didDocument: "技术文档 (/.well-known/did.json)",
   },
   pt: {
+    publishedTag: "Declarada",
     publishedTitle: "Este site publica uma identidade",
     publishedBody:
       "O documento DID está publicado em /.well-known/did.json. A resolução DNS _apw ainda não foi verificada neste build: isso é uma declaração do site, não uma verificação.",
+    verifiedTag: "Verificada",
     verifiedTitle: (date) => `Identidade do domínio verificada em ${date}`,
     verifiedBody: (date) =>
       `DNS _apw e chave correspondente verificados em ${date}. Você pode reverificar de forma independente com o documento DID público.`,
+    revokedTag: "Revogada",
     revokedTitle: "Identidade revogada",
     revokedBody:
       "O documento DID deste site declara revoked: true. Nenhuma marca positiva de confiança é exibida.",
     howToVerify: "Como verificar",
-    didDocument: "Documento DID (/.well-known/did.json)",
+    didDocument: "Documento técnico (/.well-known/did.json)",
   },
 };
 
@@ -181,11 +212,13 @@ export function resolveSiteIdentityBadge(
   const base = opts.base ?? "/";
   const baseNoSlash = base.replace(/\/+$/, "");
   const didDocumentHref = `${baseNoSlash}/.well-known/did.json`;
-  const howToVerifyHref = opts.howToVerifyHref ?? `${baseNoSlash}/trust/`;
+  const defaultVerifyPath = lang === "es" ? "/como-comprobarlo/" : "/verify-identity/";
+  const howToVerifyHref = opts.howToVerifyHref ?? `${baseNoSlash}${defaultVerifyPath}`;
 
   if (input.status === "revoked") {
     return {
       state: "revoked",
+      statusTag: t.revokedTag,
       title: t.revokedTitle,
       body: t.revokedBody,
       did: input.did,
@@ -201,6 +234,7 @@ export function resolveSiteIdentityBadge(
     const date = formatVerifiedDate(input.verifiedAt, lang);
     return {
       state: "verified",
+      statusTag: t.verifiedTag,
       title: t.verifiedTitle(date),
       body: t.verifiedBody(date),
       did: input.did,
@@ -215,6 +249,7 @@ export function resolveSiteIdentityBadge(
   // "verified" sin fecha válida degrada honestamente a "published".
   return {
     state: "published",
+    statusTag: t.publishedTag,
     title: t.publishedTitle,
     body: t.publishedBody,
     did: input.did,

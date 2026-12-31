@@ -37,7 +37,7 @@ import {
 import headerConfigJson from "../../config/header.json";
 import { normalizeHeaderConfig } from "../../lib/header-config";
 import { buildBlogPostingJsonLd, serializeJsonLd } from "../../lib/blog-jsonld";
-import { readSiteIdentityEnv } from "../../lib/site-identity-badge";
+import { resolveSiteIdentityForBuild } from "../../lib/site-identity-resolver";
 
 const { post } = Astro.props;
 // M-20A (paywall fail-closed): un post con access !== "public" NUNCA renderiza
@@ -117,7 +117,7 @@ const languageAlternate = langVariants.other
 // el sitio tiene una identidad did:apw configurada (declaración del sitio, no
 // prueba criptográfica). Paywall fail-closed: para access !== "public" solo se
 // usan metadatos públicos (teaser ?? description); el cuerpo nunca llega aquí.
-const siteIdentityEnv = readSiteIdentityEnv(process.env);
+const siteIdentityInput = await resolveSiteIdentityForBuild();
 const blogJsonLd = buildBlogPostingJsonLd(
   {
     title: post.data.title,
@@ -132,7 +132,7 @@ const blogJsonLd = buildBlogPostingJsonLd(
   {
     name: siteOwner ?? "Portaless",
     url: siteUrlForAlts,
-    did: siteIdentityEnv.did,
+    did: siteIdentityInput.did,
   }
 );
 ---
@@ -162,6 +162,7 @@ const blogJsonLd = buildBlogPostingJsonLd(
       siteOwner={siteOwner}
       base={import.meta.env.BASE_URL}
       showModalTrigger={false}
+      siteIdentityInput={siteIdentityInput}
     />
     {repostOf && (
       <aside class="pub-repost-card" aria-label={getRepostLabel(repostOf.kind)}>

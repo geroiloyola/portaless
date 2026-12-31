@@ -369,5 +369,25 @@ describe("barrido del estatico con base /portaless/ (perfil starter por defecto)
       expect(llms).not.toContain(`${baseNoSlash}/blog/${draftSlug}.md`);
     }
     expect(llms).not.toContain("/docs/");
+
+    // Opcionalidad estricta (ENABLE_PROVENANCE_BADGE=false por defecto):
+    // 0 nodos de SiteIdentityBadge ni rotulos de pubDate en posts/paginas de starter y demo.
+    const verifyRoutes = [`${baseNoSlash}/verify-identity/`, `${baseNoSlash}/como-comprobarlo/`];
+    for (const vRoute of verifyRoutes) {
+      const vPage = starterPages.find((p) => p.urlPath === vRoute);
+      expect(vPage, `starter debe emitir ${vRoute}`).toBeTruthy();
+      expect(vPage!.html).toContain("data-verify-identity-page");
+      expect(vPage!.html).not.toMatch(/<script[^>]+src="https?:\/\//i);
+    }
+
+    for (const list of [starterPages, demoPages]) {
+      for (const p of list) {
+        if (verifyRoutes.includes(p.urlPath)) continue;
+        expect(p.html, `${p.urlPath} no debe inyectar sib-root con flag off`).not.toContain('class="sib-root"');
+        expect(p.html, `${p.urlPath} no debe inyectar data-declared-pubdate-label con flag off`).not.toContain(
+          "data-declared-pubdate-label"
+        );
+      }
+    }
   });
 });
