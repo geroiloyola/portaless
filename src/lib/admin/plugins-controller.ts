@@ -15,6 +15,9 @@ import {
 } from "../plugin-trust";
 // M-11 (Ola 4 PR-1): raíces de confianza desde la SSOT (src/lib/trust-roots.mjs).
 import { OFFICIAL_APPLINS_ROOT, PORTALESS_RELEASE_ROOTS } from "../trust-roots.mjs";
+// v2.4.1: gate de identificadores canónicos para enlaces a la consola
+// (entrypoint ./ui del SDK, 0 deps, browser-safe).
+import { isSafeUiIdentifier } from "@portaless/plugin-sdk/ui";
 import { ADMIN_UI_LANG_EVENT, readAdminUiLang, tAdmin, type AdminUiLang } from "./i18n";
 import { extractAdminError, renderAdminErrorAlert } from "./error-format";
 import { showToast } from "./toast";
@@ -56,7 +59,7 @@ const BUILT_IN_REPOSITORIES: ApplinRepositoryItem[] = [
     publisherDid: OFFICIAL_APPLINS_ROOT.publisherDid,
     pinnedFingerprint: OFFICIAL_APPLINS_ROOT.fingerprint,
     verifiedAlg: "ed25519+ml-dsa-65",
-    applinCount: 2,
+    applinCount: 3,
   },
 ];
 
@@ -105,7 +108,7 @@ export const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
   },
   {
     id: "portaless-plugin-forms",
-    name: "Forms Inbox (@portaless/plugin-forms)",
+    name: "Portaless Plugin Forms",
     version: "0.1.0",
     category: "tools",
     source: "portaless-plugin-signature/v2",
@@ -116,6 +119,34 @@ export const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
     egress: "none",
     capabilities: ["storage:read", "storage:write"],
     description: "Zero-egress signed contact form inbox for Portaless nodes.",
+  },
+  {
+    id: "portaless-reading-badge",
+    name: "Portaless Reading Badge",
+    version: "1.0.0",
+    category: "tools",
+    source: "portaless-plugin-signature/v2",
+    tier: "official",
+    did: OFFICIAL_APPLINS_ROOT.publisherDid,
+    signatureKind: "v2_hybrid",
+    sandbox: "isolated-vm",
+    egress: "none",
+    capabilities: ["content:read"],
+    description: "Signed reading-progress badge rendered from portaless-ui/v1 surfaces.",
+  },
+  {
+    id: "portaless-provenance-audit",
+    name: "Portaless Provenance Audit",
+    version: "0.1.0",
+    category: "tools",
+    source: "portaless-plugin-signature/v2",
+    tier: "official",
+    did: OFFICIAL_APPLINS_ROOT.publisherDid,
+    signatureKind: "v2_hybrid",
+    sandbox: "isolated-vm",
+    egress: "none",
+    capabilities: ["content:read", "storage:read", "storage:write"],
+    description: "Audits declared provenance of publications and emits portaless-provenance-audit-report/v1.",
   },
 ];
 
@@ -131,6 +162,93 @@ function makeBadge(doc: Document, label: string, toneClass: string): HTMLSpanEle
   return span;
 }
 
+/** v2.4.1 — Entrada del listado de Applins instalados (GET /admin/api/plugins/list). */
+export interface InstalledPluginInfo {
+  pluginId: string;
+  displayName: string;
+  author: string | null;
+  version: string | null;
+  active: boolean;
+  requestedCapabilities: string[];
+  grants: Array<{ capabilityId: string; granted: boolean }>;
+}
+
+/**
+ * v2.4.1 — Renderizado DOM seguro de la seccion "Installed Applins".
+ * Exportado para testeo unitario con DOM fake (tests/unit/plugins-installed-list.test.ts).
+ * CSP A-07: solo createElement / textContent / appendChild. Los enlaces a la
+ * consola se emiten solo cuando el pluginId pasa isSafeUiIdentifier (P2).
+ */
+export function renderInstalledList(
+  container: HTMLElement,
+  plugins: InstalledPluginInfo[],
+  opts: { lang: AdminUiLang; base: string }
+): void {
+  const doc = container.ownerDocument;
+  const base = opts.base.replace(/\/$/, "");
+  clearEl(container);
+  if (plugins.length === 0) {
+    const empty = doc.createElement("p");
+    empty.className = "plg-help";
+    empty.textContent = tAdmin("applins.installedEmpty", opts.lang);
+    container.appendChild(empty);
+    return;
+  }
+  for (const plugin of plugins) {
+    const article = doc.createElement("article");
+    article.className = "plg-row";
+    article.setAttribute("data-applin-id", plugin.pluginId);
+
+    const titleRow = doc.createElement("div");
+    titleRow.className = "plg-row-title";
+    const strong = doc.createElement("strong");
+    strong.textContent = plugin.displayName;
+    titleRow.appendChild(strong);
+    const stateBadge = doc.createElement("span");
+    stateBadge.className = plugin.active ? "plg-badge plg-badge-certified" : "plg-badge plg-badge-neutral";
+    stateBadge.textContent = plugin.active
+      ? tAdmin("applins.activeBadge", opts.lang)
+      : tAdmin("applins.inactiveBadge", opts.lang);
+    titleRow.appendChild(stateBadge);
+    article.appendChild(titleRow);
+
+    const metaP = doc.createElement("p");
+    metaP.className = "plg-row-meta";
+    const idCode = doc.createElement("code");
+    idCode.textContent = plugin.version ? `${plugin.pluginId}@${plugin.version}` : plugin.pluginId;
+    metaP.appendChild(idCode);
+    article.appendChild(metaP);
+
+    const granted = plugin.grants.filter((g) => g.granted).map((g) => g.capabilityId);
+    if (granted.length > 0 || plugin.requestedCapabilities.length > 0) {
+      const capsRow = doc.createElement("div");
+      capsRow.className = "plg-caps-row";
+      capsRow.setAttribute("aria-label", tAdmin("applins.permissionsLabel", opts.lang));
+      for (const cap of plugin.requestedCapabilities) {
+        const chip = doc.createElement("span");
+        chip.className = "plg-cap-chip";
+        chip.textContent = granted.includes(cap) ? `${cap} ✓` : cap;
+        capsRow.appendChild(chip);
+      }
+      article.appendChild(capsRow);
+    }
+
+    // P2: enlace a la consola solo con identificador canonico seguro.
+    if (isSafeUiIdentifier(plugin.pluginId)) {
+      const openRow = doc.createElement("p");
+      openRow.className = "plg-actions";
+      const openLink = doc.createElement("a");
+      openLink.className = "plg-btn plg-btn-ghost";
+      openLink.href = `${base}/admin/plugins/app/?id=${encodeURIComponent(plugin.pluginId)}`;
+      openLink.textContent = tAdmin("applins.openConsole", opts.lang);
+      openRow.appendChild(openLink);
+      article.appendChild(openRow);
+    }
+
+    container.appendChild(article);
+  }
+}
+
 export function initAdminPluginsPage(): void {
   const root = document.getElementById("plg-root");
   if (!root) return;
@@ -138,6 +256,9 @@ export function initAdminPluginsPage(): void {
   const base = (root.getAttribute("data-base") || "/").replace(/\/$/, "");
   const verifyEndpoint = `${base}/admin/api/plugins/verify`;
   const reposEndpoint = `${base}/admin/api/plugins/repositories`;
+  // v2.4.1: listado de instalados + instalador HTTP (detrás de flag en el server).
+  const listEndpoint = `${base}/admin/api/plugins/list`;
+  const installEndpoint = `${base}/admin/api/plugins/install`;
 
   const repoListEl = document.getElementById("plg-repos-list");
   const repoForm = document.getElementById("plg-repo-form") as HTMLFormElement | null;
@@ -150,6 +271,19 @@ export function initAdminPluginsPage(): void {
   const filterButtons = Array.from(
     root.querySelectorAll<HTMLButtonElement>("[data-plg-category]")
   );
+
+  // v2.4.1: sección de instalados + diálogo de instalación.
+  const installedListEl = document.getElementById("plg-installed-list");
+  const installerNoticeEl = document.getElementById("plg-installer-notice");
+  const installDialog = document.getElementById("plg-install-dialog") as HTMLDialogElement | null;
+  const installForm = document.getElementById("plg-install-form") as HTMLFormElement | null;
+  const installManifestInput = document.getElementById("plg-install-manifest") as HTMLTextAreaElement | null;
+  const installSignatureInput = document.getElementById("plg-install-signature") as HTMLTextAreaElement | null;
+  const installCodeInput = document.getElementById("plg-install-code") as HTMLTextAreaElement | null;
+  const installPasswordInput = document.getElementById("plg-install-password") as HTMLInputElement | null;
+  const installTotpInput = document.getElementById("plg-install-totp") as HTMLInputElement | null;
+  const installStatusEl = document.getElementById("plg-install-status");
+  const installCancelBtn = document.getElementById("plg-install-cancel");
 
   const form = document.getElementById("plg-verify-form") as HTMLFormElement | null;
   const manifestInput = document.getElementById("plg-manifest-input") as HTMLTextAreaElement | null;
@@ -166,6 +300,10 @@ export function initAdminPluginsPage(): void {
   let searchQuery = "";
   let repositories: ApplinRepositoryItem[] = [...BUILT_IN_REPOSITORIES];
   let staticModeNotice = false;
+  // v2.4.1: estado del listado de instalados + flag del instalador.
+  let installerEnabled = false;
+  let installedPlugins: InstalledPluginInfo[] = [];
+  let listLoaded = false;
 
   const currentLang = (): AdminUiLang => readAdminUiLang();
 
@@ -348,14 +486,27 @@ export function initAdminPluginsPage(): void {
       didP.appendChild(didCode);
       article.appendChild(didP);
 
-      const openRow = document.createElement("p");
-      openRow.className = "plg-actions";
-      const openLink = document.createElement("a");
-      openLink.className = "plg-btn plg-btn-ghost";
-      openLink.href = `${base}/admin/plugins/app/?id=${encodeURIComponent(item.id)}`;
-      openLink.textContent = tAdmin("applins.openConsole", lang);
-      openRow.appendChild(openLink);
-      article.appendChild(openRow);
+      // v2.4.1 (P2): solo enlazar a la consola cuando el id es un identificador
+      // canónico seguro; los módulos core @portaless/* no tienen consola
+      // instalable y quedarían con un enlace roto.
+      if (isSafeUiIdentifier(item.id)) {
+        const openRow = document.createElement("p");
+        openRow.className = "plg-actions";
+        const openLink = document.createElement("a");
+        openLink.className = "plg-btn plg-btn-ghost";
+        openLink.href = `${base}/admin/plugins/app/?id=${encodeURIComponent(item.id)}`;
+        openLink.textContent = tAdmin("applins.openConsole", lang);
+        openRow.appendChild(openLink);
+        if (installerEnabled) {
+          const installBtn = document.createElement("button");
+          installBtn.type = "button";
+          installBtn.className = "plg-btn plg-btn-primary";
+          installBtn.textContent = tAdmin("applins.installButton", lang);
+          installBtn.addEventListener("click", () => openInstallDialog(item));
+          openRow.appendChild(installBtn);
+        }
+        article.appendChild(openRow);
+      }
 
       catalogListEl.appendChild(article);
     }
@@ -616,12 +767,138 @@ export function initAdminPluginsPage(): void {
     renderResult(result, badge);
   });
 
+  // ------------------------------------------------------------------
+  // v2.4.1 — Listado de instalados + flujo de instalación HTTP.
+  //Degradación silenciosa en Modo $0: si GET list no existe (404) o falla
+  // la red, no se muestra nada ruidoso; el catálogo built-in sigue funcionando.
+  // ------------------------------------------------------------------
+
+  function renderInstalled(): void {
+    if (!installedListEl) return;
+    // Degradacion silenciosa en Modo $0: antes de que el listado cargue (o si
+    // el endpoint no existe / la sesion no es de nodo) no se renderiza nada.
+    if (!listLoaded) {
+      clearEl(installedListEl);
+      if (installerNoticeEl) installerNoticeEl.hidden = true;
+      return;
+    }
+    if (installerNoticeEl) installerNoticeEl.hidden = installerEnabled;
+    renderInstalledList(installedListEl, installedPlugins, { lang: currentLang(), base });
+  }
+
+  async function loadInstalledPlugins(): Promise<void> {
+    try {
+      const res = await fetch(listEndpoint, { headers: { accept: "application/json" } });
+      if (!res.ok) return; // Modo $0 / sin sesión: degradación silenciosa.
+      const data = (await res.json()) as {
+        installerEnabled?: boolean;
+        plugins?: InstalledPluginInfo[];
+      };
+      installerEnabled = data?.installerEnabled === true;
+      installedPlugins = Array.isArray(data?.plugins) ? data.plugins : [];
+      listLoaded = true;
+    } catch {
+      return; // red caída / host estático: silencio.
+    }
+    renderInstalled();
+    renderCatalog(); // reflejar el botón Instalar si installerEnabled cambió
+  }
+
+  function openInstallDialog(item: ApplinCatalogItem): void {
+    if (!installDialog) return;
+    if (installStatusEl) {
+      installStatusEl.textContent = "";
+      installStatusEl.hidden = true;
+    }
+    // Pre-rellenar el manifiesto con la identidad canónica del catálogo.
+    if (installManifestInput && !installManifestInput.value.trim()) {
+      installManifestInput.value = JSON.stringify(
+        {
+          id: item.id,
+          name: item.name,
+          version: item.version,
+          entry: "dist/plugin-entry.js",
+          runtime: "javascript",
+          requestedCapabilities: item.capabilities.map((id) => ({
+            id,
+            reason: "declared in the official applins catalog",
+          })),
+        },
+        null,
+        2
+      );
+    }
+    installDialog.showModal();
+  }
+
+  installCancelBtn?.addEventListener("click", () => {
+    installDialog?.close();
+  });
+
+  installForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!installStatusEl) return;
+    let manifest: unknown = null;
+    let signature: unknown = null;
+    try {
+      manifest = JSON.parse(installManifestInput?.value ?? "");
+      const rawSignature = installSignatureInput?.value.trim() ?? "";
+      signature = rawSignature ? JSON.parse(rawSignature) : null;
+    } catch {
+      installStatusEl.hidden = false;
+      installStatusEl.textContent = tAdmin("applins.installInvalidJson", currentLang());
+      return;
+    }
+    const code = installCodeInput?.value ?? "";
+    if (!code.trim()) {
+      installStatusEl.hidden = false;
+      installStatusEl.textContent = tAdmin("applins.installFailed", currentLang());
+      return;
+    }
+    installStatusEl.hidden = false;
+    installStatusEl.textContent = tAdmin("applins.installSubmit", currentLang());
+    try {
+      const res = await fetch(installEndpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          manifest,
+          signature,
+          code,
+          password: installPasswordInput?.value ?? undefined,
+          totpCode: installTotpInput?.value ?? undefined,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; message?: string } | null;
+      if (res.ok && data?.ok === true) {
+        installStatusEl.textContent = tAdmin("applins.installSuccess", currentLang());
+        showToast(tAdmin("applins.installSuccess", lang));
+        installDialog?.close();
+        void loadInstalledPlugins();
+      } else {
+        installStatusEl.textContent =
+          (data?.message as string) ?? (data?.error as string) ?? tAdmin("applins.installFailed", currentLang());
+      }
+    } catch {
+      installStatusEl.textContent = tAdmin("applins.installFailed", currentLang());
+    }
+  });
+
   window.addEventListener(ADMIN_UI_LANG_EVENT, () => {
     renderRepositories();
     renderCatalog();
+    renderInstalled();
+  });
+
+  // v2.4.1: re-cargar el listado cuando cambia la sesion (patron establecido en
+  // desk/editorial/flairs): el init puede ocurrir con la compuerta aun bloqueada.
+  window.addEventListener("portaless:admin-auth-changed", () => {
+    void loadInstalledPlugins();
   });
 
   renderRepositories();
   renderCatalog();
+  renderInstalled();
   void loadRepositories();
+  void loadInstalledPlugins();
 }

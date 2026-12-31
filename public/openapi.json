@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Portaless API",
-    "version": "2.4.0",
+    "version": "2.4.1",
     "summary": "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks, sesiones y rieles de comercio neutrales.",
     "license": {
       "name": "AGPL-3.0-or-later",
@@ -1388,6 +1388,52 @@
           },
           "401": {
             "description": "No autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/api/plugins/list": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "listInstalledApplins",
+        "summary": "Lista los Applins instalados en el nodo (registro + grants activos del Centro de Permisos) y si el instalador HTTP esta habilitado. Cero secretos.",
+        "security": [
+          {
+            "CookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listado de Applins instalados con installerEnabled",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusMessage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No autenticado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rol admin requerido",
             "content": {
               "application/json": {
                 "schema": {

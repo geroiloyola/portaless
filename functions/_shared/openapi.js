@@ -1,4 +1,4 @@
-// Documento OpenAPI 3.1 canonico de Portaless (v2.4.0).
+// Documento OpenAPI 3.1 canonico de Portaless (v2.4.1).
 //
 // Una sola fuente: `functions/api/openapi.json.js` lo sirve en caliente y
 // `scripts/generate-openapi.mjs` escribe la copia estatica public/openapi.json
@@ -28,7 +28,7 @@ export const OPENAPI_DOCUMENT = {
   openapi: "3.1.0",
   info: {
     title: "Portaless API",
-    version: "2.4.0",
+    version: "2.4.1",
     summary: "CMS ligero sobre Astro: contenido, votos firmados, webmentions, webhooks, sesiones y rieles de comercio neutrales.",
     license: { name: "AGPL-3.0-or-later", identifier: "AGPL-3.0-or-later" },
   },
@@ -442,6 +442,19 @@ export const OPENAPI_DOCUMENT = {
           "200": jsonResponse("Resultado de verificacion criptografica fail-closed", "#/components/schemas/StatusMessage"),
           "400": errorResponse("Payload invalido o URL rechazada por anti-SSRF"),
           "401": errorResponse("No autenticado"),
+        },
+      },
+    },
+    "/admin/api/plugins/list": {
+      get: {
+        tags: ["admin"],
+        operationId: "listInstalledApplins",
+        summary: "Lista los Applins instalados en el nodo (registro + grants activos del Centro de Permisos) y si el instalador HTTP esta habilitado. Cero secretos.",
+        security: [{ CookieAuth: [] }],
+        responses: {
+          "200": jsonResponse("Listado de Applins instalados con installerEnabled", "#/components/schemas/StatusMessage"),
+          "401": errorResponse("No autenticado"),
+          "403": errorResponse("Rol admin requerido"),
         },
       },
     },

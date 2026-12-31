@@ -14,7 +14,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { applySchema } from "../../scripts/setup.mjs";
 import { migrateSqlite } from "../../packages/persistence-migrations/src/runner";
 import {
@@ -24,6 +24,21 @@ import {
   CAPABILITY_BACKENDS,
 } from "../../packages/plugin-sandbox/src/capabilities/capability-backends";
 import { createCommerceStore } from "../../functions/_shared/commerce-store.js";
+import { InMemoryCapabilityTokenStore } from "../../packages/plugin-sandbox/src/registry/stores/capability-token-store";
+
+// Mock del factory de tokens para poder probar la frontera HTTP real de
+// functions/api/internal/capability-bridge.js (mismo patrón que
+// capability-bridge-security.test.ts). No afecta a dispatchCapability ni a
+// createCapabilityHostBridge, que se importan directo de capability-backends.
+const sharedBridgeTokenStore = new InMemoryCapabilityTokenStore();
+vi.mock("@portaless/plugin-sandbox/capability-token-store-factory", () => ({
+  createCapabilityTokenStore: vi.fn(async () => sharedBridgeTokenStore),
+}));
+
+import {
+  onRequestPost as bridgeOnRequestPost,
+  httpStatusForBridgeError,
+} from "../../functions/api/internal/capability-bridge.js";
 
 const cleanup: string[] = [];
 afterEach(() => {
@@ -354,5 +369,55 @@ describe("commerce:checkout", () => {
     await expect(dispatchCapability("commerce:checkout", { offerSlug: "pro" }, offBridge, "plugin-x")).rejects.toMatchObject({
       code: "NOT_CONFIGURED",
     });
+  });
+});
+
+describe("v2.4.1 — capability-bridge HTTP: UNSAFE_CHECKOUT_URL mapea a 422 (no 500)", () => {
+  it("httpStatusForBridgeError: mapeo de códigos a status HTTP", () => {
+    expect(httpStatusForBridgeError("UNSAFE_CHECKOUT_URL")).toBe(422);
+    expect(httpStatusForBridgeError("INVALID_ARGS")).toBe(400);
+    expect(httpStatusForBridgeError("OFFER_NOT_FOUND")).toBe(404);
+    expect(httpStatusForBridgeError("NOT_CONFIGURED")).toBe(501);
+    expect(httpStatusForBridgeError("PRIVATE_CONTENT_ACCESS_DENIED")).toBe(403);
+    expect(httpStatusForBridgeError("EMAIL_QUOTA_EXCEEDED")).toBe(429);
+    expect(httpStatusForBridgeError("EMAIL_SEND_FAILED")).toBe(502);
+    expect(httpStatusForBridgeError("CODIGO_INEXISTENTE")).toBe(500);
+    expect(httpStatusForBridgeError(undefined)).toBe(500);
+  });
+
+  it("frontera HTTP real: commerce:checkout con checkout_url insegura responde 422 con el código", async () => {
+    const { env } = await tempEnv();
+    // Seed directo en el store (bypass de la validación de la API) con URL insegura.
+    await seedOffer(env, { checkoutUrl: "http://192.168.1.1/robar" });
+    await sharedBridgeTokenStore.issue("pless_commerce_422", "plugin-x", ["commerce:checkout"]);
+
+    const res = await bridgeOnRequestPost({
+      request: {
+        headers: new Headers({ Authorization: "Bearer pless_commerce_422" }),
+        json: async () => ({ capability: "commerce:checkout", args: { offerSlug: "pro" } }),
+      },
+      env,
+    } as any);
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.code).toBe("UNSAFE_CHECKOUT_URL");
+    expect(typeof body.error).toBe("string");
+  });
+
+  it("frontera HTTP real: el mismo flujo con checkout_url segura sigue respondiendo 200", async () => {
+    const { env } = await tempEnv();
+    await seedOffer(env); // checkoutUrl https://pagos.example.com/comprar/pro
+    await sharedBridgeTokenStore.issue("pless_commerce_200", "plugin-x", ["commerce:checkout"]);
+
+    const res = await bridgeOnRequestPost({
+      request: {
+        headers: new Headers({ Authorization: "Bearer pless_commerce_200" }),
+        json: async () => ({ capability: "commerce:checkout", args: { offerSlug: "pro" } }),
+      },
+      env,
+    } as any);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.result.schema).toBe("portaless-commerce-handoff/v1");
   });
 });

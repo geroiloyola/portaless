@@ -124,6 +124,17 @@ const TIERS: PluginTrustTier[] = ["official", "certified", "verified", "communit
         <div class="plg-list" id="plg-known-list"></div>
       </section>
 
+      <section class="plg-card" aria-labelledby="plg-installed-heading" data-admin-tier="pro">
+        <h2 id="plg-installed-heading" data-i18n="applins.installedHeading">Installed Applins</h2>
+        <p class="plg-help" data-i18n="applins.installedHelp">
+          Applins registered on this node, with their active permission grants.
+        </p>
+        <p class="plg-help" id="plg-installer-notice" data-i18n="applins.installerOff" hidden>
+          HTTP installer disabled (PORTALESS_PLUGIN_INSTALLER).
+        </p>
+        <div class="plg-list" id="plg-installed-list"></div>
+      </section>
+
       <section class="plg-card" aria-labelledby="plg-trust-dir-heading" data-admin-tier="pro">
         <h2 id="plg-trust-dir-heading" data-i18n="applins.trustDirHeading">Trust directory</h2>
         <p class="plg-help" data-i18n="applins.trustDirHelp">Official signing DIDs pinned in Portaless core:</p>
@@ -192,6 +203,39 @@ const TIERS: PluginTrustTier[] = ["official", "certified", "verified", "communit
           <ul id="plg-result-reasons" class="plg-reasons"></ul>
         </div>
       </section>
+
+      <dialog id="plg-install-dialog" class="plg-dialog" aria-labelledby="plg-install-title">
+        <form id="plg-install-form" class="plg-form" method="dialog">
+          <h2 id="plg-install-title" data-i18n="applins.installDialogTitle">Install Applin (HTTP installer)</h2>
+          <label class="plg-field">
+            <span data-i18n="applins.installManifestLabel">manifest.json (JSON, with canonical id)</span>
+            <textarea id="plg-install-manifest" rows="8" required></textarea>
+          </label>
+          <label class="plg-field">
+            <span data-i18n="applins.installSignatureLabel">plugin-signature.json (v2 hybrid envelope)</span>
+            <textarea id="plg-install-signature" rows="8"></textarea>
+          </label>
+          <label class="plg-field">
+            <span data-i18n="applins.installCodeLabel">Plugin code (entry file)</span>
+            <textarea id="plg-install-code" rows="6" required></textarea>
+          </label>
+          <div class="plg-grid-2">
+            <label class="plg-field">
+              <span data-i18n="applins.installPasswordLabel">Admin password (step-up)</span>
+              <input type="password" id="plg-install-password" autocomplete="current-password" />
+            </label>
+            <label class="plg-field">
+              <span data-i18n="applins.installTotpLabel">TOTP code (if enabled)</span>
+              <input type="text" id="plg-install-totp" inputmode="numeric" autocomplete="one-time-code" />
+            </label>
+          </div>
+          <p id="plg-install-status" class="plg-help" role="status" aria-live="polite" hidden></p>
+          <div class="plg-actions">
+            <button type="submit" class="plg-btn plg-btn-primary" data-i18n="applins.installSubmit">Install Applin</button>
+            <button type="button" id="plg-install-cancel" class="plg-btn plg-btn-ghost" data-i18n="applins.installCancel">Cancel</button>
+          </div>
+        </form>
+      </dialog>
     </main>
   </AdminAuthGate>
 </AdminShell>

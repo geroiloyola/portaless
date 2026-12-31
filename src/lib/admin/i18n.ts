@@ -314,6 +314,24 @@ const EN_DICT = {
   "applins.appStaticNotice":
     "Sandbox execution requires Node mode. On static hosts ($0 GitHub Pages) this console is read-only: catalog, DIDs and capabilities remain inspectable.",
   "applins.appError": "The Applin could not be executed.",
+  "applins.installedHeading": "Installed Applins",
+  "applins.installedHelp": "Applins registered on this node, with their active permission grants. Execution happens in the isolated-vm sandbox.",
+  "applins.installedEmpty": "No Applins installed yet on this node.",
+  "applins.installerOff": "HTTP installer disabled (PORTALESS_PLUGIN_INSTALLER). The catalog remains inspectable; installing requires a node with the flag enabled.",
+  "applins.activeBadge": "active",
+  "applins.inactiveBadge": "inactive",
+  "applins.installButton": "Install",
+  "applins.installDialogTitle": "Install Applin (HTTP installer)",
+  "applins.installManifestLabel": "manifest.json (JSON, with canonical id)",
+  "applins.installSignatureLabel": "plugin-signature.json (v2 hybrid envelope)",
+  "applins.installCodeLabel": "Plugin code (entry file)",
+  "applins.installPasswordLabel": "Admin password (step-up)",
+  "applins.installTotpLabel": "TOTP code (if enabled)",
+  "applins.installSubmit": "Install Applin",
+  "applins.installCancel": "Cancel",
+  "applins.installSuccess": "Applin installed.",
+  "applins.installFailed": "Installation failed.",
+  "applins.installInvalidJson": "Invalid JSON in manifest or signature.",
 } as const;
 
 export type AdminUiKey = keyof typeof EN_DICT;
@@ -610,6 +628,24 @@ const ES_DICT: Record<AdminUiKey, string> = {
   "applins.appStaticNotice":
     "La ejecución del sandbox requiere Modo Nodo. En hosts estáticos ($0 GitHub Pages) esta consola es de solo lectura: catálogo, DIDs y capacidades siguen siendo inspeccionables.",
   "applins.appError": "No se pudo ejecutar el Applin.",
+  "applins.installedHeading": "Applins instalados",
+  "applins.installedHelp": "Applins registrados en este nodo, con sus permisos activos. La ejecución ocurre en el sandbox isolated-vm.",
+  "applins.installedEmpty": "Aún no hay Applins instalados en este nodo.",
+  "applins.installerOff": "Instalador HTTP desactivado (PORTALESS_PLUGIN_INSTALLER). El catálogo sigue siendo inspeccionable; instalar requiere un nodo con el flag activado.",
+  "applins.activeBadge": "activo",
+  "applins.inactiveBadge": "inactivo",
+  "applins.installButton": "Instalar",
+  "applins.installDialogTitle": "Instalar Applin (instalador HTTP)",
+  "applins.installManifestLabel": "manifest.json (JSON, con id canónico)",
+  "applins.installSignatureLabel": "plugin-signature.json (sobre híbrido v2)",
+  "applins.installCodeLabel": "Código del plugin (archivo entry)",
+  "applins.installPasswordLabel": "Contraseña de admin (step-up)",
+  "applins.installTotpLabel": "Código TOTP (si está habilitado)",
+  "applins.installSubmit": "Instalar Applin",
+  "applins.installCancel": "Cancelar",
+  "applins.installSuccess": "Applin instalado.",
+  "applins.installFailed": "La instalación falló.",
+  "applins.installInvalidJson": "JSON inválido en el manifiesto o la firma.",
 };
 
 const ZH_DICT: Record<AdminUiKey, string> = {
@@ -900,6 +936,24 @@ const ZH_DICT: Record<AdminUiKey, string> = {
   "applins.appStaticNotice":
     "沙箱执行需要节点模式。在静态托管（$0 GitHub Pages）上，此控制台为只读：目录、DID 和能力仍可检查。",
   "applins.appError": "无法执行该 Applin。",
+  "applins.installedHeading": "已安装的 Applin",
+  "applins.installedHelp": "此节点上已注册的 Applin 及其有效权限。执行在 isolated-vm 沙箱中进行。",
+  "applins.installedEmpty": "此节点尚未安装任何 Applin。",
+  "applins.installerOff": "HTTP 安装器已禁用（PORTALESS_PLUGIN_INSTALLER）。目录仍可检查；安装需要在已启用该标志的节点上进行。",
+  "applins.activeBadge": "活跃",
+  "applins.inactiveBadge": "未激活",
+  "applins.installButton": "安装",
+  "applins.installDialogTitle": "安装 Applin（HTTP 安装器）",
+  "applins.installManifestLabel": "manifest.json（JSON，含规范 id）",
+  "applins.installSignatureLabel": "plugin-signature.json（v2 混合签名信封）",
+  "applins.installCodeLabel": "插件代码（入口文件）",
+  "applins.installPasswordLabel": "管理员密码（step-up）",
+  "applins.installTotpLabel": "TOTP 验证码（如已启用）",
+  "applins.installSubmit": "安装 Applin",
+  "applins.installCancel": "取消",
+  "applins.installSuccess": "Applin 已安装。",
+  "applins.installFailed": "安装失败。",
+  "applins.installInvalidJson": "清单或签名中的 JSON 无效。",
 };
 
 const PT_DICT: Record<AdminUiKey, string> = {
@@ -1194,6 +1248,24 @@ const PT_DICT: Record<AdminUiKey, string> = {
   "applins.appStaticNotice":
     "A execução do sandbox requer o Modo Nó. Em hosts estáticos ($0 GitHub Pages) este console é somente leitura: catálogo, DIDs e capacidades continuam inspecionáveis.",
   "applins.appError": "Não foi possível executar o Applin.",
+  "applins.installedHeading": "Applins instalados",
+  "applins.installedHelp": "Applins registrados neste nó, com suas permissões ativas. A execução ocorre no sandbox isolated-vm.",
+  "applins.installedEmpty": "Ainda não há Applins instalados neste nó.",
+  "applins.installerOff": "Instalador HTTP desativado (PORTALESS_PLUGIN_INSTALLER). O catálogo continua inspecionável; instalar requer um nó com a flag ativada.",
+  "applins.activeBadge": "ativo",
+  "applins.inactiveBadge": "inativo",
+  "applins.installButton": "Instalar",
+  "applins.installDialogTitle": "Instalar Applin (instalador HTTP)",
+  "applins.installManifestLabel": "manifest.json (JSON, com id canónico)",
+  "applins.installSignatureLabel": "plugin-signature.json (envelope híbrido v2)",
+  "applins.installCodeLabel": "Código do plugin (arquivo entry)",
+  "applins.installPasswordLabel": "Senha de admin (step-up)",
+  "applins.installTotpLabel": "Código TOTP (se habilitado)",
+  "applins.installSubmit": "Instalar Applin",
+  "applins.installCancel": "Cancelar",
+  "applins.installSuccess": "Applin instalado.",
+  "applins.installFailed": "A instalação falhou.",
+  "applins.installInvalidJson": "JSON inválido no manifesto ou na assinatura.",
 };
 
 export const ADMIN_UI_DICTIONARY: Record<AdminUiLang, Record<AdminUiKey, string>> = {
