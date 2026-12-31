@@ -1,0 +1,284 @@
+---
+/**
+ * UiBlock.astro — renderizado SSR/SSG (0 JavaScript de cliente) de una
+ * primitiva `portaless-ui/v1`. Astro auto-escapa todas las expresiones:
+ * cero sinks crudos de HTML, cero estilos inline, cero manejadores inline.
+ *
+ * Las acciones con `actionId` se emiten como botones inert con
+ * `data-pua-action-id` (sin JS no ejecutan nada; el host puede hidratarlas).
+ * Los `href` solo se emiten cuando `isSafeUiHref()` los acepta.
+ */
+import {
+  isSafeUiHref,
+  resolveUiText,
+  type UiActionItem,
+  type UiBlock,
+  type UiFieldSchema,
+  type UiLocale,
+  type UiLocalizedText,
+} from "@portaless/plugin-sdk/ui";
+import UiBlock from "./UiBlock.astro";
+
+interface Props {
+  block: UiBlock;
+  locale?: UiLocale;
+}
+
+const { block, locale = "en" } = Astro.props;
+
+const resolve = (text: UiLocalizedText | undefined): string =>
+  text === undefined || text === null ? "" : resolveUiText(text, locale);
+
+const tierAttr = (tier: string | undefined): string | undefined =>
+  tier === "pro" || tier === "simple" ? tier : undefined;
+
+const safeHref = (href: string | undefined): string | undefined =>
+  typeof href === "string" && isSafeUiHref(href) ? href : undefined;
+
+const fieldType = (field: UiFieldSchema): string =>
+  field.type === "hidden" ? "hidden" : field.type;
+---
+
+{block.type === "heading" && (
+  <div class="pua-block pua-block-heading" data-admin-tier={tierAttr(block.tier)}>
+    {block.level === 2 ? (
+      <h2 class="pua-heading">{resolve(block.text)}</h2>
+    ) : (
+      <h3 class="pua-heading">{resolve(block.text)}</h3>
+    )}
+    {block.subtitle !== undefined && (
+      <p class="pua-heading-subtitle">{resolve(block.subtitle)}</p>
+    )}
+  </div>
+)}
+
+{block.type === "callout" && (
+  <div class="pua-block pua-block-callout" data-admin-tier={tierAttr(block.tier)}>
+    <div class={`pua-callout pua-tone-${block.tone}`}>
+      {block.title !== undefined && <p class="pua-callout-title">{resolve(block.title)}</p>}
+      <p class="pua-callout-body">{resolve(block.body)}</p>
+    </div>
+  </div>
+)}
+
+{block.type === "metrics" && (
+  <div class="pua-block pua-block-metrics" data-admin-tier={tierAttr(block.tier)}>
+    <dl class="pua-metrics">
+      {block.items.map((item) => (
+        <div class="pua-metric">
+          <dt class="pua-metric-label">{resolve(item.label)}</dt>
+          <dd class={`pua-metric-value pua-num${item.tone ? ` pua-tone-${item.tone}` : ""}`}>
+            {item.unit ? `${item.value} ${item.unit}` : item.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+)}
+
+{block.type === "badge" && (
+  <div class="pua-block pua-block-badge" data-admin-tier={tierAttr(block.tier)}>
+    <span class={`pua-badge pua-tone-${block.tone ?? "neutral"}${block.mono ? " pua-mono" : ""}`}>
+      {resolve(block.label)}
+    </span>
+  </div>
+)}
+
+{block.type === "keyValue" && (
+  <div class="pua-block pua-block-keyvalue" data-admin-tier={tierAttr(block.tier)}>
+    <dl class="pua-kv">
+      {block.items.map((item) => (
+        <div class="pua-kv-row">
+          <dt class="pua-kv-label">{resolve(item.label)}</dt>
+          <dd class={`pua-kv-value${item.mono ? " pua-mono" : ""}`}>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  </div>
+)}
+
+{block.type === "table" && (
+  <div class="pua-block pua-block-table" data-admin-tier={tierAttr(block.tier)}>
+    <table class="pua-table">
+      {block.caption !== undefined && (
+        <caption class="pua-table-caption">{resolve(block.caption)}</caption>
+      )}
+      <thead>
+        <tr>
+          {block.columns.map((col) => (
+            <th scope="col" class={col.numeric ? "pua-num" : undefined}>
+              {resolve(col.label)}
+            </th>
+          ))}
+          {block.rowActions && block.rowActions.length > 0 && (
+            <th scope="col" class="pua-col-actions"></th>
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {block.rows.map((row) => (
+          <tr>
+            {block.columns.map((col) => {
+              const raw = row[col.key];
+              const text = raw === null || raw === undefined ? "" : String(raw);
+              return (
+                <td class={`${col.numeric ? "pua-num" : ""}${col.mono ? " pua-mono" : ""}`.trim() || undefined}>
+                  {text}
+                </td>
+              );
+            })}
+            {block.rowActions && block.rowActions.length > 0 && (
+              <td class="pua-col-actions">
+                {block.rowActions.map((action: UiActionItem) => (
+                  action.actionId ? (
+                    <button
+                      type="button"
+                      class={`pua-btn pua-btn-${action.variant ?? "ghost"}`}
+                      data-pua-action-id={action.actionId}
+                    >
+                      {resolve(action.label)}
+                    </button>
+                  ) : safeHref(action.href) ? (
+                    <a class={`pua-btn pua-btn-${action.variant ?? "ghost"}`} href={safeHref(action.href)}>
+                      {resolve(action.label)}
+                    </a>
+                  ) : (
+                    <span class="pua-btn pua-btn-disabled">{resolve(action.label)}</span>
+                  )
+                ))}
+              </td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+)}
+
+{block.type === "disclosure" && (
+  <div class="pua-block pua-block-disclosure" data-admin-tier={tierAttr(block.tier)}>
+    <details class="pua-disclosure" open={block.defaultOpen === true}>
+      <summary class="pua-disclosure-summary">{resolve(block.summary)}</summary>
+      <div class="pua-disclosure-body">
+        {block.blocks.map((inner) => (
+          <UiBlock block={inner} locale={locale} />
+        ))}
+      </div>
+    </details>
+  </div>
+)}
+
+{block.type === "form" && (
+  <div class="pua-block pua-block-form" data-admin-tier={tierAttr(block.tier)}>
+    <form
+      class="pua-form"
+      data-pua-form-id={block.formId}
+      data-pua-action-id={block.actionId}
+    >
+      {block.fields.map((field) => (
+        <label class="pua-field">
+          <span class="pua-field-label">{resolve(field.label)}</span>
+          {field.type === "textarea" ? (
+            <textarea
+              class="pua-input"
+              name={field.name}
+              required={field.required === true}
+              maxlength={field.maxLength}
+              placeholder={resolve(field.placeholder) || undefined}
+              data-pua-field="1"
+            ></textarea>
+          ) : field.type === "select" ? (
+            <select
+              class="pua-input"
+              name={field.name}
+              required={field.required === true}
+              data-pua-field="1"
+            >
+              {(field.options ?? []).map((opt) => (
+                <option value={opt.value}>{resolve(opt.label)}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              class={`pua-input${field.honeypot === true ? " pua-hp" : ""}`}
+              type={fieldType(field)}
+              name={field.name}
+              required={field.required === true}
+              maxlength={field.maxLength}
+              placeholder={field.type !== "hidden" ? resolve(field.placeholder) || undefined : undefined}
+              value={field.type === "checkbox" ? "1" : undefined}
+              tabindex={field.honeypot === true ? -1 : undefined}
+              autocomplete={field.honeypot === true ? "off" : undefined}
+              data-pua-field="1"
+            />
+          )}
+        </label>
+      ))}
+      {block.honeypotField && (
+        <input
+          class="pua-hp"
+          type="text"
+          name={block.honeypotField}
+          tabindex={-1}
+          autocomplete="off"
+          data-pua-field="1"
+        />
+      )}
+      <div class="pua-form-actions">
+        <button type="button" class="pua-btn pua-btn-primary">
+          {resolve(block.submitLabel)}
+        </button>
+      </div>
+    </form>
+  </div>
+)}
+
+{block.type === "actions" && (
+  <div class="pua-block pua-block-actions" data-admin-tier={tierAttr(block.tier)}>
+    <div class="pua-actions">
+      {block.items.map((item: UiActionItem) => (
+        item.actionId ? (
+          <button
+            type="button"
+            class={`pua-btn pua-btn-${item.variant ?? "ghost"}`}
+            data-pua-action-id={item.actionId}
+          >
+            {resolve(item.label)}
+          </button>
+        ) : safeHref(item.href) ? (
+          <a class={`pua-btn pua-btn-${item.variant ?? "ghost"}`} href={safeHref(item.href)}>
+            {resolve(item.label)}
+          </a>
+        ) : (
+          <span class="pua-btn pua-btn-disabled">{resolve(item.label)}</span>
+        )
+      ))}
+    </div>
+  </div>
+)}
+
+{block.type === "empty" && (
+  <div class="pua-block pua-block-empty" data-admin-tier={tierAttr(block.tier)}>
+    <div class="pua-empty">
+      <p class="pua-empty-title">{resolve(block.title)}</p>
+      <p class="pua-empty-body">{resolve(block.body)}</p>
+      {block.action && (
+        block.action.actionId ? (
+          <button
+            type="button"
+            class={`pua-btn pua-btn-${block.action.variant ?? "ghost"}`}
+            data-pua-action-id={block.action.actionId}
+          >
+            {resolve(block.action.label)}
+          </button>
+        ) : safeHref(block.action.href) ? (
+          <a class={`pua-btn pua-btn-${block.action.variant ?? "ghost"}`} href={safeHref(block.action.href)}>
+            {resolve(block.action.label)}
+          </a>
+        ) : (
+          <span class="pua-btn pua-btn-disabled">{resolve(block.action.label)}</span>
+        )
+      )}
+    </div>
+  </div>
+)}

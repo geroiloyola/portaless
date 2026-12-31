@@ -60,7 +60,7 @@
   },
   "dependencies": {
     "@noble/post-quantum": "^0.7.1",
-    "@portaless/plugin-sdk": "https://github.com/geroiloyola/portaless-plugin-sdk/releases/download/v0.2.1/portaless-plugin-sdk-0.2.1.tgz",
+    "@portaless/plugin-sdk": "https://github.com/geroiloyola/portaless-plugin-sdk/releases/download/v0.3.0/portaless-plugin-sdk-0.3.0.tgz",
     "@verared/apw": "0.2.2",
     "@verared/cloud-images": "0.2.2",
     "@verared/gerarion-time": "0.2.0",
