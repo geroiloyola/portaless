@@ -26,7 +26,7 @@
 
 import { resolveApwIdentity } from "@verared/apw/resolver";
 import { verifyPluginManifest } from "@verared/apw/did-apw";
-import { validateManifest } from "@portaless/plugin-sandbox/manifest-schema";
+import { validateManifest, isEngineCompatible, CORE_VERSION } from "@portaless/plugin-sandbox/manifest-schema";
 import { createPluginArtifactStore, sha256Hex, MAX_ARTIFACT_BYTES } from "@portaless/plugin-sandbox/plugin-artifacts";
 import { createPluginRegistryStore } from "@portaless/plugin-sandbox/store-factory";
 import { reconcileGrants } from "@portaless/plugin-sandbox/install-reconcile";
@@ -38,8 +38,11 @@ import { createRateLimitStore } from "@portaless/auth/store-factory";
 import { allowActionRequest } from "@portaless/auth/rate-limit";
 import { clientIpFromHeaders } from "@portaless/auth/password-reset-rate-limit";
 import { readBodyLimited, RequestBodyTooLargeError } from "../../../_shared/read-body-limited.js";
+import { verifyPluginSignature, PLUGIN_SIGNATURE_V2_SCHEMA } from "../../../../src/lib/plugin-trust.ts";
+import { verifyMlDsa65 } from "../../../_shared/pqc-hybrid.js";
 
 const APW_DID_PREFIX = "did:apw:";
+const DID_KEY_PREFIX = "did:key:z";
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -48,6 +51,55 @@ function json(body, status = 200) {
 function installerEnabled(env) {
   const v = env?.PORTALESS_PLUGIN_INSTALLER;
   return v === true || v === "1" || v === "true";
+}
+
+/**
+ * DID de publicador válido para el instalador: did:apw:<dominio> (legacy) o
+ * did:key:z... (sobres v2 híbridos). Rechaza cadenas vacías, con espacios
+ * (leading/trailing/interiores) o esquemas desconocidos -- fail-closed.
+ */
+function isValidPublisherDid(publisher) {
+  if (typeof publisher !== "string" || publisher.length === 0) return false;
+  if (/\s/.test(publisher)) return false;
+  if (publisher.startsWith(APW_DID_PREFIX)) return publisher.length > APW_DID_PREFIX.length;
+  if (publisher.startsWith(DID_KEY_PREFIX)) return publisher.length > DID_KEY_PREFIX.length;
+  return false;
+}
+
+/**
+ * Comparación en tiempo constante de dos digests hex SHA-256 (mismo tamaño).
+ * En Node usa crypto.timingSafeEqual; en workerd cae a la comparación estricta
+ * de strings de igual longitud. Mismo helper que functions/admin/api/plugins/run.js.
+ */
+async function sha256HexEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  try {
+    const { timingSafeEqual } = await import("node:crypto");
+    const { Buffer } = await import("node:buffer");
+    return timingSafeEqual(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
+  } catch {
+    return a === b;
+  }
+}
+
+/**
+ * Rango de engines efectivo de una instalación: el manifiesto manda si declara
+ * `engines.portaless`; si no, cae al `coreMinVersion` firmado del sobre v2.
+ * Devuelve "" cuando ninguno declara rango (el caller fail-closed a 422).
+ */
+function effectiveEngineRange(manifest, envelope) {
+  const fromManifest =
+    manifest && typeof manifest.engines === "object" && manifest.engines !== null &&
+    typeof manifest.engines.portaless === "string"
+      ? manifest.engines.portaless.trim()
+      : "";
+  if (fromManifest) return fromManifest;
+  const fromEnvelope =
+    envelope && typeof envelope.plugin === "object" && envelope.plugin !== null &&
+    typeof envelope.plugin.coreMinVersion === "string"
+      ? envelope.plugin.coreMinVersion.trim()
+      : "";
+  return fromEnvelope;
 }
 
 function peekJwsPayload(jws) {
@@ -68,6 +120,235 @@ function peekJwsKid(jws) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Instalación con sobre portaless-plugin-signature/v2 (híbrido Ed25519 +
+ * ML-DSA-65, publisher did:key:z...). Cierra los 3 bloqueadores del
+ * instalador, todo fail-closed antes de persistir NADA:
+ *
+ *   1. engines: el rango efectivo (manifiesto ?? coreMinVersion firmado)
+ *      debe existir y ser compatible con CORE_VERSION -> 422
+ *      incompatible_core_engine. (Chequeo reject-only sobre datos crudos:
+ *      solo puede RECHAZAR, nunca aceptar sin la verificación de firma.)
+ *   2. files[].sha256: el SHA-256 de los bytes exactos recibidos (entry
+ *      obligatorio; manifest.json cuando se proveen sus bytes) debe coincidir
+ *      en tiempo constante con lo firmado -> 422 signed_entry_missing /
+ *      artifact_hash_mismatch.
+ *   3. Firma v2 obligatoria con requirePqc: true (sin downgrade a
+ *      Ed25519-only) y verificador ML-DSA-65 real; coherencia estricta
+ *      manifiesto <-> signature.plugin (id, version, capabilities exactas).
+ *
+ * El flag PORTALESS_PLUGIN_INSTALLER, el rol admin, el rate-limit y el
+ * step-up ya se aplicaron en onRequestPost antes de llegar aquí.
+ */
+async function installV2({ env, body, user, code, envelope }) {
+  const manifest = body.manifest;
+
+  // (1) engines — reject-only sobre datos crudos (nunca acepta sin firma).
+  const engineRange = effectiveEngineRange(manifest, envelope);
+  if (!engineRange || !isEngineCompatible(engineRange, CORE_VERSION)) {
+    return json(
+      {
+        error: "incompatible_core_engine",
+        message: `El plugin declara Portaless '${engineRange || "(sin rango de engines)"}' y este core es ${CORE_VERSION}.`,
+      },
+      422
+    );
+  }
+
+  // (3a) Firma híbrida v2 obligatoria: requirePqc true (rechaza downgrade a
+  // Ed25519-only y key_did_mismatch) + verificador ML-DSA-65 real.
+  const verified = await verifyPluginSignature(envelope, {
+    requirePqc: true,
+    verifyMlDsa65: async (bytes, sig, pub) => verifyMlDsa65(bytes, sig, pub),
+  });
+  if (!verified.ok) {
+    return json({ error: "invalid_plugin_signature", reason: verified.reason }, 422);
+  }
+
+  // (3b) Publisher: did:key:z válido (el sobre v2 se verifica contra did:key).
+  const publisher = typeof verified.publisherDid === "string" && verified.publisherDid ? verified.publisherDid : envelope.publisherDid;
+  if (!isValidPublisherDid(publisher) || !publisher.startsWith(DID_KEY_PREFIX)) {
+    return json(
+      { error: "invalid_publisher", message: "En sobres v2, `publisherDid` debe ser un did:key:z... válido (sin espacios)." },
+      422
+    );
+  }
+
+  // (3c) Coherencia estricta manifiesto <-> signature.plugin.
+  const pluginMeta = envelope.plugin;
+  const manifestCaps = Array.isArray(manifest.requestedCapabilities)
+    ? manifest.requestedCapabilities.map((c) => (c && typeof c === "object" ? c.id : undefined))
+    : [];
+  const signedCaps = pluginMeta && Array.isArray(pluginMeta.capabilities) ? pluginMeta.capabilities : null;
+  const coherenceErrors = [];
+  if (!pluginMeta || typeof pluginMeta !== "object" || Array.isArray(pluginMeta)) {
+    coherenceErrors.push("signature.plugin ausente o inválido");
+  } else {
+    if (pluginMeta.id !== manifest.name) {
+      coherenceErrors.push(`id: firmado '${String(pluginMeta.id)}' != manifiesto '${String(manifest.name)}'`);
+    }
+    if (pluginMeta.version !== manifest.version) {
+      coherenceErrors.push(`version: firmada '${String(pluginMeta.version)}' != manifiesto '${String(manifest.version)}'`);
+    }
+    if (!signedCaps || JSON.stringify([...signedCaps].sort()) !== JSON.stringify([...manifestCaps].sort())) {
+      coherenceErrors.push("capabilities: las firmadas no coinciden exactamente con requestedCapabilities del manifiesto");
+    }
+  }
+  if (coherenceErrors.length > 0) {
+    return json({ error: "manifest_signature_mismatch", details: coherenceErrors }, 422);
+  }
+
+  // Manifiesto persistido: preserva engines (bloqueador 1) y pasa validateManifest.
+  const manifestPayload = {
+    name: manifest.name,
+    version: manifest.version,
+    entry: manifest.entry,
+    runtime: manifest.runtime,
+    requestedCapabilities: manifest.requestedCapabilities,
+    ...(manifest.engines && typeof manifest.engines === "object" && !Array.isArray(manifest.engines)
+      ? { engines: { ...manifest.engines } }
+      : {}),
+    ...(typeof manifest.description === "string" && manifest.description.length > 0
+      ? { description: manifest.description }
+      : {}),
+  };
+  const validation = validateManifest(manifestPayload);
+  if (!validation.valid) {
+    return json({ error: "invalid_manifest", details: validation.errors }, 400);
+  }
+
+  // Bytes del artefacto + tope declarado.
+  const codeBytes = new TextEncoder().encode(code);
+  if (codeBytes.byteLength > MAX_ARTIFACT_BYTES) {
+    return json({ error: "artifact_too_large", message: `El codigo supera el tope de ${MAX_ARTIFACT_BYTES} bytes.` }, 413);
+  }
+  const codeHash = await sha256Hex(codeBytes);
+
+  // (2) Binding files[].sha256 contra los bytes reales recibidos.
+  const files = Array.isArray(envelope.files) ? envelope.files : [];
+  const entryPath = typeof manifest.entry === "string" ? manifest.entry : "";
+  const signedEntry = files.find((f) => f && typeof f === "object" && !Array.isArray(f) && f.path === entryPath);
+  if (!signedEntry || typeof signedEntry.sha256 !== "string") {
+    return json(
+      {
+        error: "signed_entry_missing",
+        message: `El sobre firmado no cubre el archivo entry '${entryPath}' en files[].sha256.`,
+      },
+      422
+    );
+  }
+  if (!(await sha256HexEqual(codeHash, signedEntry.sha256))) {
+    return json(
+      {
+        error: "artifact_hash_mismatch",
+        message: `El SHA-256 del código recibido no coincide con el digest firmado para '${entryPath}'.`,
+      },
+      422
+    );
+  }
+  // manifest.json solo cuando se proveen sus bytes exactos (body.manifestJson):
+  // deben estar cubiertos por files[] y coincidir en tiempo constante.
+  if (typeof body.manifestJson === "string") {
+    const signedManifestFile = files.find((f) => f && typeof f === "object" && !Array.isArray(f) && f.path === "manifest.json");
+    if (!signedManifestFile || typeof signedManifestFile.sha256 !== "string") {
+      return json(
+        {
+          error: "signed_entry_missing",
+          message: "Se proveyó `manifestJson` pero el sobre no cubre 'manifest.json' en files[].sha256.",
+        },
+        422
+      );
+    }
+    const manifestJsonHash = await sha256Hex(new TextEncoder().encode(body.manifestJson));
+    if (!(await sha256HexEqual(manifestJsonHash, signedManifestFile.sha256))) {
+      return json(
+        {
+          error: "artifact_hash_mismatch",
+          message: "El SHA-256 de `manifestJson` no coincide con el digest firmado para 'manifest.json'.",
+        },
+        422
+      );
+    }
+  }
+
+  // Inmutabilidad (409) e identidad (publisher, name, version) — mismo
+  // contrato que la ruta legacy did:apw.
+  const artifacts = await createPluginArtifactStore(env);
+  const existing = await artifacts.getMeta(publisher, manifest.name, manifest.version);
+  if (existing && existing.codeHash !== codeHash) {
+    return json(
+      {
+        error: "immutable_version_conflict",
+        message: "Esa (publisher, name, version) ya existe con otro hash de codigo. Publica una version nueva.",
+      },
+      409
+    );
+  }
+  if (existing?.manifest && JSON.stringify(existing.manifest) !== JSON.stringify(manifestPayload)) {
+    return json(
+      {
+        error: "immutable_version_conflict",
+        message: "Esa (publisher, name, version) ya existe con otro manifiesto. Publica una version nueva.",
+      },
+      409
+    );
+  }
+
+  await artifacts.put({
+    publisher,
+    name: manifest.name,
+    version: manifest.version,
+    code: codeBytes,
+    codeHash,
+    manifest: manifestPayload,
+  });
+
+  const pluginId = manifest.name;
+  const registry = await createPluginRegistryStore(env);
+  const previous = await registry.get(pluginId);
+  const nowIso = new Date().toISOString();
+  await registry.register({
+    pluginId,
+    displayName: manifest.name,
+    author: publisher,
+    version: manifest.version,
+    // SEC-05: el hash del artefacto queda registrado para que el fallback a
+    // disco de plugins/run.js pueda verificarlo fail-closed.
+    codeHash,
+    sourceType: body?.sourceType === "open" ? "open" : "closed",
+    requestedCapabilities: manifest.requestedCapabilities,
+    registeredAt: previous?.registeredAt ?? nowIso,
+    installedAt: nowIso,
+    active: true,
+  });
+
+  // Reconciliacion: podar capacidades removidas, marcar las ampliadas para
+  // revision. NUNCA auto-conceder.
+  const permStore = await createPermissionStore(env);
+  const subject = { type: "plugin", id: pluginId, displayName: manifest.name };
+  const currentGrants = (await permStore.getGrantsFor(subject)).filter((g) => g.granted).map((g) => g.capabilityId);
+  const reconcile = reconcileGrants(previous?.requestedCapabilities ?? [], manifest.requestedCapabilities, currentGrants);
+  for (const capabilityId of reconcile.prune) {
+    await permStore.setGrant({ subject, capabilityId, granted: false, grantedBy: user.username });
+  }
+
+  await emitActivity(env, {
+    kind: "plugin.installed",
+    actor: user.username,
+    subject: pluginId,
+    detail: `${publisher}@${manifest.version}`,
+  });
+
+  return json(
+    {
+      ok: true,
+      plugin: { pluginId, publisher, name: manifest.name, version: manifest.version, codeHash },
+      grants: { keep: reconcile.keep, pruned: reconcile.prune, needsReview: reconcile.needsReview },
+    },
+    200
+  );
 }
 
 export async function onRequestPost(context) {
@@ -103,13 +384,21 @@ export async function onRequestPost(context) {
     return json({ error: "invalid_json_body" }, 400);
   }
 
-  const jws = body?.manifest;
+  const jws = typeof body?.manifest === "string" ? body.manifest : null;
+  const v2Envelope =
+    body?.signature && typeof body.signature === "object" && !Array.isArray(body.signature) &&
+    body.signature.schema === PLUGIN_SIGNATURE_V2_SCHEMA
+      ? body.signature
+      : null;
   const code = body?.code;
   const password = typeof body?.password === "string" ? body.password : undefined;
   const totpCode = typeof body?.totpCode === "string" ? body.totpCode : undefined;
 
-  if (typeof jws !== "string" || !jws.trim()) {
-    return json({ error: "missing_manifest", message: "Se requiere `manifest`: el JWS firmado por el publicador (did:apw)." }, 400);
+  if (!v2Envelope && (typeof jws !== "string" || !jws.trim())) {
+    return json({ error: "missing_manifest", message: "Se requiere `manifest`: el JWS firmado por el publicador (did:apw) o, para sobres v2, el objeto JSON del manifiesto junto a `signature` (portaless-plugin-signature/v2)." }, 400);
+  }
+  if (v2Envelope && (!body?.manifest || typeof body.manifest !== "object" || Array.isArray(body.manifest))) {
+    return json({ error: "invalid_manifest", message: "En instalaciones v2, `manifest` debe ser el objeto JSON del manifiesto (junto a `signature` con el sobre portaless-plugin-signature/v2)." }, 400);
   }
   if (typeof code !== "string" || code.length === 0) {
     return json({ error: "missing_code", message: "Se requiere `code` (el codigo del plugin)." }, 400);
@@ -120,6 +409,11 @@ export async function onRequestPost(context) {
   const check = await auth.verifyStepUp(user.username, { password, totpCode });
   if (!check.ok) {
     return json({ error: "step_up_failed", reason: check.reason }, 401);
+  }
+
+  // Ruta v2 (sobre portaless-plugin-signature/v2 + did:key:z...).
+  if (v2Envelope) {
+    return installV2({ env, body, user, code, envelope: v2Envelope });
   }
 
   // Publicador: se lee del payload SIN verificar solo para saber a quien
@@ -149,12 +443,32 @@ export async function onRequestPost(context) {
   }
 
   const manifest = verified.document.manifest;
+  // Bloqueador 1: preserva engines en el manifiesto persistido (antes se
+  // descartaba) y valida la compatibilidad con este core cuando se declara.
+  // Los manifiestos legacy sin engines siguen instalando (retrocompatibilidad
+  // de callers did:apw); los que declaran un rango incompatible fallan 422.
+  const legacyEngineRange =
+    manifest.engines && typeof manifest.engines === "object" && typeof manifest.engines.portaless === "string"
+      ? manifest.engines.portaless.trim()
+      : "";
+  if (legacyEngineRange && !isEngineCompatible(legacyEngineRange, CORE_VERSION)) {
+    return json(
+      {
+        error: "incompatible_core_engine",
+        message: `El plugin declara Portaless '${legacyEngineRange}' y este core es ${CORE_VERSION}.`,
+      },
+      422
+    );
+  }
   const manifestPayload = {
     name: manifest.name,
     version: manifest.version,
     entry: manifest.entry,
     runtime: manifest.runtime,
     requestedCapabilities: manifest.requestedCapabilities,
+    ...(manifest.engines && typeof manifest.engines === "object" && !Array.isArray(manifest.engines)
+      ? { engines: { ...manifest.engines } }
+      : {}),
     ...(typeof manifest.description === "string" && manifest.description.length > 0
       ? { description: manifest.description }
       : {}),

@@ -76,8 +76,21 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * DID de publicador válido para artefactos: did:apw:<dominio> (legacy) o
+ * did:key:z... (sobres v2 híbridos, M-20/PR2). Rechaza cadenas vacías, con
+ * cualquier espacio o esquemas desconocidos -- fail-closed.
+ */
+function isValidPublisherDid(publisher: string): boolean {
+  if (typeof publisher !== "string" || publisher.length === 0) return false;
+  if (/\s/.test(publisher)) return false;
+  if (publisher.startsWith("did:apw:")) return publisher.length > "did:apw:".length;
+  if (publisher.startsWith("did:key:z")) return publisher.length > "did:key:z".length;
+  return false;
+}
+
 function assertIdentity(publisher: string, name: string, version: string): void {
-  if (!publisher.startsWith("did:apw:") || publisher.length <= "did:apw:".length) throw new Error("invalid_publisher");
+  if (!isValidPublisherDid(publisher)) throw new Error("invalid_publisher");
   if (typeof name !== "string" || name.length === 0 || name.length > 200) throw new Error("invalid_name");
   if (typeof version !== "string" || version.length === 0 || version.length > 64) throw new Error("invalid_version");
 }
@@ -97,6 +110,11 @@ function normalizeManifest(manifest: PluginManifest | undefined, name: string, v
       reason: c.reason,
       ...(c.allowedHosts ? { allowedHosts: [...c.allowedHosts] } : {}),
     })),
+    // PR2 bloqueador 1: engines se preserva en el artefacto (antes se
+    // descartaba al normalizar), de modo que run.js lo vuelve a validar.
+    ...(manifest.engines && typeof manifest.engines === "object" && !Array.isArray(manifest.engines)
+      ? { engines: { ...manifest.engines } }
+      : {}),
     ...(typeof manifest.description === "string" && manifest.description.length > 0 ? { description: manifest.description } : {}),
   };
 }
