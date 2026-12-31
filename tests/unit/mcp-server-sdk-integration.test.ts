@@ -68,6 +68,9 @@ describe("createPortalessMcpServer -- integracion con el SDK real (InMemoryTrans
     expect(tools.map((t) => t.name).sort()).toEqual([
       "apply_theme",
       "approve_page_revision",
+      "commerce_check_entitlement",
+      "commerce_get_catalog",
+      "commerce_inspect_offer",
       "create_page",
       "delete_block",
       "get_page_context",

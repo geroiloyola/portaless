@@ -32,7 +32,7 @@ licencias, ni Obligations legales, ni garantias.
 | | Sandbox | Aislamiento real (`isolated-vm` + adaptadores edge), manifiesto, registro, capability bridge | `packages/plugin-sandbox/` |
 | | Autenticacion | Login, MFA/TOTP, recuperacion, OAuth, roles | `packages/auth/`, `functions/admin/login*.js` |
 | | Publicacion | Engine de despliegue (GitHub Pages), OAuth del sitio, cifrado de credenciales | `packages/deploy-engine/`, `functions/admin/api/oauth/github/` |
-| | **MCP server** | La superficie que los agentes consume para operar un sitio: 20 tools, stdio y HTTP, tokens por agente | `packages/mcp-server/` |
+| | **MCP server** | La superficie que los agentes consume para operar un sitio: 23 tools, stdio y HTTP, tokens por agente | `packages/mcp-server/` |
 | **Modulos** | Posts | Coleccion `.md` canonica, RSS, orden por fecha | `src/content/posts/`, `src/lib/rss.ts` |
 | | Recents | Dashboard unificado de actividad reciente | `packages/dashboard/` |
 | | Videos | Hub audiovisual: el elemento `Video` ya existe (embed); el canal, el collector y el ranking, no | `packages/visual-elements/src/elements/registry.ts:244` |
@@ -194,10 +194,10 @@ empaqueta el tarball real, lo instala en un proyecto vacio e importa `.` y
   plugin_source_backend_unavailable` de workerd para los plugins instalados.
   El instalador sigue detras del flag apagado por defecto mientras la revision
   externa del sandbox esta pendiente.
-- **Capacidades**: 7 de las 12 tienen una via real de ejecucion (6 backends
+- **Capacidades**: 9 de las 12 tienen una via real de ejecucion (8 backends
   no-red en `CAPABILITY_BACKENDS` mas `network:fetch`, que lo implementa cada
-  adaptador del sandbox). Las otras cinco (`media:read/write`,
-  `commerce:read/checkout`, `site:admin`) devuelven `501 NOT_CONFIGURED` —
+  adaptador del sandbox). Las otras tres (`media:read/write`, `site:admin`)
+  devuelven `501 NOT_CONFIGURED` — `commerce:read/checkout` conectaron en v2.4.0 (M-20B) —
   **por decision, no por olvido**: `site:admin` no tiene un conjunto de
   operaciones definido para un plugin; `email:send` ya esta conectado con
   blind delegation + cuota; y `media:*`/`commerce:checkout` necesitan

@@ -38,6 +38,7 @@ import { registerApplyThemeTool } from "./tools/apply-theme";
 import { registerListInstalledPluginsTool } from "./tools/list-installed-plugins";
 import { registerQueryUsageLogTool } from "./tools/query-usage-log";
 import { registerTrustLedgerTool } from "./tools/trust-ledger";
+import { registerCommerceTools } from "./tools/commerce";
 import { registerSiteContextTools } from "./tools/site-context";
 import { registerRevisionProposalTools } from "./tools/revision-proposals";
 import { SERVER_NAME, SERVER_VERSION } from "./metadata.js";
@@ -102,6 +103,17 @@ export function createPortalessMcpServer(deps: CreatePortalessMcpServerDeps): Mc
     usageLedger: deps.usageLedger,
     auditLog: deps.auditLog,
     resolveAgent: deps.resolveAgent,
+  });
+  // Tools "Agent-First Commerce" (M-20B): solo lectura de los rieles
+  // neutrales; fallan cerrado (commerce_disabled) si ENABLE_COMMERCE esta
+  // apagado o no hay store persistente. commerce_check_entitlement exige
+  // ademas la capacidad commerce:read concedida al agente.
+  registerCommerceTools(server, {
+    permissionStore: deps.permissionStore,
+    auditLog: deps.auditLog,
+    usageLedger: deps.usageLedger,
+    resolveAgent: deps.resolveAgent,
+    env: deps.env,
   });
   registerListInstalledPluginsTool(server, {
     pluginRegistry: deps.pluginRegistry,

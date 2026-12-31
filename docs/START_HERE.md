@@ -10,7 +10,7 @@ You do not need Docker, a terminal, or the other 40 technical documents to put y
 
 1. [**Mission 1 — Put your site on the internet for free (GitHub Pages)**](./DEPLOY_GITHUB_PAGES.md) *(~10 min)* — Create a [fork](./glossary.md#plain-language-glossary) in your browser, enable [GitHub Pages](./glossary.md#plain-language-glossary), and publish your live HTTPS site at \$0.
 2. [**Mission 2 — Make it yours (visual editor and starter profile)**](./mission-2-visual-editor.md) *(~15 min)* — Open `/admin/` in your browser, customize your home page and colors in the [visual editor](./glossary.md#plain-language-glossary), and publish updates on the clean [`starter` profile](./glossary.md#plain-language-glossary).
-3. [**Mission 3 — Edit it by talking (AI assistant + MCP)**](./mission-3-ai-editor.md) *(~10 min)* — Connect your AI client to the built-in [MCP](./glossary.md#plain-language-glossary) server (**20 tools**) to draft and edit pages in plain language.
+3. [**Mission 3 — Edit it by talking (AI assistant + MCP)**](./mission-3-ai-editor.md) *(~10 min)* — Connect your AI client to the built-in [MCP](./glossary.md#plain-language-glossary) server (**23 tools**) to draft and edit pages in plain language.
 4. [**Mission 4 — Run locally with Docker, self-host, or build a plugin (optional)**](./mission-4-local-and-extend.md) *(15 min – 1 afternoon)* — Run a full local node with [Docker](./glossary.md#plain-language-glossary), deploy on Cloudflare Pages or your own server, or validate your first [plugin](./glossary.md#plain-language-glossary).
 
 > **Unfamiliar with words like *repository*, *fork*, or *token*?** Check the [**Plain-language Glossary**](./glossary.md#plain-language-glossary).

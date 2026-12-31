@@ -60,6 +60,13 @@ async function main(): Promise<void> {
   const env = {
     DB: process.env.DB as any,
     PORTALESS_SQLITE_PATH: process.env.PORTALESS_SQLITE_PATH,
+    // Commerce neutral (M-20B): las tools commerce_* leen el mismo store
+    // Node-L0 que functions/ L5; el gate ENABLE_COMMERCE y la identidad del
+    // sitio para el catalogo salen de estas variables del proceso.
+    ENABLE_COMMERCE: process.env.ENABLE_COMMERCE,
+    COMMERCE_TRUST_LAYER: process.env.COMMERCE_TRUST_LAYER,
+    PORTALESS_SITE_NAME: process.env.PORTALESS_SITE_NAME,
+    PORTALESS_PUBLIC_URL: process.env.PORTALESS_PUBLIC_URL,
   };
 
   const pageStore = await createPageStore(env);

@@ -32,14 +32,12 @@ function capabilitiesWithoutBackend() {
 }
 
 describe("plugin capability backends: published claims", () => {
-  it("has 6 non-network host-bridge backends and 5 capabilities still at 501", () => {
+  it("has 8 non-network host-bridge backends and 3 capabilities still at 501 (M-20B)", () => {
     expect([...PLUGIN_CAPABILITY_IDS]).toHaveLength(12);
-    expect(capabilityBackends().size).toBe(6);
+    expect(capabilityBackends().size).toBe(8);
     expect(capabilitiesWithoutBackend()).toEqual([
       "media:read",
       "media:write",
-      "commerce:read",
-      "commerce:checkout",
       "site:admin",
     ]);
   });
@@ -64,11 +62,15 @@ describe("plugin capability backends: published claims", () => {
     expect(bad).toEqual([]);
   });
 
-  it("publishes that five capabilities answer 501, with network:fetch as a real path", () => {
-    expect(readFileSync(join(root, "node_modules/@portaless/templates/demo/home.json"), "utf8")).toContain("five of twelve plugin capabilities");
-    expect(readFileSync(join(root, "node_modules/@portaless/templates/demo/home.es.json"), "utf8")).toContain("cinco de doce capacidades");
-    expect(readFileSync(join(root, "README.md"), "utf8")).toContain("five plugin capabilities");
-    expect(readFileSync(join(root, "docs/plugin-author-guide.md"), "utf8")).toContain("5 of 12 capabilities");
-    expect(readFileSync(join(root, "docs/architecture/ecosystem-boundaries.md"), "utf8")).toContain("7 de las 12");
+  it("publishes that three capabilities answer 501, with network:fetch as a real path", () => {
+    // NOTA (M-20B): el tarball externo @portaless/templates v0.1.1
+    // (node_modules/@portaless/templates/demo/home*.json) aun publica el conteo
+    // viejo ("five of twelve"); es un paquete de OTRO repo
+    // (geroiloyola/portaless-templates) y requiere su propio release para
+    // actualizar el copy — cero escrituras fuera de este repo. Se flaggea en el
+    // reporte de M-20B; aqui solo se verifican los docs de ESTE repo.
+    expect(readFileSync(join(root, "README.md"), "utf8")).toContain("three plugin capabilities");
+    expect(readFileSync(join(root, "docs/plugin-author-guide.md"), "utf8")).toContain("3 of 12 capabilities");
+    expect(readFileSync(join(root, "docs/architecture/ecosystem-boundaries.md"), "utf8")).toContain("9 de las 12");
   });
 });
