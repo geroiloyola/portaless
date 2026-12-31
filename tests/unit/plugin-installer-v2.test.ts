@@ -52,6 +52,7 @@ import {
 } from "../../src/lib/plugin-trust";
 import { createPluginArtifactStore, sha256Hex } from "../../packages/plugin-sandbox/src/registry/plugin-artifacts";
 import { createPluginRegistryStore } from "../../packages/plugin-sandbox/src/registry/store-factory";
+import { createPermissionStore } from "../../packages/permissions/src/store-factory";
 import * as install from "../../functions/admin/api/plugins/install";
 import * as runEndpoint from "../../functions/admin/api/plugins/run";
 
@@ -649,5 +650,163 @@ describe("PR2 — instalador v2 (portaless-plugin-signature/v2 + did:key:z...)",
     expect((await res.json()).error).toBe("manifest_signature_mismatch");
     const registry = await createPluginRegistryStore(e);
     expect(await registry.get("portaless-reading-badge")).toBeNull();
+  });
+
+  // -------------------------------------------------------------------------
+  // Fase 2A — F-02, F-03, F-04
+  // -------------------------------------------------------------------------
+
+  it("8a. F-02: manifestJson firmado con engines '>=9.0.0' vs body.manifest '>=2.4.0' -> 422 manifest_body_mismatch", async () => {
+    const pub = await generateHybridPublisher();
+    const e = env(true);
+    const bodyManifest = v2Manifest(); // engines >=2.4.0 (compatible)
+    const signedManifestJson = JSON.stringify(v2Manifest({ engines: { portaless: ">=9.0.0" } }));
+    const files = [
+      { path: "dist/plugin-entry.js", sha256: await sha256Hex(new TextEncoder().encode(V2_CODE)) },
+      { path: "manifest.json", sha256: await sha256Hex(new TextEncoder().encode(signedManifestJson)) },
+    ];
+    const envelope = await signV2Envelope(pub, {
+      id: "mi-plugin-v2",
+      version: "1.0.0",
+      coreMinVersion: "2.4.0",
+      capabilities: ["content:read"],
+    }, files);
+    const body = {
+      manifest: bodyManifest,
+      signature: envelope,
+      code: V2_CODE,
+      manifestJson: signedManifestJson,
+      password: "correct",
+    };
+    const res = await install.onRequestPost(ctx(e, body));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe("manifest_body_mismatch");
+    // Nada persiste.
+    const artifacts = await createPluginArtifactStore(e);
+    expect(await artifacts.getMeta(pub.publisherDid, "mi-plugin-v2", "1.0.0")).toBeNull();
+    const registry = await createPluginRegistryStore(e);
+    expect(await registry.get("mi-plugin-v2")).toBeNull();
+  });
+
+  it("8b. F-02: el sobre cubre manifest.json en files[] pero falta body.manifestJson -> 422 manifest_json_required", async () => {
+    const pub = await generateHybridPublisher();
+    const e = env(true);
+    const body = await v2Body(pub);
+    delete (body as any).manifestJson; // files[] SIGUE cubriendo manifest.json
+    const res = await install.onRequestPost(ctx(e, body));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe("manifest_json_required");
+  });
+
+  it("8c. F-03: upgrade que amplía allowedHosts de network:fetch -> pruned + needsReview (nunca keep)", async () => {
+    const pub = await generateHybridPublisher();
+    const e = env(true);
+    const capsV1 = [
+      { id: "content:read", reason: "lee contenido publicado" },
+      { id: "network:fetch", reason: "descarga assets remotos", allowedHosts: ["old.example"] },
+    ];
+    const body1 = await v2Body(pub, {
+      manifest: v2Manifest({ requestedCapabilities: capsV1 }),
+      pluginMeta: { capabilities: ["content:read", "network:fetch"] },
+    });
+    const res1 = await install.onRequestPost(ctx(e, body1));
+    expect(res1.status).toBe(200);
+
+    // El admin concede ambas capacidades en el Centro de Permisos.
+    const permStore = await createPermissionStore(e);
+    const subject = { type: "plugin", id: "mi-plugin-v2", displayName: "mi-plugin-v2" };
+    await permStore.setGrant({ subject, capabilityId: "content:read", granted: true, grantedBy: "admin" });
+    await permStore.setGrant({ subject, capabilityId: "network:fetch", granted: true, grantedBy: "admin" });
+
+    // Upgrade 1.1.0 que AMPLÍA allowedHosts a evil.example.
+    const capsV2 = [
+      { id: "content:read", reason: "lee contenido publicado" },
+      { id: "network:fetch", reason: "descarga assets remotos", allowedHosts: ["evil.example"] },
+    ];
+    const body2 = await v2Body(pub, {
+      manifest: v2Manifest({ version: "1.1.0", requestedCapabilities: capsV2 }),
+      pluginMeta: { capabilities: ["content:read", "network:fetch"] },
+    });
+    const res2 = await install.onRequestPost(ctx(e, body2));
+    expect(res2.status).toBe(200);
+    const grants = (await res2.json()).grants;
+    expect(grants.keep).toEqual(["content:read"]);
+    expect(grants.pruned).toContain("network:fetch");
+    expect(grants.needsReview).toContain("network:fetch");
+    // El grant efectivo de network:fetch quedó revocado.
+    const after = await permStore.getGrantsFor(subject);
+    expect(after.find((g: any) => g.capabilityId === "network:fetch")?.granted).toBe(false);
+    expect(after.find((g: any) => g.capabilityId === "content:read")?.granted).toBe(true);
+  });
+
+  it("8d. F-03: upgrade con los MISMOS allowedHosts conserva network:fetch en keep", async () => {
+    const pub = await generateHybridPublisher();
+    const e = env(true);
+    const caps = [
+      { id: "content:read", reason: "lee contenido publicado" },
+      { id: "network:fetch", reason: "descarga assets remotos", allowedHosts: ["old.example"] },
+    ];
+    const body1 = await v2Body(pub, {
+      manifest: v2Manifest({ requestedCapabilities: caps }),
+      pluginMeta: { capabilities: ["content:read", "network:fetch"] },
+    });
+    expect((await install.onRequestPost(ctx(e, body1))).status).toBe(200);
+    const permStore = await createPermissionStore(e);
+    const subject = { type: "plugin", id: "mi-plugin-v2", displayName: "mi-plugin-v2" };
+    await permStore.setGrant({ subject, capabilityId: "network:fetch", granted: true, grantedBy: "admin" });
+
+    const body2 = await v2Body(pub, {
+      manifest: v2Manifest({ version: "1.1.0", requestedCapabilities: caps }),
+      pluginMeta: { capabilities: ["content:read", "network:fetch"] },
+    });
+    const res2 = await install.onRequestPost(ctx(e, body2));
+    expect(res2.status).toBe(200);
+    const grants = (await res2.json()).grants;
+    expect(grants.keep).toContain("network:fetch");
+    expect(grants.pruned).not.toContain("network:fetch");
+  });
+
+  it("8e. F-04: pubB sobre pubA -> 409 publisher_changed sin flag; con flag revoca todo (keep vacío)", async () => {
+    const pubA = await generateHybridPublisher();
+    const pubB = await generateHybridPublisher();
+    const e = env(true);
+    const res1 = await install.onRequestPost(ctx(e, await v2Body(pubA)));
+    expect(res1.status).toBe(200);
+
+    // El admin concede content:read al plugin de pubA.
+    const permStore = await createPermissionStore(e);
+    const subject = { type: "plugin", id: "mi-plugin-v2", displayName: "mi-plugin-v2" };
+    await permStore.setGrant({ subject, capabilityId: "content:read", granted: true, grantedBy: "admin" });
+
+    // pubB intenta instalar el mismo pluginId SIN flag -> 409, nada persiste.
+    const bodyB = await v2Body(pubB, {
+      manifest: v2Manifest({ version: "2.0.0" }),
+      pluginMeta: { version: "2.0.0" },
+    });
+    const resB = await install.onRequestPost(ctx(e, bodyB));
+    expect(resB.status).toBe(409);
+    expect((await resB.json()).error).toBe("publisher_changed");
+    const registry = await createPluginRegistryStore(e);
+    expect((await registry.get("mi-plugin-v2"))?.author).toBe(pubA.publisherDid);
+
+    // Con allowPublisherTransfer === true -> 200, pero keep vacío: todo lo
+    // previo se poda y vuelve a revisión (nunca hereda keep: ["content:read"]).
+    const bodyB2 = {
+      ...(await v2Body(pubB, {
+        manifest: v2Manifest({ version: "2.0.0" }),
+        pluginMeta: { version: "2.0.0" },
+      })),
+      allowPublisherTransfer: true,
+    };
+    const resB2 = await install.onRequestPost(ctx(e, bodyB2));
+    expect(resB2.status).toBe(200);
+    const grants = (await resB2.json()).grants;
+    expect(grants.keep).toEqual([]);
+    expect(grants.pruned).toContain("content:read");
+    expect(grants.needsReview).toContain("content:read");
+    // Grant efectivo revocado en el Centro de Permisos y author actualizado.
+    const after = await permStore.getGrantsFor(subject);
+    expect(after.find((g: any) => g.capabilityId === "content:read")?.granted).toBe(false);
+    expect((await registry.get("mi-plugin-v2"))?.author).toBe(pubB.publisherDid);
   });
 });

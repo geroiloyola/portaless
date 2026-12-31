@@ -7,9 +7,13 @@
 // "Cannot read properties of undefined" que ocultaba la causa real.
 import { describe, it, expect, vi } from "vitest";
 
-vi.mock("../../packages/plugin-sandbox/src/manifest/manifest-schema", () => ({
-  validateManifest: () => ({ valid: true, errors: [] }),
-}));
+vi.mock("../../packages/plugin-sandbox/src/manifest/manifest-schema", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../packages/plugin-sandbox/src/manifest/manifest-schema")>();
+  return {
+    ...actual,
+    validateManifest: () => ({ valid: true, errors: [] }),
+  };
+});
 
 import { SandboxRuntime } from "../../packages/plugin-sandbox/src/runtime/sandbox-runtime";
 import { InMemoryCapabilityTokenStore } from "../../packages/plugin-sandbox/src/registry/stores/capability-token-store";

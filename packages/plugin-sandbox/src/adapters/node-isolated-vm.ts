@@ -1,6 +1,7 @@
 import type { SandboxAdapter, SandboxExecutionInput, SandboxExecutionResult, CapabilityId, CapabilityHostBridge } from "../types";
 import { safeSandboxFetch, type SandboxFetchPolicy } from "./safe-sandbox-fetch";
 import { BoundedIsolatePool } from "./bounded-isolate-pool";
+import { canonicalPluginId } from "../manifest/manifest-schema";
 
 // v0.0.9.6 (PR #18): CapabilityHostBridge en ../types ya declara
 // formalmente contentRead/contentWrite (mismo shape que mediaRead/
@@ -331,6 +332,15 @@ export class NodeIsolatedVmAdapter implements SandboxAdapter {
   async execute(input: SandboxExecutionInput): Promise<SandboxExecutionResult> {
     const start = Date.now();
     const deniedAttempts: CapabilityId[] = [];
+    // F-05: identificador canónico (manifest.id ?? manifest.name) para logs,
+    // hostBridge (storage/cuotas por plugin) — la misma clave que usa el
+    // runtime para grants y tokens.
+    let pluginId: string;
+    try {
+      pluginId = canonicalPluginId(input.manifest);
+    } catch (err) {
+      return { success: false, error: (err as Error).message, deniedCapabilityAttempts: deniedAttempts, durationMs: Date.now() - start, provider: this.providerName };
+    }
     let ivm: typeof import("isolated-vm");
     try { ivm = await import("isolated-vm"); }
     catch (err) {
@@ -356,7 +366,7 @@ export class NodeIsolatedVmAdapter implements SandboxAdapter {
       const grantedSet = input.granted;
 
       const boundedLogger = createBoundedSandboxLogger(
-        input.manifest.name,
+        pluginId,
         this.config.maxLogBytes ?? MAX_SANDBOX_LOG_BYTES,
         this.config.logSink
       );
@@ -393,14 +403,19 @@ export class NodeIsolatedVmAdapter implements SandboxAdapter {
         await jail.set("__portalessFetchRef", fetchRef);
       } else {
         await jail.set("__portalessFetchRef", undefined);
-        await jail.set("__portalessFetch", () => { deniedAttempts.push("network:fetch"); throw new Error("Capacidad 'network:fetch' no concedida."); });
+        await jail.set("__portalessFetch", () => {
+          deniedAttempts.push("network:fetch");
+          const err = new Error("Capacidad 'network:fetch' no concedida.");
+          (err as unknown as { code: string }).code = "CAPABILITY_DENIED";
+          throw err;
+        });
       }
 
       const hostBridge = input.hostBridge ?? {};
       for (const spec of CAPABILITY_BRIDGES) {
         if (grantedSet.has(spec.capability)) {
           const ref = new ivm.Reference((argsJson?: string) => {
-            const call = spec.invokeHost(hostBridge, input.manifest.name, argsJson ?? "null");
+            const call = spec.invokeHost(hostBridge, pluginId, argsJson ?? "null");
             pendingFetchCalls.push(call.catch(() => undefined));
             return call;
           });
@@ -409,7 +424,11 @@ export class NodeIsolatedVmAdapter implements SandboxAdapter {
           await jail.set(`${spec.globalName}Ref`, undefined);
           await jail.set(spec.globalName, () => {
             deniedAttempts.push(spec.capability);
-            throw new Error(`Capacidad '${spec.capability}' no concedida.`);
+            // F-12: error tipado para que el Applin (y el host) distingan la
+            // denegación por permiso de otros fallos.
+            const err = new Error(`Capacidad '${spec.capability}' no concedida.`);
+            (err as unknown as { code: string }).code = "CAPABILITY_DENIED";
+            throw err;
           });
         }
       }
@@ -422,6 +441,9 @@ export class NodeIsolatedVmAdapter implements SandboxAdapter {
       const wrappedCode = `
         const payload = JSON.parse(__portalessPayload);
         const console = { log: __portalessLog };
+        // F-12: lista inmutable de capacidades CONCEDIDAS + helper de consulta
+        // para que el Applin no dependa de typeof caps.method === "function".
+        const __portalessGrantedList = ${JSON.stringify([...grantedSet])};
         const fetchAllowed = (url, opts) => __portalessFetchRef
           ? __portalessFetchRef.apply(undefined, [url, opts ? JSON.stringify(opts) : undefined], ${JSON.stringify(bridgeApplyOpts)})
           : __portalessFetch(url, opts);
@@ -442,6 +464,8 @@ export class NodeIsolatedVmAdapter implements SandboxAdapter {
           storageWrite: (args) => invokeBridge(__portalessStorageWriteRef, typeof __portalessStorageWrite === "function" ? __portalessStorageWrite : undefined, args),
           agentIdentify: (args) => invokeBridge(__portalessAgentIdentifyRef, typeof __portalessAgentIdentify === "function" ? __portalessAgentIdentify : undefined, args),
           siteAdmin: (args) => invokeBridge(__portalessSiteAdminRef, typeof __portalessSiteAdmin === "function" ? __portalessSiteAdmin : undefined, args),
+          grantedCapabilities: Object.freeze([...__portalessGrantedList]),
+          hasCapability: (capId) => __portalessGrantedList.includes(capId),
         };
         globalThis.__portalessResultPromise = (async function(payload, console, fetchAllowed, capabilities) {
           ${executableBody}

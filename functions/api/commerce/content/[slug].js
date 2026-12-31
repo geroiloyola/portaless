@@ -84,8 +84,24 @@ export async function onRequestGet(context) {
     // access === "paid" (o cualquier valor desconocido: fail-closed a paid).
     const offerSlug = pub.offerSlug ?? pub.offer_slug ?? null;
     const offer = offerSlug ? await store.getOfferBySlug(offerSlug) : null;
-    const entitlements = await store.listEntitlements({ memberId: member.id, offerId: offer?.id ?? null });
-    const current = entitlements.find((e) => isEntitlementCurrent(e, nowIso));
+    // F-01: paywall fail-closed. Sin oferta resoluble (offerSlug ausente o
+    // inexistente en commerce_offers) NO puede existir derecho vigente: 403
+    // inmediado ANTES de consultar entitlements. Antes se listaba con
+    // offerId null, lo que devolvía TODOS los entitlements del miembro y
+    // cualquiera vigente abría el contenido pago.
+    if (!offer) {
+      return commerceJson(
+        {
+          error: "entitlement_required",
+          message: "Este contenido requiere una oferta que no está disponible en este sitio.",
+        },
+        403,
+        privateHeaders
+      );
+    }
+    const entitlements = await store.listEntitlements({ memberId: member.id, offerId: offer.id });
+    // F-01: exigir explícitamente e.offerId === offer.id además de vigente.
+    const current = entitlements.find((e) => e.offerId === offer.id && isEntitlementCurrent(e, nowIso));
     if (!current) {
       return commerceJson(
         {

@@ -85,6 +85,22 @@ export async function onRequestPost(context) {
     );
   }
 
+  // F-16: origen público fail-closed. Sin PORTALESS_PUBLIC_URL NO se genera el
+  // enlace desde el Host arbitrario del request (host-header poisoning): 503
+  // antes de crear miembro/sesión, salvo dev local explícito con
+  // PORTALESS_ALLOW_REQUEST_ORIGIN=1.
+  const configuredOrigin = publicOriginFromEnv(env);
+  const allowRequestOrigin = String(env?.PORTALESS_ALLOW_REQUEST_ORIGIN ?? "").trim() === "1";
+  if (!configuredOrigin && !allowRequestOrigin) {
+    return commerceJson(
+      {
+        error: "public_origin_not_configured",
+        message: "El nodo no tiene PORTALESS_PUBLIC_URL configurada; no se puede generar un enlace de ingreso confiable.",
+      },
+      503
+    );
+  }
+
   const store = await createCommerceStore(env);
   try {
     // Miembro get-or-create: el magic link tambien sirve para activar el correo.
@@ -115,7 +131,7 @@ export async function onRequestPost(context) {
       createdAt: now.toISOString(),
     });
 
-    const origin = (publicOriginFromEnv(env, request) || new URL(request.url).origin).replace(/\/+$/, "");
+    const origin = (configuredOrigin ?? new URL(request.url).origin).replace(/\/+$/, "");
     const verifyUrl = `${origin}/api/commerce/auth/verify?token=${encodeURIComponent(token)}`;
 
     try {

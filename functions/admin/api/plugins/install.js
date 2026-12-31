@@ -130,6 +130,37 @@ function effectiveEngineRange(manifest, envelope) {
   return fromEnvelope;
 }
 
+// ---------------------------------------------------------------------------
+// F-02: binding estricto de manifestJson.
+// ---------------------------------------------------------------------------
+
+/** Stringify estable (claves ordenadas recursivamente) para comparar JSON canónico. */
+function stableStringify(value) {
+  if (value === null || typeof value !== "object") return JSON.stringify(value ?? null);
+  if (Array.isArray(value)) return `[${value.map((v) => stableStringify(v)).join(",")}]`;
+  return `{${Object.keys(value)
+    .sort()
+    .map((k) => `${JSON.stringify(k)}:${stableStringify(value[k])}`)
+    .join(",")}}`;
+}
+
+/**
+ * Campos canónicos que DEBEN coincidir entre body.manifest y el manifiesto
+ * verificado (manifestJson firmado): engines, requestedCapabilities (con
+ * allowedHosts), entry, id, name y version. Devuelve la lista de campos que
+ * difieren (vacía = igualdad canónica estricta).
+ */
+function manifestCanonicalMismatch(bodyManifest, parsedManifestJson) {
+  const fields = ["id", "name", "version", "entry", "engines", "requestedCapabilities"];
+  const diffs = [];
+  for (const field of fields) {
+    const a = bodyManifest?.[field];
+    const b = parsedManifestJson?.[field];
+    if (stableStringify(a ?? null) !== stableStringify(b ?? null)) diffs.push(field);
+  }
+  return diffs;
+}
+
 function peekJwsPayload(jws) {
   const part = String(jws).split(".")[1];
   if (!part) return null;
@@ -292,10 +323,25 @@ async function installV2({ env, body, user, code, envelope }) {
       422
     );
   }
-  // manifest.json solo cuando se proveen sus bytes exactos (body.manifestJson):
-  // deben estar cubiertos por files[] y coincidir en tiempo constante.
+  // F-02: binding estricto de manifest.json. Si el sobre firmado cubre
+  // 'manifest.json' en files[], los bytes del manifiesto (body.manifestJson)
+  // son OBLIGATORIOS. Si se proveen, deben estar cubiertos por files[] y
+  // coincidir en tiempo constante, y body.manifest debe ser canónicamente
+  // IGUAL al manifiesto verificado (engines, requestedCapabilities con
+  // allowedHosts, entry, id, name y version) -- si no, 422 manifest_body_mismatch.
+  const signedManifestFile = files.find(
+    (f) => f && typeof f === "object" && !Array.isArray(f) && f.path === "manifest.json"
+  );
+  if (signedManifestFile && typeof body.manifestJson !== "string") {
+    return json(
+      {
+        error: "manifest_json_required",
+        message: "El sobre firmado cubre 'manifest.json' en files[]: se requiere body.manifestJson con los bytes exactos firmados.",
+      },
+      422
+    );
+  }
   if (typeof body.manifestJson === "string") {
-    const signedManifestFile = files.find((f) => f && typeof f === "object" && !Array.isArray(f) && f.path === "manifest.json");
     if (!signedManifestFile || typeof signedManifestFile.sha256 !== "string") {
       return json(
         {
@@ -311,6 +357,23 @@ async function installV2({ env, body, user, code, envelope }) {
         {
           error: "artifact_hash_mismatch",
           message: "El SHA-256 de `manifestJson` no coincide con el digest firmado para 'manifest.json'.",
+        },
+        422
+      );
+    }
+    let parsedManifestJson;
+    try {
+      parsedManifestJson = JSON.parse(body.manifestJson);
+    } catch {
+      return json({ error: "invalid_manifest_json", message: "body.manifestJson no es JSON válido." }, 422);
+    }
+    const mismatchFields = manifestCanonicalMismatch(manifest, parsedManifestJson);
+    if (mismatchFields.length > 0) {
+      return json(
+        {
+          error: "manifest_body_mismatch",
+          message: `body.manifest difiere del manifiesto firmado (manifestJson) en: ${mismatchFields.join(", ")}.`,
+          details: mismatchFields,
         },
         422
       );
@@ -341,6 +404,23 @@ async function installV2({ env, body, user, code, envelope }) {
     );
   }
 
+  // F-04: cambio de publisher — se evalúa ANTES de persistir nada. Si el
+  // plugin ya existía con otro author, los grants previos NUNCA se heredan:
+  // sin confirmación explícita se rechaza 409 publisher_changed; con
+  // allowPublisherTransfer === true se instala pero TODO lo previo se revoca.
+  const registry = await createPluginRegistryStore(env);
+  const previous = await registry.get(pluginId);
+  const publisherChanged = Boolean(previous?.author && previous.author !== publisher);
+  if (publisherChanged && body?.allowPublisherTransfer !== true) {
+    return json(
+      {
+        error: "publisher_changed",
+        message: `El plugin '${pluginId}' ya está registrado por '${previous.author}'. La transferencia de publisher requiere body.allowPublisherTransfer === true explícito (y aun así los grants previos se revocan para exigir re-aprobación).`,
+      },
+      409
+    );
+  }
+
   await artifacts.put({
     publisher,
     name: pluginId,
@@ -350,8 +430,6 @@ async function installV2({ env, body, user, code, envelope }) {
     manifest: manifestPayload,
   });
 
-  const registry = await createPluginRegistryStore(env);
-  const previous = await registry.get(pluginId);
   const nowIso = new Date().toISOString();
   await registry.register({
     pluginId,
@@ -373,7 +451,21 @@ async function installV2({ env, body, user, code, envelope }) {
   const permStore = await createPermissionStore(env);
   const subject = { type: "plugin", id: pluginId, displayName: manifest.name };
   const currentGrants = (await permStore.getGrantsFor(subject)).filter((g) => g.granted).map((g) => g.capabilityId);
-  const reconcile = reconcileGrants(previous?.requestedCapabilities ?? [], manifest.requestedCapabilities, currentGrants);
+  const reconcile = publisherChanged
+    ? {
+        // F-04: transferencia confirmada — keep vacío, todo lo previo podado y
+        // todas las capacidades solicitadas vuelven a revisión humana.
+        keep: [],
+        prune: [...currentGrants],
+        needsReview: [
+          ...new Set(
+            (Array.isArray(manifest.requestedCapabilities) ? manifest.requestedCapabilities : [])
+              .map((c) => (c && typeof c === "object" ? c.id : c))
+              .filter((id) => typeof id === "string")
+          ),
+        ].sort(),
+      }
+    : reconcileGrants(previous?.requestedCapabilities ?? [], manifest.requestedCapabilities, currentGrants);
   for (const capabilityId of reconcile.prune) {
     await permStore.setGrant({ subject, capabilityId, granted: false, grantedBy: user.username });
   }
@@ -563,6 +655,20 @@ export async function onRequestPost(context) {
     );
   }
 
+  // F-04: cambio de publisher (misma regla que la ruta v2), antes de persistir.
+  const registry = await createPluginRegistryStore(env);
+  const previous = await registry.get(pluginId);
+  const publisherChanged = Boolean(previous?.author && previous.author !== identity.did);
+  if (publisherChanged && body?.allowPublisherTransfer !== true) {
+    return json(
+      {
+        error: "publisher_changed",
+        message: `El plugin '${pluginId}' ya está registrado por '${previous.author}'. La transferencia de publisher requiere body.allowPublisherTransfer === true explícito (y aun así los grants previos se revocan para exigir re-aprobación).`,
+      },
+      409
+    );
+  }
+
   await artifacts.put({
     publisher: identity.did,
     name: pluginId,
@@ -572,8 +678,6 @@ export async function onRequestPost(context) {
     manifest: manifestPayload,
   });
 
-  const registry = await createPluginRegistryStore(env);
-  const previous = await registry.get(pluginId);
   const nowIso = new Date().toISOString();
   await registry.register({
     pluginId,
@@ -595,7 +699,21 @@ export async function onRequestPost(context) {
   const permStore = await createPermissionStore(env);
   const subject = { type: "plugin", id: pluginId, displayName: manifest.name };
   const currentGrants = (await permStore.getGrantsFor(subject)).filter((g) => g.granted).map((g) => g.capabilityId);
-  const reconcile = reconcileGrants(previous?.requestedCapabilities ?? [], manifest.requestedCapabilities, currentGrants);
+  const reconcile = publisherChanged
+    ? {
+        // F-04: transferencia confirmada — keep vacío, todo lo previo podado y
+        // todas las capacidades solicitadas vuelven a revisión humana.
+        keep: [],
+        prune: [...currentGrants],
+        needsReview: [
+          ...new Set(
+            (Array.isArray(manifest.requestedCapabilities) ? manifest.requestedCapabilities : [])
+              .map((c) => (c && typeof c === "object" ? c.id : c))
+              .filter((id) => typeof id === "string")
+          ),
+        ].sort(),
+      }
+    : reconcileGrants(previous?.requestedCapabilities ?? [], manifest.requestedCapabilities, currentGrants);
   for (const capabilityId of reconcile.prune) {
     await permStore.setGrant({ subject, capabilityId, granted: false, grantedBy: user.username });
   }
