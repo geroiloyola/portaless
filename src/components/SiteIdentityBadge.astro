@@ -1,0 +1,40 @@
+---
+/**
+ * SiteIdentityBadge.astro — badge opcional de identidad del sitio
+ * (ENABLE_PROVENANCE_BADGE, apagado por defecto).
+ *
+ * - 0 JavaScript de cliente, 0 estilos inline, 0 manejadores inline,
+ *   0 peticiones a terceros, 0 cookies.
+ * - Cuando el helper devuelve null (badge apagado, sin DID válido o sin
+ *   did.json publicado) no renderiza absolutamente nada.
+ * - Textos honestos en es/en/zh/pt: nunca afirma «verificada» sin evidencia
+ *   declarada; el estado revoked nunca muestra marca positiva.
+ */
+import {
+  resolveSiteIdentityBadge,
+  type SiteIdentityBadgeInput,
+} from "../lib/site-identity-badge";
+import "../styles/site-identity-badge.css";
+
+interface Props {
+  input: SiteIdentityBadgeInput;
+  lang?: string;
+  base?: string;
+  howToVerifyHref?: string;
+}
+
+const { input, lang = "es", base = "/", howToVerifyHref } = Astro.props;
+const badge = resolveSiteIdentityBadge(input, { lang, base, howToVerifyHref });
+---
+
+{badge && (
+  <section class="sib-root" data-identity-state={badge.state} aria-label={badge.title}>
+    <p class="sib-title">{badge.title}</p>
+    <p class="sib-body">{badge.body}</p>
+    <p class="sib-did"><code>{badge.did}</code></p>
+    <p class="sib-links">
+      <a class="sib-link" href={badge.howToVerifyHref}>{badge.howToVerifyLabel}</a>
+      <a class="sib-link" href={badge.didDocumentHref}>{badge.didDocumentLabel}</a>
+    </p>
+  </section>
+)}
