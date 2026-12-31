@@ -37,6 +37,12 @@ export interface ApplinCatalogItem {
   egress: "none" | "network";
   capabilities: string[];
   description: string;
+  /**
+   * F-15: entry real del paquete (`dist/plugin-entry.js` solo para
+   * portaless-plugin-forms; `index.js` para los otros Applins oficiales).
+   * Opcional: los items `source: "core"` no declaran paquete instalable.
+   */
+  entry?: string;
 }
 
 export interface ApplinRepositoryItem {
@@ -59,7 +65,7 @@ const BUILT_IN_REPOSITORIES: ApplinRepositoryItem[] = [
     publisherDid: OFFICIAL_APPLINS_ROOT.publisherDid,
     pinnedFingerprint: OFFICIAL_APPLINS_ROOT.fingerprint,
     verifiedAlg: "ed25519+ml-dsa-65",
-    applinCount: 3,
+    applinCount: 5,
   },
 ];
 
@@ -109,7 +115,7 @@ export const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
   {
     id: "portaless-plugin-forms",
     name: "Portaless Plugin Forms",
-    version: "0.1.0",
+    version: "0.2.1",
     category: "tools",
     source: "portaless-plugin-signature/v2",
     tier: "official",
@@ -119,11 +125,12 @@ export const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
     egress: "none",
     capabilities: ["storage:read", "storage:write"],
     description: "Zero-egress signed contact form inbox for Portaless nodes.",
+    entry: "dist/plugin-entry.js",
   },
   {
     id: "portaless-reading-badge",
     name: "Portaless Reading Badge",
-    version: "1.0.0",
+    version: "1.1.0",
     category: "tools",
     source: "portaless-plugin-signature/v2",
     tier: "official",
@@ -132,12 +139,13 @@ export const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
     sandbox: "isolated-vm",
     egress: "none",
     capabilities: ["content:read"],
-    description: "Signed reading-progress badge rendered from portaless-ui/v1 surfaces.",
+    description: "Deterministic reading-time badge reference Applin with zero network egress.",
+    entry: "index.js",
   },
   {
     id: "portaless-provenance-audit",
     name: "Portaless Provenance Audit",
-    version: "0.1.0",
+    version: "0.2.1",
     category: "tools",
     source: "portaless-plugin-signature/v2",
     tier: "official",
@@ -147,6 +155,39 @@ export const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
     egress: "none",
     capabilities: ["content:read", "storage:read", "storage:write"],
     description: "Audits declared provenance of publications and emits portaless-provenance-audit-report/v1.",
+    entry: "index.js",
+  },
+  {
+    id: "portaless-ecom-offer",
+    name: "Portaless Ecom Offer",
+    version: "0.1.1",
+    category: "tools",
+    source: "portaless-plugin-signature/v2",
+    tier: "official",
+    did: OFFICIAL_APPLINS_ROOT.publisherDid,
+    signatureKind: "v2_hybrid",
+    sandbox: "isolated-vm",
+    egress: "none",
+    capabilities: ["commerce:read", "commerce:checkout"],
+    description:
+      "Gateway-agnostic commerce offer catalog and handoff checkout UI (portaless-ui/v1) over Core M-20B: zero embedded processors, zero PII, human review required, zero network egress.",
+    entry: "index.js",
+  },
+  {
+    id: "portaless-provenance-badge",
+    name: "Portaless Provenance Badge",
+    version: "0.1.0",
+    category: "tools",
+    source: "portaless-plugin-signature/v2",
+    tier: "official",
+    did: OFFICIAL_APPLINS_ROOT.publisherDid,
+    signatureKind: "v2_hybrid",
+    sandbox: "isolated-vm",
+    egress: "none",
+    capabilities: ["site:identity:read"],
+    description:
+      "Public cryptographic site-identity badge (did:apw + DNS _apw) with a human verification guide and admin diagnostics, rendered via portaless-ui/v1; zero network egress.",
+    entry: "index.js",
   },
 ];
 
@@ -817,7 +858,8 @@ export function initAdminPluginsPage(): void {
           id: item.id,
           name: item.name,
           version: item.version,
-          entry: "dist/plugin-entry.js",
+          // F-15: entry real del item del catálogo (no hardcodeado).
+          entry: item.entry ?? "dist/plugin-entry.js",
           runtime: "javascript",
           requestedCapabilities: item.capabilities.map((id) => ({
             id,
@@ -831,7 +873,14 @@ export function initAdminPluginsPage(): void {
     installDialog.showModal();
   }
 
+  // F-09: 0 credenciales residuales en el DOM (éxito, error o cierre).
+  function clearInstallCredentials(): void {
+    if (installPasswordInput) installPasswordInput.value = "";
+    if (installTotpInput) installTotpInput.value = "";
+  }
+
   installCancelBtn?.addEventListener("click", () => {
+    clearInstallCredentials();
     installDialog?.close();
   });
 
@@ -871,8 +920,11 @@ export function initAdminPluginsPage(): void {
       });
       const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: string; message?: string } | null;
       if (res.ok && data?.ok === true) {
-        installStatusEl.textContent = tAdmin("applins.installSuccess", currentLang());
-        showToast(tAdmin("applins.installSuccess", lang));
+        // F-09: el crash de instalación en 200 era `showToast(tAdmin(..., lang))`
+        // con `lang` inexistente y un string en vez de ShowToastOptions.
+        const lang = currentLang();
+        installStatusEl.textContent = tAdmin("applins.installSuccess", lang);
+        showToast({ kind: "success", message: tAdmin("applins.installSuccess", lang), lang });
         installDialog?.close();
         void loadInstalledPlugins();
       } else {
@@ -881,6 +933,10 @@ export function initAdminPluginsPage(): void {
       }
     } catch {
       installStatusEl.textContent = tAdmin("applins.installFailed", currentLang());
+    } finally {
+      // F-09: limpiar password/TOTP pase lo que pase (éxito, error de red o
+      // respuesta de fallo) — 0 credenciales residuales en el DOM.
+      clearInstallCredentials();
     }
   });
 

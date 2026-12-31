@@ -140,6 +140,14 @@ const CAPABILITY_BRIDGES: CapabilityBridgeSpec[] = [
     },
   },
   {
+    capability: "site:identity:read",
+    globalName: "__portalessSiteIdentityRead",
+    invokeHost: async (bridge, _plugin, argsJson) => {
+      if (!bridge.siteIdentityRead) throw NOT_CONFIGURED("site:identity:read");
+      return JSON.stringify(await bridge.siteIdentityRead(JSON.parse(argsJson)));
+    },
+  },
+  {
     capability: "site:admin",
     globalName: "__portalessSiteAdmin",
     invokeHost: async (bridge, _plugin, argsJson) => {
@@ -463,6 +471,7 @@ export class NodeIsolatedVmAdapter implements SandboxAdapter {
           storageRead: (args) => invokeBridge(__portalessStorageReadRef, typeof __portalessStorageRead === "function" ? __portalessStorageRead : undefined, args),
           storageWrite: (args) => invokeBridge(__portalessStorageWriteRef, typeof __portalessStorageWrite === "function" ? __portalessStorageWrite : undefined, args),
           agentIdentify: (args) => invokeBridge(__portalessAgentIdentifyRef, typeof __portalessAgentIdentify === "function" ? __portalessAgentIdentify : undefined, args),
+          siteIdentityRead: (args) => invokeBridge(__portalessSiteIdentityReadRef, typeof __portalessSiteIdentityRead === "function" ? __portalessSiteIdentityRead : undefined, args),
           siteAdmin: (args) => invokeBridge(__portalessSiteAdminRef, typeof __portalessSiteAdmin === "function" ? __portalessSiteAdmin : undefined, args),
           grantedCapabilities: Object.freeze([...__portalessGrantedList]),
           hasCapability: (capId) => __portalessGrantedList.includes(capId),

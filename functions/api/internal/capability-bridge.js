@@ -59,6 +59,7 @@ const SUPPORTED_CAPABILITIES = [
   "storage:read",
   "storage:write",
   "agent:identify",
+  "site:identity:read",
   "site:admin",
 ];
 

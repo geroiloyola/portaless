@@ -85,6 +85,7 @@ const NON_NETWORK_CAPABILITIES: Array<{ id: CapabilityId; jsName: keyof Capabili
   { id: "storage:read", jsName: "storageRead" },
   { id: "storage:write", jsName: "storageWrite" },
   { id: "agent:identify", jsName: "agentIdentify" },
+  { id: "site:identity:read", jsName: "siteIdentityRead" },
   { id: "site:admin", jsName: "siteAdmin" },
 ];
 

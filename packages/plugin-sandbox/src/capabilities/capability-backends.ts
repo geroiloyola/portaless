@@ -580,6 +580,7 @@ export const CAPABILITY_BACKENDS: CapabilityBackendSpec[] = [
   { id: "storage:read", method: "storageRead", withPlugin: true },
   { id: "storage:write", method: "storageWrite", withPlugin: true },
   { id: "agent:identify", method: "agentIdentify", withPlugin: false },
+  { id: "site:identity:read", method: "siteIdentityRead", withPlugin: false },
   { id: "email:send", method: "emailSend", withPlugin: true },
   { id: "commerce:read", method: "commerceRead", withPlugin: false },
   { id: "commerce:checkout", method: "commerceCheckout", withPlugin: false },

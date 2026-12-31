@@ -117,6 +117,28 @@ describe("functions/api/internal/capability-bridge.js", () => {
     expect(body.result.slug).toBe("existing-page");
   });
 
+  it("200 (no 501) para site:identity:read con token valido -- backend real conectado (v2.4.2)", async () => {
+    await sharedTokenStore.issue("pless_identity", "hello-plugin", ["site:identity:read"]);
+
+    const ctx = makeContext(
+      { Authorization: "Bearer pless_identity" },
+      { capability: "site:identity:read", args: {} }
+    );
+    const res = await onRequestPost(ctx);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    // Snapshot fail-closed sin DID configurado en este entorno de test:
+    // facts nulas validas, nunca un error ni un 501.
+    expect(body.result).toMatchObject({
+      domain: null,
+      did: null,
+      didDocumentPresent: false,
+      txtVerified: false,
+      revoked: false,
+      checkedAt: null,
+    });
+  });
+
   it("403 -- ESCALADA DE PRIVILEGIOS: un token emitido solo con content:read no debe poder invocar content:write", async () => {
     // Este es el test central de la frontera de seguridad: el snapshot
     // tomado al emitir el token (content:read UNICAMENTE) se respeta sin

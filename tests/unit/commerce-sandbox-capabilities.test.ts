@@ -124,6 +124,7 @@ describe("CAPABILITY_BACKENDS registra commerce:read y commerce:checkout", () =>
   it("tienen backend real (ya no 501); media:*/site:admin siguen sin backend", () => {
     expect(hasCapabilityBackend("commerce:read")).toBe(true);
     expect(hasCapabilityBackend("commerce:checkout")).toBe(true);
+    expect(hasCapabilityBackend("site:identity:read")).toBe(true);
     expect(hasCapabilityBackend("media:read")).toBe(false);
     expect(hasCapabilityBackend("media:write")).toBe(false);
     expect(hasCapabilityBackend("site:admin")).toBe(false);
@@ -134,6 +135,7 @@ describe("CAPABILITY_BACKENDS registra commerce:read y commerce:checkout", () =>
       "content:read",
       "content:write",
       "email:send",
+      "site:identity:read",
       "storage:read",
       "storage:write",
     ]);

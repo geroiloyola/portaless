@@ -16,7 +16,7 @@ export interface ManifestValidationResult {
  * contra package.json (tests/unit/plugin-sdk-parity.test.ts) para que no
  * derive en silencio.
  */
-export const CORE_VERSION = "2.4.1";
+export const CORE_VERSION = "2.4.2";
 
 /**
  * F-05 — Patrón del identificador canónico de plugin (el mismo de

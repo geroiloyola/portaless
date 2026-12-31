@@ -176,14 +176,26 @@ describe("dispatchCapability: enruta por id al handler correcto", () => {
     const bridge = createCapabilityHostBridge({});
     await expect(dispatchCapability("media:read", {}, bridge, "p")).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
   });
+
+  it("site:identity:read enruta al handler real (no NOT_CONFIGURED) y devuelve el snapshot fail-closed", async () => {
+    const bridge = createCapabilityHostBridge({});
+    const snapshot = await dispatchCapability("site:identity:read", {}, bridge, "p");
+    expect(snapshot).toMatchObject({
+      domain: null,
+      did: null,
+      txtVerified: false,
+      revoked: false,
+    });
+  });
 });
 
 describe("CAPABILITY_BACKENDS es la fuente de verdad de que tiene backend", () => {
-  it("incluye content:*/storage:*/agent:identify/email:send/commerce:* y excluye las que siguen en 501", () => {
+  it("incluye content:*/storage:*/agent:identify/site:identity:read/email:send/commerce:* y excluye las que siguen en 501", () => {
     expect(hasCapabilityBackend("storage:read")).toBe(true);
     expect(hasCapabilityBackend("storage:write")).toBe(true);
     expect(hasCapabilityBackend("content:read")).toBe(true);
     expect(hasCapabilityBackend("agent:identify")).toBe(true);
+    expect(hasCapabilityBackend("site:identity:read")).toBe(true);
     expect(hasCapabilityBackend("email:send")).toBe(true);
     expect(hasCapabilityBackend("commerce:read")).toBe(true);
     expect(hasCapabilityBackend("commerce:checkout")).toBe(true);
@@ -197,6 +209,7 @@ describe("CAPABILITY_BACKENDS es la fuente de verdad de que tiene backend", () =
       "content:read",
       "content:write",
       "email:send",
+      "site:identity:read",
       "storage:read",
       "storage:write",
     ]);

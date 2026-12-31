@@ -37,6 +37,17 @@ const safeHref = (href: string | undefined): string | undefined =>
 
 const fieldType = (field: UiFieldSchema): string =>
   field.type === "hidden" ? "hidden" : field.type;
+
+/**
+ * F-08: URL de envío HTTP real para un UiFormBlock con `action` valida
+ * (isSafeUiHref) y sin `actionId` — el navegador POSTea de forma nativa,
+ * 0 JavaScript de cliente. Con `actionId` se conserva el botón inerte
+ * hidratable por el host.
+ */
+const formHttpAction = (b: UiBlock): string | undefined =>
+  b.type === "form" && !b.actionId && typeof b.action === "string" && isSafeUiHref(b.action)
+    ? b.action
+    : undefined;
 ---
 
 {block.type === "heading" && (
@@ -174,6 +185,8 @@ const fieldType = (field: UiFieldSchema): string =>
       class="pua-form"
       data-pua-form-id={block.formId}
       data-pua-action-id={block.actionId}
+      action={formHttpAction(block)}
+      method={formHttpAction(block) === undefined ? undefined : "post"}
     >
       {block.fields.map((field) => (
         <label class="pua-field">
@@ -225,7 +238,10 @@ const fieldType = (field: UiFieldSchema): string =>
         />
       )}
       <div class="pua-form-actions">
-        <button type="button" class="pua-btn pua-btn-primary">
+        <button
+          type={formHttpAction(block) === undefined ? "button" : "submit"}
+          class="pua-btn pua-btn-primary"
+        >
           {resolve(block.submitLabel)}
         </button>
       </div>

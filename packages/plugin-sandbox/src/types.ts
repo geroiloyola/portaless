@@ -22,6 +22,7 @@ export type CapabilityId =
   | "storage:read"
   | "storage:write"
   | "agent:identify"       // Leer info de agentes de IA verificados (Trust Layer).
+  | "site:identity:read"    // Leer el snapshot publico de identidad del sitio (DID + DNS APW), solo lectura.
   | "site:admin"           // Capacidad de alto riesgo: modificar configuracion del sitio.
   // PR H: cobro por acceso de agentes. NO es una capacidad de plugins: solo
   // la tienen subjects "settlement-provider" y solo se concede via

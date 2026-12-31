@@ -1,6 +1,6 @@
 {
   "name": "portaless",
-  "version": "2.4.1",
+  "version": "2.4.2",
   "description": "Portaless: CMS ligero open source basado en Astro, sin hosting pagado, con modulo de comercio opcional, Trust Layer para agentes de IA, dashboard modular con skins, Visual Elements",
   "type": "module",
   "license": "AGPL-3.0-or-later",
@@ -60,7 +60,7 @@
   },
   "dependencies": {
     "@noble/post-quantum": "^0.7.1",
-    "@portaless/plugin-sdk": "https://github.com/geroiloyola/portaless-plugin-sdk/releases/download/v0.3.0/portaless-plugin-sdk-0.3.0.tgz",
+    "@portaless/plugin-sdk": "https://github.com/geroiloyola/portaless-plugin-sdk/releases/download/v0.3.1/portaless-plugin-sdk-0.3.1.tgz",
     "@verared/apw": "0.2.2",
     "@verared/cloud-images": "0.2.2",
     "@verared/gerarion-time": "0.2.0",
