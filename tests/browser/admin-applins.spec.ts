@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { login } from "./helpers";
 import { join } from "node:path";
 
 test.beforeEach(async ({ page }) => {
@@ -36,7 +37,7 @@ async function mockStaticPluginsHost(page: import("@playwright/test").Page) {
             publisherDid: "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", // gitleaks:allow
             pinnedFingerprint: null,
             verifiedAlg: "ed25519+ml-dsa-65",
-            applinCount: 4,
+            applinCount: 3,
           },
         ],
       }),
@@ -98,15 +99,24 @@ test.describe("v1.3.0 /admin/plugins — Applins F-Droid UI, i18n, and mobile co
       await expect(page.locator("#plg-known-heading")).toHaveText("Applins catalog & permissions");
       await expect(page.locator("#plg-verify-heading")).toHaveText("Live signature verifier (v1 & v2)");
 
-      // Built-in repository and catalog items rendered
+      // Built-in repository and catalog items rendered (v2.4.1: 6 items, 3 oficiales)
       await expect(page.locator("#plg-repos-list article")).toHaveCount(1);
-      await expect(page.locator("#plg-known-list article")).toHaveCount(4);
+      await expect(page.locator("#plg-known-list article")).toHaveCount(6);
 
-      // 2. Category filter works
+      // 2. Category filter works (tools: forms, reading-badge, provenance-audit)
       await page.locator('[data-plg-category="tools"]').click();
-      await expect(page.locator("#plg-known-list article")).toHaveCount(1);
+      await expect(page.locator("#plg-known-list article")).toHaveCount(3);
       await page.locator('[data-plg-category="all"]').click();
-      await expect(page.locator("#plg-known-list article")).toHaveCount(4);
+      await expect(page.locator("#plg-known-list article")).toHaveCount(6);
+
+      // 2b. v2.4.1: en GitHub Direct mode no hay sesion de servidor (cookie),
+      // asi que las APIs /admin/api/* responden 401 y la seccion de instalados
+      // degrada en silencio (diseno $0): sin articulos, sin aviso, sin botones.
+      await expect(page.locator("#plg-installed-heading")).toHaveText("Installed Applins");
+      await expect(page.locator("#plg-installed-list article")).toHaveCount(0);
+      await expect(page.locator("#plg-installed-list p")).toHaveCount(0);
+      await expect(page.locator("#plg-installer-notice")).toBeHidden();
+      await expect(page.locator("#plg-known-list button", { hasText: "Install" })).toHaveCount(0);
 
       // 3. Language switch to Spanish translates headings and dynamic labels
       const langSelect = page.locator("[data-portaless-admin-lang]");
@@ -129,4 +139,43 @@ test.describe("v1.3.0 /admin/plugins — Applins F-Droid UI, i18n, and mobile co
       expect(consoleErrors).toEqual([]);
     });
   }
+
+  test("node mode: la seccion de instalados refleja el registro real via GET /admin/api/plugins/list", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => {
+      consoleErrors.push(err.message);
+    });
+
+    // Sesion de nodo REAL (cookie portaless_session) antes de cargar la pagina:
+    // el init del controlador ya corre autenticado contra el servidor real.
+    await login(page);
+    await page.goto("/admin/plugins/");
+    await expect(page.locator("[data-admin-shell]")).toHaveAttribute("data-shell-state", "ready", {
+      timeout: 10_000,
+    });
+
+    // Fixture fresca: el PluginRegistryStore siembra hello-plugin +
+    // commerce-plugin (demo) cuando el registro esta vacio (store-factory.ts),
+    // asi que el endpoint real devuelve exactamente esos 2.
+    await expect(page.locator("#plg-installed-heading")).toHaveText("Installed Applins");
+    await expect(page.locator("#plg-installed-list article")).toHaveCount(2);
+    await expect(page.locator("#plg-installed-list")).toContainText("Hello Plugin (demo)");
+    await expect(page.locator("#plg-installed-list")).toContainText("Commerce Plugin");
+    // Las capabilities sembradas como strings ("network:fetch") también se mappan.
+    await expect(
+      page.locator("#plg-installed-list .plg-cap-chip", { hasText: "network:fetch" })
+    ).toHaveCount(2);
+    // installerEnabled=false en la fixture -> aviso discreto visible, sin botones Instalar.
+    await expect(page.locator("#plg-installer-notice")).toBeVisible();
+    await expect(page.locator("#plg-known-list button", { hasText: "Install" })).toHaveCount(0);
+    // El catalogo built-in sigue renderizando con sesion de nodo.
+    await expect(page.locator("#plg-known-list article")).toHaveCount(6);
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

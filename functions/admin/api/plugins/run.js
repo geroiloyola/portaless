@@ -115,7 +115,11 @@ async function loadPluginFromArtifact(env, entry) {
     };
   }
   const validation = validateManifest(manifest);
-  if (!validation.valid || manifest.name !== pluginId || manifest.version !== artifact.meta.version) {
+  // v2.4.1: identidad canónica = manifest.id ?? manifest.name (el artefacto se
+  // clavea por el pluginId canónico; manifest.name puede ser un título humano).
+  const manifestCanonicalId =
+    typeof manifest.id === "string" && manifest.id.length > 0 ? manifest.id : manifest.name;
+  if (!validation.valid || manifestCanonicalId !== pluginId || manifest.version !== artifact.meta.version) {
     return {
       error: "invalid_manifest",
       status: 400,

@@ -452,3 +452,24 @@
     font-size: max(1rem, 16px);
   }
 }
+
+/* v2.4.1 — diálogo nativo del instalador HTTP de Applins (editorial: filete 1px). */
+.plg-dialog {
+  max-width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  padding: var(--ad-s-5, 20px);
+  border: 1px solid var(--ad-line, #ddd8ce);
+  border-radius: var(--ad-r-md, 10px);
+  background: var(--ad-surface, #ffffff);
+  color: var(--ad-ink, #181410);
+}
+
+.plg-dialog::backdrop {
+  background: rgba(24, 20, 16, 0.45);
+}
+
+.plg-dialog h2 {
+  margin: 0 0 var(--ad-s-4, 16px);
+  font-size: var(--ad-t-title, 1.25rem);
+}

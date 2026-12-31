@@ -35,6 +35,17 @@ closed).
 
 ## Unreleased
 
+## [2.4.1] — 2026-12-31
+
+### Fixed
+- **Applins E2E close-out (night PR):** the `/admin/plugins/app/` console now unwraps the raw `SandboxExecutionResult` from `POST /admin/api/plugins/run` (`success`/`output`/`error`): `success === false` renders an editorial error state with `error` (fail-closed over any `ui` in the same envelope), and the declarative surface is extracted in order `output.ui` → `output` (when its schema is `portaless-ui/v1`) → top-level `ui` (retro-compat), rendered only when it passes `validateUiSurface`; anything else falls back to the collapsible JSON card. Pure, unit-tested `unwrapRunResult()`.
+- **Installer id/name parity (v2.4.1):** `POST /admin/api/plugins/install` (v2 hybrid and legacy did:apw paths) now resolves the canonical pluginId as `manifest.id ?? manifest.name`, validated fail-closed against `/^[a-z0-9][a-z0-9._-]*$/i` (same pattern as `run.js` and the SDK's `isSafeUiIdentifier`) with `422 invalid_plugin_id` before persisting anything. `manifest.id` is preserved in the persisted manifest and in `normalizeManifest` (plugin-artifacts), artifacts are keyed by the canonical id, the signature coherence check compares the signed `plugin.id` against the canonical id, and `run.js` resolves artifacts whose `name` is a human title ("Portaless Reading Badge"). Official catalog Applins (`portaless-reading-badge`, `portaless-plugin-forms`, `portaless-provenance-audit`) now install and execute end-to-end.
+- **Capability bridge:** `UNSAFE_CHECKOUT_URL` now maps to HTTP **422** (site configuration error) instead of falling through to 500; the code→status mapping is an exported pure function (`httpStatusForBridgeError`) covered at the real HTTP boundary.
+
+### Added
+- **`GET /admin/api/plugins/list`** (admin session required): returns `{ installerEnabled, plugins: [...] }` from the PluginRegistryStore plus active grants from the Permission Center — zero secrets, zero private key material. Documented in OpenAPI 3.1.
+- **`/admin/plugins` UI:** installed-Applins section fed by the new list endpoint (silent degradation on $0 static hosts), `BUILT_IN_CATALOG` synced with the official applins index (3 official Applins, `applinCount` 3), console links gated by `isSafeUiIdentifier` (no broken links for core `@portaless/*` modules), and an opt-in HTTP install dialog (manifest/signature/code + step-up password/TOTP) shown only when `installerEnabled === true`; with the flag off the current fail-closed behavior remains with a discreet notice. Full i18n in en/es/zh/pt, CSP A-07 clean.
+
 ## [2.4.0] — 2026-12-30
 
 ### Added

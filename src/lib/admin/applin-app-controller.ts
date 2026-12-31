@@ -7,10 +7,11 @@
  * - Ejecuta POST /admin/api/plugins/run con `{ plugin, payload }`. El código
  *   NUNCA viaja desde el navegador: el endpoint resuelve el artefacto
  *   registrado y reverifica su SHA-256 antes de ejecutar.
- * - Si la respuesta trae `ui` (schema "portaless-ui/v1"), la renderiza con
- *   renderUiSurface() (validación fail-closed + DOM seguro). Si devuelve JSON
- *   puro, lo muestra en una tarjeta editorial colapsable (<details> + <pre>
- *   con textContent): nunca inyecta HTML.
+ * - Desenvuelve el SandboxExecutionResult con `unwrapRunResult()` (puro,
+ *   testeable): `success === false` → error editorial con `error`; superficie
+ *   declarativa en orden `output.ui` → `output` (schema portaless-ui/v1) →
+ *   `ui` retrocompat, renderizada solo si pasa `validateUiSurface`; cualquier
+ *   otra cosa → JSON puro en tarjeta <details> con textContent (nunca HTML).
  * - Las acciones `actionId` de la superficie se re-despachan como un nuevo
  *   POST /admin/api/plugins/run con `{ plugin, payload: { action, params } }`.
  * - En Modo GitHub Pages ($0) el endpoint no existe: muestra el aviso
@@ -18,13 +19,59 @@
  * - CSP A-07 estricto: createElement / textContent / replaceChildren.
  */
 
-import { isSafeUiIdentifier, type UiLocale } from "@portaless/plugin-sdk/ui";
+import { isSafeUiIdentifier, validateUiSurface, type UiLocale } from "@portaless/plugin-sdk/ui";
 import { getTrustBadgeMeta } from "../plugin-trust";
 import { ADMIN_UI_LANG_EVENT, readAdminUiLang, tAdmin, type AdminUiLang } from "./i18n";
 import { renderUiSurface } from "./ui-surface-renderer";
 import { BUILT_IN_CATALOG, type ApplinCatalogItem } from "./plugins-controller";
 
 const UI_LOCALES: readonly UiLocale[] = ["en", "es", "zh", "pt"];
+
+/**
+ * Resultado del unwrap de la respuesta de POST /admin/api/plugins/run.
+ *
+ * run.js devuelve el SandboxExecutionResult crudo:
+ * `{ success, output, error, deniedCapabilityAttempts, durationMs, provider }`.
+ * El unwrap es puro y testeable (tests/unit/applin-app-controller.test.ts):
+ *
+ * - `success === false` → error editorial con `error` (fail-closed: gana
+ *   sobre cualquier `ui` que pudiera venir en el mismo sobre).
+ * - Superficie declarativa en orden: `output.ui` → `output` (si su schema es
+ *   "portaless-ui/v1") → `ui` de primer nivel (fallback retrocompat).
+ * - Cualquier otra cosa → JSON puro para la tarjeta <details>.
+ */
+export type RunResultUnwrap =
+  | { kind: "error"; message: string }
+  | { kind: "ui"; surface: unknown }
+  | { kind: "json"; data: unknown };
+
+export function unwrapRunResult(data: unknown): RunResultUnwrap {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return { kind: "json", data };
+  }
+  const record = data as Record<string, unknown>;
+  if (record.success === false) {
+    const message =
+      typeof record.error === "string" && record.error.trim().length > 0
+        ? record.error
+        : "unknown_sandbox_error";
+    return { kind: "error", message };
+  }
+  const output = record.output;
+  if (output && typeof output === "object" && !Array.isArray(output)) {
+    const outRecord = output as Record<string, unknown>;
+    if (outRecord.ui && typeof outRecord.ui === "object" && !Array.isArray(outRecord.ui)) {
+      return { kind: "ui", surface: outRecord.ui };
+    }
+    if (outRecord.schema === "portaless-ui/v1") {
+      return { kind: "ui", surface: output };
+    }
+  }
+  if (record.ui && typeof record.ui === "object" && !Array.isArray(record.ui)) {
+    return { kind: "ui", surface: record.ui };
+  }
+  return { kind: "json", data };
+}
 
 function toUiLocale(lang: AdminUiLang): UiLocale {
   return (UI_LOCALES as readonly string[]).includes(lang) ? (lang as UiLocale) : "en";
@@ -186,18 +233,29 @@ export function initApplinAppPage(): void {
       renderError(resultEl, message);
       return;
     }
-    const ui =
-      data && typeof data === "object" ? (data as { ui?: unknown }).ui : undefined;
-    if (ui && typeof ui === "object" && (ui as { schema?: unknown }).schema === "portaless-ui/v1") {
-      renderUiSurface(ui, resultEl, {
-        locale: toUiLocale(lang),
-        onAction: (dispatch) => {
-          void runPlugin({ action: dispatch.actionId, params: dispatch.params });
-        },
-      });
+    const unwrap = unwrapRunResult(data);
+    if (unwrap.kind === "error") {
+      // success === false: estado de error editorial claro con data.error
+      // (textContent, 0 HTML crudo). Fail-closed sobre cualquier `ui` del sobre.
+      renderError(resultEl, unwrap.message);
       return;
     }
-    renderJsonResult(resultEl, data, lang);
+    if (unwrap.kind === "ui") {
+      // Solo se renderiza si pasa validateUiSurface; si no, el JSON completo
+      // va a la tarjeta <details> (nunca se renderiza un payload inválido).
+      if (validateUiSurface(unwrap.surface).valid) {
+        renderUiSurface(unwrap.surface, resultEl, {
+          locale: toUiLocale(lang),
+          onAction: (dispatch) => {
+            void runPlugin({ action: dispatch.actionId, params: dispatch.params });
+          },
+        });
+        return;
+      }
+      renderJsonResult(resultEl, data, lang);
+      return;
+    }
+    renderJsonResult(resultEl, unwrap.data, lang);
   }
 
   form?.addEventListener("submit", (event) => {

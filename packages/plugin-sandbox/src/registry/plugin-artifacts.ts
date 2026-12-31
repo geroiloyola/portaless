@@ -99,8 +99,14 @@ function normalizeManifest(manifest: PluginManifest | undefined, name: string, v
   if (manifest === undefined) return undefined;
   const check = validateManifest(manifest);
   if (!check.valid) throw new Error("invalid_manifest");
-  if (manifest.name !== name || manifest.version !== version) throw new Error("manifest_identity_mismatch");
+  // v2.4.1: la identidad canónica del artefacto es manifest.id ?? manifest.name
+  // (el artefacto se clavea por el pluginId canónico, no por el título humano
+  // que `name` puede representar). Sin `id`, el comportamiento legacy es idéntico.
+  const canonicalId =
+    typeof manifest.id === "string" && manifest.id.length > 0 ? manifest.id : manifest.name;
+  if (canonicalId !== name || manifest.version !== version) throw new Error("manifest_identity_mismatch");
   return {
+    ...(typeof manifest.id === "string" && manifest.id.length > 0 ? { id: manifest.id } : {}),
     name: manifest.name,
     version: manifest.version,
     entry: manifest.entry,

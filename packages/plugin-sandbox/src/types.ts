@@ -44,6 +44,14 @@ export interface CapabilityRequest {
 
 export interface PluginManifest {
   name: string;
+  /**
+   * Identificador canónico del plugin (v2.4.1). Opcional: cuando está
+   * presente, `id` es el pluginId canónico (patrón /^[a-z0-9][a-z0-9._-]*$/i,
+   * el mismo de run.js e isSafeUiIdentifier del SDK) y `name` puede ser un
+   * título humano ("Portaless Reading Badge"). Cuando falta, el pluginId
+   * canónico es `name` (retrocompatibilidad total con plugins legacy).
+   */
+  id?: string;
   version: string;
   entry: string;                       // Ruta al codigo del plugin dentro de su paquete.
   requestedCapabilities: CapabilityRequest[];

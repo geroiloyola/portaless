@@ -66,6 +66,34 @@ function isSupportedCapability(value) {
   return typeof value === "string" && SUPPORTED_CAPABILITIES.includes(value);
 }
 
+/**
+ * Mapeo código de error del backend -> status HTTP (v2.4.1: extraído a función
+ * pura exportada para testeo directo; UNSAFE_CHECKOUT_URL pasa de 500 a 422,
+ * es un error de configuración del sitio, no un fallo interno).
+ */
+export function httpStatusForBridgeError(code) {
+  return code === "NOT_CONFIGURED" ||
+    code === "EMAIL_BACKEND_NOT_CONFIGURED" ||
+    code === "EMAIL_FROM_NOT_CONFIGURED" ||
+    code === "EMAIL_QUOTA_BACKEND_UNAVAILABLE"
+    ? 501
+    : code === "PAGE_NOT_FOUND" || code === "OFFER_NOT_FOUND"
+      ? 404
+      : code === "STORAGE_INVALID_KEY" || code === "INVALID_ARGS"
+        ? 400
+        : code === "UNSAFE_CHECKOUT_URL"
+          ? 422
+          : code === "STORAGE_VALUE_TOO_LARGE" || code === "STORAGE_TOO_MANY_KEYS" || code === "STORAGE_QUOTA_EXCEEDED"
+            ? 413
+            : code === "EMAIL_TEMPLATE_NOT_APPROVED" || code === "PRIVATE_CONTENT_ACCESS_DENIED" || code === "PUBLICATION_REQUIRES_ADMIN_APPROVAL"
+              ? 403
+              : code === "EMAIL_QUOTA_EXCEEDED"
+                ? 429
+                : code === "EMAIL_SEND_FAILED"
+                  ? 502
+                  : 500;
+}
+
 export async function onRequestPost(context) {
   const { request, env } = context;
 
@@ -137,25 +165,7 @@ export async function onRequestPost(context) {
     });
   } catch (err) {
     const code = err && err.code;
-    const status =
-      code === "NOT_CONFIGURED" ||
-      code === "EMAIL_BACKEND_NOT_CONFIGURED" ||
-      code === "EMAIL_FROM_NOT_CONFIGURED" ||
-      code === "EMAIL_QUOTA_BACKEND_UNAVAILABLE"
-        ? 501
-        : code === "PAGE_NOT_FOUND" || code === "OFFER_NOT_FOUND"
-          ? 404
-          : code === "STORAGE_INVALID_KEY" || code === "INVALID_ARGS"
-            ? 400
-            : code === "STORAGE_VALUE_TOO_LARGE" || code === "STORAGE_TOO_MANY_KEYS" || code === "STORAGE_QUOTA_EXCEEDED"
-              ? 413
-              : code === "EMAIL_TEMPLATE_NOT_APPROVED" || code === "PRIVATE_CONTENT_ACCESS_DENIED" || code === "PUBLICATION_REQUIRES_ADMIN_APPROVAL"
-                ? 403
-                : code === "EMAIL_QUOTA_EXCEEDED"
-                  ? 429
-                  : code === "EMAIL_SEND_FAILED"
-                    ? 502
-                    : 500;
+    const status = httpStatusForBridgeError(code);
     return new Response(JSON.stringify({ error: err.message || "Error interno.", ...(code ? { code } : {}) }), {
       status,
       headers: { "Content-Type": "application/json" },

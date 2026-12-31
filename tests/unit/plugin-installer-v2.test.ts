@@ -557,4 +557,97 @@ describe("PR2 — instalador v2 (portaless-plugin-signature/v2 + did:key:z...)",
     const artifacts = await createPluginArtifactStore(e);
     expect(await artifacts.getMeta(PUBLISHER, "mi-plugin-legacy-bad", "1.0.0")).toBeNull();
   });
+
+  it("7a. v2.4.1 id/name: manifest.id canónico + name título humano instala y run.js lo ejecuta", async () => {
+    const pub = await generateHybridPublisher();
+    const e = env(true);
+    // Caso real del catálogo oficial: id "portaless-reading-badge",
+    // name "Portaless Reading Badge" (título humano con espacios).
+    const manifest = {
+      ...v2Manifest(),
+      id: "portaless-reading-badge",
+      name: "Portaless Reading Badge",
+    };
+    const body = await v2Body(pub, {
+      manifest,
+      pluginMeta: { id: "portaless-reading-badge" },
+    });
+
+    const res = await install.onRequestPost(ctx(e, body));
+    expect(res.status).toBe(200);
+    const payload = await res.json();
+    expect(payload.ok).toBe(true);
+    expect(payload.plugin.pluginId).toBe("portaless-reading-badge");
+    expect(payload.plugin.name).toBe("Portaless Reading Badge");
+
+    // Artefacto claveado por el pluginId canónico, con id preservado en el
+    // manifiesto persistido (normalizeManifest de plugin-artifacts.ts).
+    const artifacts = await createPluginArtifactStore(e);
+    const meta = await artifacts.getMeta(pub.publisherDid, "portaless-reading-badge", "1.0.0");
+    expect(meta).toBeTruthy();
+    expect(meta!.manifest?.id).toBe("portaless-reading-badge");
+    expect(meta!.manifest?.name).toBe("Portaless Reading Badge");
+    // No debe existir artefacto claveado por el título humano.
+    expect(await artifacts.getMeta(pub.publisherDid, "Portaless Reading Badge", "1.0.0")).toBeNull();
+
+    // Registro con pluginId canónico y displayName humano.
+    const registry = await createPluginRegistryStore(e);
+    const entry = await registry.get("portaless-reading-badge");
+    expect(entry?.active).toBe(true);
+    expect(entry?.displayName).toBe("Portaless Reading Badge");
+
+    // run.js resuelve y ejecuta por el id canónico (regresión del check
+    // manifest.name !== pluginId que rechazaba estos plugins).
+    const runRes = await runEndpoint.onRequestPost(runCtx(e, "portaless-reading-badge"), {
+      noFs: true,
+      adapterRegistry: fakeAdapterRegistry as never,
+    });
+    expect(runRes.status).toBe(200);
+    const runBody = await runRes.json();
+    expect(runBody).toMatchObject({ success: true, output: { version: "1.0.0", code: V2_CODE } });
+  });
+
+  it("7b. v2.4.1: id canónico inválido (scope npm '@', espacios) -> 422 invalid_plugin_id, nada persiste", async () => {
+    const pub = await generateHybridPublisher();
+
+    // Caso A: manifest.id con '@' de scope npm (portaless-plugin-forms real).
+    const eA = env(true);
+    const bodyA = await v2Body(pub, {
+      manifest: { ...v2Manifest(), id: "@portaless/plugin-forms", name: "Forms" },
+      pluginMeta: { id: "@portaless/plugin-forms" },
+    });
+    const resA = await install.onRequestPost(ctx(eA, bodyA));
+    expect(resA.status).toBe(422);
+    expect((await resA.json()).error).toBe("invalid_plugin_id");
+    const registryA = await createPluginRegistryStore(eA);
+    expect(await registryA.get("@portaless/plugin-forms")).toBeNull();
+
+    // Caso B: sin id, name con espacios (título humano) -> el canónico es
+    // name y falla el patrón -> 422 fail-closed.
+    const eB = env(true);
+    const bodyB = await v2Body(pub, {
+      manifest: { ...v2Manifest(), name: "Portaless Reading Badge" },
+      pluginMeta: { id: "Portaless Reading Badge" },
+    });
+    const resB = await install.onRequestPost(ctx(eB, bodyB));
+    expect(resB.status).toBe(422);
+    expect((await resB.json()).error).toBe("invalid_plugin_id");
+    const artifactsB = await createPluginArtifactStore(eB);
+    expect(await artifactsB.list()).toEqual([]);
+  });
+
+  it("7c. v2.4.1: coherencia — el id firmado debe ser el canónico (no el título humano)", async () => {
+    const pub = await generateHybridPublisher();
+    const e = env(true);
+    // El sobre firma plugin.id = título humano mientras el canónico es el id.
+    const body = await v2Body(pub, {
+      manifest: { ...v2Manifest(), id: "portaless-reading-badge", name: "Portaless Reading Badge" },
+      pluginMeta: { id: "Portaless Reading Badge" },
+    });
+    const res = await install.onRequestPost(ctx(e, body));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toBe("manifest_signature_mismatch");
+    const registry = await createPluginRegistryStore(e);
+    expect(await registry.get("portaless-reading-badge")).toBeNull();
+  });
 });

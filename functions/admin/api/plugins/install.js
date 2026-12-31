@@ -43,6 +43,34 @@ import { verifyMlDsa65 } from "../../../_shared/pqc-hybrid.js";
 
 const APW_DID_PREFIX = "did:apw:";
 const DID_KEY_PREFIX = "did:key:z";
+// Mismo patrón que run.js (PLUGIN_ID_RE) e isSafeUiIdentifier de
+// @portaless/plugin-sdk/ui: identificador canónico seguro para pluginId.
+const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9._-]*$/i;
+
+/**
+ * v2.4.1 — Identificador canónico del plugin: `manifest.id ?? manifest.name`.
+ *
+ * `manifest.name` puede ser un título humano ("Portaless Reading Badge",
+ * "@portaless/plugin-forms"); el pluginId canónico DEBE ser un identificador
+ * seguro. Fail-closed: si el candidato no pasa PLUGIN_ID_RE, la instalación
+ * se rechaza 422 antes de persistir nada (antes se persistía con el título
+ * como id y run.js lo rechazaba después, o peor, lo ejecutaba con un id roto).
+ *
+ * Devuelve { ok, pluginId, explicitId } — explicitId es el `id` declarado
+ * (null cuando el canónico es `name`, retrocompat legacy total).
+ */
+function resolveCanonicalPluginId(manifest) {
+  const explicitId =
+    manifest && typeof manifest.id === "string" && manifest.id.trim().length > 0
+      ? manifest.id.trim()
+      : null;
+  const candidate =
+    explicitId ?? (manifest && typeof manifest.name === "string" ? manifest.name : "");
+  if (!PLUGIN_ID_RE.test(candidate)) {
+    return { ok: false, pluginId: null, explicitId: null };
+  }
+  return { ok: true, pluginId: candidate, explicitId };
+}
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -145,6 +173,20 @@ function peekJwsKid(jws) {
 async function installV2({ env, body, user, code, envelope }) {
   const manifest = body.manifest;
 
+  // (0) Identificador canónico (v2.4.1): manifest.id ?? manifest.name,
+  // validado fail-closed contra PLUGIN_ID_RE antes de persistir nada.
+  const resolved = resolveCanonicalPluginId(manifest);
+  if (!resolved.ok) {
+    return json(
+      {
+        error: "invalid_plugin_id",
+        message: "El identificador canónico del plugin (manifest.id ?? manifest.name) debe cumplir /^[a-z0-9][a-z0-9._-]*$/i (sin espacios, sin '@' inicial de scope npm). Declara `manifest.id` con un id seguro.",
+      },
+      422
+    );
+  }
+  const pluginId = resolved.pluginId;
+
   // (1) engines — reject-only sobre datos crudos (nunca acepta sin firma).
   const engineRange = effectiveEngineRange(manifest, envelope);
   if (!engineRange || !isEngineCompatible(engineRange, CORE_VERSION)) {
@@ -186,8 +228,8 @@ async function installV2({ env, body, user, code, envelope }) {
   if (!pluginMeta || typeof pluginMeta !== "object" || Array.isArray(pluginMeta)) {
     coherenceErrors.push("signature.plugin ausente o inválido");
   } else {
-    if (pluginMeta.id !== manifest.name) {
-      coherenceErrors.push(`id: firmado '${String(pluginMeta.id)}' != manifiesto '${String(manifest.name)}'`);
+    if (pluginMeta.id !== pluginId) {
+      coherenceErrors.push(`id: firmado '${String(pluginMeta.id)}' != canónico '${String(pluginId)}' (manifest.id ?? manifest.name)`);
     }
     if (pluginMeta.version !== manifest.version) {
       coherenceErrors.push(`version: firmada '${String(pluginMeta.version)}' != manifiesto '${String(manifest.version)}'`);
@@ -200,8 +242,10 @@ async function installV2({ env, body, user, code, envelope }) {
     return json({ error: "manifest_signature_mismatch", details: coherenceErrors }, 422);
   }
 
-  // Manifiesto persistido: preserva engines (bloqueador 1) y pasa validateManifest.
+  // Manifiesto persistido: preserva engines (bloqueador 1), el `id` canónico
+  // (v2.4.1) y pasa validateManifest.
   const manifestPayload = {
+    ...(resolved.explicitId ? { id: resolved.explicitId } : {}),
     name: manifest.name,
     version: manifest.version,
     entry: manifest.entry,
@@ -273,15 +317,16 @@ async function installV2({ env, body, user, code, envelope }) {
     }
   }
 
-  // Inmutabilidad (409) e identidad (publisher, name, version) — mismo
-  // contrato que la ruta legacy did:apw.
+  // Inmutabilidad (409) e identidad (publisher, pluginId canónico, version) —
+  // mismo contrato que la ruta legacy did:apw. El artefacto se clavea por el
+  // pluginId canónico (v2.4.1), no por el título humano de manifest.name.
   const artifacts = await createPluginArtifactStore(env);
-  const existing = await artifacts.getMeta(publisher, manifest.name, manifest.version);
+  const existing = await artifacts.getMeta(publisher, pluginId, manifest.version);
   if (existing && existing.codeHash !== codeHash) {
     return json(
       {
         error: "immutable_version_conflict",
-        message: "Esa (publisher, name, version) ya existe con otro hash de codigo. Publica una version nueva.",
+        message: "Esa (publisher, pluginId, version) ya existe con otro hash de codigo. Publica una version nueva.",
       },
       409
     );
@@ -290,7 +335,7 @@ async function installV2({ env, body, user, code, envelope }) {
     return json(
       {
         error: "immutable_version_conflict",
-        message: "Esa (publisher, name, version) ya existe con otro manifiesto. Publica una version nueva.",
+        message: "Esa (publisher, pluginId, version) ya existe con otro manifiesto. Publica una version nueva.",
       },
       409
     );
@@ -298,14 +343,13 @@ async function installV2({ env, body, user, code, envelope }) {
 
   await artifacts.put({
     publisher,
-    name: manifest.name,
+    name: pluginId,
     version: manifest.version,
     code: codeBytes,
     codeHash,
     manifest: manifestPayload,
   });
 
-  const pluginId = manifest.name;
   const registry = await createPluginRegistryStore(env);
   const previous = await registry.get(pluginId);
   const nowIso = new Date().toISOString();
@@ -443,6 +487,19 @@ export async function onRequestPost(context) {
   }
 
   const manifest = verified.document.manifest;
+  // v2.4.1: identificador canónico también en la ruta legacy did:apw
+  // (manifest.id ?? manifest.name, fail-closed contra PLUGIN_ID_RE).
+  const resolved = resolveCanonicalPluginId(manifest);
+  if (!resolved.ok) {
+    return json(
+      {
+        error: "invalid_plugin_id",
+        message: "El identificador canónico del plugin (manifest.id ?? manifest.name) debe cumplir /^[a-z0-9][a-z0-9._-]*$/i. Declara `manifest.id` con un id seguro.",
+      },
+      422
+    );
+  }
+  const pluginId = resolved.pluginId;
   // Bloqueador 1: preserva engines en el manifiesto persistido (antes se
   // descartaba) y valida la compatibilidad con este core cuando se declara.
   // Los manifiestos legacy sin engines siguen instalando (retrocompatibilidad
@@ -461,6 +518,7 @@ export async function onRequestPost(context) {
     );
   }
   const manifestPayload = {
+    ...(resolved.explicitId ? { id: resolved.explicitId } : {}),
     name: manifest.name,
     version: manifest.version,
     entry: manifest.entry,
@@ -485,12 +543,12 @@ export async function onRequestPost(context) {
   const codeHash = await sha256Hex(codeBytes);
 
   const artifacts = await createPluginArtifactStore(env);
-  const existing = await artifacts.getMeta(identity.did, manifest.name, manifest.version);
+  const existing = await artifacts.getMeta(identity.did, pluginId, manifest.version);
   if (existing && existing.codeHash !== codeHash) {
     return json(
       {
         error: "immutable_version_conflict",
-        message: "Esa (publisher, name, version) ya existe con otro hash de codigo. Publica una version nueva.",
+        message: "Esa (publisher, pluginId, version) ya existe con otro hash de codigo. Publica una version nueva.",
       },
       409
     );
@@ -499,7 +557,7 @@ export async function onRequestPost(context) {
     return json(
       {
         error: "immutable_version_conflict",
-        message: "Esa (publisher, name, version) ya existe con otro manifiesto. Publica una version nueva.",
+        message: "Esa (publisher, pluginId, version) ya existe con otro manifiesto. Publica una version nueva.",
       },
       409
     );
@@ -507,14 +565,13 @@ export async function onRequestPost(context) {
 
   await artifacts.put({
     publisher: identity.did,
-    name: manifest.name,
+    name: pluginId,
     version: manifest.version,
     code: codeBytes,
     codeHash,
     manifest: manifestPayload,
   });
 
-  const pluginId = manifest.name;
   const registry = await createPluginRegistryStore(env);
   const previous = await registry.get(pluginId);
   const nowIso = new Date().toISOString();
