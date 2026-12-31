@@ -305,6 +305,149 @@ test.describe("WCAG 2.2 AA (axe-core) - rutas publicas", () => {
       rmSync(outDir, { recursive: true, force: true });
     }
   });
+
+  test("ApplinSlot publico (portaless-ui/v1 en post.meta y site.trust-bar): claro/oscuro, 375px/1440px, 0 peticiones externas, 0 cookies", async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000);
+    const stageDir = mkdtempSync(join(tmpdir(), "portaless-slots-stage-"));
+    const outDir = mkdtempSync(join(tmpdir(), "portaless-slots-out-"));
+    let staticServer: { baseUrl: string; close: () => Promise<void> } | null = null;
+    try {
+      cpSync(join(process.cwd(), "site-profiles/starter/pages"), join(stageDir, "pages"), { recursive: true });
+      cpSync(join(process.cwd(), "site-profiles/starter/posts"), join(stageDir, "posts"), { recursive: true });
+      const slotsPayload = JSON.stringify({
+        slots: {
+          "post.meta": [
+            {
+              schema: "portaless-ui/v1",
+              surface: "slot",
+              slot: "post.meta",
+              pluginId: "portaless-reading-badge",
+              blocks: [
+                {
+                  type: "badge",
+                  tone: "neutral",
+                  label: { en: "2 min read", es: "2 min de lectura" },
+                },
+              ],
+            },
+          ],
+          "site.trust-bar": [
+            {
+              schema: "portaless-ui/v1",
+              surface: "slot",
+              slot: "site.trust-bar",
+              pluginId: "portaless-provenance-badge",
+              blocks: [
+                {
+                  type: "badge",
+                  tone: "trust",
+                  label: {
+                    en: "Domain cryptographic identity verified (checked 2026-12-01)",
+                    es: "Identidad criptográfica del dominio comprobada (2026-12-01)",
+                  },
+                },
+                {
+                  type: "disclosure",
+                  summary: { en: "How to verify this identity", es: "Cómo comprobar esta identidad" },
+                  blocks: [
+                    {
+                      type: "callout",
+                      tone: "neutral",
+                      title: { en: "What this does NOT guarantee", es: "Qué NO garantiza" },
+                      body: {
+                        en: "Only domain key control. It does not verify text truth or AI detection.",
+                        es: "Solo control de clave del dominio. No verifica veracidad del texto ni detección de IA.",
+                      },
+                    },
+                    {
+                      type: "keyValue",
+                      items: [
+                        { label: { en: "Site DID", es: "DID del sitio" }, value: "did:apw:example.com", mono: true },
+                      ],
+                    },
+                    {
+                      type: "actions",
+                      items: [
+                        {
+                          label: { en: "Technical DID document", es: "Documento DID técnico" },
+                          variant: "ghost",
+                          href: "/.well-known/did.json",
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      execFileSync(
+        process.execPath,
+        ["node_modules/astro/bin/astro.mjs", "build", "--outDir", outDir],
+        {
+          cwd: process.cwd(),
+          env: {
+            ...process.env,
+            PORTALESS_SITE_PROFILE: "starter",
+            PORTALESS_STAGE_PROFILE_DIR: stageDir,
+            PORTALESS_APPLIN_SLOTS_JSON: slotsPayload,
+          },
+          stdio: "pipe",
+        }
+      );
+      staticServer = await startStaticDirServer(outDir);
+      const origin = new URL(staticServer.baseUrl).origin;
+      const thirdPartyRequests: string[] = [];
+      page.on("request", (req) => {
+        const url = req.url();
+        if (/^https?:\/\//i.test(url) && !url.startsWith(origin)) {
+          thirdPartyRequests.push(url);
+        }
+      });
+
+      for (const theme of ["light", "dark"] as const) {
+        for (const vp of [
+          { name: "mobile-375x812", width: 375, height: 812 },
+          { name: "desktop-1440x900", width: 1440, height: 900 },
+        ]) {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          const res = await page.goto(`${staticServer.baseUrl}/blog/welcome/`);
+          expect(res?.status()).toBe(200);
+          await page.evaluate((t) => {
+            document.documentElement.setAttribute("data-theme", t);
+          }, theme);
+
+          await expect(page.locator('[data-applin-slot="post.meta"] .pua-badge')).toBeVisible();
+          const trustSlot = page.locator('[data-applin-slot="site.trust-bar"]');
+          await expect(trustSlot).toBeVisible();
+          await trustSlot.locator("summary.pua-disclosure-summary").click();
+          await expect(trustSlot.locator(".pua-callout")).toBeVisible();
+
+          const overflow = await page.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }));
+          expect(
+            overflow.scrollWidth,
+            `ApplinSlot [${theme}/${vp.name}]: horizontal overflow`
+          ).toBeLessThanOrEqual(overflow.innerWidth + 1);
+          await expectAccessible(page, `/blog/welcome/ ApplinSlot [${theme}/${vp.name}]`);
+        }
+      }
+
+      expect(thirdPartyRequests, "0 peticiones a terceros desde el navegador").toEqual([]);
+      expect(await context.cookies(), "0 cookies").toEqual([]);
+    } finally {
+      await staticServer?.close();
+      rmSync(stageDir, { recursive: true, force: true });
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
 });
 
 test.describe("WCAG 2.2 AA (axe-core) - rutas admin (GitHub Directo mockeado)", () => {

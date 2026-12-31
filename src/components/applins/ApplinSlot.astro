@@ -1,0 +1,70 @@
+---
+/**
+ * ApplinSlot.astro — generic public slot host for third-party Applins
+ * (`portaless-ui/v1`).
+ *
+ * - Renders 0 bytes / 0 DOM nodes when no validated Applin surface is bound to
+ *   the requested slot.
+ * - Strict CSP A-07: delegates strictly to <UiSurface /> (0 client JS, 0 raw
+ *   HTML sinks, 0 inline styles).
+ * - For `site.trust-bar`, wraps non-empty output in a `<aside>` landmark so
+ *   WCAG 2.2 `region` checks always pass cleanly.
+ */
+import type { UiLocale, UiSlotId, UiSurface } from "@portaless/plugin-sdk/ui";
+import { getPublicSlotSurfaces } from "../../lib/applin-slots";
+import UiSurfaceComponent from "./UiSurface.astro";
+
+interface Props {
+  slot: UiSlotId;
+  locale?: UiLocale;
+  slug?: string | null;
+  surfaces?: UiSurface[];
+  landmark?: boolean;
+  className?: string;
+}
+
+const {
+  slot,
+  locale = "en",
+  slug = null,
+  surfaces,
+  landmark = false,
+  className = "",
+} = Astro.props;
+
+const resolvedSurfaces = Array.isArray(surfaces)
+  ? getPublicSlotSurfaces(slot, { slug, source: surfaces })
+  : getPublicSlotSurfaces(slot, { slug });
+
+const landmarkLabel =
+  locale === "es"
+    ? "Extensiones verificadas del sitio"
+    : locale === "zh"
+      ? "站点已验证扩展信息"
+      : locale === "pt"
+        ? "Extensões verificadas do site"
+        : "Site verified extensions";
+---
+
+{resolvedSurfaces.length > 0 && (
+  landmark ? (
+    <aside
+      class={`pua-slot-group ${className}`.trim()}
+      data-applin-slot={slot}
+      aria-label={landmarkLabel}
+    >
+      {resolvedSurfaces.map((surface) => (
+        <UiSurfaceComponent surface={surface} locale={locale} />
+      ))}
+    </aside>
+  ) : (
+    <div
+      class={`pua-slot-group ${className}`.trim()}
+      data-applin-slot={slot}
+    >
+      {resolvedSurfaces.map((surface) => (
+        <UiSurfaceComponent surface={surface} locale={locale} />
+      ))}
+    </div>
+  )
+)}

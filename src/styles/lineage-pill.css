@@ -406,14 +406,14 @@
 }
 
 .lp-btn-primary {
-  background: var(--accent, #1d4ed8);
-  border-color: var(--accent, #1d4ed8);
+  background: #1e40af;
+  border-color: #1e40af;
   color: #ffffff;
 }
 
 .lp-btn-primary:hover {
-  opacity: 0.92;
-  background: var(--accent, #1d4ed8);
+  background: #1e3a8a;
+  border-color: #1e3a8a;
 }
 
 .lp-verify-row {

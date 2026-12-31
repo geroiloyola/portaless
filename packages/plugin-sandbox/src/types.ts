@@ -101,6 +101,7 @@ export interface CapabilityHostBridge {
   storageRead?(pluginName: string, payload: { key: string }): Promise<unknown>;
   storageWrite?(pluginName: string, payload: { key: string; value: unknown }): Promise<unknown>;
   agentIdentify?(payload: Record<string, unknown>): Promise<unknown>;
+  siteIdentityRead?(payload: Record<string, unknown>): Promise<unknown>;
   siteAdmin?(payload: Record<string, unknown>): Promise<unknown>;
   contentRead?(payload: Record<string, unknown>): Promise<unknown>;
   contentWrite?(payload: Record<string, unknown>): Promise<unknown>;

@@ -58,8 +58,9 @@
   }
 }
 
-/* Dentro del admin shell el tema lo gobierna [data-theme], no el SO. */
-[data-admin-shell][data-theme="dark"] .pua-root {
+/* Dentro del admin shell y en paginas publicas con toggle, [data-theme] gobierna la paleta. */
+[data-admin-shell][data-theme="dark"] .pua-root,
+html[data-theme="dark"] .pua-root {
   --pua-canvas: #14110e;
   --pua-surface: #1d1915;
   --pua-sunken: #0e0b08;
@@ -75,6 +76,32 @@
   --pua-err: #fca5a5;
   --pua-trust: #93c5fd;
   --pua-trust-bg: #172554;
+}
+
+html[data-theme="light"] .pua-root {
+  --pua-canvas: #f7f7f2;
+  --pua-surface: #ffffff;
+  --pua-sunken: #efefe8;
+  --pua-line: #ddd8ce;
+  --pua-line-strong: #beb7aa;
+  --pua-ink: #181410;
+  --pua-ink-2: #4a4239;
+  --pua-ink-3: #5e5449;
+  --pua-accent: #c5d86d;
+  --pua-on-accent: #181410;
+  --pua-accent-ink: #3b5310;
+  --pua-ok: #166534;
+  --pua-warn: #92400e;
+  --pua-err: #b91c1c;
+  --pua-trust: #1e40af;
+  --pua-trust-bg: #eff6ff;
+}
+
+.pua-slot-group {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+  max-width: 100%;
 }
 
 .pua-surface-title {

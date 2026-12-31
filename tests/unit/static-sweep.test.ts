@@ -369,5 +369,13 @@ describe("barrido del estatico con base /portaless/ (perfil starter por defecto)
       expect(llms).not.toContain(`${baseNoSlash}/blog/${draftSlug}.md`);
     }
     expect(llms).not.toContain("/docs/");
+
+    // Core minimo sin Applins asignadas en slots: 0 nodos de slots ni badges de identidad.
+    for (const list of [starterPages, demoPages]) {
+      for (const p of list) {
+        expect(p.html, `${p.urlPath} no debe emitir data-applin-slot sin Applins`).not.toContain("data-applin-slot");
+        expect(p.html, `${p.urlPath} no debe emitir SiteIdentityBadge en Core`).not.toContain('class="sib-root"');
+      }
+    }
   });
 });

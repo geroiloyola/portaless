@@ -95,11 +95,14 @@ import Header from "../components/Header.astro";
 import { SITE_LANG } from "../lib/site-lang";
 import { isLocale } from "../lib/i18n";
 import Footer from "../components/Footer.astro";
+import ApplinSlot from "../components/applins/ApplinSlot.astro";
+import { normalizeUiLocale } from "../lib/applin-slots";
 import {
   applySiteSkinOverridesToPageTheme,
   loadSiteSkinConfig,
 } from "../lib/site-skin-config";
 
+const uiLocale = normalizeUiLocale(isLocale(lang) ? lang : SITE_LANG);
 const siteSkinConfig = loadSiteSkinConfig();
 const { effectivePageTheme: pageTheme, effectivePageThemeModes: pageThemeModes } =
   await applySiteSkinOverridesToPageTheme(siteSkinConfig, rawPageTheme, rawPageThemeModes);
@@ -162,6 +165,9 @@ const { effectivePageTheme: pageTheme, effectivePageThemeModes: pageThemeModes }
     <main class="container">
       <slot />
     </main>
+    {chrome !== "admin" && (
+      <ApplinSlot slot="site.trust-bar" locale={uiLocale} landmark className="container" />
+    )}
     {chrome !== "admin" && (
       <Footer locale={isLocale(lang) ? lang : SITE_LANG} />
     )}

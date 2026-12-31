@@ -74,8 +74,13 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
     const componentFiles = [
       join(process.cwd(), "src/components/applins/UiSurface.astro"),
       join(process.cwd(), "src/components/applins/UiBlock.astro"),
+      join(process.cwd(), "src/components/applins/ApplinSlot.astro"),
+      join(process.cwd(), "src/components/PublicationTrustFooter.astro"),
       join(process.cwd(), "src/lib/admin/ui-surface-renderer.ts"),
       join(process.cwd(), "src/lib/admin/applin-app-controller.ts"),
+      join(process.cwd(), "src/lib/applin-slots.ts"),
+      join(process.cwd(), "src/lib/site-identity-snapshot.ts"),
+      join(process.cwd(), "src/lib/blog-jsonld.ts"),
       join(process.cwd(), "src/pages/admin/plugins/app.astro"),
     ];
     for (const file of componentFiles) {
@@ -84,6 +89,18 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
       expect(content, `raw HTML sink in ${file}`).not.toMatch(
         /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/
       );
+    }
+
+    for (const zeroJsAstro of [
+      join(process.cwd(), "src/components/applins/UiSurface.astro"),
+      join(process.cwd(), "src/components/applins/UiBlock.astro"),
+      join(process.cwd(), "src/components/applins/ApplinSlot.astro"),
+      join(process.cwd(), "src/components/PublicationTrustFooter.astro"),
+    ]) {
+      const content = readFileSync(zeroJsAstro, "utf8");
+      expect(content, `<script> in ${zeroJsAstro}`).not.toMatch(/<script\b/i);
+      expect(content, `Inline style=""/style={} in ${zeroJsAstro}`).not.toMatch(/\sstyle\s*=\s*["'{]/i);
+      expect(content, `Inline on*= handler in ${zeroJsAstro}`).not.toMatch(/\son[a-z]+\s*=/i);
     }
 
     const css = readFileSync(join(process.cwd(), "src/styles/applins-ui.css"), "utf8");
