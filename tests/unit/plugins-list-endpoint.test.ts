@@ -61,4 +61,15 @@ describe("GET /admin/api/plugins/list", () => {
     const body = await res.json();
     expect(body.installerEnabled).toBe(true);
   });
+
+  it("F-14: error real de apertura de BD responde 503 fail-closed (no 200 vacío)", async () => {
+    // PORTALESS_SQLITE_PATH apuntando a un DIRECTORIO: better-sqlite3 no puede
+    // abrirlo y el store lanza; el endpoint debe responder 503, no disfrazarlo
+    // de catálogo vacío.
+    const res = await list.onRequestGet(ctx({ PORTALESS_SQLITE_PATH: tmp }));
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.error).toBe("registry_unavailable");
+    expect(body.installerEnabled).toBe(false);
+  });
 });

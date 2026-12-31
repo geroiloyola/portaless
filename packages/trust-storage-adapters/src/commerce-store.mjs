@@ -441,6 +441,9 @@ class D1CommerceStore {
 
   async listEntitlements({ memberId = null, offerId = null, email = null, offerSlug = null, limit = 200 } = {}) {
     await this.ensureSchema();
+    // F-01: un filtro offerId explícito pero inválido (cadena vacía) NUNCA se
+    // ignora en silencio (eso devolvería todos los entitlements). Fail-closed.
+    if (offerId === "") throw new Error("invalid_offer_id_filter");
     const conditions = [];
     const bindings = [];
     if (memberId) { conditions.push("e.member_id = ?"); bindings.push(memberId); }
@@ -510,13 +513,24 @@ class D1CommerceStore {
 
   async createEntitlement(record) {
     await this.ensureSchema();
-    await this.db.prepare(
-      "INSERT INTO commerce_entitlements (id, member_id, offer_id, grant_source, external_ref, idempotency_key, status, current_period_end, trust_receipt_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).bind(
-      record.id, record.memberId, record.offerId, record.grantSource, record.externalRef ?? null,
-      record.idempotencyKey, record.status, record.currentPeriodEnd ?? null,
-      record.trustReceiptJson ?? null, record.createdAt, record.updatedAt
-    ).run();
+    try {
+      await this.db.prepare(
+        "INSERT INTO commerce_entitlements (id, member_id, offer_id, grant_source, external_ref, idempotency_key, status, current_period_end, trust_receipt_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).bind(
+        record.id, record.memberId, record.offerId, record.grantSource, record.externalRef ?? null,
+        record.idempotencyKey, record.status, record.currentPeriodEnd ?? null,
+        record.trustReceiptJson ?? null, record.createdAt, record.updatedAt
+      ).run();
+    } catch (err) {
+      // F-17: normalizar la violación UNIQUE de idempotency_key (anti-replay
+      // atómico) a un error estable que el endpoint reconoce. Cualquier otro
+      // error (p. ej. UNIQUE del id primario) se propaga sin tocar.
+      const msg = String(err?.message ?? err);
+      if (msg.includes("UNIQUE constraint failed") && msg.includes("idempotency_key")) {
+        throw new Error("duplicate_idempotency_key");
+      }
+      throw err;
+    }
     return this.getEntitlementById(record.id);
   }
 
@@ -674,6 +688,8 @@ class SqliteCommerceStore {
   }
 
   async listEntitlements({ memberId = null, offerId = null, email = null, offerSlug = null, limit = 200 } = {}) {
+    // F-01: ver guarda invalid_offer_id_filter de D1CommerceStore.
+    if (offerId === "") throw new Error("invalid_offer_id_filter");
     const conditions = [];
     const bindings = [];
     if (memberId) { conditions.push("e.member_id = ?"); bindings.push(memberId); }
@@ -728,13 +744,24 @@ class SqliteCommerceStore {
   }
 
   async createEntitlement(record) {
-    this.db.prepare(
-      "INSERT INTO commerce_entitlements (id, member_id, offer_id, grant_source, external_ref, idempotency_key, status, current_period_end, trust_receipt_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-    ).run(
-      record.id, record.memberId, record.offerId, record.grantSource, record.externalRef ?? null,
-      record.idempotencyKey, record.status, record.currentPeriodEnd ?? null,
-      record.trustReceiptJson ?? null, record.createdAt, record.updatedAt
-    );
+    try {
+      this.db.prepare(
+        "INSERT INTO commerce_entitlements (id, member_id, offer_id, grant_source, external_ref, idempotency_key, status, current_period_end, trust_receipt_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+      ).run(
+        record.id, record.memberId, record.offerId, record.grantSource, record.externalRef ?? null,
+        record.idempotencyKey, record.status, record.currentPeriodEnd ?? null,
+        record.trustReceiptJson ?? null, record.createdAt, record.updatedAt
+      );
+    } catch (err) {
+      // F-17: better-sqlite3 lanza SqliteError con code SQLITE_CONSTRAINT_UNIQUE
+      // y message "UNIQUE constraint failed: commerce_entitlements.idempotency_key".
+      const msg = String(err?.message ?? err);
+      const code = String(err?.code ?? "");
+      if ((code.includes("SQLITE_CONSTRAINT") || msg.includes("UNIQUE constraint failed")) && msg.includes("idempotency_key")) {
+        throw new Error("duplicate_idempotency_key");
+      }
+      throw err;
+    }
     return this.getEntitlementById(record.id);
   }
 
@@ -875,6 +902,8 @@ class InMemoryCommerceStore {
   }
 
   async listEntitlements({ memberId = null, offerId = null, email = null, offerSlug = null, limit = 200 } = {}) {
+    // F-01: ver guarda invalid_offer_id_filter de D1CommerceStore.
+    if (offerId === "") throw new Error("invalid_offer_id_filter");
     const cap = Math.min(Math.max(1, Number(limit) || 200), 200);
     const out = [];
     for (const e of this.entitlements.values()) {

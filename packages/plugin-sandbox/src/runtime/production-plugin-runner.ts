@@ -29,6 +29,7 @@
 
 import { SandboxRuntime, type PermissionResolver } from "./sandbox-runtime";
 import { createSandboxRuntime } from "./sandbox-runtime-factory";
+import { canonicalPluginId } from "../manifest/manifest-schema";
 import { AdapterRegistry } from "../adapters/adapter-registry";
 import { CloudflareWorkersForPlatformsAdapter } from "../adapters/cloudflare-workers-for-platforms";
 import { DenoDeployAdapter } from "../adapters/deno-deploy";
@@ -171,15 +172,22 @@ export async function runPluginInProduction(
   // ejecutar capacidades que (a) un admin concedio en el Centro de
   // Permisos Y (b) el manifiesto declara. Concedida-de-mas se descarta
   // aqui, antes de que el adaptador vea `granted`.
+  // F-05: los grants se buscan por el identificador canónico del manifiesto
+  // (manifest.id ?? manifest.name), la misma clave que usa el runtime para
+  // los tokens — nunca manifest.name a secas cuando id !== name. Se resuelve
+  // de forma perezosa dentro del resolver: el runtime valida el manifiesto
+  // ANTES de llamar a getGrantedCapabilities, así un manifiesto inválido
+  // sigue fallando con "Manifiesto inválido" sin llegar al adaptador.
   const requested = new Set<string>(
     input.manifest.requestedCapabilities.map((c) => c.id)
   );
   const resolver: PermissionResolver = {
-    async getGrantedCapabilities(pluginName: string): Promise<GrantedCapabilities> {
+    async getGrantedCapabilities(_pluginName: string): Promise<GrantedCapabilities> {
+      const pluginId = canonicalPluginId(input.manifest);
       const grants = await permissionStore.getGrantsFor({
         type: "plugin",
-        id: pluginName,
-        displayName: pluginName,
+        id: pluginId,
+        displayName: pluginId,
       });
       const granted = grants
         .filter((g) => g.granted)

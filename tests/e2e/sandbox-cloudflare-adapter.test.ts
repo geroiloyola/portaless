@@ -56,8 +56,11 @@ describe("CloudflareWorkersForPlatformsAdapter -- integracion real v0.0.9.1 (fet
       fetchImpl: fetchImpl as unknown as typeof fetch,
     });
 
+    // F-05: el manifiesto declara id canónico ("mi-plugin") además del name
+    // humano ("Mi Plugin"): el scriptName se clavea por el ID canónico, no por
+    // el título (antes se sanitizaba manifest.name a secas).
     const result = await adapter.execute({
-      manifest: makeManifest({ name: "Mi Plugin", version: "1.0.0" }),
+      manifest: makeManifest({ id: "mi-plugin", name: "Mi Plugin", version: "1.0.0" }),
       granted: new Set() as GrantedCapabilities,
       code: "globalThis.__portalessPluginEntry = async () => ({ greeting: 'hola' });",
       payload: { x: 1 },
@@ -240,5 +243,60 @@ describe("CloudflareWorkersForPlatformsAdapter -- integracion real v0.0.9.1 (fet
 
     const incomplete = new CloudflareWorkersForPlatformsAdapter({ accountId: "", dispatchNamespace: "n", apiToken: "t" });
     expect(await incomplete.isAvailable()).toBe(false);
+  });
+
+  it("F-05: manifiesto sin identificador canónico válido falla cerrado antes de subir nada", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ success: true }));
+    const adapter = new CloudflareWorkersForPlatformsAdapter({
+      accountId: "acc-1",
+      dispatchNamespace: "ns-1",
+      apiToken: "tok-1",
+      dispatcherUrl: "https://dispatcher.example.workers.dev",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const result = await adapter.execute({
+      // Sin id y con name humano (espacios/mayúsculas): no es un identificador
+      // canónico válido y el instalador ya no lo aceptaría either.
+      manifest: makeManifest({ name: "Mi Plugin" }),
+      granted: new Set() as GrantedCapabilities,
+      code: "",
+      payload: null,
+    });
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/invalid_plugin_id/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("F-12: el bootstrap expone grantedCapabilities/hasCapability y errores tipados CAPABILITY_DENIED", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      if (calls.length === 1) return jsonResponse({ success: true });
+      return jsonResponse({ __portalessOutput: null });
+    });
+    const adapter = new CloudflareWorkersForPlatformsAdapter({
+      accountId: "acc-1",
+      dispatchNamespace: "ns-1",
+      apiToken: "tok-1",
+      dispatcherUrl: "https://dispatcher.example.workers.dev",
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const result = await adapter.execute({
+      manifest: makeManifest({
+        requestedCapabilities: [{ id: "media:read", reason: "lee media publicada" }],
+      }),
+      granted: new Set(["media:read"]) as GrantedCapabilities,
+      code: "",
+      payload: null,
+      issueCapabilityToken: async () => ({ token: "pless_test", expiresAt: new Date().toISOString() }),
+    });
+    expect(result.success).toBe(true);
+    const form = calls[0].init?.body as FormData;
+    const bootstrap = await (form.get("main.js") as Blob).text();
+    expect(bootstrap).toContain("grantedCapabilities: Object.freeze([...__portalessGrantedAll])");
+    expect(bootstrap).toContain("hasCapability: (capId) => __portalessGrantedAll.includes(capId)");
+    expect(bootstrap).toContain('err.code = "CAPABILITY_DENIED"');
+    // La lista concedida viaja en el bootstrap (incl. la capacidad no-red).
+    expect(bootstrap).toContain('const __portalessGrantedAll = ["media:read"]');
   });
 });

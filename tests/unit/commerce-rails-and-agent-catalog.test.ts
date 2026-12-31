@@ -15,16 +15,50 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openSqlite } from "../../packages/sqlite-driver/src/open";
 import { applySchema } from "../../scripts/setup.mjs";
 import { migrateSqlite } from "../../packages/persistence-migrations/src/runner";
 import { createApiKeyRecord, createApiKeysStore } from "../../functions/_shared/api-keys.js";
 import {
   createCommerceStore,
+  hashCommerceToken,
   isEntitlementCurrent,
   validatePublicHttpsUrl,
 } from "../../functions/_shared/commerce-store.js";
+
+// F-17: inyección determinista de la carrera de concurrencia sobre SQLite real.
+// Cuando env.__TEST_RACE_IDEMPOTENCY_KEY está presente, el store que recibe el
+// endpoint envuelve createEntitlement: ANTES del INSERT propio, una segunda
+// conexión sobre el MISMO archivo SQLite inserta la misma Idempotency-Key (el
+// "otro request" que ganó la carrera). Así el INSERT del endpoint viola el
+// UNIQUE real y ejercita el catch de duplicate_idempotency_key de punta a punta.
+vi.mock("../../functions/_shared/commerce-store.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../functions/_shared/commerce-store.js")>();
+  return {
+    ...actual,
+    createCommerceStore: async (env: any) => {
+      const store = await actual.createCommerceStore(env);
+      const raceKey = env?.__TEST_RACE_IDEMPOTENCY_KEY;
+      if (typeof raceKey === "string" && raceKey.length > 0) {
+        const rivalPatch = env?.__TEST_RACE_RIVAL_PATCH ?? {};
+        const original = store.createEntitlement.bind(store);
+        store.createEntitlement = async (record: any) => {
+          if (record?.idempotencyKey === raceKey) {
+            const rival = await actual.createCommerceStore(env);
+            try {
+              await rival.createEntitlement({ ...record, ...rivalPatch, id: "ent_rival_race" });
+            } finally {
+              await rival.close?.();
+            }
+          }
+          return original(record);
+        };
+      }
+      return store;
+    },
+  };
+});
 import { buildCommerceCatalog, COMMERCE_CATALOG_SCHEMA } from "../../functions/_shared/commerce-catalog.js";
 import { canonicalJsonStable, issueTrustReceipt, resolveCommerceTrustMode } from "../../functions/_shared/commerce-trust.js";
 import { onRequestGet as offersGet, onRequestPost as offersPost } from "../../functions/api/v1/commerce/offers.js";
@@ -782,5 +816,262 @@ describe("gate ENABLE_COMMERCE fail-closed", () => {
       env,
     } as any);
     expect(res.status).toBe(404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fase 2A — F-01, F-16, F-17 (regresiones de seguridad)
+// ---------------------------------------------------------------------------
+
+describe("Fase 2A — F-01: paywall fail-closed cuando la oferta no existe", () => {
+  async function setupMemberWithOtherOfferEntitlement() {
+    const { env } = await tempEnv();
+    await seedOffer(env); // offer_pro, slug "pro"
+    await seedOffer(env, { id: "offer_other", slug: "other", name: "Otra oferta" });
+
+    const store = await createCommerceStore(env);
+    const now = new Date().toISOString();
+    const member = await store.createMember({
+      id: "member_f01",
+      email: "lector@f01.example",
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const sessionToken = "test-session-token-f01-synthetic-not-a-secret";
+    await store.createSession({
+      id: "sess_f01",
+      memberId: member.id,
+      tokenHash: hashCommerceToken(sessionToken),
+      purpose: "session",
+      expiresAt: new Date(Date.now() + 86400_000).toISOString(),
+      createdAt: now,
+    });
+    // Entitlement ACTIVO solo para offer_other (nunca para offer_pro).
+    await store.createEntitlement({
+      id: "ent_f01",
+      memberId: member.id,
+      offerId: "offer_other",
+      grantSource: "api_key:test",
+      externalRef: null,
+      idempotencyKey: "idem-f01-1",
+      status: "active",
+      currentPeriodEnd: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await store.close?.();
+
+    const pubStore = await createPublicationsStore(env);
+    const base = {
+      title: "Artículo pago F-01",
+      description: "Descripción pública.",
+      body: PAID_BODY_CANARY,
+      flairs: [],
+      status: "published",
+      lang: "es",
+      pubDate: new Date(Date.now() - 60_000).toISOString(),
+      access: "paid",
+      teaser: "Teaser público.",
+      updatedAt: now,
+      updatedBy: "admin",
+    };
+    await pubStore!.create({ ...base, slug: "paid-sin-offer" } as any); // sin offerSlug
+    await pubStore!.create({ ...base, slug: "paid-offer-inexistente", offerSlug: "no-existe" } as any);
+    await pubStore!.create({ ...base, slug: "paid-pro", offerSlug: "pro" } as any);
+    pubStore!.db?.close?.();
+
+    return { env, cookie: `${MEMBER_SESSION_COOKIE}=${sessionToken}` };
+  }
+
+  it("offerSlug ausente o inexistente -> 403 con 0 bytes del cuerpo, aun con entitlement activo de otra oferta", async () => {
+    const { env, cookie } = await setupMemberWithOtherOfferEntitlement();
+
+    for (const slug of ["paid-sin-offer", "paid-offer-inexistente"]) {
+      const res = await contentGet({
+        request: new Request(`https://node.example/api/commerce/content/${slug}`, { headers: { cookie } }),
+        env,
+        params: { slug },
+      } as any);
+      expect(res.status).toBe(403);
+      const body = await res.json();
+      expect(body.error).toBe("entitlement_required");
+      expect(JSON.stringify(body)).not.toContain(PAID_BODY_CANARY);
+    }
+
+    // Control: la oferta "pro" existe pero el entitlement vigente es de "other"
+    // -> también 403 (se exige e.offerId === offer.id explícitamente).
+    const resPro = await contentGet({
+      request: new Request("https://node.example/api/commerce/content/paid-pro", { headers: { cookie } }),
+      env,
+      params: { slug: "paid-pro" },
+    } as any);
+    expect(resPro.status).toBe(403);
+    expect(JSON.stringify(await resPro.json())).not.toContain(PAID_BODY_CANARY);
+
+    // Guarda defensiva del store: un filtro offerId explícito inválido ("")
+    // NUNCA se ignora en silencio (eso filtraría nada y devolvería todo).
+    const store = await createCommerceStore(env);
+    await expect(store.listEntitlements({ offerId: "" })).rejects.toThrow("invalid_offer_id_filter");
+    await store.close?.();
+  });
+});
+
+describe("Fase 2A — F-16: origen público fail-closed en magic-link", () => {
+  async function envWithEmailConfigured(extra: Record<string, unknown> = {}) {
+    const { env, dbPath } = await tempEnv({
+      PORTALESS_DEV_MODE: "true",
+      COMMERCE_AUTH_RATE_LIMIT_MAX: "100",
+      ...extra,
+    });
+    const db = await openSqlite(dbPath);
+    db.exec("CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL)");
+    const now = new Date().toISOString();
+    db.prepare("INSERT OR REPLACE INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)").run(
+      "email.provider_json",
+      JSON.stringify({ kind: "webhook", url: "https://hooks.example.com/email" }),
+      now
+    );
+    db.prepare("INSERT OR REPLACE INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)").run(
+      "email.from",
+      "hola@example.com",
+      now
+    );
+    db.prepare("INSERT OR REPLACE INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)").run(
+      "email.templates_json",
+      "[]",
+      now
+    );
+    db.close();
+    return env;
+  }
+
+  function postMagicLink(env: Record<string, any>, host = "atacante.example") {
+    return magicLinkPost({
+      request: new Request(`https://${host}/api/commerce/auth/magic-link`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: "lector@example.com" }),
+      }),
+      env,
+    } as any);
+  }
+
+  it("sin PORTALESS_PUBLIC_URL responde 503 public_origin_not_configured (no cae al Host atacante)", async () => {
+    const sentEmails: Array<{ text: string }> = [];
+    const env = await envWithEmailConfigured({
+      __PORTALESS_COMMERCE_EMAIL_SENDER: async (_p: any, m: any) => {
+        sentEmails.push({ text: m.text });
+      },
+    });
+    const res = await postMagicLink(env);
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("public_origin_not_configured");
+    // No se despachó ningún correo con un enlace construido desde el Host.
+    expect(sentEmails).toHaveLength(0);
+  });
+
+  it("con PORTALESS_PUBLIC_URL el enlace usa el origen configurado, nunca el Host del request", async () => {
+    const sentEmails: Array<{ text: string }> = [];
+    const env = await envWithEmailConfigured({
+      PORTALESS_PUBLIC_URL: "https://node.example",
+      __PORTALESS_COMMERCE_EMAIL_SENDER: async (_p: any, m: any) => {
+        sentEmails.push({ text: m.text });
+      },
+    });
+    const res = await postMagicLink(env, "atacante.example");
+    expect(res.status).toBe(202);
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0].text).toContain("https://node.example/api/commerce/auth/verify?token=");
+    expect(sentEmails[0].text).not.toContain("atacante.example");
+  });
+
+  it("dev local explícito (PORTALESS_ALLOW_REQUEST_ORIGIN=1) permite caer al origen del request", async () => {
+    const sentEmails: Array<{ text: string }> = [];
+    const env = await envWithEmailConfigured({
+      PORTALESS_ALLOW_REQUEST_ORIGIN: "1",
+      __PORTALESS_COMMERCE_EMAIL_SENDER: async (_p: any, m: any) => {
+        sentEmails.push({ text: m.text });
+      },
+    });
+    const res = await postMagicLink(env, "localhost:4173");
+    expect(res.status).toBe(202);
+    expect(sentEmails[0].text).toContain("https://localhost:4173/api/commerce/auth/verify?token=");
+  });
+});
+
+describe("Fase 2A — F-17: idempotencia atómica ante carrera real en SQLite", () => {
+  it("el store SQLite normaliza el UNIQUE de idempotency_key a duplicate_idempotency_key", async () => {
+    const { env } = await tempEnv();
+    await seedOffer(env);
+    const store = await createCommerceStore(env);
+    const now = new Date().toISOString();
+    const member = await store.createMember({
+      id: "member_f17",
+      email: "lector@f17.example",
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    });
+    const base = {
+      memberId: member.id,
+      offerId: "offer_pro",
+      grantSource: "api_key:test",
+      externalRef: null,
+      idempotencyKey: "idem-f17-direct",
+      status: "active",
+      currentPeriodEnd: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await store.createEntitlement({ ...base, id: "ent_f17_a" });
+    // Segunda inserción con la MISMA clave: debe lanzar el error normalizado,
+    // no el SqliteError crudo de better-sqlite3.
+    await expect(store.createEntitlement({ ...base, id: "ent_f17_b" })).rejects.toThrow(
+      "duplicate_idempotency_key"
+    );
+    await store.close?.();
+  });
+
+  it("carrera con mismo payload -> 200 idempotente (nunca 500); con payload distinto -> 409", async () => {
+    // Caso 1: el "otro request" insertó la misma clave con el MISMO payload.
+    {
+      const { env } = await tempEnv({ __TEST_RACE_IDEMPOTENCY_KEY: "idem-race-same" });
+      await seedOffer(env);
+      const token = await makeApiKey(env, ["commerce:read", "commerce:write"]);
+      const res = await entitlementsPost({
+        request: authedRequest("https://node.example/api/v1/commerce/entitlements", token, {
+          method: "POST",
+          headers: { "Idempotency-Key": "idem-race-same" },
+          body: JSON.stringify({ email: "lector@race.example", offerSlug: "pro", status: "active" }),
+        }),
+        env,
+      } as any);
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.idempotent).toBe(true);
+      expect(body.entitlement.id).toBe("ent_rival_race");
+    }
+
+    // Caso 2: el "otro request" insertó la misma clave con OTRO payload
+    // (status trialing vs active del request) -> 409 idempotency_conflict.
+    {
+      const { env } = await tempEnv({
+        __TEST_RACE_IDEMPOTENCY_KEY: "idem-race-diff",
+        __TEST_RACE_RIVAL_PATCH: { status: "trialing" },
+      });
+      await seedOffer(env);
+      const token = await makeApiKey(env, ["commerce:read", "commerce:write"]);
+      const res = await entitlementsPost({
+        request: authedRequest("https://node.example/api/v1/commerce/entitlements", token, {
+          method: "POST",
+          headers: { "Idempotency-Key": "idem-race-diff" },
+          body: JSON.stringify({ email: "lector@race.example", offerSlug: "pro", status: "active" }),
+        }),
+        env,
+      } as any);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe("idempotency_conflict");
+    }
   });
 });

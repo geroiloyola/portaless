@@ -28,6 +28,16 @@ function idsOf(reqs: readonly CapabilityRequest[]): Set<CapabilityId> {
   return new Set(reqs.map((r) => r.id));
 }
 
+/**
+ * F-03: hosts declarados de `network:fetch` en un manifiesto (set ordenado).
+ * Devuelve null cuando el manifiesto no declara network:fetch.
+ */
+function networkFetchHosts(reqs: readonly CapabilityRequest[]): string[] | null {
+  const req = reqs.find((r) => r.id === "network:fetch");
+  if (!req) return null;
+  return [...new Set(req.allowedHosts ?? [])].sort();
+}
+
 export function reconcileGrants(
   previousRequested: readonly CapabilityRequest[],
   nextRequested: readonly CapabilityRequest[],
@@ -35,18 +45,32 @@ export function reconcileGrants(
 ): ReconcileResult {
   const next = idsOf(nextRequested);
   const granted = new Set(currentGrants);
-  // El manifiesto anterior no se usa para podar (una capacidad removida del
-  // manifiesto se poda aunque el grant sea de una version vieja); se recibe
-  // para dejar explicito el contrato y permitir auditorias.
-  void previousRequested;
+
+  // F-03: si network:fetch agrega o modifica CUALQUIER host en allowedHosts
+  // respecto al manifiesto previo, el grant NO se conserva en keep: se poda
+  // (prune) y vuelve a revision humana (needsReview). Fail-closed: un host
+  // nuevo jamás hereda un grant viejo.
+  const prevHosts = networkFetchHosts(previousRequested);
+  const nextHosts = networkFetchHosts(nextRequested);
+  const hostsChanged =
+    JSON.stringify(prevHosts) !== JSON.stringify(nextHosts);
 
   const keep: CapabilityId[] = [];
   const prune: CapabilityId[] = [];
+  const hostsChangedCaps = new Set<CapabilityId>();
   for (const cap of granted) {
-    if (next.has(cap)) keep.push(cap);
-    else prune.push(cap);
+    if (!next.has(cap)) {
+      prune.push(cap);
+      continue;
+    }
+    if (cap === "network:fetch" && hostsChanged) {
+      prune.push(cap);
+      hostsChangedCaps.add(cap);
+      continue;
+    }
+    keep.push(cap);
   }
-  const needsReview = [...next].filter((cap) => !granted.has(cap));
+  const needsReview = [...next].filter((cap) => !granted.has(cap) || hostsChangedCaps.has(cap));
 
   const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   keep.sort(byId);

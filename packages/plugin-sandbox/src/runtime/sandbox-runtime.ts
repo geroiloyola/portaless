@@ -22,7 +22,7 @@ import type {
   SandboxExecutionResult,
   CapabilityHostBridge,
 } from "../types";
-import { validateManifest } from "../manifest/manifest-schema";
+import { validateManifest, canonicalPluginId } from "../manifest/manifest-schema";
 import { AdapterRegistry } from "../adapters/adapter-registry";
 import type { CapabilityTokenStore } from "../registry/stores/capability-token-store";
 
@@ -71,23 +71,38 @@ export class SandboxRuntime {
       };
     }
 
+    // F-05: el identificador canónico (manifest.id ?? manifest.name) es la
+    // única clave para grants y tokens — nunca manifest.name a secas.
+    let pluginId: string;
+    try {
+      pluginId = canonicalPluginId(manifest);
+    } catch (err) {
+      return {
+        success: false,
+        error: (err as Error).message,
+        deniedCapabilityAttempts: [],
+        durationMs: 0,
+        provider: "none",
+      };
+    }
+
     // Regla de oro: el plugin nunca recibe mas de lo concedido en el
     // Centro de Permisos, sin importar que haya "solicitado" mas en su
     // manifiesto. La solicitud es informativa; la concesion es la unica
     // fuente de verdad de lo que realmente se ejecuta.
-    const granted = await this.permissions.getGrantedCapabilities(manifest.name);
+    const granted = await this.permissions.getGrantedCapabilities(pluginId);
 
     const adapter = await this.adapterRegistry.resolve();
 
     const tokenStore = this.tokenStore;
     const issueCapabilityToken = tokenStore
       ? async (pluginName: string) => {
-          if (pluginName !== manifest.name) {
+          if (pluginName !== pluginId) {
             throw new Error(
-              `issueCapabilityToken: se pidio un token para "${pluginName}" durante la ejecucion de "${manifest.name}"`
+              `issueCapabilityToken: se pidio un token para "${pluginName}" durante la ejecucion de "${pluginId}"`
             );
           }
-          const issued = await tokenStore.issue(`pless_${randomTokenSuffix()}`, manifest.name, [...granted]);
+          const issued = await tokenStore.issue(`pless_${randomTokenSuffix()}`, pluginId, [...granted]);
           return { token: issued.token, expiresAt: issued.expiresAt };
         }
       : undefined;

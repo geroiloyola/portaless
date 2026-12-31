@@ -272,4 +272,60 @@ describe("runPluginInProduction", () => {
     expect(result.error).toMatch(/Manifiesto inválido/);
     expect(captured).toHaveLength(0);
   });
+
+  it("F-05: mismo name humano con ids distintos -> grants por id canónico y storage aislado", async () => {
+    __resetPluginStorageStoreForTests();
+    const caps = [
+      { id: "storage:write" as const, reason: "guarda estado del plugin" },
+      { id: "storage:read" as const, reason: "lee estado del plugin" },
+    ];
+    // Dos plugins DISTINTOS con el MISMO name humano ("Shared Name").
+    const manifestA: PluginManifest = { ...manifest, id: "plugin-a", name: "Shared Name", requestedCapabilities: caps };
+    const manifestB: PluginManifest = { ...manifest, id: "plugin-b", name: "Shared Name", requestedCapabilities: caps };
+
+    // El admin concede storage solo al id canónico "plugin-a" (como lo hace
+    // install.js: subject.id = pluginId canónico, nunca el título humano).
+    const permissionStore = new InMemoryPermissionStore();
+    for (const capabilityId of ["storage:write", "storage:read"]) {
+      await permissionStore.setGrant({
+        subject: { type: "plugin", id: "plugin-a", displayName: "Shared Name" },
+        capabilityId,
+        granted: true,
+      });
+    }
+
+    const capturedA: SandboxExecutionInput[] = [];
+    const capturedB: SandboxExecutionInput[] = [];
+    const registryA = registryWith(createRecordingAdapter(capturedA));
+    const registryB = registryWith(createRecordingAdapter(capturedB));
+
+    const resA = await runPluginInProduction(
+      env,
+      { manifest: manifestA, code: "//", payload: null },
+      { adapterRegistry: registryA, permissionStore }
+    );
+    const resB = await runPluginInProduction(
+      env,
+      { manifest: manifestB, code: "//", payload: null },
+      { adapterRegistry: registryB, permissionStore }
+    );
+
+    expect(resA.success).toBe(true);
+    expect(resB.success).toBe(true);
+    // A recibe SUS grants (búsqueda por id canónico, no por name).
+    expect([...capturedA[0].granted].sort()).toEqual(["storage:read", "storage:write"]);
+    // B NO hereda los grants de A pese a compartir name humano.
+    expect([...capturedB[0].granted]).toEqual([]);
+
+    // Tokens: emitir para el name humano se rechaza; para el id canónico va.
+    await expect(capturedA[0].issueCapabilityToken!("Shared Name")).rejects.toThrow(/Shared Name/);
+    const issued = await capturedA[0].issueCapabilityToken!("plugin-a");
+    expect(issued.token).toBeTruthy();
+
+    // Namespaces de plugin_storage completamente aislados por id canónico.
+    const bridgeA = capturedA[0].hostBridge!;
+    await bridgeA.storageWrite!("plugin-a", { key: "estado", value: { n: 1 } });
+    expect(await bridgeA.storageRead!("plugin-a", { key: "estado" })).toMatchObject({ found: true, value: { n: 1 } });
+    expect(await bridgeA.storageRead!("plugin-b", { key: "estado" })).toMatchObject({ found: false });
+  });
 });

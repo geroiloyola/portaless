@@ -161,10 +161,24 @@ export async function onRequestPost(context) {
     return commerceJson({ ok: true, entitlement }, 201);
   } catch (err) {
     if (String(err?.message).includes("duplicate_idempotency_key")) {
-      // Carrera deconcurrencia: otro request gano el INSERT unico. Re-leer y
-      // aplicar la misma regla idempotente (nunca duplicar).
+      // Carrera de concurrencia: otro request ganó el INSERT único. F-17:
+      // re-leer el registro existente y re-ejecutar la verificación
+      // samePayload completa (200 solo si coincide; 409 si el payload difiere;
+      // nunca 500 ni 200 ciego).
       const existing = await store.getEntitlementByIdempotencyKey(idempotencyKey);
-      if (existing) return commerceJson({ ok: true, idempotent: true, entitlement: existing });
+      if (existing) {
+        const existingMember = await store.getMemberById(existing.memberId);
+        const offerNow = await store.getOfferBySlug(offerSlug);
+        const samePayload =
+          existingMember?.email === email &&
+          offerNow !== null &&
+          offerNow.id === existing.offerId &&
+          existing.status === status;
+        if (!samePayload) {
+          return commerceJson({ error: "idempotency_conflict" }, 409);
+        }
+        return commerceJson({ ok: true, idempotent: true, entitlement: existing });
+      }
       return commerceJson({ error: "idempotency_conflict" }, 409);
     }
     throw err;

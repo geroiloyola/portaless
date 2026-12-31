@@ -53,6 +53,7 @@ import type {
   CapabilityId,
   CapabilityHostBridge,
 } from "../types";
+import { canonicalPluginId } from "../manifest/manifest-schema";
 
 export interface CloudflareAdapterConfig {
   accountId: string;
@@ -97,9 +98,10 @@ const NON_NETWORK_CAPABILITIES: Array<{ id: CapabilityId; jsName: keyof Capabili
 
 /** scriptName deterministico por plugin -- reusa/actualiza en vez de
  * acumular scripts huerfanos en el namespace (mismo nombre => mismo
- * script, PUT lo sobreescribe). */
+ * script, PUT lo sobreescribe). F-05: se clavea por el identificador
+ * canónico (manifest.id ?? manifest.name), no por manifest.name a secas. */
 function deterministicScriptName(manifest: SandboxExecutionInput["manifest"]): string {
-  const raw = `${manifest.name}@${manifest.version}`;
+  const raw = `${canonicalPluginId(manifest)}@${manifest.version}`;
   // Cloudflare exige nombres de script alfanumericos + guiones; se
   // sanitiza de forma simple y determinista (no criptografica, solo
   // para evitar caracteres invalidos).
@@ -125,9 +127,12 @@ function buildBootstrapCode(params: {
   bridgeUrl: string | undefined;
   bridgeToken: string | null;
   grantedNonNetwork: CapabilityId[];
+  /** F-12: TODAS las capacidades concedidas (incl. network:fetch). */
+  grantedAll: string[];
 }): string {
-  const { pluginCode, allowedHosts, bridgeUrl, bridgeToken, grantedNonNetwork } = params;
+  const { pluginCode, allowedHosts, bridgeUrl, bridgeToken, grantedNonNetwork, grantedAll } = params;
   const grantedSet = JSON.stringify(grantedNonNetwork);
+  const grantedAllJson = JSON.stringify(grantedAll);
   const allowedHostsJson = JSON.stringify(allowedHosts);
   const bridgeUrlJson = JSON.stringify(bridgeUrl ?? null);
   const bridgeTokenJson = JSON.stringify(bridgeToken);
@@ -141,6 +146,8 @@ function buildBootstrapCode(params: {
 
 const __portalessAllowedHosts = new Set(${allowedHostsJson});
 const __portalessGrantedNonNetwork = new Set(${grantedSet});
+// F-12: lista inmutable de capacidades CONCEDIDAS + helper de consulta.
+const __portalessGrantedAll = ${grantedAllJson};
 const __portalessBridgeUrl = ${bridgeUrlJson};
 const __portalessBridgeToken = ${bridgeTokenJson};
 
@@ -155,7 +162,10 @@ async function __portalessFetchAllowed(url, opts) {
 
 async function __portalessInvokeBridge(capabilityId, jsName, args) {
   if (!__portalessGrantedNonNetwork.has(capabilityId)) {
-    throw new Error("Capacidad '" + capabilityId + "' no concedida.");
+    // F-12: error tipado CAPABILITY_DENIED.
+    const err = new Error("Capacidad '" + capabilityId + "' no concedida.");
+    err.code = "CAPABILITY_DENIED";
+    throw err;
   }
   if (!__portalessBridgeUrl || !__portalessBridgeToken) {
     throw new Error("Capacidad '" + capabilityId + "' concedida pero no hay bridge HTTP configurado (portalessBridgeUrl/Token ausente).");
@@ -178,6 +188,8 @@ const __portalessCapabilities = {
 ${NON_NETWORK_CAPABILITIES.map(
   (c) => `  ${c.jsName}: (args) => __portalessInvokeBridge(${JSON.stringify(c.id)}, ${JSON.stringify(c.jsName)}, args),`
 ).join("\n")}
+  grantedCapabilities: Object.freeze([...__portalessGrantedAll]),
+  hasCapability: (capId) => __portalessGrantedAll.includes(capId),
 };
 
 ${pluginCode}
@@ -220,6 +232,13 @@ export class CloudflareWorkersForPlatformsAdapter implements SandboxAdapter {
   async execute(input: SandboxExecutionInput): Promise<SandboxExecutionResult> {
     const start = Date.now();
     const deniedAttempts: CapabilityId[] = [];
+    // F-05: identificador canónico para tokens y nombre de script.
+    let pluginId: string;
+    try {
+      pluginId = canonicalPluginId(input.manifest);
+    } catch (err) {
+      return failure(this.providerName, deniedAttempts, start, (err as Error).message);
+    }
     const fetchImpl = this.config.fetchImpl ?? fetch;
     const apiBaseUrl = this.config.apiBaseUrl ?? DEFAULT_API_BASE_URL;
     const timeoutMs = this.config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -261,7 +280,7 @@ export class CloudflareWorkersForPlatformsAdapter implements SandboxAdapter {
             "no se puede emitir un token seguro para el Capability Bridge HTTP. Ver SandboxExecutionInput.issueCapabilityToken.",
         );
       }
-      const issued = await input.issueCapabilityToken(input.manifest.name);
+      const issued = await input.issueCapabilityToken(pluginId);
       bridgeToken = issued.token;
     }
 
@@ -273,6 +292,7 @@ export class CloudflareWorkersForPlatformsAdapter implements SandboxAdapter {
       bridgeUrl: input.bridgeUrl ?? process.env.PORTALESS_CAPABILITY_BRIDGE_URL,
       bridgeToken,
       grantedNonNetwork,
+      grantedAll: [...grantedSet],
     });
 
     // Paso 1: subir/actualizar el script en el dispatch namespace. Ver

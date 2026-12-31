@@ -51,12 +51,15 @@ export async function onRequestGet(context) {
   if (auth.error) return auth.error;
 
   const { env } = context;
-  let entries = [];
+  // F-14: distinguir catálogo vacío legítimo (200) de un error real de
+  // apertura/lectura del store (503 fail-closed). Antes el catch convertía
+  // cualquier error de BD en "catálogo vacío", ocultando la falla.
+  let entries;
   try {
     const registry = await createPluginRegistryStore(env);
     entries = await registry.list(false); // incluye inactivos: el admin debe verlos
   } catch {
-    entries = [];
+    return json({ error: "registry_unavailable", installerEnabled: installerEnabled(env) }, 503);
   }
 
   let permStore = null;

@@ -19,6 +19,35 @@ export interface ManifestValidationResult {
 export const CORE_VERSION = "2.4.1";
 
 /**
+ * F-05 — Patrón del identificador canónico de plugin (el mismo de
+ * functions/admin/api/plugins/run.js, install.js e isSafeUiIdentifier del SDK).
+ */
+export const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9._-]*$/i;
+
+/**
+ * F-05 — Identificador canónico del plugin: `manifest.id ?? manifest.name`,
+ * validado fail-closed. Se aplica ATÓMICAMENTE en todo el sandbox (runtime,
+ * production-runner y adaptadores) para que grants, tokens, namespaces de
+ * storage y cuotas se claven por el MISMO id cuando manifest.id !==
+ * manifest.name (antes cada punto usaba manifest.name y colisionaban).
+ *
+ * Lanza Error("invalid_plugin_id: ...") si el candidato no es un
+ * identificador seguro: los callers deben convertirlo en fallo cerrado.
+ */
+export function canonicalPluginId(manifest: { id?: string; name?: string }): string {
+  const explicitId =
+    typeof manifest?.id === "string" && manifest.id.trim().length > 0 ? manifest.id.trim() : null;
+  const candidate =
+    explicitId ?? (typeof manifest?.name === "string" ? manifest.name.trim() : "");
+  if (!PLUGIN_ID_RE.test(candidate)) {
+    throw new Error(
+      `invalid_plugin_id: el identificador canónico (manifest.id ?? manifest.name) '${candidate}' no cumple ${PLUGIN_ID_RE}`
+    );
+  }
+  return candidate;
+}
+
+/**
  * ¿La version del core satisface el rango de `engines.portaless`? Misma
  * implementacion que el SDK (paridad fijada por test). Sin declarar = compatible
  * (fallback seguro); sintaxis desconocida = incompatible (fail-closed).
