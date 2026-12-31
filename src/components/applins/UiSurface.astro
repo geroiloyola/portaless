@@ -1,0 +1,61 @@
+---
+/**
+ * UiSurface.astro — renderizado SSR/SSG (0 JavaScript de cliente) de una
+ * superficie completa `portaless-ui/v1`.
+ *
+ * - Fail-closed: valida con `validateUiSurface()` de `@portaless/plugin-sdk/ui`
+ *   antes de renderizar; un payload inválido produce un callout de error
+ *   estructurado y NUNCA se renderiza con sus datos.
+ * - CSP A-07 estricto: Astro auto-escapa expresiones; cero sinks crudos de
+ *   HTML, cero estilos inline, cero scripts inline, cero manejadores inline.
+ * - Localización en/es/zh/pt con fallback del SDK; `tier` se refleja como
+ *   `data-admin-tier`; métricas y columnas numéricas usan `pua-num`
+ *   (tabular-nums vía `src/styles/applins-ui.css`).
+ */
+import {
+  resolveUiText,
+  validateUiSurface,
+  type UiLocale,
+  type UiSurface,
+} from "@portaless/plugin-sdk/ui";
+import UiBlock from "./UiBlock.astro";
+import "../../styles/applins-ui.css";
+
+interface Props {
+  surface: unknown;
+  locale?: UiLocale;
+}
+
+const { surface, locale = "en" } = Astro.props;
+
+const validation = validateUiSurface(surface);
+const valid = validation.valid;
+const data = valid ? (surface as UiSurface) : null;
+const title = data?.title !== undefined ? resolveUiText(data.title, locale) : "";
+const errorTitle =
+  locale === "es"
+    ? "Superficie UI inválida (rechazada fail-closed)"
+    : "Invalid UI surface (rejected fail-closed)";
+---
+
+{!valid ? (
+  <div class="pua-root">
+    <div class="pua-callout pua-tone-err" role="alert">
+      <p class="pua-callout-title">{errorTitle}</p>
+      <ul class="pua-error-list">
+        {validation.errors.slice(0, 12).map((err) => (
+          <li>{err}</li>
+        ))}
+      </ul>
+    </div>
+  </div>
+) : (
+  <div class="pua-root" data-pua-surface={data?.surface} data-pua-slot={data?.slot}>
+    {title && <h2 class="pua-surface-title">{title}</h2>}
+    <div class="pua-blocks">
+      {(data?.blocks ?? []).map((block) => (
+        <UiBlock block={block} locale={locale} />
+      ))}
+    </div>
+  </div>
+)}

@@ -60,7 +60,7 @@ const BUILT_IN_REPOSITORIES: ApplinRepositoryItem[] = [
   },
 ];
 
-const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
+export const BUILT_IN_CATALOG: ApplinCatalogItem[] = [
   {
     id: "@portaless/commerce-plugin",
     name: "Commerce",
@@ -347,6 +347,15 @@ export function initAdminPluginsPage(): void {
       didCode.textContent = item.did;
       didP.appendChild(didCode);
       article.appendChild(didP);
+
+      const openRow = document.createElement("p");
+      openRow.className = "plg-actions";
+      const openLink = document.createElement("a");
+      openLink.className = "plg-btn plg-btn-ghost";
+      openLink.href = `${base}/admin/plugins/app/?id=${encodeURIComponent(item.id)}`;
+      openLink.textContent = tAdmin("applins.openConsole", lang);
+      openRow.appendChild(openLink);
+      article.appendChild(openRow);
 
       catalogListEl.appendChild(article);
     }

@@ -1,0 +1,77 @@
+---
+import AdminShell from "../../../components/AdminShell.astro";
+import AdminAuthGate from "../../../components/AdminAuthGate.astro";
+import "../../../styles/admin/plugins.css";
+import "../../../styles/applins-ui.css";
+
+const rawBase = import.meta.env.BASE_URL ?? "/";
+const base = rawBase.endsWith("/") ? rawBase : `${rawBase}/`;
+---
+
+<AdminShell
+  active="plugins"
+  title="Applin console — Portaless"
+  description="Run a registered, active Applin inside the isolated-vm sandbox and render its portaless-ui/v1 surfaces with the CSP-safe renderer."
+>
+  <AdminAuthGate>
+    <main class="plg-admin-page" id="plg-app-root" data-base={base}>
+      <header class="plg-header">
+        <div>
+          <p class="plg-breadcrumb">
+            <a href={`${base}admin`}>Admin</a> /
+            <a href={`${base}admin/plugins/`} data-i18n="applins.breadcrumb">Applins &amp; Signatures</a> /
+            <span data-i18n="applins.appBreadcrumb">Applin console</span>
+          </p>
+          <h1 data-i18n="applins.appTitle">Applin console</h1>
+          <p class="plg-subtitle">
+            <a href={`${base}admin/plugins/`} data-i18n="applins.appBackLink">Back to Applins &amp; Signatures</a>
+          </p>
+        </div>
+      </header>
+
+      <section class="plg-card" aria-labelledby="plg-app-identity-heading">
+        <h2 id="plg-app-identity-heading" data-i18n="applins.catalogHeading">Applins catalog &amp; permissions</h2>
+        <div id="plg-app-identity" class="plg-list" aria-live="polite"></div>
+      </section>
+
+      <aside class="plg-notice" id="plg-app-static-notice" role="note" hidden>
+        <p class="plg-notice-title" data-i18n="applins.runtimeNoticeTitle">Static host ($0 GitHub Pages) vs. active node</p>
+        <p class="plg-notice-body" data-i18n="applins.appStaticNotice">
+          Sandbox execution requires Node mode. On static hosts ($0 GitHub Pages) this console is read-only.
+        </p>
+      </aside>
+
+      <section class="plg-card" aria-labelledby="plg-app-run-heading">
+        <h2 id="plg-app-run-heading" data-i18n="applins.appRunHeading">Run in sandbox</h2>
+        <p class="plg-help" data-i18n="applins.appRunHelp">
+          Executes the registered, active Applin on the node. The code never comes from the browser.
+        </p>
+        <form id="plg-app-run-form" class="plg-form">
+          <label class="plg-field">
+            <span data-i18n="applins.appPayloadLabel">Payload (JSON, optional)</span>
+            <textarea
+              id="plg-app-payload"
+              rows="5"
+              placeholder='{"action":"list_offers"}'
+            ></textarea>
+          </label>
+          <div class="plg-actions">
+            <button type="submit" class="plg-btn plg-btn-primary" data-i18n="applins.appRunSubmit">
+              Run Applin
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="plg-card" aria-labelledby="plg-app-result-heading">
+        <h2 id="plg-app-result-heading" data-i18n="applins.appResultHeading">Result</h2>
+        <div id="plg-app-result" class="plg-result" role="status" aria-live="polite"></div>
+      </section>
+    </main>
+  </AdminAuthGate>
+</AdminShell>
+
+<script>
+  import { initApplinAppPage } from "../../../lib/admin/applin-app-controller";
+  initApplinAppPage();
+</script>

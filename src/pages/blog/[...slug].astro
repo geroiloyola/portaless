@@ -36,6 +36,8 @@ import {
 } from "../../lib/lineage-summary";
 import headerConfigJson from "../../config/header.json";
 import { normalizeHeaderConfig } from "../../lib/header-config";
+import { buildBlogPostingJsonLd, serializeJsonLd } from "../../lib/blog-jsonld";
+import { readSiteIdentityEnv } from "../../lib/site-identity-badge";
 
 const { post } = Astro.props;
 // M-20A (paywall fail-closed): un post con access !== "public" NUNCA renderiza
@@ -110,10 +112,36 @@ const languageAlternate = langVariants.other
       compact: true,
     }
   : undefined;
+
+// JSON-LD BlogPosting (Entregable B): publisher.identifier did:apw solo cuando
+// el sitio tiene una identidad did:apw configurada (declaración del sitio, no
+// prueba criptográfica). Paywall fail-closed: para access !== "public" solo se
+// usan metadatos públicos (teaser ?? description); el cuerpo nunca llega aquí.
+const siteIdentityEnv = readSiteIdentityEnv(process.env);
+const blogJsonLd = buildBlogPostingJsonLd(
+  {
+    title: post.data.title,
+    description: post.data.description,
+    teaser: teaser,
+    access: access,
+    pubDate: post.data.pubDate,
+    url: String(Astro.url),
+    inLanguage: certLang,
+    tags: post.data.tags ?? null,
+  },
+  {
+    name: siteOwner ?? "Portaless",
+    url: siteUrlForAlts,
+    did: siteIdentityEnv.did,
+  }
+);
 ---
 <BaseLayout title={`${post.data.title} — Portaless`} description={post.data.description} markdownUrl={markdownUrl} pageTheme={pageTheme} pageThemeModes={pageThemeModes} lang={certLang} alternates={hreflangAlternates} languageAlternate={languageAlternate} access={access}>
   <Fragment slot="head">
     <title>{`${post.data.title} — Portaless`}</title>
+    {blogJsonLd && (
+      <script type="application/ld+json" set:html={serializeJsonLd(blogJsonLd)} />
+    )}
     <meta name="description" content={post.data.description} />
     {apwc && (
       <Fragment>

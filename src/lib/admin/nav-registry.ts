@@ -462,6 +462,9 @@ export const ADMIN_NON_NAV_ROUTES: readonly string[] = [
   "/admin/wizard/step-2-infrastructure",
   "/admin/wizard/step-4-backup-key",
   "/admin/wizard/step-5-admin-credentials",
+  // PR 3: consola de un Applin, alcanzada desde el catálogo de /admin/plugins
+  // con ?id=<pluginId> (no es entrada propia del sidebar/palette).
+  "/admin/plugins/app",
 ];
 
 export function getAdminCommands(): AdminCommand[] {

@@ -44,6 +44,9 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
       join(process.cwd(), "src/lib/agent-policy.ts"),
       join(process.cwd(), "src/lib/pwa-register.ts"),
       join(process.cwd(), "src/lib/plugin-trust.ts"),
+      // PR 3 (portaless-ui/v1): renderizadores de superficies de Applins.
+      join(process.cwd(), "src/components/applins/UiSurface.astro"),
+      join(process.cwd(), "src/components/applins/UiBlock.astro"),
     ];
 
     const unsafeSinkRe = /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/;
@@ -52,13 +55,43 @@ describe("AdminShell strict CSP (A-07) & DOM safety sweep", () => {
       expect(content, `Unsafe DOM sink in ${file}`).not.toMatch(unsafeSinkRe);
     }
 
-    for (const file of [...studioFiles, ...adminPageFiles, join(process.cwd(), "src/components/trust/SvriBadge.astro")]) {
+    for (const file of [
+      ...studioFiles,
+      ...adminPageFiles,
+      join(process.cwd(), "src/components/trust/SvriBadge.astro"),
+      join(process.cwd(), "src/components/applins/UiSurface.astro"),
+      join(process.cwd(), "src/components/applins/UiBlock.astro"),
+    ]) {
       const content = readFileSync(file, "utf8");
       expect(content, `Inline style=""/style={} in ${file}`).not.toMatch(/\sstyle\s*=\s*["'{]/i);
       expect(content, `Inline on*= handler in ${file}`).not.toMatch(/\son[a-z]+\s*=/i);
       expect(content, `Inline <style is:inline> in ${file}`).not.toMatch(/<style[^>]*\bis:inline\b/i);
       expect(content, `Dynamic inline style mutation in ${file}`).not.toMatch(/\.setAttribute\(\s*["']style["']|\.style\.cssText\b/i);
     }
+  });
+
+  it("portaless-ui/v1: componentes Applin sin set:html y CSS editorial sin sombras/gradientes/filtros", () => {
+    const componentFiles = [
+      join(process.cwd(), "src/components/applins/UiSurface.astro"),
+      join(process.cwd(), "src/components/applins/UiBlock.astro"),
+      join(process.cwd(), "src/lib/admin/ui-surface-renderer.ts"),
+      join(process.cwd(), "src/lib/admin/applin-app-controller.ts"),
+      join(process.cwd(), "src/pages/admin/plugins/app.astro"),
+    ];
+    for (const file of componentFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(content, `set:html in ${file}`).not.toMatch(/set:html/);
+      expect(content, `raw HTML sink in ${file}`).not.toMatch(
+        /\b(innerHTML|outerHTML|insertAdjacentHTML|document\.write)\b/
+      );
+    }
+
+    const css = readFileSync(join(process.cwd(), "src/styles/applins-ui.css"), "utf8");
+    expect(css, "box-shadow in applins-ui.css").not.toMatch(/box-shadow/);
+    expect(css, "gradient in applins-ui.css").not.toMatch(/linear-gradient|radial-gradient/);
+    expect(css, "backdrop-filter in applins-ui.css").not.toMatch(/backdrop-filter/);
+    // tabular-nums obligatorio en metricas y columnas numericas
+    expect(css).toMatch(/font-variant-numeric:\s*tabular-nums/);
   });
 
   it("compiled HTML for 100% of dist/admin pages has 0 inline scripts, 0 on* handlers, 0 <style>, and 0 style=", () => {

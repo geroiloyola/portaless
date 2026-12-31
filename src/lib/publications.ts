@@ -218,7 +218,20 @@ export function getRepostLabel(kind: RepostKind | string): string {
  * Texto siempre "provenance declarada y verificable por llave" — nunca
  * "detector de IA" ni garantía de veracidad. Todo escapado, sin inline JS/CSS.
  */
-export function renderProvenanceBadgeHtml(
+/**
+ * Modelo estructurado del badge de provenance (sin HTML): compartido por
+ * renderProvenanceBadgeHtml (string, tests legacy) y por los componentes
+ * Astro que renderizan el marcado directamente (sin set:html, CSP A-07).
+ */
+export interface ProvenanceBadgeModel {
+  label: string;
+  /** DID completo para el atributo title (null si no hay). */
+  didTitle: string | null;
+  historyHref: string | null;
+  historyLabel: string;
+}
+
+export function provenanceBadgeModel(
   prov: {
     status?: string | null;
     lastActorDid?: string | null;
@@ -226,13 +239,12 @@ export function renderProvenanceBadgeHtml(
     reviewerDid?: string | null;
     agentDid?: string | null;
   } | null | undefined,
-  opts: { historyHref?: string | null; lang?: "es" | "en" } = {}
-): string {
-  if (!prov || !prov.status) return "";
+  opts: { historyHref?: string | null; lang?: string } = {}
+): ProvenanceBadgeModel | null {
+  if (!prov || !prov.status) return null;
   const lang = opts.lang === "en" ? "en" : "es";
   const status = String(prov.status);
   const did = prov.lastActorDid ? shortenDid(prov.lastActorDid) : "";
-  const didTitle = prov.lastActorDid ? ` title="${escapeHtml(prov.lastActorDid)}"` : "";
   let label: string;
   if (status === "auto") {
     label = `${lang === "en" ? "Declared by an agent" : "Declarada por un agente"}${prov.agentName ? ` · ${prov.agentName}` : ""}${did ? ` · ${did}` : ""}`;
@@ -248,10 +260,31 @@ export function renderProvenanceBadgeHtml(
   } else {
     label = `${lang === "en" ? "Declared by a person" : "Declarada por una persona"}${did ? ` · ${did}` : ""}`;
   }
-  const historyLink = opts.historyHref
-    ? ` <a href="${escapeHtml(opts.historyHref)}">${lang === "en" ? "history" : "historial"}</a>`
+  return {
+    label,
+    didTitle: prov.lastActorDid ? String(prov.lastActorDid) : null,
+    historyHref: opts.historyHref ?? null,
+    historyLabel: lang === "en" ? "history" : "historial",
+  };
+}
+
+export function renderProvenanceBadgeHtml(
+  prov: {
+    status?: string | null;
+    lastActorDid?: string | null;
+    agentName?: string | null;
+    reviewerDid?: string | null;
+    agentDid?: string | null;
+  } | null | undefined,
+  opts: { historyHref?: string | null; lang?: "es" | "en" } = {}
+): string {
+  const model = provenanceBadgeModel(prov, opts);
+  if (!model) return "";
+  const didTitle = model.didTitle ? ` title="${escapeHtml(model.didTitle)}"` : "";
+  const historyLink = model.historyHref
+    ? ` <a href="${escapeHtml(model.historyHref)}">${model.historyLabel}</a>`
     : "";
-  return `<p class="pub-provenance"><span class="badge"${didTitle}>${escapeHtml(label)}</span>${historyLink}</p>`;
+  return `<p class="pub-provenance"><span class="badge"${didTitle}>${escapeHtml(model.label)}</span>${historyLink}</p>`;
 }
 
 /**
@@ -261,11 +294,21 @@ export function renderProvenanceBadgeHtml(
  * oraculo de verdad); si no, solo el conteo crudo de emisores (N atestaciones).
  * CSP A-07: HTML escapado, sin inline JS/CSS.
  */
-export function renderCertificationBadgeHtml(
+/**
+ * Modelo estructurado del badge de certificación comunitaria (sin HTML).
+ */
+export interface CertificationBadgeModel {
+  className: string;
+  label: string;
+  /** Texto del atributo title (null si no aplica). */
+  title: string | null;
+}
+
+export function certificationBadgeModel(
   cert: { certified?: boolean; scoreOutOf10?: number; distinctIssuers?: number } | null | undefined,
-  opts: { lang?: "es" | "en" } = {}
-): string {
-  if (!cert) return "";
+  opts: { lang?: string } = {}
+): CertificationBadgeModel | null {
+  if (!cert) return null;
   const lang = opts.lang === "en" ? "en" : "es";
   const n = Math.max(0, Math.trunc(Number(cert.distinctIssuers ?? 0)));
   if (cert.certified === true) {
@@ -275,13 +318,23 @@ export function renderCertificationBadgeHtml(
       lang === "en"
         ? `Community review level, verifiable offline: ${n} distinct DIDs with reputation signed ${score}/10. Not a truth guarantee.`
         : `Nivel de revisión comunitaria verificable offline: ${n} DIDs distintos con reputación firmaron ${score}/10. No es una garantía de veracidad.`;
-    return `<span class="badge badge-certified" title="${escapeHtml(title)}">${escapeHtml(label)}</span>`;
+    return { className: "badge badge-certified", label, title };
   }
   if (n > 0) {
     const label = lang === "en" ? `${n} attestations` : `${n} atestaciones`;
-    return `<span class="badge">${escapeHtml(label)}</span>`;
+    return { className: "badge", label, title: null };
   }
-  return "";
+  return null;
+}
+
+export function renderCertificationBadgeHtml(
+  cert: { certified?: boolean; scoreOutOf10?: number; distinctIssuers?: number } | null | undefined,
+  opts: { lang?: "es" | "en" } = {}
+): string {
+  const model = certificationBadgeModel(cert, opts);
+  if (!model) return "";
+  const title = model.title ? ` title="${escapeHtml(model.title)}"` : "";
+  return `<span class="${model.className}"${title}>${escapeHtml(model.label)}</span>`;
 }
 
 export function renderRepostAttributionHtml(repostOf: PublicationRepostOf | null | undefined): string {

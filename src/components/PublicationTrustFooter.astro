@@ -1,15 +1,49 @@
 ---
-import { renderProvenanceBadgeHtml, renderCertificationBadgeHtml } from "../lib/publications";
+/**
+ * PublicationTrustFooter — pie de confianza editorial de una publicación.
+ *
+ * CSP A-07: el marcado se emite directamente con expresiones Astro
+ * (auto-escapadas) a partir de los modelos estructurados de
+ * src/lib/publications.ts; ya no se concatena HTML crudo. Se preservan las
+ * clases, la accesibilidad y el botón [data-lineage-open-modal].
+ */
+import {
+  certificationBadgeModel,
+  provenanceBadgeModel,
+} from "../lib/publications";
 import { displayProvenance } from "../lib/provenance-policy-core.mjs";
+
 const { provenance, certification, lang = "es", historyHref = null, showLineageLink = false } = Astro.props;
 const visible = displayProvenance({ displayPublic: true }, provenance);
-const badge = visible && provenance ? renderProvenanceBadgeHtml({ status: provenance.type, lastActorDid: provenance.dids?.[0], agentName: provenance.agentName }, { lang, historyHref }) : "";
-const cert = visible ? renderCertificationBadgeHtml(certification, { lang }) : "";
+const provModel =
+  visible && provenance
+    ? provenanceBadgeModel(
+        {
+          status: provenance.type,
+          lastActorDid: provenance.dids?.[0],
+          agentName: provenance.agentName,
+        },
+        { lang, historyHref }
+      )
+    : null;
+const certModel = visible ? certificationBadgeModel(certification, { lang }) : null;
 const lineageLabel = lang === "en" ? "See history and authenticity" : "Ver historial y autenticidad";
 ---
-{(badge || cert || showLineageLink) && (
+{(provModel || certModel || showLineageLink) && (
   <footer class="publication-trust-footer" aria-label="Provenance / Community review">
-    {(badge || cert) && <Fragment set:html={badge + cert} />}
+    {provModel && (
+      <p class="pub-provenance">
+        <span class="badge" title={provModel.didTitle ?? undefined}>{provModel.label}</span>
+        {provModel.historyHref && (
+          <> <a href={provModel.historyHref}>{provModel.historyLabel}</a></>
+        )}
+      </p>
+    )}
+    {certModel && (
+      <span class={certModel.className} title={certModel.title ?? undefined}>
+        {certModel.label}
+      </span>
+    )}
     {showLineageLink && (
       <p class="pub-lineage-action">
         <button type="button" class="lp-open-modal" data-lineage-open-modal>{lineageLabel}</button>

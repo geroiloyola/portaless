@@ -300,6 +300,20 @@ const EN_DICT = {
   "applins.verifySubmit": "Verify cryptographic signature",
   "applins.verifyClear": "Clear",
   "applins.verifyResultFallback": "Verification result",
+  "applins.openConsole": "Open console",
+  "applins.appBreadcrumb": "Applin console",
+  "applins.appTitle": "Applin console",
+  "applins.appBackLink": "Back to Applins & Signatures",
+  "applins.appUnknownId": "Unknown or invalid Applin id.",
+  "applins.appRunHeading": "Run in sandbox",
+  "applins.appRunHelp":
+    "Executes the registered, active Applin on the node. The code never comes from the browser; the sandbox re-verifies the artifact SHA-256 before running.",
+  "applins.appPayloadLabel": "Payload (JSON, optional)",
+  "applins.appRunSubmit": "Run Applin",
+  "applins.appResultHeading": "Result",
+  "applins.appStaticNotice":
+    "Sandbox execution requires Node mode. On static hosts ($0 GitHub Pages) this console is read-only: catalog, DIDs and capabilities remain inspectable.",
+  "applins.appError": "The Applin could not be executed.",
 } as const;
 
 export type AdminUiKey = keyof typeof EN_DICT;
@@ -582,6 +596,20 @@ const ES_DICT: Record<AdminUiKey, string> = {
   "applins.verifySubmit": "Verificar firma criptográfica",
   "applins.verifyClear": "Limpiar",
   "applins.verifyResultFallback": "Resultado de verificación",
+  "applins.openConsole": "Abrir consola",
+  "applins.appBreadcrumb": "Consola del Applin",
+  "applins.appTitle": "Consola del Applin",
+  "applins.appBackLink": "Volver a Applins y firmas",
+  "applins.appUnknownId": "Id de Applin desconocido o inválido.",
+  "applins.appRunHeading": "Ejecutar en el sandbox",
+  "applins.appRunHelp":
+    "Ejecuta el Applin registrado y activo en el nodo. El código nunca viene del navegador; el sandbox reverifica el SHA-256 del artefacto antes de ejecutar.",
+  "applins.appPayloadLabel": "Payload (JSON, opcional)",
+  "applins.appRunSubmit": "Ejecutar Applin",
+  "applins.appResultHeading": "Resultado",
+  "applins.appStaticNotice":
+    "La ejecución del sandbox requiere Modo Nodo. En hosts estáticos ($0 GitHub Pages) esta consola es de solo lectura: catálogo, DIDs y capacidades siguen siendo inspeccionables.",
+  "applins.appError": "No se pudo ejecutar el Applin.",
 };
 
 const ZH_DICT: Record<AdminUiKey, string> = {
@@ -858,6 +886,20 @@ const ZH_DICT: Record<AdminUiKey, string> = {
   "applins.verifySubmit": "验证加密签名",
   "applins.verifyClear": "清空",
   "applins.verifyResultFallback": "验证结果",
+  "applins.openConsole": "打开控制台",
+  "applins.appBreadcrumb": "Applin 控制台",
+  "applins.appTitle": "Applin 控制台",
+  "applins.appBackLink": "返回 Applins 与签名",
+  "applins.appUnknownId": "未知或无效的 Applin 标识。",
+  "applins.appRunHeading": "在沙箱中运行",
+  "applins.appRunHelp":
+    "在节点上执行已注册且处于活跃状态的 Applin。代码绝不会来自浏览器；沙箱在执行前会重新验证构件的 SHA-256。",
+  "applins.appPayloadLabel": "Payload（JSON，可选）",
+  "applins.appRunSubmit": "运行 Applin",
+  "applins.appResultHeading": "结果",
+  "applins.appStaticNotice":
+    "沙箱执行需要节点模式。在静态托管（$0 GitHub Pages）上，此控制台为只读：目录、DID 和能力仍可检查。",
+  "applins.appError": "无法执行该 Applin。",
 };
 
 const PT_DICT: Record<AdminUiKey, string> = {
@@ -1138,6 +1180,20 @@ const PT_DICT: Record<AdminUiKey, string> = {
   "applins.verifySubmit": "Verificar assinatura criptográfica",
   "applins.verifyClear": "Limpar",
   "applins.verifyResultFallback": "Resultado da verificação",
+  "applins.openConsole": "Abrir console",
+  "applins.appBreadcrumb": "Console do Applin",
+  "applins.appTitle": "Console do Applin",
+  "applins.appBackLink": "Voltar a Applins e assinaturas",
+  "applins.appUnknownId": "Id de Applin desconhecido ou inválido.",
+  "applins.appRunHeading": "Executar no sandbox",
+  "applins.appRunHelp":
+    "Executa o Applin registrado e ativo no nó. O código nunca vem do navegador; o sandbox reverifica o SHA-256 do artefato antes de executar.",
+  "applins.appPayloadLabel": "Payload (JSON, opcional)",
+  "applins.appRunSubmit": "Executar Applin",
+  "applins.appResultHeading": "Resultado",
+  "applins.appStaticNotice":
+    "A execução do sandbox requer o Modo Nó. Em hosts estáticos ($0 GitHub Pages) este console é somente leitura: catálogo, DIDs e capacidades continuam inspecionáveis.",
+  "applins.appError": "Não foi possível executar o Applin.",
 };
 
 export const ADMIN_UI_DICTIONARY: Record<AdminUiLang, Record<AdminUiKey, string>> = {
