@@ -13,6 +13,8 @@ import JsonLd from "../../packages/visual-elements/astro-integration/JsonLd.astr
 import SeoHead from "./SeoHead.astro";
 import PublicationTrustFooter from "./PublicationTrustFooter.astro";
 import LineagePill from "./LineagePill.astro";
+import ApplinSlot from "./applins/ApplinSlot.astro";
+import { normalizeUiLocale } from "../lib/applin-slots";
 import { getSiteUrl } from "../lib/seo";
 import { SITE_LANG } from "../lib/site-lang";
 import { versionHref, type ContentPage, type PageVersion } from "../lib/content-pages";
@@ -160,12 +162,14 @@ const revisionHistory = layout.publicationId
       showModalTrigger={false}
     />
   )}
+  <ApplinSlot slot="post.meta" slug={version.slug} locale={normalizeUiLocale(pageLang)} />
   <PublicationTrustFooter
     provenance={layout.provenance}
     certification={layout.certification}
     lang={version.locale}
     showLineageLink={Boolean(pageApwc || pageProvenance)}
   />
+  <ApplinSlot slot="post.footer" slug={version.slug} locale={normalizeUiLocale(pageLang)} />
   <Fragment set:html={contextActionsHtml(headerContext, base)} />
   {revisionHistory && (
     <section class="public-revision-history" aria-labelledby="revision-history-title">

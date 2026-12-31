@@ -7,11 +7,6 @@ import {
   formatLineageTriggerLabel,
   type LineageProvenanceInput,
 } from "../lib/lineage-summary";
-import {
-  readSiteIdentityEnv,
-  type SiteIdentityBadgeInput,
-} from "../lib/site-identity-badge";
-import SiteIdentityBadge from "./SiteIdentityBadge.astro";
 import "../styles/lineage-pill.css";
 
 interface Props {
@@ -90,18 +85,6 @@ const hasAgentPolicyFile =
   existsSync(join(process.cwd(), "public/.well-known/portaless-agent-policy.json")) ||
   existsSync(join(process.cwd(), "src/pages/.well-known/portaless-agent-policy.json")) ||
   existsSync(join(process.cwd(), "src/pages/.well-known/portaless-agent-policy.json.ts"));
-
-// Badge de identidad del sitio (Entregable B): apagado por defecto; solo
-// emite salida cuando ENABLE_PROVENANCE_BADGE=true/1, hay DID válido
-// configurado y did.json está publicado. Se integra aquí (dialog existente,
-// Capa 2 forense) para no crear una tercera barra de insignias.
-const siteIdentityInput: SiteIdentityBadgeInput = {
-  ...readSiteIdentityEnv(process.env),
-  didDocumentPresent:
-    existsSync(join(process.cwd(), "public/.well-known/did.json")) ||
-    existsSync(join(process.cwd(), "src/pages/.well-known/did.json")) ||
-    existsSync(join(process.cwd(), "src/pages/.well-known/did.json.ts")),
-};
 
 const showSpoilerLabel = isEs ? "Mostrar valor técnico" : "Show technical value";
 const hideSpoilerLabel = isEs ? "Ocultar valor técnico" : "Hide technical value";
@@ -366,7 +349,6 @@ const panelForensicId = `${uid}-panel-forensic`;
             aria-labelledby={tabForensicId}
             hidden
           >
-            <SiteIdentityBadge input={siteIdentityInput} lang={lang} base={base} />
             {apwc?.code && (
               <div>
                 <h3 class="lp-section-title">

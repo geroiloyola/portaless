@@ -16,7 +16,23 @@
  *
  * Módulo 100 % puro (sin node:fs, sin dependencias).
  */
-import { isApwSiteDid } from "./site-identity-badge";
+
+/** DID did:apw: válido (sin espacios ni caracteres de control). */
+export function isApwSiteDid(did: unknown): did is string {
+  if (typeof did !== "string") return false;
+  const trimmed = did.trim();
+  if (trimmed.length === 0 || trimmed.length > 256) return false;
+  if (/[\s\u0000-\u001f]/.test(trimmed)) return false;
+  return /^did:apw:[^\s]+$/.test(trimmed);
+}
+
+/** Lee el DID did:apw configurado en entorno (declaración del sitio, no prueba). */
+export function readConfiguredSiteDid(
+  env: Record<string, string | undefined>
+): string | null {
+  const raw = (env.PORTALESS_SITE_DID ?? "").trim();
+  return isApwSiteDid(raw) ? raw : null;
+}
 
 export interface BlogJsonLdPost {
   title: string;

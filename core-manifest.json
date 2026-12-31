@@ -69,6 +69,7 @@
     "src/config/site-skin.json",
     "src/config/redirects.json",
     "src/config/public-sync.json",
+    "src/config/applin-slots.json",
     "src/styles/custom.css",
     "public/images/",
     "public/uploads/",

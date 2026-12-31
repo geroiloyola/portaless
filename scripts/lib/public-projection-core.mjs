@@ -55,6 +55,7 @@ export const ALLOWLISTED_CONFIG_FILES = Object.freeze([
   "src/config/header.json",
   "src/config/site-skin.json",
   "src/config/redirects.json",
+  "src/config/applin-slots.json",
 ]);
 
 export const ALLOWLISTED_STATIC_FILES = Object.freeze([

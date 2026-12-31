@@ -65,6 +65,7 @@ export interface CapabilityBackendDeps {
   createPageStore?: (env: CapabilityBackendEnv) => Promise<CapabilityPageStorePort>;
   isPubliclyPublishable?: (page: CapabilityPageRecord) => boolean;
   createSiteSettingsStore?: (env: CapabilityBackendEnv) => Promise<CapabilitySiteSettingsStorePort>;
+  readSiteIdentity?: (env: CapabilityBackendEnv) => Promise<unknown>;
   emitActivity?: (env: CapabilityBackendEnv, input: CapabilityActivityInput) => Promise<unknown>;
 }
 
@@ -194,6 +195,13 @@ export function createCapabilityHostBridge(
 ): CapabilityHostBridge {
   return {
     contentRead: async (payload) => {
+      const resource = (payload as { resource?: unknown })?.resource;
+      if (resource === "site-identity") {
+        if (!deps.readSiteIdentity) {
+          throw notConfigured("site-identity requiere readSiteIdentity inyectado desde el host.");
+        }
+        return deps.readSiteIdentity(env);
+      }
       const slug = (payload as { slug?: unknown })?.slug;
       if (typeof slug !== "string") throw notConfigured("content:read requiere { slug: string }");
       if (!deps.createPageStore || !deps.isPubliclyPublishable) {
@@ -203,6 +211,12 @@ export function createCapabilityHostBridge(
       const layout = await pageStore.load(slug);
       if (!layout || !deps.isPubliclyPublishable(layout)) throw capabilityError("PAGE_NOT_FOUND", `Pagina '${slug}' no encontrada.`);
       return layout;
+    },
+    siteIdentityRead: async () => {
+      if (!deps.readSiteIdentity) {
+        throw notConfigured("site:identity:read requiere readSiteIdentity inyectado desde el host.");
+      }
+      return deps.readSiteIdentity(env);
     },
     contentWrite: async (payload) => {
       const slug = (payload as { slug?: unknown })?.slug;

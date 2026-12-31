@@ -12,6 +12,7 @@ import { createPageStore } from "@portaless/visual-elements/store-factory";
 import { isPubliclyPublishable } from "@portaless/visual-elements/draft-filter";
 import { createSiteSettingsStore } from "@portaless/dashboard/site-settings";
 import { emitActivity } from "@portaless/dashboard/activity";
+import { readSiteIdentitySnapshot } from "../../src/lib/site-identity-snapshot";
 
 export function createPortalessCapabilityHostBridge(
   env: CapabilityBackendEnv = {}
@@ -20,6 +21,8 @@ export function createPortalessCapabilityHostBridge(
     createPageStore: createPageStore as never,
     isPubliclyPublishable,
     createSiteSettingsStore,
+    readSiteIdentity: (backendEnv) =>
+      readSiteIdentitySnapshot({ env: backendEnv as Record<string, string | undefined>, resolveLive: true }),
     emitActivity: emitActivity as never,
   });
 }

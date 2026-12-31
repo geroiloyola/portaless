@@ -36,8 +36,9 @@ import {
 } from "../../lib/lineage-summary";
 import headerConfigJson from "../../config/header.json";
 import { normalizeHeaderConfig } from "../../lib/header-config";
-import { buildBlogPostingJsonLd, serializeJsonLd } from "../../lib/blog-jsonld";
-import { readSiteIdentityEnv } from "../../lib/site-identity-badge";
+import { buildBlogPostingJsonLd, readConfiguredSiteDid, serializeJsonLd } from "../../lib/blog-jsonld";
+import ApplinSlot from "../../components/applins/ApplinSlot.astro";
+import { normalizeUiLocale } from "../../lib/applin-slots";
 
 const { post } = Astro.props;
 // M-20A (paywall fail-closed): un post con access !== "public" NUNCA renderiza
@@ -113,11 +114,11 @@ const languageAlternate = langVariants.other
     }
   : undefined;
 
-// JSON-LD BlogPosting (Entregable B): publisher.identifier did:apw solo cuando
-// el sitio tiene una identidad did:apw configurada (declaración del sitio, no
-// prueba criptográfica). Paywall fail-closed: para access !== "public" solo se
-// usan metadatos públicos (teaser ?? description); el cuerpo nunca llega aquí.
-const siteIdentityEnv = readSiteIdentityEnv(process.env);
+// JSON-LD BlogPosting: publisher.identifier did:apw solo cuando el sitio tiene
+// una identidad did:apw configurada (declaración del sitio, no prueba).
+// Paywall fail-closed: para access !== "public" solo se usan metadatos públicos.
+const configuredSiteDid = readConfiguredSiteDid(process.env);
+const uiLocale = normalizeUiLocale(certLang);
 const blogJsonLd = buildBlogPostingJsonLd(
   {
     title: post.data.title,
@@ -132,7 +133,7 @@ const blogJsonLd = buildBlogPostingJsonLd(
   {
     name: siteOwner ?? "Portaless",
     url: siteUrlForAlts,
-    did: siteIdentityEnv.did,
+    did: configuredSiteDid,
   }
 );
 ---
@@ -163,6 +164,7 @@ const blogJsonLd = buildBlogPostingJsonLd(
       base={import.meta.env.BASE_URL}
       showModalTrigger={false}
     />
+    <ApplinSlot slot="post.meta" slug={post.id} locale={uiLocale} />
     {repostOf && (
       <aside class="pub-repost-card" aria-label={getRepostLabel(repostOf.kind)}>
         <p class="pub-repost-meta">
@@ -201,6 +203,7 @@ const blogJsonLd = buildBlogPostingJsonLd(
       lang={certLang}
       showLineageLink={Boolean(apwc || provenance)}
     />
+    <ApplinSlot slot="post.footer" slug={post.id} locale={uiLocale} />
   </article>
   <WebmentionsList target={`/blog/${post.id}/`} />
   {profile.features.projections && (
